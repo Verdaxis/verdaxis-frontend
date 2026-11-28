@@ -45,12 +45,15 @@ const PerformanceTab: React.FC = () => {
     const [referenceDates, setReferenceDates] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
 
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+
     useEffect(() => {
         let cancelled = false;
 
         (async () => {
             try {
-                const data = await api.trades.myTrades();
+                const data = attempt === 0 ? await api.trades.myTrades() : await api.trades.myTrades({ force: true });
                 if (cancelled) return;
                 setTrades(data);
 
@@ -94,9 +97,7 @@ const PerformanceTab: React.FC = () => {
                 }
             } catch {
                 if (!cancelled) {
-                    setTrades([]);
-                    setReferenceBySlice({});
-                    setReferenceDates([]);
+                    setLoadFailed(true);
                 }
             } finally {
                 if (!cancelled) {
@@ -108,7 +109,7 @@ const PerformanceTab: React.FC = () => {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [attempt]);
 
     const model = useMemo(
         () => buildTradePerformanceModel(trades, referenceBySlice, {
@@ -132,6 +133,21 @@ const PerformanceTab: React.FC = () => {
             <div className="flex items-center justify-center py-24">
                 <Loader2 className="animate-spin text-slate-400" size={32} />
                 <span className="ml-3 text-slate-500 dark:text-slate-400">{t('tradeHistory.performance.loading')}</span>
+            </div>
+        );
+    }
+
+    if (loadFailed) {
+        return (
+            <div role="alert" className="v-card p-6 text-center">
+                <p>{t('myTrades.error.message')}</p>
+                <button type="button" className="mt-3 font-bold underline" onClick={() => {
+                    setLoading(true);
+                    setLoadFailed(false);
+                    setAttempt(value => value + 1);
+                }}>
+                    {t('myTrades.btn.tryAgain')}
+                </button>
             </div>
         );
     }

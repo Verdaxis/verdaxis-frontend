@@ -12,6 +12,18 @@ vi.mock('../services/api', () => ({ api: {
 vi.mock('../components/MyTrades', () => ({ MyTrades: () => null }));
 
 describe('trade performance references', () => {
+  it('shows a failed history read and recovers on retry without reporting zero activity', async () => {
+    apiMock.myTrades.mockRejectedValueOnce(new Error('Service unavailable')).mockResolvedValueOnce([]);
+    renderWithProviders(<TradeHistoryPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Performance' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Failed to load trades.');
+    expect(screen.queryByText('Total Trades')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(await screen.findByText('Total Trades')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('requests each exact window and ignores reference rows for a different slice', async () => {
     const trade = {
       product_id: 'methanol', delivery_point_id: 'singapore', product_name: 'Methanol',
