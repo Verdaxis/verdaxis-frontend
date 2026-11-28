@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     ArrowLeftRight,
     TrendingUp,
@@ -274,6 +274,10 @@ const AlertsTab: React.FC = () => {
     const [products, setProducts] = useState<Product[]>([]);
     const [deliveryPoints, setDeliveryPoints] = useState<DeliveryPoint[]>([]);
     const [loading, setLoading] = useState(true);
+    const [alertsFailed, setAlertsFailed] = useState(false);
+    const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'failed'>('loading');
+    const catalogFailed = catalogState === 'failed';
+    const latestRead = useRef(0);
     const [showForm, setShowForm] = useState(false);
     const [deleting, setDeleting] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
@@ -285,35 +289,39 @@ const AlertsTab: React.FC = () => {
     const [formThreshold, setFormThreshold] = useState<number>(0);
 
     const fetchAlerts = useCallback(async () => {
+        const read = ++latestRead.current;
         try {
             const data = await api.alerts.list();
+            if (read !== latestRead.current) return;
             setAlerts(data);
+            setAlertsFailed(false);
         } catch {
-            setAlerts([]);
+            if (read === latestRead.current) setAlertsFailed(true);
+        } finally {
+            if (read === latestRead.current) setLoading(false);
         }
     }, []);
 
-    // A price alert that fires while this tab is open leaves the list stale.
-    useEffect(() => subscribeToPriceAlertTriggers(() => { void fetchAlerts(); }), [fetchAlerts]);
+    const fetchCatalog = useCallback(async () => {
+        try {
+            const [productsData, points] = await Promise.all([api.catalog.products(), api.catalog.deliveryPoints()]);
+            setProducts(productsData);
+            setDeliveryPoints(points);
+            setCatalogState('ready');
+        } catch {
+            setCatalogState('failed');
+        }
+    }, []);
 
     useEffect(() => {
-        (async () => {
-            try {
-                const [alertsData, productsData, dpsData] = await Promise.all([
-                    api.alerts.list(),
-                    api.catalog.products(),
-                    api.catalog.deliveryPoints(),
-                ]);
-                setAlerts(alertsData);
-                setProducts(productsData);
-                setDeliveryPoints(dpsData);
-            } catch {
-                // silently fail
-            } finally {
-                setLoading(false);
-            }
-        })();
-    }, []);
+        void fetchCatalog();
+        void fetchAlerts();
+        const unsubscribe = subscribeToPriceAlertTriggers(() => { void fetchAlerts(); });
+        return () => {
+            latestRead.current += 1;
+            unsubscribe();
+        };
+    }, [fetchAlerts, fetchCatalog]);
 
     const handleCreate = async () => {
         if (!formProductId || formThreshold <= 0) return;
@@ -356,7 +364,7 @@ const AlertsTab: React.FC = () => {
         alert.product_name
             || (alert.market_product ? getProductDisplayNameFromReference(alert.market_product, products) : '')
             || getProductDisplayNameFromReference(alert.product_id, products);
-    const getDpName = (id?: string) => id ? (deliveryPoints.find(d => d.id === id)?.name || t('tradeHistory.alert.anyPort')) : t('tradeHistory.alert.anyPort');
+    const getDpName = (id?: string) => id ? (deliveryPoints.find(d => d.id === id)?.name || id) : t('tradeHistory.alert.anyPort');
 
     if (!ready) return null;
 
@@ -371,12 +379,22 @@ const AlertsTab: React.FC = () => {
 
     return (
         <div className="space-y-6">
+            {(alertsFailed || catalogFailed) && (
+                <div role="alert" className="v-card flex items-center justify-between gap-3 p-4">
+                    <span>{t(alertsFailed ? 'tradeHistory.alert.readFailed' : 'tradeHistory.alert.catalogFailed')}</span>
+                    <button type="button" className="font-bold underline" onClick={() => {
+                        if (alertsFailed) void fetchAlerts();
+                        if (catalogFailed) void fetchCatalog();
+                    }}>{t('myTrades.btn.tryAgain')}</button>
+                </div>
+            )}
             {/* Header */}
             <div className="flex items-center justify-between">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                     {t('tradeHistory.alert.description')}
                 </p>
                 <button
+                    disabled={catalogState !== 'ready'}
                     onClick={() => setShowForm(!showForm)}
                     className="flex items-center gap-1.5 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white text-sm font-bold rounded-lg transition-colors"
                 >
@@ -459,7 +477,7 @@ const AlertsTab: React.FC = () => {
             )}
 
             {/* Alerts List */}
-            {alerts.length === 0 ? (
+            {alerts.length === 0 ? !alertsFailed && (
                 <div className="v-card p-12 text-center border-dashed">
                     <Bell className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-600 mb-4" />
                     <h3 className="text-lg font-bold text-slate-500 dark:text-slate-400">{t('tradeHistory.alert.emptyTitle')}</h3>

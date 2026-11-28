@@ -758,6 +758,8 @@
   "tradeHistory.col.direction": "触发方向",
   "tradeHistory.col.targetPrice": "目标价格",
   "tradeHistory.col.status": "状态",
+  "tradeHistory.alert.readFailed": "价格提醒加载失败。",
+  "tradeHistory.alert.catalogFailed": "燃料和港口目录加载失败。",
   "tradeHistory.alert.loading": "正在加载价格提醒...",
   "tradeHistory.alert.description": "设置价格触发条件，在市场价格越过阈值时接收通知。",
   "tradeHistory.alert.create": "创建提醒",
