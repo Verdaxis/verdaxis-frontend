@@ -65,6 +65,39 @@ describe('pre-approved invitation acceptance', () => {
     });
   });
 
+  it('marks each password rule and says why acceptance is blocked', async () => {
+    render(<MemoryRouter><AcceptInvitationPage /></MemoryRouter>);
+    await screen.findByText('Goldwind Green Methanol');
+    const submit = screen.getByRole('button', { name: 'Accept invitation' }) as HTMLButtonElement;
+    const reason = () => document.getElementById(submit.getAttribute('aria-describedby') ?? '')?.textContent;
+
+    expect(submit.disabled).toBe(true);
+    expect(reason()).toBe('Password requirements not met');
+
+    fireEvent.change(screen.getByLabelText('Create password'), { target: { value: 'Short1' } });
+    const rule = (label: string) => screen.getByText(label).closest('li') as HTMLElement;
+    expect(rule('At least 8 characters').dataset.state).toBe('unmet');
+    expect(rule('At least 8 characters').className).toContain('text-red-400');
+    expect(rule('At least 8 characters').querySelector('svg.lucide-circle-x')).not.toBeNull();
+    expect(rule('Contains a number').dataset.state).toBe('met');
+    expect(rule('Contains a number').className).toContain('text-emerald-400');
+    expect(rule('Contains a number').querySelector('svg.lucide-circle-check')).not.toBeNull();
+    expect(reason()).toBe('Password requirements not met');
+
+    fireEvent.change(screen.getByLabelText('Create password'), { target: { value: 'Longer-pass1' } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Longer-pass2' } });
+    expect(rule('At least 8 characters').dataset.state).toBe('met');
+    expect(reason()).toBe('Passwords do not match');
+
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Longer-pass1' } });
+    expect(reason()).toBe('Accept the terms to continue');
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(submit.disabled).toBe(false);
+    expect(submit.getAttribute('aria-describedby')).toBeNull();
+  });
+
   describe('notification permission', () => {
     const installNotification = (permission: NotificationPermission, requestPermission: () => unknown) => {
       const FakeNotification = Object.assign(vi.fn(), { permission, requestPermission });
