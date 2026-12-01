@@ -31,7 +31,8 @@
     "invalid": "Check the length and content of your message and forwarded text."
   },
   "draft": {
-    "title": "Draft bid: not on the order book",
+    "titleBid": "Draft bid: not on the order book",
+    "titleAsk": "Draft offer: not on the order book",
     "side": "Side",
     "BID": "Bid",
     "ASK": "Ask",
