@@ -9,7 +9,7 @@ import { api } from '../../../services/api';
 import { formatQuantity, formatUsd } from '../../../utils/numberFormat';
 import { agentKeys } from '../api/agentKeys';
 import { DraftRefusedError, type AgentDraft, type DraftRefusalCode } from '../api/agentTypes';
-import { formatDraftExpiry } from '../draftFormat';
+import { formatOrderExpiry } from '../../../utils/fuel';
 import { ConfirmDraftDialog } from './ConfirmDraftDialog';
 import { SourceTextDialog } from './SourceTextDialog';
 
@@ -33,12 +33,10 @@ function priceTerm(draft: AgentDraft, t: TFunction<'agent'>): Term {
     return { label, value: formatUsd(draft.limitPriceUsd) };
 }
 
+// The expiry rule of the other order screens: date and time in UTC.
 function expiryTerm(draft: AgentDraft, t: TFunction<'agent'>, locale: string): Term {
-    const label = t('draft.expiry');
-    if (draft.expiresAt === null) {
-        return { label, value: t('draft.noExpiry') };
-    }
-    return { label, value: formatDraftExpiry(draft.expiresAt, locale) };
+    const expiry = formatOrderExpiry(draft.expiresAt ?? undefined, locale, t('draft.noExpiry'), true);
+    return { label: t('draft.expiry'), value: expiry };
 }
 
 function DraftTerms({ draft }: { draft: AgentDraft }) {

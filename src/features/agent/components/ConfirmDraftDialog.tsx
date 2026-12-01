@@ -6,7 +6,8 @@ import type { OwnedOrderBookOrder } from '../../../types';
 import { formatQuantity, formatUsd } from '../../../utils/numberFormat';
 import { marketplaceQueries } from '../../marketplace/api/marketplaceQueries';
 import type { AgentDraft } from '../api/agentTypes';
-import { draftTotalUsd, formatDraftExpiry } from '../draftFormat';
+import { formatOrderExpiry } from '../../../utils/fuel';
+import { draftTotalUsd } from '../draftFormat';
 
 const openStatuses: ReadonlySet<string> = new Set(['OPEN', 'PARTIALLY_FILLED']);
 
@@ -31,9 +32,7 @@ export function ConfirmDraftDialog({ draft, scope, placing, close, place }: Conf
     const { t, i18n } = useTranslation('agent');
     const myOrders = useQuery(marketplaceQueries.myOrders(scope));
     const openOrders = (myOrders.data ?? []).filter(order => isOpenOrderOnDraftMarket(order, draft));
-    const expiry = draft.expiresAt === null
-        ? t('draft.noExpiry')
-        : formatDraftExpiry(draft.expiresAt, i18n.language);
+    const expiry = formatOrderExpiry(draft.expiresAt ?? undefined, i18n.language, t('draft.noExpiry'), true);
     const terms = [
         { label: t('draft.side'), value: t(`draft.${draft.side}`) },
         { label: t('draft.product'), value: draft.marketProduct },

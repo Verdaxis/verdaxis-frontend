@@ -940,6 +940,9 @@ const agent = createAgentApi(async (path, options, timeoutMs) => {
         }
         throw error;
     }
+}, {
+    // A confirmed draft is an order placement: the same reads as `orderbook.create` become stale.
+    orderPlaced: () => invalidateTradeExecutionReads('mutation-settled'),
 });
 
 export const api = {

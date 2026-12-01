@@ -51,10 +51,15 @@ const conversations = '/agent/conversations';
 const conversationPath = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
 const draftPath = (id: string) => `/agent/drafts/${encodeURIComponent(id)}`;
 type Request = <T>(path: string, options?: RequestInit, timeoutMs?: number) => Promise<T>;
+/** Effects of agent routes outside the assistant. */
+interface AgentApiEffects {
+    /** A confirm placed a live order: refresh the reads that an order placement changes. */
+    orderPlaced: () => void;
+}
 // The turn deadline is 90 s; allow time for backend cleanup and the response.
 const turnTimeoutMs = 120_000;
 
-export function createAgentApi(request: Request) {
+export function createAgentApi(request: Request, effects: AgentApiEffects) {
     return {
         async createConversation(): Promise<AgentConversation> {
             return mapConversation(await request<WireConversation>(conversations, { method: 'POST', body: '{}' }));
@@ -85,6 +90,7 @@ export function createAgentApi(request: Request) {
         async confirmDraft(id: string): Promise<AgentDraftConfirmation> {
             const path = `${draftPath(id)}/confirm`;
             const result = await request<WireAgentDraftConfirmation>(path, { method: 'POST' });
+            effects.orderPlaced();
             return { draft: mapAgentDraft(result.draft), orderId: result.order.id };
         },
     };

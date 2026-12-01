@@ -6,7 +6,6 @@ import { loadNamespace } from '../../../../i18n';
 import { api } from '../../../../services/api';
 import type { OwnedOrderBookOrder } from '../../../../types';
 import { DraftRefusedError, type AgentDraft, type DraftRefusalCode } from '../../api/agentTypes';
-import { formatDraftExpiry } from '../../draftFormat';
 import { AgentMessageList } from '../AgentMessageList';
 
 const draft: AgentDraft = {
@@ -41,7 +40,7 @@ function show(ids = ['first']) {
 it('shows every term, server status, and the source as literal text with focus return', async () => {
     show();
     await screen.findByText('Draft bid: not on the order book');
-    const expiry = formatDraftExpiry(draft.expiresAt!, 'en');
+    const expiry = 'Jan 1, 2020, 12:00:00 AM UTC';
     for (const value of ['Bid', 'B30', 'Singapore', 'Spot', '2,000', '1,234.50', expiry, 'Draft']) {
         expect(screen.getByText(value)).toBeTruthy();
     }
@@ -119,17 +118,30 @@ async function openConfirmDialog() {
 }
 const placeOrderButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Place order' });
 
-it('formats the expiry in the given time zone and shows the zone', () => {
-    const text = formatDraftExpiry('2020-01-01T00:00:00Z', 'en', 'Asia/Singapore');
-    expect(text).toContain('08:00');
-    expect(text).toContain('GMT+8');
+// The same rule as the order form and the final confirmation: date and time in UTC.
+it('shows the expiry in UTC like the other order screens, not the raw timestamp', async () => {
+    show();
+    await screen.findByText('Jan 1, 2020, 12:00:00 AM UTC');
+    expect(screen.queryByText(draft.expiresAt!)).toBeNull();
 });
 
-it('shows the expiry in local time with its zone, not the raw timestamp', async () => {
-    show();
-    await screen.findByText('Singapore');
-    expect(screen.queryByText(draft.expiresAt!)).toBeNull();
-    expect(formatDraftExpiry(draft.expiresAt!, 'en')).toMatch(/UTC|GMT/);
+it('shows the same expiry text in the dialog', async () => {
+    vi.mocked(api.agent.draft).mockResolvedValue(placeable);
+    const dialog = await openConfirmDialog();
+    expect(within(dialog).getByText('Jan 1, 2020, 12:00:00 AM UTC')).toBeTruthy();
+});
+
+// Binary floats put 0.29 x 1,080.50 = 313.345 just below the half cent; the total must round the exact value.
+it.each([
+    [0.29, 1080.5, '313.35'],
+    [3.3, 1090.05, '3,597.17'],
+    [6.1, 29.15, '177.82'],
+    [0.07, 29.15, '2.04'],
+    [1234.56, 1090.05, '1,345,732.13'],
+])('shows the exact total for %f MT at %f', async (quantityMt, limitPriceUsd, total) => {
+    vi.mocked(api.agent.draft).mockResolvedValue({ ...placeable, quantityMt, limitPriceUsd });
+    const dialog = await openConfirmDialog();
+    expect(within(dialog).getByText(total)).toBeTruthy();
 });
 
 it('no longer shows the passkey line', async () => {

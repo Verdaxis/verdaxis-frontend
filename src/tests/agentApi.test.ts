@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../services/api';
 import { setAccessToken } from '../services/authToken';
 import { agentKeys } from '../features/agent/api/agentKeys';
+import { subscribeReadInvalidations, type ReadInvalidation } from '../services/readCache';
 
 const conversation = { id: 'c', status: 'open', created_at: 'start', updated_at: 'end' };
 const summary = { id: 'd', side: 'BID', market_product: 'B30', delivery_point: 'Singapore', availability_window: 'spot', quantity_mt: '12.50', limit_price_usd: null, expires_at: null, status: 'expired', created_at: 'start', updated_at: 'end' };
@@ -128,4 +129,30 @@ it('keeps the order command message of a refused order', async () => {
     await expect(api.agent.confirmDraft('d')).rejects.toMatchObject({
         kind: 'draft_refused', code: 'ORDER_REFUSED', orderMessage: orderError.message,
     });
+});
+
+const tradeExecutionPrefixes = ['orderbook:', 'prices:', 'curves:', 'watchlists:', 'trades:', 'trade-tape:'];
+async function invalidationsDuring(action: () => Promise<unknown>): Promise<ReadInvalidation[]> {
+    const events: ReadInvalidation[] = [];
+    const unsubscribe = subscribeReadInvalidations(event => events.push(event));
+    try {
+        await action().catch(() => undefined);
+    } finally {
+        unsubscribe();
+    }
+    return events;
+}
+
+it('refreshes the market and my-orders reads one time after a placed order', async () => {
+    const confirmed = { ...summary, status: 'confirmed', order_id: 'order-1',
+        conversation_id: 'c', terms_digest: 'digest', source_text: 'source' };
+    mockResponse({ draft: confirmed, order: { id: 'order-1', status: 'OPEN' } });
+    const events = await invalidationsDuring(() => api.agent.confirmDraft('d'));
+    expect(events).toEqual([{ cause: 'mutation-settled', prefixes: tradeExecutionPrefixes }]);
+});
+
+it('does not refresh the market reads after a refused confirm', async () => {
+    mockResponse({ detail: { code: 'DRAFT_CHANGED', message: 'Refused.' } }, 409);
+    const events = await invalidationsDuring(() => api.agent.confirmDraft('d'));
+    expect(events).toEqual([]);
 });
