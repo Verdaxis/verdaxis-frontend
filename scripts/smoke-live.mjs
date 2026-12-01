@@ -29,7 +29,7 @@ const TARGETS = {
     app: 'https://staging.verdaxis.exchange',
     api: 'https://api-staging.verdaxis.exchange/api',
     expectedApiInBundle: 'https://api-staging.verdaxis.exchange/api',
-    expectedProducts: [...EXPECTED_PRODUCTS, 'UCOME_B100', 'BIO_LNG'],
+    expectedProducts: [...EXPECTED_PRODUCTS, 'B30', 'B100', 'UCOME_B100', 'BIO_LNG'],
   },
 };
 
