@@ -6,7 +6,7 @@ import { PcmCaptureError, startPcmCapture, type PcmCapture, type PcmCaptureError
 
 // After release, the session normally ends the wait with `generationComplete`. If it sends none
 // (for example, the user released during silence), stop waiting after this time.
-const FINISH_TIMEOUT_MS = 4_000;
+export const FINISH_TIMEOUT_MS = 4_000;
 
 export type DictationStatus = 'idle' | 'connecting' | 'listening' | 'finishing';
 
@@ -95,10 +95,14 @@ export class Dictation {
         }
     }
 
-    /** Ends the audio. Before the microphone is open, it cancels the press. */
+    /**
+     * Ends the audio. Before the microphone is open, it cancels the press. While the last words
+     * arrive, it does nothing: only `dispose()`, a session close or the finish timeout ends that wait.
+     */
     release() {
         const attempt = this.attempt;
         if (!attempt) return;
+        if (attempt.status === 'finishing') return;
         if (attempt.status !== 'listening') {
             this.end(attempt);
             return;

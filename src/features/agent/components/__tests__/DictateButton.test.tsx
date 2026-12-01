@@ -4,6 +4,7 @@ import { AgentComposer } from '../AgentComposer';
 import { insertTranscript } from '../DictateButton';
 import { api } from '../../../../services/api';
 import { AgentError, type AgentMessageInput } from '../../api/agentTypes';
+import { FINISH_TIMEOUT_MS } from '../../voice/dictation';
 import { loadNamespace } from '../../../../i18n';
 import { FakeWebSocket, installVoiceFakes, speak, type VoiceFakes } from '../../../../tests/fakes/voiceFakes';
 
@@ -39,6 +40,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -70,6 +72,14 @@ function transcript(socket: FakeWebSocket, text: string, final: boolean) {
 }
 
 const audioEnd = { realtimeInput: { audioStreamEnd: true } };
+const finishingText = 'Writing the last words…';
+
+/** Releases the button and checks that the dictation waits for the last words. */
+function releaseAndFinish(button: HTMLElement, socket: FakeWebSocket) {
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    expect(socket.sent.at(-1)).toEqual(audioEnd);
+    expect(screen.getByText(finishingText)).toBeTruthy();
+}
 
 describe('insertTranscript', () => {
     it('puts the words at the caret with one space at each join', () => {
@@ -212,5 +222,76 @@ describe('DictateButton in the composer', () => {
         await act(async () => resolveToken(token));
         expect(fakes.getUserMedia).not.toHaveBeenCalled();
         expect(FakeWebSocket.instances).toHaveLength(0);
+    });
+
+    it('keeps waiting for the last words after a blur, a pointer cancel or a second key release', async () => {
+        show();
+        const button = await dictate();
+        const socket = await pressAndListen(button);
+        transcript(socket, 'Buy', true);
+        releaseAndFinish(button, socket);
+
+        fireEvent.blur(button);
+        fireEvent.pointerCancel(button, { pointerId: 1 });
+        fireEvent.keyUp(button, { key: ' ' });
+        expect(socket.closeCalls).toEqual([]);
+        expect(screen.getByText(finishingText)).toBeTruthy();
+
+        transcript(socket, '921 MT', true);
+        expect(field().value).toBe('Buy 921 MT');
+        act(() => socket.receive({ serverContent: { generationComplete: true } }));
+        expect(socket.closeCalls).toEqual([1000]);
+        expect(field().readOnly).toBe(false);
+    });
+
+    it('stops the microphone and closes the session when the panel closes while the last words arrive', async () => {
+        const view = show();
+        const button = await dictate();
+        const socket = await pressAndListen(button);
+        releaseAndFinish(button, socket);
+        view.unmount();
+        expect(fakes.track.stop).toHaveBeenCalledOnce();
+        expect(socket.closeCalls).toEqual([1000]);
+        speak(500);
+        expect(socket.audioMessages()).toHaveLength(0);
+    });
+
+    it('closes the session with the text that arrived when the last words take too long', async () => {
+        show();
+        const button = await dictate();
+        const socket = await pressAndListen(button);
+        transcript(socket, 'Spore', true);
+        vi.useFakeTimers();
+        releaseAndFinish(button, socket);
+
+        act(() => vi.advanceTimersByTime(FINISH_TIMEOUT_MS - 1));
+        expect(socket.closeCalls).toEqual([]);
+        act(() => vi.advanceTimersByTime(1));
+        expect(socket.closeCalls).toEqual([1000]);
+        expect(fakes.track.stop).toHaveBeenCalledOnce();
+        expect(screen.queryByText(finishingText)).toBeNull();
+        expect(field().value).toBe('Spore');
+        expect(field().readOnly).toBe(false);
+    });
+
+    it('stops the microphone that opens after a release before listening', async () => {
+        let grantMicrophone!: () => void;
+        fakes.getUserMedia.mockReturnValue(new Promise(resolve => {
+            grantMicrophone = () => resolve({ getTracks: () => [fakes.track] });
+        }));
+        show();
+        const button = await dictate();
+        fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+        await waitFor(() => expect(fakes.getUserMedia).toHaveBeenCalledOnce());
+        const socket = FakeWebSocket.last;
+        act(() => socket.accept());
+        fireEvent.pointerUp(button, { pointerId: 1 });
+        expect(socket.closeCalls).toEqual([1000]);
+
+        await act(async () => grantMicrophone());
+        await waitFor(() => expect(fakes.track.stop).toHaveBeenCalledOnce());
+        speak(500);
+        expect(socket.audioMessages()).toHaveLength(0);
+        expect(field().readOnly).toBe(false);
     });
 });
