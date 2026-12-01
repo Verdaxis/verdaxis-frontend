@@ -16,12 +16,15 @@ beforeEach(async () => {
     await loadNamespace('agent');
     vi.spyOn(api.agent, 'draft').mockResolvedValue(draft);
 });
+function savedTurn(draftIds: string[]) {
+    return { assistantSeq: 2, reply: 'Saved', draftIds, stopped: null, question: null };
+}
 function show(ids = ['first']) {
     const client = new QueryClient();
     const content = () => (
         <QueryClientProvider client={client}>
             <AgentMessageList scope={[1, 'buyer', null, null]} pending={false} retry={vi.fn()} rows={[
-                { role: 'assistant', turn: { assistantSeq: 2, reply: 'Saved', draftIds: ids, stopped: null, question: null } },
+                { role: 'assistant', turn: savedTurn(ids) },
             ]} />
         </QueryClientProvider>
     );
@@ -48,8 +51,10 @@ it.each(['expired', 'confirmed', 'rejected'] as const)('reports %s and hides Dis
     vi.mocked(api.agent.draft).mockResolvedValue({ ...draft, status, expiresAt: null, limitPriceUsd: null });
     show();
     await screen.findByText('No limit stated');
+    expect(screen.getByText('No limit stated').classList.contains('text-amber-700')).toBe(true);
     expect(screen.getByText('No expiry')).toBeTruthy();
-    expect(screen.getByText({ expired: 'Expired', confirmed: 'Confirmed', rejected: 'Discarded' }[status])).toBeTruthy();
+    const label = { expired: 'Expired', confirmed: 'Confirmed', rejected: 'Discarded' }[status];
+    expect(screen.getByText(label)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
 });
 it('keeps equal terms in id order and fetches each id only once', async () => {
@@ -70,7 +75,8 @@ it('recovers an unavailable draft without replacing the message', async () => {
     expect(screen.getByText('Saved')).toBeTruthy();
 });
 it('discards only after confirmation and uses the returned draft', async () => {
-    const discard = vi.spyOn(api.agent, 'discardDraft').mockResolvedValue({ ...draft, status: 'rejected', quantityMt: 42 });
+    const discarded: AgentDraft = { ...draft, status: 'rejected', quantityMt: 42 };
+    const discard = vi.spyOn(api.agent, 'discardDraft').mockResolvedValue(discarded);
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     expect(discard).not.toHaveBeenCalled();
@@ -79,4 +85,10 @@ it('discards only after confirmation and uses the returned draft', async () => {
     expect(screen.getByText('42')).toBeTruthy();
     expect(discard).toHaveBeenCalledWith('first');
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+});
+it('titles an ASK draft as an offer', async () => {
+    vi.mocked(api.agent.draft).mockResolvedValue({ ...draft, side: 'ASK' });
+    show();
+    await screen.findByText('Draft offer: not on the order book');
+    expect(screen.queryByText('Draft bid: not on the order book')).toBeNull();
 });
