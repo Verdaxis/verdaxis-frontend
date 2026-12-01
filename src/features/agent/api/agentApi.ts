@@ -1,5 +1,6 @@
 import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
+import type { AgentTranscriptionToken, WireAgentTranscriptionToken } from './agentTypes';
 
 interface WireConversation {
     id: string;
@@ -52,6 +53,7 @@ const draftPath = (id: string) => `/agent/drafts/${encodeURIComponent(id)}`;
 type Request = <T>(path: string, options?: RequestInit, timeoutMs?: number) => Promise<T>;
 // The turn deadline is 90 s; allow time for backend cleanup and the response.
 const turnTimeoutMs = 120_000;
+const transcriptionTokensPath = '/agent/voice/transcription-tokens';
 
 export function createAgentApi(request: Request) {
     return {
@@ -79,6 +81,12 @@ export function createAgentApi(request: Request) {
         },
         async discardDraft(id: string) {
             return mapAgentDraft(await request<WireAgentDraft>(`${draftPath(id)}/discard`, { method: 'POST' }));
+        },
+        // Dictation: one token for each press of the microphone button.
+        async transcriptionToken(): Promise<AgentTranscriptionToken> {
+            const options = { method: 'POST', body: '{}' };
+            const row = await request<WireAgentTranscriptionToken>(transcriptionTokensPath, options);
+            return { token: row.token, model: row.model, endpoint: row.endpoint, expiresAt: row.expires_at };
         },
     };
 }
