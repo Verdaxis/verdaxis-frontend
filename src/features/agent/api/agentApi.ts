@@ -1,5 +1,6 @@
 import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
+import type { AgentDraftConfirmation, WireAgentDraftConfirmation } from './agentTypes';
 
 interface WireConversation {
     id: string;
@@ -79,6 +80,12 @@ export function createAgentApi(request: Request) {
         },
         async discardDraft(id: string) {
             return mapAgentDraft(await request<WireAgentDraft>(`${draftPath(id)}/discard`, { method: 'POST' }));
+        },
+        // Only the user's click calls this. The backend places one order per draft, also for a second click.
+        async confirmDraft(id: string): Promise<AgentDraftConfirmation> {
+            const path = `${draftPath(id)}/confirm`;
+            const result = await request<WireAgentDraftConfirmation>(path, { method: 'POST' });
+            return { draft: mapAgentDraft(result.draft), orderId: result.order.id };
         },
     };
 }

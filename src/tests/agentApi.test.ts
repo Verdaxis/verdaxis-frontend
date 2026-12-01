@@ -85,3 +85,47 @@ it('includes the private identity scope in each agent query key', () => {
     expect(agentKeys.history(scope, 'c')).toEqual(['private', scope, 'agent', 'history', 'c']);
     expect(agentKeys.draft(scope, 'd')).toEqual(['private', scope, 'agent', 'draft', 'd']);
 });
+
+it('confirms a draft and maps the order id and the draft order id', async () => {
+    const orderId = 'order-1';
+    const confirmed = {
+        ...summary, status: 'confirmed', order_id: orderId,
+        conversation_id: 'c', terms_digest: 'digest', source_text: 'source',
+    };
+    const fetch = mockResponse({ draft: confirmed, order: { id: orderId, status: 'OPEN' } });
+    const result = await api.agent.confirmDraft('d');
+    expect(result).toMatchObject({ orderId, draft: { id: 'd', status: 'confirmed', orderId } });
+    expect(fetch.mock.calls[0]).toEqual([
+        expect.stringMatching(/\/agent\/drafts\/d\/confirm$/),
+        expect.objectContaining({ method: 'POST' }),
+    ]);
+});
+
+it('reads a draft without an order id as not placed', async () => {
+    mockResponse({ ...summary, conversation_id: 'c', terms_digest: 'digest', source_text: 'source' });
+    expect(await api.agent.draft('d')).toMatchObject({ orderId: null });
+});
+
+it.each([
+    [409, 'DRAFT_NOT_OPEN'],
+    [409, 'DRAFT_NO_LIMIT_PRICE'],
+    [409, 'DRAFT_SIDE_NOT_SUPPORTED'],
+    [409, 'DRAFT_CHANGED'],
+    [409, 'DRAFT_DEMO_MARKET'],
+    [409, 'DRAFT_ORDER_MISMATCH'],
+    [503, 'ORDER_UNAVAILABLE'],
+] as const)('maps HTTP %i %s of the confirm route to a draft refusal', async (status, code) => {
+    mockResponse({ detail: { code, message: 'Refused.' } }, status);
+    await expect(api.agent.confirmDraft('d')).rejects.toMatchObject({
+        kind: 'draft_refused', code, orderMessage: null,
+    });
+});
+
+it('keeps the order command message of a refused order', async () => {
+    const orderError = { code: 'KYC_REQUIRED', message: 'Complete KYC before you trade.' };
+    const detail = { code: 'ORDER_REFUSED', message: 'The order was refused.', order_error: orderError };
+    mockResponse({ detail }, 422);
+    await expect(api.agent.confirmDraft('d')).rejects.toMatchObject({
+        kind: 'draft_refused', code: 'ORDER_REFUSED', orderMessage: orderError.message,
+    });
+});

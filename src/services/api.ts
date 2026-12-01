@@ -1,5 +1,6 @@
 import { createAgentApi } from '../features/agent/api/agentApi';
 import { AgentError } from '../features/agent/api/agentTypes';
+import { DraftRefusedError, isDraftRefusalCode } from '../features/agent/api/agentTypes';
 import { Port, Vessel, InventoryItem, Notification, PriceDiscoveryResponse, PricingOverlayResponse, Product, DeliveryPoint, MarketProduct } from '../types';
 import type { AggregatedOrderbook, MapCompactMarket, OrderBookOrder, MarketDemoStatus, MarketScope, MarketSourceKind, OrderBookSnapshot, OrderCreateInput, Trade, TradeCreateInput } from '../types';
 import { mapOrderbookTermsResponse, mapTradeTermsResponse } from './orderTerms';
@@ -906,6 +907,15 @@ const mapReassignResult = (raw: any): AdminReassignResult => ({
     reassigned_at: optionalString(raw?.reassigned_at),
 });
 
+// A refusal of the draft confirm route (409, 422 and 503). ORDER_REFUSED keeps
+// the order command's own message from `detail.order_error`.
+function draftRefusal(cause: ApiError): DraftRefusedError | null {
+    if (!isDraftRefusalCode(cause.code)) return null;
+    const details = cause.details as { order_error?: { message?: unknown } } | null | undefined;
+    const orderMessage = details?.order_error?.message;
+    return new DraftRefusedError(cause.code, typeof orderMessage === 'string' ? orderMessage : null);
+}
+
 const agent = createAgentApi(async (path, options, timeoutMs) => {
     try {
         return await fetchApi(path, { ...options, headers: getHeaders(), cache: 'no-store' }, undefined, timeoutMs);
@@ -914,6 +924,8 @@ const agent = createAgentApi(async (path, options, timeoutMs) => {
         // refusals; preserve unknown outcomes, auth changes and other errors.
         const cause = error instanceof ApiOutcomeUnknownError ? error.cause : error;
         if (cause instanceof ApiError) {
+            const refusal = draftRefusal(cause);
+            if (refusal) throw refusal;
             switch (cause.status) {
                 case 423: throw new AgentError('paused');
                 case 422: throw new AgentError('invalid');
