@@ -151,9 +151,36 @@ function sessionGone(status: 410 | 404) {
     return new ApiError('The call session has ended.', status, code);
 }
 
+/** The next voice turn post waits until the test answers it. */
+function holdNextVoiceTurn() {
+    let answer: () => void = () => undefined;
+    const pending = new Promise<{ userSeq: number; assistantSeq: number }>(resolve => {
+        answer = () => resolve({ userSeq: 3, assistantSeq: 4 });
+    });
+    vi.mocked(voiceCallApi.voiceTurn).mockReturnValueOnce(pending);
+    return async () => {
+        await act(async () => answer());
+    };
+}
+
+function postedHeardTexts() {
+    return vi.mocked(voiceCallApi.voiceTurn).mock.calls.map(([, request]) => request.heard);
+}
+
+/** Every audio context of the call, the microphone's and the answer audio's, is closed. */
+function expectAudioClosed() {
+    expect(FakeAudioContext.instances.length).toBeGreaterThan(0);
+    for (const context of FakeAudioContext.instances) expect(context.close).toHaveBeenCalledOnce();
+}
+
 function expectMicrophoneReleased(socket: FakeWebSocket) {
     expect(fakes.track.stop).toHaveBeenCalledOnce();
     expect(socket.closeCalls).toEqual([1000]);
+    expectAudioClosed();
+}
+
+function isAbove(upper: HTMLElement, lower: HTMLElement) {
+    return (upper.compareDocumentPosition(lower) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
 describe('Call control', () => {
@@ -285,6 +312,46 @@ describe('Call control', () => {
         });
         const log = screen.getByRole('log');
         expect(await within(log).findByText('Draft bid: not on the order book')).toBeTruthy();
+    });
+
+    it('shows and posts ended turns in the order they started, also when an earlier tool call runs', async () => {
+        const answerTool = holdNextToolCall();
+        show();
+        const socket = await startCall();
+        heard(socket, 'Bid 921 tonnes of B30 at 990');
+        said(socket, 'Let me draft that.');
+        toolCall(socket, 'call-2', 'create_draft', { quantity_mt: '921' });
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        heard(socket, 'Never mind');
+        interrupted(socket);
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        await act(async () => undefined);
+        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+        await answerTool(createdDraft);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        expect(postedHeardTexts()).toEqual(['Bid 921 tonnes of B30 at 990', 'Never mind']);
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', {
+            sessionId: 's1', heard: 'Bid 921 tonnes of B30 at 990', said: 'Let me draft that.', callIds: ['call-2'],
+        });
+        const log = screen.getByRole('log');
+        const bid = await within(log).findByText('Bid 921 tonnes of B30 at 990');
+        expect(isAbove(bid, within(log).getByText('Never mind'))).toBe(true);
+    });
+
+    it('sends a tool call of a turn only after the earlier turn is stored', async () => {
+        const answerFirstTurn = holdNextVoiceTurn();
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        heard(socket, 'Bid 921 tonnes of B30 at 990');
+        toolCall(socket, 'call-2', 'create_draft', { quantity_mt: '921' });
+        await act(async () => undefined);
+        expect(voiceCallApi.voiceToolCall).not.toHaveBeenCalled();
+        await answerFirstTurn();
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
     });
 
     it('starts the next turn with the speech that interrupted the model', async () => {
@@ -433,6 +500,7 @@ describe('Call control', () => {
         act(() => socket.serverClose(1006, ''));
         expect(await screen.findByText(lostText)).toBeTruthy();
         expect(fakes.track.stop).toHaveBeenCalledOnce();
+        expectAudioClosed();
         expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
     });
 
@@ -442,6 +510,7 @@ describe('Call control', () => {
         act(() => socket.serverClose(1011, 'auth token has expired'));
         expect(await screen.findByText(timeLimitText)).toBeTruthy();
         expect(fakes.track.stop).toHaveBeenCalledOnce();
+        expectAudioClosed();
     });
 
     it('ends the call when the voice ability goes away', async () => {
@@ -479,6 +548,7 @@ describe('Call control', () => {
         fireEvent.click(await screen.findByRole('button', { name: startText }));
         expect(await screen.findByText('Allow the microphone in the browser to call.')).toBeTruthy();
         expect(FakeWebSocket.last.closeCalls).toEqual([1000]);
+        expectAudioClosed();
     });
 
     it('keeps the message field usable during a call', async () => {
