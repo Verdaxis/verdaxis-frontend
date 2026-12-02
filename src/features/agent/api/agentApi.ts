@@ -2,6 +2,19 @@ import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
 import type { AgentTranscriptionToken, WireAgentTranscriptionToken } from './agentTypes';
 import type { AgentDraftConfirmation, WireAgentDraftConfirmation } from './agentTypes';
+import {
+    mapVoiceCallSession,
+    mapVoiceTurnSaved,
+    messageMode,
+    voiceToolCallBody,
+    voiceTurnBody,
+    type VoiceToolCallRequest,
+    type VoiceToolResult,
+    type VoiceTurnRequest,
+    type WireModeContent,
+    type WireVoiceCallSession,
+    type WireVoiceTurnSaved,
+} from './voiceCallWire';
 
 interface WireConversation {
     id: string;
@@ -18,8 +31,8 @@ interface WireTurn<Reply, Draft> {
 }
 type HistoryReference = Pick<WireAgentDraft, 'id' | 'status'>;
 type WireMessage = { seq: number; created_at: string } & (
-    | { role: 'user'; content: { text: string | null } }
-    | { role: 'assistant'; content: WireTurn<string | null, HistoryReference> }
+    | { role: 'user'; content: { text: string | null } & WireModeContent }
+    | { role: 'assistant'; content: WireTurn<string | null, HistoryReference> & WireModeContent }
 );
 interface WireHistory extends WireConversation {
     messages: WireMessage[];
@@ -37,9 +50,9 @@ function mapTurn<R extends string | null>(turn: WireTurn<R, { id: string }>) {
     };
 }
 function mapMessage(row: WireMessage): AgentHistory['messages'][number] {
-    const meta = { seq: row.seq, createdAt: row.created_at };
+    const meta = { seq: row.seq, createdAt: row.created_at, mode: messageMode(row.content) };
     return row.role === 'user'
-        ? { ...meta, role: row.role, content: row.content }
+        ? { ...meta, role: row.role, content: { text: row.content.text } }
         : { ...meta, role: row.role, content: { ...mapTurn(row.content), drafts: row.content.drafts } };
 }
 
@@ -60,6 +73,9 @@ interface AgentApiEffects {
 // The turn deadline is 90 s; allow time for backend cleanup and the response.
 const turnTimeoutMs = 120_000;
 const transcriptionTokensPath = '/agent/voice/transcription-tokens';
+const voiceSessionsPath = (id: string) => `${conversationPath(id)}/voice-sessions`;
+const voiceToolCallsPath = (id: string) => `${conversationPath(id)}/voice-tool-calls`;
+const voiceTurnsPath = (id: string) => `${conversationPath(id)}/voice-turns`;
 
 export function createAgentApi(request: Request, effects: AgentApiEffects) {
     return {
@@ -93,6 +109,19 @@ export function createAgentApi(request: Request, effects: AgentApiEffects) {
             const options = { method: 'POST', body: '{}' };
             const row = await request<WireAgentTranscriptionToken>(transcriptionTokensPath, options);
             return { token: row.token, model: row.model, endpoint: row.endpoint, expiresAt: row.expires_at };
+        },
+        // Call mode: one session for each call, then the model's tool calls and one post for each turn.
+        async voiceSession(conversationId: string) {
+            const options = { method: 'POST', body: '{}' };
+            return mapVoiceCallSession(await request<WireVoiceCallSession>(voiceSessionsPath(conversationId), options));
+        },
+        async voiceToolCall(conversationId: string, call: VoiceToolCallRequest): Promise<VoiceToolResult> {
+            const options = { method: 'POST', body: JSON.stringify(voiceToolCallBody(call)) };
+            return request<VoiceToolResult>(voiceToolCallsPath(conversationId), options);
+        },
+        async voiceTurn(conversationId: string, turn: VoiceTurnRequest) {
+            const options = { method: 'POST', body: JSON.stringify(voiceTurnBody(turn)) };
+            return mapVoiceTurnSaved(await request<WireVoiceTurnSaved>(voiceTurnsPath(conversationId), options));
         },
         // Only the user's click calls this. The backend places one order per draft, also for a second click.
         async confirmDraft(id: string): Promise<AgentDraftConfirmation> {
