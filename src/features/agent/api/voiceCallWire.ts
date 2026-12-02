@@ -113,11 +113,16 @@ export function toolFailureResult(errorCode: string | null = null): VoiceToolRes
 // POST /agent/conversations/{id}/voice-turns
 export interface VoiceTurnRequest {
     sessionId: string;
-    /** The transcript of what the user said. */
+    /** The transcript of what the user said. "" only for a turn whose tool calls the backend ran. */
     heard: string;
     /** The transcript of what the model said. */
     said: string;
     callIds: string[];
+    /**
+     * One lowercase UUID for each turn (`crypto.randomUUID()`), the same on each repeat of the post.
+     * The backend stores a turn once for each ID in a session and answers a repeat with that turn.
+     */
+    clientTurnId: string;
 }
 export interface VoiceTurnSaved {
     userSeq: number;
@@ -146,6 +151,7 @@ export function voiceTurnBody(turn: VoiceTurnRequest) {
         heard: cutTranscript(turn.heard),
         said: cutTranscript(turn.said),
         call_ids: turn.callIds.slice(0, MAX_CALL_IDS),
+        client_turn_id: turn.clientTurnId,
     };
 }
 
