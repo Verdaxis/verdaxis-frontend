@@ -37,6 +37,8 @@ export function useVoiceCall({ ensureConversation, onTurnEnded }: VoiceCallOptio
     const call = useRef<VoiceCall | null>(null);
     const loading = useRef<Promise<VoiceCall> | null>(null);
     const mounted = useRef(true);
+    // False after `end`: a start that still loads the call code must not start the call.
+    const startWanted = useRef(false);
     const latest = useRef({ ensureConversation, onTurnEnded });
 
     useEffect(() => {
@@ -73,11 +75,12 @@ export function useVoiceCall({ ensureConversation, onTurnEnded }: VoiceCallOptio
     const start = useCallback(() => {
         // Open the answer audio now, in the click: after the await below, the browser may refuse it.
         const audio = tryOpenPlayerAudio();
+        startWanted.current = true;
         async function startCall() {
             // Two quick clicks share one load of the call code and one VoiceCall.
             loading.current ??= createCall();
             const instance = await loading.current;
-            if (!mounted.current) return closeAudio(audio);
+            if (!mounted.current || !startWanted.current) return closeAudio(audio);
             call.current = instance;
             // The call owns the audio from here: it closes the audio when the call ends.
             await instance.start(audio);
@@ -89,6 +92,7 @@ export function useVoiceCall({ ensureConversation, onTurnEnded }: VoiceCallOptio
     }, [createCall]);
 
     const end = useCallback(() => {
+        startWanted.current = false;
         call.current?.hangUp();
     }, []);
 

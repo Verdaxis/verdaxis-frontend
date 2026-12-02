@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../AgentPanel';
-import { api, ApiError } from '../../../../services/api';
+import { api, ApiError, ApiOutcomeUnknownError } from '../../../../services/api';
 import { AgentError, type AgentDraft } from '../../api/agentTypes';
 import type { VoiceCallSession, VoiceToolResult } from '../../api/voiceCallWire';
 import { voiceCallApi } from '../../api/voiceCallApi';
@@ -181,6 +181,55 @@ function expectMicrophoneReleased(socket: FakeWebSocket) {
 
 function isAbove(upper: HTMLElement, lower: HTMLElement) {
     return (upper.compareDocumentPosition(lower) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}
+
+const turnNotSavedText = 'A call turn was not saved in the conversation history.';
+
+/** The backend's refusal when the user already has two voice requests in flight. */
+function tooManyVoiceRequests() {
+    return new AgentError('rate_limited', 1, 'AGENT_VOICE_TOO_MANY_REQUESTS');
+}
+
+/** The backend's refusal when the turn slots or the session lock are not free in time. */
+function assistantBusy() {
+    return new AgentError('busy', 5, 'AGENT_BUSY');
+}
+
+/**
+ * Every tool call and turn post waits until the test answers it, and the most requests that were
+ * in flight at one time is counted, as the backend counts them for one user.
+ */
+function holdVoiceRequests() {
+    const waiting: (() => void)[] = [];
+    let inFlight = 0;
+    let mostInFlight = 0;
+    function held<T>(result: T) {
+        inFlight += 1;
+        mostInFlight = Math.max(mostInFlight, inFlight);
+        return new Promise<T>(resolve => {
+            waiting.push(() => {
+                inFlight -= 1;
+                resolve(result);
+            });
+        });
+    }
+    vi.mocked(voiceCallApi.voiceToolCall).mockImplementation(() => held(offers));
+    vi.mocked(voiceCallApi.voiceTurn).mockImplementation(() => held({ userSeq: 3, assistantSeq: 4 }));
+    return {
+        get mostInFlight() {
+            return mostInFlight;
+        },
+        get waitingCount() {
+            return waiting.length;
+        },
+        async answerNext() {
+            await act(async () => waiting.shift()?.());
+        },
+    };
+}
+
+function sentCallIds() {
+    return vi.mocked(voiceCallApi.voiceToolCall).mock.calls.map(([, request]) => request.callId);
 }
 
 describe('Call control', () => {
@@ -556,6 +605,237 @@ describe('Call control', () => {
         await startCall();
         const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
         expect(field.readOnly).toBe(false);
+    });
+
+    it('has at most two voice requests in flight and sends the tool calls in the model order', async () => {
+        const requests = holdVoiceRequests();
+        show();
+        const socket = await startCall();
+        heard(socket, 'Offers, my orders and the trades?');
+        toolCalls(socket, [
+            { id: 'call-1', name: 'find_offers', args: {} },
+            { id: 'call-2', name: 'get_my_orders', args: {} },
+            { id: 'call-3', name: 'get_market_trades', args: {} },
+        ]);
+        toolCall(socket, 'call-4', 'find_offers', { market_product: 'B30' });
+        toolCall(socket, 'call-5', 'find_offers', { market_product: 'B100' });
+        for (let answered = 0; answered < 5; answered += 1) {
+            await waitFor(() => expect(requests.waitingCount).toBeGreaterThan(0));
+            await requests.answerNext();
+        }
+        said(socket, 'Here are the results.');
+        turnComplete(socket);
+        await waitFor(() => expect(requests.waitingCount).toBe(1));
+        await requests.answerNext();
+        expect(sentCallIds()).toEqual(['call-1', 'call-2', 'call-3', 'call-4', 'call-5']);
+        expect(requests.mostInFlight).toBeLessThanOrEqual(2);
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledExactlyOnceWith('c', {
+            sessionId: 's1',
+            heard: 'Offers, my orders and the trades?',
+            said: 'Here are the results.',
+            callIds: ['call-1', 'call-2', 'call-3', 'call-4', 'call-5'],
+        });
+    });
+
+    it('sends a tool call again one time after Retry-After when there are too many voice requests', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceToolCall).mockRejectedValueOnce(tooManyVoiceRequests());
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        await act(async () => undefined);
+        expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(sentToolResponse(socket)).toEqual(offers));
+        expect(screen.getByText('Offer search: live data')).toBeTruthy();
+    });
+
+    it('gives the model the refusal when the second try also has too many voice requests', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceToolCall).mockRejectedValue(tooManyVoiceRequests());
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        expect(voiceCallApi.voiceToolCall).toHaveBeenCalledTimes(2);
+        expect(sentToolResponse(socket)?.ok).toBe(false);
+        expect(sentToolResponse(socket)?.content.error_code).toBe('AGENT_VOICE_TOO_MANY_REQUESTS');
+    });
+
+    it('sends no tool call again when the call ends during the Retry-After wait', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceToolCall).mockRejectedValueOnce(tooManyVoiceRequests());
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'create_draft', {});
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
+        expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce();
+    });
+
+    it('posts a turn again one time after Retry-After when the assistant is busy', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(assistantBusy());
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(4_000);
+        });
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        const request = { sessionId: 's1', heard: 'Cheapest B30?', said: 'There are no offers.', callIds: [] };
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', request);
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', request);
+        await act(async () => undefined);
+        expect(screen.queryByText(turnNotSavedText)).toBeNull();
+    });
+
+    it('shows the line for a turn that was not saved when the assistant is busy for its second post too', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValue(assistantBusy());
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(5_000);
+        });
+        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        ['a network error', () => new TypeError('Failed to fetch')],
+        ['a server error', () => new ApiOutcomeUnknownError(new ApiError('Server error', 500))],
+    ])('does not post a turn again after %s, because the turn may be stored', async (_name, failure) => {
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(failure());
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        });
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce();
+    });
+
+    it('sends the call IDs of a turn that the backend refused with the next turn post', async () => {
+        const refused = new AgentError('rate_limited', undefined, 'AGENT_RATE_LIMITED');
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(refused);
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
+        heard(socket, 'And in ARA?');
+        said(socket, 'None in ARA either.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
+            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: ['call-1'],
+        });
+    });
+
+    it('does not send the call IDs of a turn whose post outcome is unknown with the next turn', async () => {
+        const unknown = new ApiOutcomeUnknownError(new ApiError('Server error', 500));
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(unknown);
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
+        heard(socket, 'And in ARA?');
+        said(socket, 'None in ARA either.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
+            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: [],
+        });
+    });
+
+    it('shows that a turn with only tool calls was not saved when the call ends', async () => {
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        expect(await screen.findByText('Offer search: live data')).toBeTruthy();
+        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
+        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+    });
+
+    it('shows that the calls of an earlier turn without heard text were not saved when the call ends', async () => {
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        await act(async () => undefined);
+        expect(screen.queryByText(turnNotSavedText)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
+        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+    });
+
+    it('does not start the call when the voice ability goes away while the call code loads', async () => {
+        const view = show();
+        fireEvent.click(await screen.findByRole('button', { name: startText }));
+        ability.value = { allowed: false, reasonCode: 'AGENT_VOICE_DISABLED', reason: null };
+        view.rerender(panel());
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        });
+        expect(voiceCallApi.voiceSession).not.toHaveBeenCalled();
+        expect(FakeWebSocket.instances).toHaveLength(0);
+        expect(fakes.getUserMedia).not.toHaveBeenCalled();
+        expectAudioClosed();
+    });
+
+    it('does not start the call when the assistant is paused while the call code loads', async () => {
+        const view = show();
+        fireEvent.click(await screen.findByRole('button', { name: startText }));
+        view.rerender(
+            <MemoryRouter>
+                <QueryClientProvider client={new QueryClient()}>
+                    <AgentPanel scope={[1, 'buyer', null, null]} paused onClose={vi.fn()} />
+                </QueryClientProvider>
+            </MemoryRouter>,
+        );
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        });
+        expect(voiceCallApi.voiceSession).not.toHaveBeenCalled();
+        expect(FakeWebSocket.instances).toHaveLength(0);
+        expectAudioClosed();
     });
 
     it('marks call turns from the history with a microphone', async () => {
