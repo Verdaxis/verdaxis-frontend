@@ -10,6 +10,9 @@ function apiAnswering(response: unknown) {
     return { agentApi, callApi, request };
 }
 
+/** A turn ID in the form the backend accepts: a lowercase hyphenated UUID. */
+const clientTurnId = '6f1c2a9e-4b7d-4e2a-9c3f-0a1b2c3d4e5f';
+
 function sentBody(request: ReturnType<typeof apiAnswering>['request']) {
     return JSON.parse(String(request.mock.calls[0][1]?.body));
 }
@@ -45,14 +48,18 @@ describe('voice call routes', () => {
         expect(answer).toEqual(result);
     });
 
-    it('posts a voice turn with both transcripts and the call IDs', async () => {
+    it('posts a voice turn with both transcripts, the call IDs and the client turn ID', async () => {
         const { callApi, request } = apiAnswering({ user_seq: 5, assistant_seq: 6 });
         const saved = await callApi.voiceTurn('c', {
-            sessionId: 's1', heard: 'what matched', said: 'Nothing matched.', callIds: ['call-1'],
+            sessionId: 's1', heard: 'what matched', said: 'Nothing matched.', callIds: ['call-1'], clientTurnId,
         });
         expect(request.mock.calls[0][0]).toBe('/agent/conversations/c/voice-turns');
         expect(sentBody(request)).toEqual({
-            session_id: 's1', heard: 'what matched', said: 'Nothing matched.', call_ids: ['call-1'],
+            session_id: 's1',
+            heard: 'what matched',
+            said: 'Nothing matched.',
+            call_ids: ['call-1'],
+            client_turn_id: clientTurnId,
         });
         expect(saved).toEqual({ userSeq: 5, assistantSeq: 6 });
     });
@@ -63,7 +70,7 @@ describe('voice call routes', () => {
         const heard = '\u{1F50A}'.repeat(4_001);
         const said = 'a'.repeat(5_000);
         const callIds = Array.from({ length: 61 }, (_, index) => `call-${index}`);
-        await callApi.voiceTurn('c', { sessionId: 's1', heard, said, callIds });
+        await callApi.voiceTurn('c', { sessionId: 's1', heard, said, callIds, clientTurnId });
         const body = sentBody(request);
         expect(Array.from(body.heard)).toHaveLength(4_000);
         expect(body.said).toBe('a'.repeat(4_000));

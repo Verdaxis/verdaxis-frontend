@@ -35,6 +35,10 @@ const draft: AgentDraft = {
     status: 'draft', createdAt: '', updatedAt: '', termsDigest: '', sourceText: 'bid 921', orderId: null,
 };
 
+/** The form of `crypto.randomUUID()`, the only form of a client turn ID that the backend accepts. */
+const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const anyTurnId = expect.stringMatching(LOWERCASE_UUID);
+
 const startText = 'Start a call';
 const endText = 'End the call';
 const liveText = 'In a call. Speak freely; the assistant stops when you speak.';
@@ -163,6 +167,21 @@ function holdNextVoiceTurn() {
     };
 }
 
+function postedTurnIds() {
+    return vi.mocked(voiceCallApi.voiceTurn).mock.calls.map(([, request]) => request.clientTurnId);
+}
+
+/** The backend's user text of a call turn with tool calls and no heard text. */
+const toolOnlyTurnText = '(voice request)';
+
+/** Failures after which a turn post may be stored: the backend's answer did not arrive or is not known. */
+const unknownOutcomes: [string, () => Error][] = [
+    ['a network error', () => new TypeError('Failed to fetch')],
+    ['a client timeout', () => new ApiOutcomeUnknownError(new Error('Request timed out. Please try again.'))],
+    ['a server error', () => new ApiOutcomeUnknownError(new ApiError('Server error', 500))],
+    ['a 503 that is not a busy refusal', () => new AgentError('unavailable')],
+];
+
 function postedHeardTexts() {
     return vi.mocked(voiceCallApi.voiceTurn).mock.calls.map(([, request]) => request.heard);
 }
@@ -290,7 +309,11 @@ describe('Call control', () => {
         turnComplete(socket);
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
         expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
-            sessionId: 's1', heard: 'Cheapest B30 in ARA?', said: 'There are no offers in ARA.', callIds: ['call-1'],
+            sessionId: 's1',
+            heard: 'Cheapest B30 in ARA?',
+            said: 'There are no offers in ARA.',
+            callIds: ['call-1'],
+            clientTurnId: anyTurnId,
         });
         const log = screen.getByRole('log');
         await waitFor(() => expect(within(log).getByText('Cheapest B30 in ARA?')).toBeTruthy());
@@ -342,7 +365,7 @@ describe('Call control', () => {
             sessionId: 's1',
             heard: 'Bid 921 tonnes of B30 at 990',
             said: 'Sure, let me draft that. Check the card and click Confirm.',
-            callIds: ['call-2'],
+            callIds: ['call-2'], clientTurnId: anyTurnId,
         });
     });
 
@@ -357,7 +380,11 @@ describe('Call control', () => {
         await answerTool(createdDraft);
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
         expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
-            sessionId: 's1', heard: 'Bid 921 tonnes of B30 at 990', said: '', callIds: ['call-2'],
+            sessionId: 's1',
+            heard: 'Bid 921 tonnes of B30 at 990',
+            said: '',
+            callIds: ['call-2'],
+            clientTurnId: anyTurnId,
         });
         const log = screen.getByRole('log');
         expect(await within(log).findByText('Draft bid: not on the order book')).toBeTruthy();
@@ -380,7 +407,11 @@ describe('Call control', () => {
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
         expect(postedHeardTexts()).toEqual(['Bid 921 tonnes of B30 at 990', 'Never mind']);
         expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', {
-            sessionId: 's1', heard: 'Bid 921 tonnes of B30 at 990', said: 'Let me draft that.', callIds: ['call-2'],
+            sessionId: 's1',
+            heard: 'Bid 921 tonnes of B30 at 990',
+            said: 'Let me draft that.',
+            callIds: ['call-2'],
+            clientTurnId: anyTurnId,
         });
         const log = screen.getByRole('log');
         const bid = await within(log).findByText('Bid 921 tonnes of B30 at 990');
@@ -414,10 +445,11 @@ describe('Call control', () => {
         turnComplete(socket);
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
         expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', {
-            sessionId: 's1', heard: 'Cheapest B30?', said: 'The cheapest offer', callIds: [],
+            sessionId: 's1', heard: 'Cheapest B30?', said: 'The cheapest offer', callIds: [], clientTurnId: anyTurnId,
         });
         expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
             sessionId: 's1', heard: 'And in ARA?', said: 'There are no offers in ARA.', callIds: [],
+            clientTurnId: anyTurnId,
         });
     });
 
@@ -471,7 +503,7 @@ describe('Call control', () => {
         expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce();
     });
 
-    it('does not post a turn without heard text, and sends its call IDs with the next turn', async () => {
+    it('posts a turn with tool calls and no heard text at its end, and not its call IDs again', async () => {
         show();
         const socket = await startCall();
         toolCall(socket, 'call-1', 'find_offers', {});
@@ -481,10 +513,47 @@ describe('Call control', () => {
         heard(socket, 'And in ARA?');
         said(socket, 'None in ARA either.');
         turnComplete(socket);
-        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
-        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
-            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: ['call-1'],
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', {
+            sessionId: 's1', heard: '', said: 'There are no offers.', callIds: ['call-1'], clientTurnId: anyTurnId,
         });
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
+            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: [], clientTurnId: anyTurnId,
+        });
+    });
+
+    it('does not post a turn without heard text whose tool calls the backend did not run', async () => {
+        const invalid: VoiceToolResult = {
+            ok: false, provenance: null, content: { error_code: 'INVALID_ARGUMENTS', message: 'Use a tool.' },
+        };
+        vi.mocked(voiceCallApi.voiceToolCall).mockResolvedValue(invalid);
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', { extra: true });
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        said(socket, 'I could not search.');
+        turnComplete(socket);
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        await act(async () => undefined);
+        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+        expect(screen.queryByText(turnNotSavedText)).toBeNull();
+        expect(within(screen.getByRole('log')).queryByText(toolOnlyTurnText)).toBeNull();
+    });
+
+    it('gives each turn its own client turn ID in the form of crypto.randomUUID', async () => {
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        heard(socket, 'And in ARA?');
+        said(socket, 'None in ARA either.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        const [first, second] = postedTurnIds();
+        expect(first).toMatch(LOWERCASE_UUID);
+        expect(second).toMatch(LOWERCASE_UUID);
+        expect(first).not.toBe(second);
     });
 
     it('does not run the second tool call of one message after a hang-up during the first', async () => {
@@ -502,7 +571,7 @@ describe('Call control', () => {
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
         expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce();
         expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
-            sessionId: 's1', heard: 'Offers and my orders?', said: '', callIds: ['call-1'],
+            sessionId: 's1', heard: 'Offers and my orders?', said: '', callIds: ['call-1'], clientTurnId: anyTurnId,
         });
         expect(socket.sent.some(message => 'toolResponse' in (message as object))).toBe(false);
         expect(screen.queryByText('Your orders: not available')).toBeNull();
@@ -538,7 +607,7 @@ describe('Call control', () => {
         expectMicrophoneReleased(socket);
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
         expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
-            sessionId: 's1', heard: 'What has matched this week?', said: '', callIds: [],
+            sessionId: 's1', heard: 'What has matched this week?', said: '', callIds: [], clientTurnId: anyTurnId,
         });
         expect(screen.getByRole('button', { name: startText })).toBeTruthy();
     });
@@ -633,7 +702,7 @@ describe('Call control', () => {
             sessionId: 's1',
             heard: 'Offers, my orders and the trades?',
             said: 'Here are the results.',
-            callIds: ['call-1', 'call-2', 'call-3', 'call-4', 'call-5'],
+            callIds: ['call-1', 'call-2', 'call-3', 'call-4', 'call-5'], clientTurnId: anyTurnId,
         });
     });
 
@@ -684,7 +753,7 @@ describe('Call control', () => {
         expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce();
     });
 
-    it('posts a turn again one time after Retry-After when the assistant is busy', async () => {
+    it('posts a turn again one time after Retry-After when the assistant is busy, with the same turn ID', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(assistantBusy());
         show();
@@ -701,9 +770,13 @@ describe('Call control', () => {
             await vi.advanceTimersByTimeAsync(1_000);
         });
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
-        const request = { sessionId: 's1', heard: 'Cheapest B30?', said: 'There are no offers.', callIds: [] };
+        const request = {
+            sessionId: 's1', heard: 'Cheapest B30?', said: 'There are no offers.', callIds: [], clientTurnId: anyTurnId,
+        };
         expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', request);
         expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', request);
+        const [first, second] = postedTurnIds();
+        expect(second).toBe(first);
         await act(async () => undefined);
         expect(screen.queryByText(turnNotSavedText)).toBeNull();
     });
@@ -724,21 +797,67 @@ describe('Call control', () => {
         expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2);
     });
 
-    it.each([
-        ['a network error', () => new TypeError('Failed to fetch')],
-        ['a server error', () => new ApiOutcomeUnknownError(new ApiError('Server error', 500))],
-    ])('does not post a turn again after %s, because the turn may be stored', async (_name, failure) => {
+    it.each(unknownOutcomes)('posts a turn again one time with the same turn ID after %s', async (_name, failure) => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
         vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(failure());
         show();
         const socket = await startCall();
         heard(socket, 'Cheapest B30?');
         said(socket, 'There are no offers.');
         turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        const [first, second] = postedTurnIds();
+        expect(second).toBe(first);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(5_000);
+        });
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(turnNotSavedText)).toBeNull();
+    });
+
+    it('shows the line for a turn that was not saved when its second post has an unknown outcome too', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValue(new TypeError('Failed to fetch'));
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
         expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
         await act(async () => {
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await vi.advanceTimersByTimeAsync(5_000);
         });
-        expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce();
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not post a turn again when the session is gone after its outcome was unknown', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.mocked(voiceCallApi.voiceTurn)
+            .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+            .mockRejectedValueOnce(sessionGone(410));
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
+        expect(await screen.findByText(sessionEndedText)).toBeTruthy();
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(5_000);
+        });
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText(turnNotSavedText)).toBeNull();
     });
 
     it('sends the call IDs of a turn that the backend refused with the next turn post', async () => {
@@ -757,13 +876,18 @@ describe('Call control', () => {
         turnComplete(socket);
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
         expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
-            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: ['call-1'],
+            sessionId: 's1',
+            heard: 'And in ARA?',
+            said: 'None in ARA either.',
+            callIds: ['call-1'],
+            clientTurnId: anyTurnId,
         });
     });
 
     it('does not send the call IDs of a turn whose post outcome is unknown with the next turn', async () => {
-        const unknown = new ApiOutcomeUnknownError(new ApiError('Server error', 500));
-        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(unknown);
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const unknown = () => new ApiOutcomeUnknownError(new ApiError('Server error', 500));
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValueOnce(unknown()).mockRejectedValueOnce(unknown());
         show();
         const socket = await startCall();
         heard(socket, 'Cheapest B30?');
@@ -771,39 +895,82 @@ describe('Call control', () => {
         await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
         said(socket, 'There are no offers.');
         turnComplete(socket);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1_000);
+        });
         expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
         heard(socket, 'And in ARA?');
         said(socket, 'None in ARA either.');
         turnComplete(socket);
-        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
-        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
-            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: [],
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(3));
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(3, 'c', {
+            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: [], clientTurnId: anyTurnId,
         });
     });
 
-    it('shows that a turn with only tool calls was not saved when the call ends', async () => {
+    it('posts a turn with only tool calls at hang-up with no heard text, as the history shows it', async () => {
         show();
         const socket = await startCall();
         toolCall(socket, 'call-1', 'find_offers', {});
         await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
         fireEvent.click(screen.getByRole('button', { name: endText }));
-        expect(await screen.findByText('Offer search: live data')).toBeTruthy();
-        expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
-        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1', heard: '', said: '', callIds: ['call-1'], clientTurnId: anyTurnId,
+        });
+        const log = screen.getByRole('log');
+        const request = await within(log).findByText(toolOnlyTurnText);
+        expect(isAbove(request, within(log).getByText('Offer search: live data'))).toBe(true);
+        expect(within(log).getAllByLabelText('Spoken in a call')).toHaveLength(2);
+        await act(async () => undefined);
+        expect(screen.queryByText(turnNotSavedText)).toBeNull();
     });
 
-    it('shows that the calls of an earlier turn without heard text were not saved when the call ends', async () => {
+    it('posts an earlier turn with only tool calls before the hang-up, and nothing is left unsaved', async () => {
         show();
         const socket = await startCall();
         toolCall(socket, 'call-1', 'find_offers', {});
         await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
         said(socket, 'There are no offers.');
         turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        fireEvent.click(screen.getByRole('button', { name: endText }));
         await act(async () => undefined);
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledExactlyOnceWith('c', {
+            sessionId: 's1', heard: '', said: 'There are no offers.', callIds: ['call-1'], clientTurnId: anyTurnId,
+        });
         expect(screen.queryByText(turnNotSavedText)).toBeNull();
+    });
+
+    it('shows the line for a turn with only tool calls that the backend refused with 422', async () => {
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValue(new AgentError('invalid'));
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
         fireEvent.click(screen.getByRole('button', { name: endText }));
         expect(await screen.findByText(turnNotSavedText)).toBeTruthy();
-        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce();
+    });
+
+    it('shows a stored turn with only tool calls after a reload as the call showed it', async () => {
+        vi.mocked(api.agent.history).mockResolvedValue({
+            ...conversation,
+            drafts: [],
+            messages: [
+                { role: 'user', seq: 1, createdAt: '', content: { text: toolOnlyTurnText }, mode: 'call' },
+                {
+                    role: 'assistant', seq: 3, createdAt: '', mode: 'call',
+                    content: { reply: 'There are no offers.', draftIds: [], drafts: [], question: null,
+                        assistantSeq: 3, stopped: null },
+                },
+            ],
+        });
+        show();
+        const log = await screen.findByRole('log');
+        const request = await within(log).findByText(toolOnlyTurnText);
+        expect(isAbove(request, within(log).getByText('There are no offers.'))).toBe(true);
+        expect(within(log).getAllByLabelText('Spoken in a call')).toHaveLength(2);
     });
 
     it('does not start the call when the voice ability goes away while the call code loads', async () => {
