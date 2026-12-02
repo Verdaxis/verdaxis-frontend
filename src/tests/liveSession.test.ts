@@ -157,7 +157,7 @@ describe('openLiveSession in a call', () => {
     });
 
     it('gives each tool call to the handler and sends its result back with the call ID', async () => {
-        const result = { ok: true, provenance: 'LIVE', content: { items: [] }, truncated: false };
+        const result = { ok: true, provenance: 'LIVE', content: { items: [] } };
         const { call, socket } = openCall(async () => result);
         const functionCalls = [
             { id: 'call-1', name: 'list_markets', args: {} },

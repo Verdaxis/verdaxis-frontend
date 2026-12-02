@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../AgentPanel';
-import { api } from '../../../../services/api';
+import { api, ApiError } from '../../../../services/api';
 import { AgentError, type AgentDraft } from '../../api/agentTypes';
 import type { VoiceCallSession, VoiceToolResult } from '../../api/voiceCallWire';
 import { voiceCallApi } from '../../api/voiceCallApi';
@@ -28,7 +28,7 @@ const callSession: VoiceCallSession = {
     expiresAt: '2026-12-01T05:00:00Z',
     maxSeconds: 900,
 };
-const offers: VoiceToolResult = { ok: true, provenance: 'LIVE', content: { items: [] }, truncated: false };
+const offers: VoiceToolResult = { ok: true, provenance: 'LIVE', content: { items: [] } };
 const draft: AgentDraft = {
     id: 'd1', conversationId: 'c', marketProduct: 'B30', side: 'BID', deliveryPoint: 'Singapore',
     availabilityWindow: 'Feb 2027', quantityMt: 921, limitPriceUsd: 990, expiresAt: null,
@@ -40,6 +40,7 @@ const endText = 'End the call';
 const liveText = 'In a call. Speak freely; the assistant stops when you speak.';
 const timeLimitText = 'The call reached its time limit. Start a new call to continue.';
 const lostText = 'The call was lost.';
+const sessionEndedText = 'The call session has ended. Start a new call to continue.';
 
 let fakes: VoiceFakes;
 beforeEach(async () => {
@@ -108,6 +109,10 @@ function toolCall(socket: FakeWebSocket, id: string, name: string, args: object)
     receive(socket, { toolCall: { functionCalls: [{ id, name, args }] } });
 }
 
+function toolCalls(socket: FakeWebSocket, calls: { id: string; name: string; args: object }[]) {
+    receive(socket, { toolCall: { functionCalls: calls } });
+}
+
 function answerAudio(socket: FakeWebSocket) {
     const inlineData = { mimeType: 'audio/pcm;rate=24000', data: pcmToBase64(new Int16Array(2400)) };
     receive(socket, { serverContent: { modelTurn: { parts: [{ inlineData }] } } });
@@ -130,7 +135,7 @@ function holdNextToolCall() {
 }
 
 const createdDraft: VoiceToolResult = {
-    ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' }, truncated: false,
+    ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' },
 };
 
 function sentToolResponse(socket: FakeWebSocket) {
@@ -138,6 +143,12 @@ function sentToolResponse(socket: FakeWebSocket) {
         toolResponse: { functionResponses: { response: { ok: boolean; content: { error_code: string } } }[] };
     } | undefined;
     return message?.toolResponse.functionResponses[0].response;
+}
+
+/** The refusal of a call route for a session that the backend no longer accepts. */
+function sessionGone(status: 410 | 404) {
+    const code = status === 410 ? 'VOICE_SESSION_ENDED' : 'VOICE_SESSION_NOT_FOUND';
+    return new ApiError('The call session has ended.', status, code);
 }
 
 function expectMicrophoneReleased(socket: FakeWebSocket) {
@@ -223,7 +234,7 @@ describe('Call control', () => {
     });
 
     it('shows a draft from create_draft as the normal draft card, which only a click confirms', async () => {
-        const created = { ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' }, truncated: false };
+        const created = { ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' } };
         vi.mocked(voiceCallApi.voiceToolCall).mockResolvedValue(created);
         show();
         const socket = await startCall();
@@ -304,6 +315,81 @@ describe('Call control', () => {
         expect(sentToolResponse(socket)?.ok).toBe(false);
         expect(sentToolResponse(socket)?.content.error_code).toBe('AGENT_VOICE_TOOL_LIMIT');
         expect(await screen.findByText('Offer search: not run, this turn reached its tool limit')).toBeTruthy();
+    });
+
+    it('shows a tool call with arguments the backend does not accept as refused, and returns the answer', async () => {
+        const invalid: VoiceToolResult = {
+            ok: false, provenance: null, content: { error_code: 'INVALID_ARGUMENTS', message: 'Use a tool.' },
+        };
+        vi.mocked(voiceCallApi.voiceToolCall).mockResolvedValue(invalid);
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', { extra: true });
+        expect(await screen.findByText('Offer search: refused')).toBeTruthy();
+        await waitFor(() => expect(sentToolResponse(socket)).toEqual(invalid));
+    });
+
+    it.each([410, 404] as const)('ends the call with a clear line when a tool call gets %i', async status => {
+        vi.mocked(voiceCallApi.voiceToolCall).mockRejectedValue(sessionGone(status));
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        toolCall(socket, 'call-1', 'find_offers', {});
+        expect(await screen.findByText(sessionEndedText)).toBeTruthy();
+        expectMicrophoneReleased(socket);
+        expect(screen.getByRole('button', { name: startText })).toBeTruthy();
+        // The backend no longer accepts the session: no turn post that must fail.
+        expect(voiceCallApi.voiceTurn).not.toHaveBeenCalled();
+        expect(screen.queryByText('A call turn was not saved in the conversation history.')).toBeNull();
+    });
+
+    it.each([410, 404] as const)('ends the call with a clear line when a voice turn gets %i', async status => {
+        vi.mocked(voiceCallApi.voiceTurn).mockRejectedValue(sessionGone(status));
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        expect(await screen.findByText(sessionEndedText)).toBeTruthy();
+        expectMicrophoneReleased(socket);
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce();
+    });
+
+    it('does not post a turn without heard text, and sends its call IDs with the next turn', async () => {
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        said(socket, 'There are no offers.');
+        turnComplete(socket);
+        heard(socket, 'And in ARA?');
+        said(socket, 'None in ARA either.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1', heard: 'And in ARA?', said: 'None in ARA either.', callIds: ['call-1'],
+        });
+    });
+
+    it('does not run the second tool call of one message after a hang-up during the first', async () => {
+        const answerTool = holdNextToolCall();
+        show();
+        const socket = await startCall();
+        heard(socket, 'Offers and my orders?');
+        toolCalls(socket, [
+            { id: 'call-1', name: 'find_offers', args: {} },
+            { id: 'call-2', name: 'get_my_orders', args: {} },
+        ]);
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        await answerTool(offers);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce();
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1', heard: 'Offers and my orders?', said: '', callIds: ['call-1'],
+        });
+        expect(socket.sent.some(message => 'toolResponse' in (message as object))).toBe(false);
+        expect(screen.queryByText('Your orders: not available')).toBeNull();
     });
 
     it('opens the answer audio in the click that starts the call', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAgentApi } from '../features/agent/api/agentApi';
 import { createVoiceCallApi } from '../features/agent/api/voiceCallApi';
-import { draftIdFromToolResult, LIVE_API_ENDPOINT } from '../features/agent/api/voiceCallWire';
+import { draftIdFromToolResult, toolFailureResult } from '../features/agent/api/voiceCallWire';
 
 function apiAnswering(response: unknown) {
     const request = vi.fn(async (_path: string, _options?: RequestInit) => response);
@@ -29,15 +29,11 @@ describe('voice call routes', () => {
         });
     });
 
-    it('uses the Live API endpoint when the call session names none', async () => {
-        const { callApi } = apiAnswering({
-            session_id: 's1', token: 't', model: 'm', expires_at: 'e', max_seconds: 900,
-        });
-        expect((await callApi.voiceSession('c')).endpoint).toBe(LIVE_API_ENDPOINT);
-    });
-
     it('sends a tool call with the session and call IDs and keeps the result unchanged', async () => {
-        const result = { ok: false, provenance: 'LIVE', content: { error_code: 'X' }, truncated: false };
+        // The backend's answer to arguments that it does not accept: HTTP 200, not run.
+        const result = {
+            ok: false, provenance: null, content: { error_code: 'INVALID_ARGUMENTS', message: 'Use a tool.' },
+        };
         const { callApi, request } = apiAnswering(result);
         const answer = await callApi.voiceToolCall('c', {
             sessionId: 's1', callId: 'call-1', tool: 'find_offers', arguments: { market_product: 'B30' },
@@ -61,16 +57,29 @@ describe('voice call routes', () => {
         expect(saved).toEqual({ userSeq: 5, assistantSeq: 6 });
     });
 
-    it('reads the mode of each history row', async () => {
+    it('cuts each transcript to 4000 characters and sends at most 60 call IDs', async () => {
+        const { callApi, request } = apiAnswering({ user_seq: 5, assistant_seq: 6 });
+        // The backend counts characters (code points), not UTF-16 units: an emoji is one character.
+        const heard = '\u{1F50A}'.repeat(4_001);
+        const said = 'a'.repeat(5_000);
+        const callIds = Array.from({ length: 61 }, (_, index) => `call-${index}`);
+        await callApi.voiceTurn('c', { sessionId: 's1', heard, said, callIds });
+        const body = sentBody(request);
+        expect(Array.from(body.heard)).toHaveLength(4_000);
+        expect(body.said).toBe('a'.repeat(4_000));
+        expect(body.call_ids).toEqual(callIds.slice(0, 60));
+    });
+
+    it('reads the mode of each history row from its top-level field', async () => {
         const { agentApi } = apiAnswering({
             id: 'c', status: 'open', created_at: '', updated_at: '', drafts: [],
             messages: [
-                { role: 'user', seq: 1, created_at: '', content: { text: 'typed' } },
-                { role: 'user', seq: 2, created_at: '', content: { text: 'spoken', mode: 'call' } },
+                { role: 'user', seq: 1, created_at: '', mode: 'text', content: { text: 'typed' } },
+                { role: 'user', seq: 2, created_at: '', mode: 'call', content: { text: 'spoken' } },
                 {
-                    role: 'assistant', seq: 3, created_at: '',
+                    role: 'assistant', seq: 3, created_at: '', mode: 'call',
                     content: {
-                        reply: 'said', drafts: [], question: null, assistant_seq: 3, stopped: null, mode: 'call',
+                        reply: 'said', citations: [], drafts: [], question: null, assistant_seq: 3, stopped: null,
                     },
                 },
             ],
@@ -82,10 +91,20 @@ describe('voice call routes', () => {
 
 describe('draftIdFromToolResult', () => {
     it('finds the draft of a successful create_draft only', () => {
-        const created = { ok: true, provenance: 'USER_DATA', content: { id: 'd1' }, truncated: false };
+        const created = { ok: true, provenance: 'USER_DATA', content: { id: 'd1' } };
         expect(draftIdFromToolResult('create_draft', created)).toBe('d1');
         expect(draftIdFromToolResult('find_offers', created)).toBeNull();
         expect(draftIdFromToolResult('create_draft', { ...created, ok: false })).toBeNull();
         expect(draftIdFromToolResult('create_draft', { ...created, content: { id: 7 } })).toBeNull();
+    });
+});
+
+describe('toolFailureResult', () => {
+    it('has the shape of a backend tool result that ran on no data', () => {
+        expect(toolFailureResult('AGENT_BUSY')).toEqual({
+            ok: false,
+            provenance: null,
+            content: { error_code: 'AGENT_BUSY', message: expect.any(String) },
+        });
     });
 });
