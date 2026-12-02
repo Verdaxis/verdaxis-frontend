@@ -167,7 +167,8 @@ describe('DictateButton in the composer', () => {
         expect((await screen.findByRole('alert')).textContent)
             .toBe('Allow the microphone in the browser to dictate.');
         expect(FakeWebSocket.last.closeCalls).toEqual([1000]);
-        expect(field().readOnly).toBe(false);
+        // The field leaves read-only in an effect after the commit that shows the alert.
+        await waitFor(() => expect(field().readOnly).toBe(false));
     });
 
     it('shows the line for a missing microphone', async () => {
@@ -200,7 +201,8 @@ describe('DictateButton in the composer', () => {
             .toBe('Dictation stopped early. Check the text in the message field.');
         expect(fakes.track.stop).toHaveBeenCalledOnce();
         expect(field().value).toBe('Spore');
-        expect(field().readOnly).toBe(false);
+        // The field leaves read-only in an effect after the commit that shows the alert.
+        await waitFor(() => expect(field().readOnly).toBe(false));
     });
 
     it('stops the microphone and closes the session when the panel closes while listening', async () => {
