@@ -1,6 +1,8 @@
 // One voice call: a call session from the backend, a Live session, the microphone and the answer audio.
 // Each tool call of the model goes to the backend, which runs it on the shared tool layer, and the
 // result goes back into the session. After each turn the two transcripts go to the backend.
+// The backend gives a tool call to the turn that is open when the call arrives, so ended turns are
+// shown and stored in the order they started, and a tool call waits until the earlier turns are stored.
 // No tool and no route here places, changes or confirms an order: Confirm is a click on the draft card.
 import { ApiError } from '../../../services/api';
 import { AgentError } from '../api/agentTypes';
@@ -84,7 +86,7 @@ class TurnRecorder {
     private readonly callIds: string[] = [];
     private runningToolCount = 0;
     private spokeAfterLastTool = false;
-    private afterToolsAnswered: (() => void) | null = null;
+    private toolsAnsweredListeners: (() => void)[] = [];
 
     constructor(heard: HeardText = new HeardText()) {
         this.heardBeforeAnswer = heard;
@@ -110,7 +112,7 @@ class TurnRecorder {
         this.tools.push(row);
         if (answeredByBackend) this.callIds.push(row.callId);
         this.runningToolCount -= 1;
-        if (this.runningToolCount === 0) this.runAfterToolsAnswered();
+        if (this.runningToolCount === 0) this.notifyToolsAnswered();
     }
 
     /** Takes the speech that interrupted the model, for the next turn. */
@@ -120,10 +122,10 @@ class TurnRecorder {
         return interrupting;
     }
 
-    /** Runs `callback` when no tool call of this turn runs: at once, or when the last one is answered. */
-    whenToolsAnswered(callback: () => void) {
-        if (this.runningToolCount === 0) callback();
-        else this.afterToolsAnswered = callback;
+    /** Resolves when no tool call of this turn runs: at once, or when the last one is answered. */
+    toolsAnswered(): Promise<void> {
+        if (this.runningToolCount === 0) return Promise.resolve();
+        return new Promise(resolve => this.toolsAnsweredListeners.push(resolve));
     }
 
     get hasSpeech() {
@@ -163,10 +165,10 @@ class TurnRecorder {
         return `${this.heardBeforeAnswer.text()}${this.heardDuringAnswer.text()}`.trim();
     }
 
-    private runAfterToolsAnswered() {
-        const callback = this.afterToolsAnswered;
-        this.afterToolsAnswered = null;
-        callback?.();
+    private notifyToolsAnswered() {
+        const listeners = this.toolsAnsweredListeners;
+        this.toolsAnsweredListeners = [];
+        for (const listener of listeners) listener();
     }
 }
 
@@ -226,6 +228,10 @@ interface Attempt {
     unstoredCallIds: string[];
     /** The backend refused the session with 410 or 404: it stores nothing more of this call. */
     sessionGone: boolean;
+    /** Ended turns in start order: each is shown when the turns before it are shown and its tools answered. */
+    closing: Promise<void>;
+    /** Turn posts, one after the other in the order the turns were shown. Never rejects. */
+    storing: Promise<void>;
 }
 
 export class VoiceCall {
@@ -280,7 +286,7 @@ export class VoiceCall {
         if (!attempt) return;
         this.attempt = null;
         this.releaseResources(attempt);
-        this.closeTurnWhenToolsAnswered(attempt, attempt.turn);
+        this.queueTurnClose(attempt, attempt.turn);
     }
 
     private beginAttempt(): Attempt {
@@ -294,6 +300,8 @@ export class VoiceCall {
             turn: new TurnRecorder(),
             unstoredCallIds: [],
             sessionGone: false,
+            closing: Promise.resolve(),
+            storing: Promise.resolve(),
         };
         this.attempt = attempt;
         this.listener.onProblem(null);
@@ -337,6 +345,7 @@ export class VoiceCall {
     private async runTool(attempt: Attempt, call: LiveToolCall): Promise<unknown> {
         const turn = attempt.turn;
         turn.startTool();
+        await this.earlierTurnsStored(attempt);
         const request = {
             sessionId: attempt.session?.sessionId ?? '',
             callId: call.id,
@@ -397,21 +406,36 @@ export class VoiceCall {
         const turn = attempt.turn;
         attempt.turn = new TurnRecorder(nextHeard);
         this.listener.onTurn(attempt.turn.view());
-        this.closeTurnWhenToolsAnswered(attempt, turn);
+        this.queueTurnClose(attempt, turn);
     }
 
-    /** Shows and stores an ended turn once its tool calls are answered, so that it holds their results. */
-    private closeTurnWhenToolsAnswered(attempt: Attempt, turn: TurnRecorder) {
-        turn.whenToolsAnswered(() => this.closeTurn(attempt, turn));
+    /**
+     * Shows and stores an ended turn after the turns that started before it, and once its own tool
+     * calls are answered, so that it holds their results.
+     */
+    private queueTurnClose(attempt: Attempt, turn: TurnRecorder) {
+        const earlierTurnsClosed = attempt.closing;
+        attempt.closing = earlierTurnsClosed
+            .then(() => turn.toolsAnswered())
+            .then(() => this.closeTurn(attempt, turn));
+    }
+
+    /**
+     * Resolves when every turn that ended before now is shown and its post is answered. A tool call
+     * of the current turn waits for this, so the backend gives it to the current turn.
+     */
+    private async earlierTurnsStored(attempt: Attempt) {
+        await attempt.closing;
+        await attempt.storing;
     }
 
     private closeTurn(attempt: Attempt, turn: TurnRecorder) {
         if (turn.isEmpty) return;
         if (!this.disposed) this.listener.onTurnEnded(turn.view());
-        this.saveTurn(attempt, turn);
+        attempt.storing = attempt.storing.then(() => this.saveTurn(attempt, turn));
     }
 
-    private saveTurn(attempt: Attempt, turn: TurnRecorder) {
+    private async saveTurn(attempt: Attempt, turn: TurnRecorder) {
         const conversationId = attempt.conversationId;
         const session = attempt.session;
         if (!conversationId || !session || attempt.sessionGone) return;
@@ -420,7 +444,11 @@ export class VoiceCall {
             return;
         }
         const request = turn.request(session.sessionId, attempt.unstoredCallIds.splice(0));
-        this.api.voiceTurn(conversationId, request).catch(error => this.receiveTurnNotSaved(attempt, error));
+        try {
+            await this.api.voiceTurn(conversationId, request);
+        } catch (error) {
+            this.receiveTurnNotSaved(attempt, error);
+        }
     }
 
     private receiveTurnNotSaved(attempt: Attempt, error: unknown) {
