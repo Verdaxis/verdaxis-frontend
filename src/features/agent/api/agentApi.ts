@@ -1,5 +1,6 @@
 import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
+import type { AgentTranscriptionToken, WireAgentTranscriptionToken } from './agentTypes';
 import type { AgentDraftConfirmation, WireAgentDraftConfirmation } from './agentTypes';
 
 interface WireConversation {
@@ -58,6 +59,7 @@ interface AgentApiEffects {
 }
 // The turn deadline is 90 s; allow time for backend cleanup and the response.
 const turnTimeoutMs = 120_000;
+const transcriptionTokensPath = '/agent/voice/transcription-tokens';
 
 export function createAgentApi(request: Request, effects: AgentApiEffects) {
     return {
@@ -85,6 +87,12 @@ export function createAgentApi(request: Request, effects: AgentApiEffects) {
         },
         async discardDraft(id: string) {
             return mapAgentDraft(await request<WireAgentDraft>(`${draftPath(id)}/discard`, { method: 'POST' }));
+        },
+        // Dictation: one token for each press of the microphone button.
+        async transcriptionToken(): Promise<AgentTranscriptionToken> {
+            const options = { method: 'POST', body: '{}' };
+            const row = await request<WireAgentTranscriptionToken>(transcriptionTokensPath, options);
+            return { token: row.token, model: row.model, endpoint: row.endpoint, expiresAt: row.expires_at };
         },
         // Only the user's click calls this. The backend places one order per draft, also for a second click.
         async confirmDraft(id: string): Promise<AgentDraftConfirmation> {

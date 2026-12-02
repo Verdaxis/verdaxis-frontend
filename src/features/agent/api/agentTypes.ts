@@ -79,6 +79,21 @@ export interface WireAgentDraft extends WireAgentDraftSummary {
     source_text: string;
 }
 
+// Dictation (plan task D4a.2): a one-use token for the Gemini Live transcription model.
+export interface AgentTranscriptionToken {
+    token: string;
+    model: string;
+    /** The `wss:` URL of the Live API method that accepts the token. */
+    endpoint: string;
+    expiresAt: string;
+}
+export interface WireAgentTranscriptionToken {
+    token: string;
+    model: string;
+    endpoint: string;
+    expires_at: string;
+}
+
 // Draft confirmation: the refusal codes of POST /agent/drafts/{id}/confirm.
 export const draftRefusalCodes = [
     'DRAFT_NOT_OPEN',
