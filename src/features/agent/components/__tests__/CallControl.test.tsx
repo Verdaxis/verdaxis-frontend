@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../AgentPanel';
 import { api } from '../../../../services/api';
-import type { AgentDraft } from '../../api/agentTypes';
+import { AgentError, type AgentDraft } from '../../api/agentTypes';
 import type { VoiceCallSession, VoiceToolResult } from '../../api/voiceCallWire';
 import { voiceCallApi } from '../../api/voiceCallApi';
 import { pcmToBase64 } from '../../voice/liveSession';
@@ -113,6 +113,33 @@ function answerAudio(socket: FakeWebSocket) {
     receive(socket, { serverContent: { modelTurn: { parts: [{ inlineData }] } } });
 }
 
+function interrupted(socket: FakeWebSocket) {
+    receive(socket, { serverContent: { interrupted: true } });
+}
+
+/** The next tool call waits until the test answers it. */
+function holdNextToolCall() {
+    let answer: (result: VoiceToolResult) => void = () => undefined;
+    const pending = new Promise<VoiceToolResult>(resolve => {
+        answer = resolve;
+    });
+    vi.mocked(voiceCallApi.voiceToolCall).mockReturnValueOnce(pending);
+    return async (result: VoiceToolResult) => {
+        await act(async () => answer(result));
+    };
+}
+
+const createdDraft: VoiceToolResult = {
+    ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' }, truncated: false,
+};
+
+function sentToolResponse(socket: FakeWebSocket) {
+    const message = socket.sent.find(sent => 'toolResponse' in (sent as object)) as {
+        toolResponse: { functionResponses: { response: { ok: boolean; content: { error_code: string } } }[] };
+    } | undefined;
+    return message?.toolResponse.functionResponses[0].response;
+}
+
 function expectMicrophoneReleased(socket: FakeWebSocket) {
     expect(fakes.track.stop).toHaveBeenCalledOnce();
     expect(socket.closeCalls).toEqual([1000]);
@@ -208,6 +235,83 @@ describe('Call control', () => {
         turnComplete(socket);
         await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
         expect(api.agent.confirmDraft).not.toHaveBeenCalled();
+    });
+
+    it('keeps a tool result in its turn when the turn end comes while the tool runs', async () => {
+        const answerTool = holdNextToolCall();
+        show();
+        const socket = await startCall();
+        heard(socket, 'Bid 921 tonnes of B30 at 990');
+        said(socket, 'Sure, let me draft that.');
+        toolCall(socket, 'call-2', 'create_draft', { quantity_mt: '921' });
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        turnComplete(socket);
+        await answerTool(createdDraft);
+        expect(await screen.findByText('Draft bid: not on the order book')).toBeTruthy();
+        said(socket, ' Check the card and click Confirm.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1',
+            heard: 'Bid 921 tonnes of B30 at 990',
+            said: 'Sure, let me draft that. Check the card and click Confirm.',
+            callIds: ['call-2'],
+        });
+    });
+
+    it('stores a tool call that still runs at hang-up with its turn, and shows its draft', async () => {
+        const answerTool = holdNextToolCall();
+        show();
+        const socket = await startCall();
+        heard(socket, 'Bid 921 tonnes of B30 at 990');
+        toolCall(socket, 'call-2', 'create_draft', { quantity_mt: '921' });
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        await answerTool(createdDraft);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1', heard: 'Bid 921 tonnes of B30 at 990', said: '', callIds: ['call-2'],
+        });
+        const log = screen.getByRole('log');
+        expect(await within(log).findByText('Draft bid: not on the order book')).toBeTruthy();
+    });
+
+    it('starts the next turn with the speech that interrupted the model', async () => {
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30?');
+        said(socket, 'The cheapest offer');
+        heard(socket, 'And in ARA?');
+        interrupted(socket);
+        said(socket, 'There are no offers in ARA.');
+        turnComplete(socket);
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledTimes(2));
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(1, 'c', {
+            sessionId: 's1', heard: 'Cheapest B30?', said: 'The cheapest offer', callIds: [],
+        });
+        expect(voiceCallApi.voiceTurn).toHaveBeenNthCalledWith(2, 'c', {
+            sessionId: 's1', heard: 'And in ARA?', said: 'There are no offers in ARA.', callIds: [],
+        });
+    });
+
+    it('tells the model and the user that the turn reached its tool limit', async () => {
+        const limit = new AgentError('rate_limited', undefined, 'AGENT_VOICE_TOOL_LIMIT');
+        vi.mocked(voiceCallApi.voiceToolCall).mockRejectedValue(limit);
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-7', 'find_offers', {});
+        await waitFor(() => expect(sentToolResponse(socket)).toBeDefined());
+        expect(sentToolResponse(socket)?.ok).toBe(false);
+        expect(sentToolResponse(socket)?.content.error_code).toBe('AGENT_VOICE_TOOL_LIMIT');
+        expect(await screen.findByText('Offer search: not run, this turn reached its tool limit')).toBeTruthy();
+    });
+
+    it('opens the answer audio in the click that starts the call', async () => {
+        show();
+        const button = await screen.findByRole('button', { name: startText });
+        fireEvent.click(button);
+        // No await since the click: a browser starts audio only in a user action.
+        expect(FakeAudioContext.output()).toBeDefined();
     });
 
     it('ends the call at 900 seconds and releases the microphone', async () => {
