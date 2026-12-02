@@ -81,6 +81,16 @@ it.each([
     await expect(api.agent.sendMessage('c', { text: 'hello' })).rejects.toMatchObject(kind === 'rate_limited' ? { kind, retryAfterSeconds: 42 } : { kind });
 });
 
+it('keeps the Retry-After and the code of a busy refusal', async () => {
+    mockResponse({ detail: { code: 'AGENT_BUSY' } }, 503, { 'Retry-After': '5' });
+    const turn = { sessionId: 's', heard: 'Cheapest B30?', said: 'None.', callIds: [] };
+    await expect(voiceCallApi.voiceTurn('c', turn)).rejects.toMatchObject({
+        kind: 'busy',
+        retryAfterSeconds: 5,
+        code: 'AGENT_BUSY',
+    });
+});
+
 it('keeps the backend code of a refused voice tool call', async () => {
     mockResponse({ detail: { code: 'AGENT_VOICE_TOOL_LIMIT' } }, 429);
     const call = { sessionId: 's', callId: 'call-7', tool: 'find_offers', arguments: {} };
