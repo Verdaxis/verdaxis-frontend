@@ -1,7 +1,6 @@
-// React state for one voice call at a time. The call code loads on the first start, so that the
-// voice code is not part of the first load of the panel.
+// React state for one voice call at a time. The call code and the call routes load on the first
+// start, so that they are not part of the first load of the panel or of any page.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../../../services/api';
 import { EMPTY_CALL_TURN, type CallTurn } from '../voice/callTurn';
 import type { CallEndReason, CallProblem, CallState, VoiceCall } from '../voice/voiceCall';
 
@@ -49,8 +48,11 @@ export function useVoiceCall({ ensureConversation, onTurnEnded }: VoiceCallOptio
     }, []);
 
     const createCall = useCallback(async () => {
-        const { VoiceCall } = await import('../voice/voiceCall');
-        return new VoiceCall(api.agent, () => latest.current.ensureConversation(), {
+        const [{ VoiceCall }, { voiceCallApi }] = await Promise.all([
+            import('../voice/voiceCall'),
+            import('../api/voiceCallApi'),
+        ]);
+        return new VoiceCall(voiceCallApi, () => latest.current.ensureConversation(), {
             onState(next, reason) {
                 setState(next);
                 setEndReason(reason);

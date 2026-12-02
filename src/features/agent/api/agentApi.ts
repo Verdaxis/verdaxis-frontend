@@ -2,19 +2,7 @@ import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
 import type { AgentTranscriptionToken, WireAgentTranscriptionToken } from './agentTypes';
 import type { AgentDraftConfirmation, WireAgentDraftConfirmation } from './agentTypes';
-import {
-    mapVoiceCallSession,
-    mapVoiceTurnSaved,
-    messageMode,
-    voiceToolCallBody,
-    voiceTurnBody,
-    type VoiceToolCallRequest,
-    type VoiceToolResult,
-    type VoiceTurnRequest,
-    type WireModeContent,
-    type WireVoiceCallSession,
-    type WireVoiceTurnSaved,
-} from './voiceCallWire';
+import { messageMode, type WireModeContent } from './voiceCallWire';
 
 interface WireConversation {
     id: string;
@@ -64,7 +52,7 @@ function validText(value: string, max: number): boolean {
 const conversations = '/agent/conversations';
 const conversationPath = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
 const draftPath = (id: string) => `/agent/drafts/${encodeURIComponent(id)}`;
-type Request = <T>(path: string, options?: RequestInit, timeoutMs?: number) => Promise<T>;
+export type AgentRequest = <T>(path: string, options?: RequestInit, timeoutMs?: number) => Promise<T>;
 /** Effects of agent routes outside the assistant. */
 interface AgentApiEffects {
     /** A confirm placed a live order: refresh the reads that an order placement changes. */
@@ -73,11 +61,8 @@ interface AgentApiEffects {
 // The turn deadline is 90 s; allow time for backend cleanup and the response.
 const turnTimeoutMs = 120_000;
 const transcriptionTokensPath = '/agent/voice/transcription-tokens';
-const voiceSessionsPath = (id: string) => `${conversationPath(id)}/voice-sessions`;
-const voiceToolCallsPath = (id: string) => `${conversationPath(id)}/voice-tool-calls`;
-const voiceTurnsPath = (id: string) => `${conversationPath(id)}/voice-turns`;
 
-export function createAgentApi(request: Request, effects: AgentApiEffects) {
+export function createAgentApi(request: AgentRequest, effects: AgentApiEffects) {
     return {
         async createConversation(): Promise<AgentConversation> {
             return mapConversation(await request<WireConversation>(conversations, { method: 'POST', body: '{}' }));
@@ -109,19 +94,6 @@ export function createAgentApi(request: Request, effects: AgentApiEffects) {
             const options = { method: 'POST', body: '{}' };
             const row = await request<WireAgentTranscriptionToken>(transcriptionTokensPath, options);
             return { token: row.token, model: row.model, endpoint: row.endpoint, expiresAt: row.expires_at };
-        },
-        // Call mode: one session for each call, then the model's tool calls and one post for each turn.
-        async voiceSession(conversationId: string) {
-            const options = { method: 'POST', body: '{}' };
-            return mapVoiceCallSession(await request<WireVoiceCallSession>(voiceSessionsPath(conversationId), options));
-        },
-        async voiceToolCall(conversationId: string, call: VoiceToolCallRequest): Promise<VoiceToolResult> {
-            const options = { method: 'POST', body: JSON.stringify(voiceToolCallBody(call)) };
-            return request<VoiceToolResult>(voiceToolCallsPath(conversationId), options);
-        },
-        async voiceTurn(conversationId: string, turn: VoiceTurnRequest) {
-            const options = { method: 'POST', body: JSON.stringify(voiceTurnBody(turn)) };
-            return mapVoiceTurnSaved(await request<WireVoiceTurnSaved>(voiceTurnsPath(conversationId), options));
         },
         // Only the user's click calls this. The backend places one order per draft, also for a second click.
         async confirmDraft(id: string): Promise<AgentDraftConfirmation> {

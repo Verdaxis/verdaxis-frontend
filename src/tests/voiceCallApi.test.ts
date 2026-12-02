@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAgentApi } from '../features/agent/api/agentApi';
+import { createVoiceCallApi } from '../features/agent/api/voiceCallApi';
 import { draftIdFromToolResult, LIVE_API_ENDPOINT } from '../features/agent/api/voiceCallWire';
 
 function apiAnswering(response: unknown) {
     const request = vi.fn(async (_path: string, _options?: RequestInit) => response);
     const agentApi = createAgentApi(request as never, { orderPlaced: vi.fn() });
-    return { agentApi, request };
+    const callApi = createVoiceCallApi(request as never);
+    return { agentApi, callApi, request };
 }
 
 function sentBody(request: ReturnType<typeof apiAnswering>['request']) {
@@ -14,11 +16,11 @@ function sentBody(request: ReturnType<typeof apiAnswering>['request']) {
 
 describe('voice call routes', () => {
     it('asks for a call session of the conversation and maps the answer', async () => {
-        const { agentApi, request } = apiAnswering({
+        const { callApi, request } = apiAnswering({
             session_id: 's1', token: 'auth_tokens/t', model: 'gemini-3.8-live',
             expires_at: '2026-12-01T05:00:00Z', max_seconds: 900, endpoint: 'wss://live.example.test/ws',
         });
-        const session = await agentApi.voiceSession('c 1');
+        const session = await callApi.voiceSession('c 1');
         expect(request.mock.calls[0][0]).toBe('/agent/conversations/c%201/voice-sessions');
         expect(request.mock.calls[0][1]?.method).toBe('POST');
         expect(session).toEqual({
@@ -28,16 +30,16 @@ describe('voice call routes', () => {
     });
 
     it('uses the Live API endpoint when the call session names none', async () => {
-        const { agentApi } = apiAnswering({
+        const { callApi } = apiAnswering({
             session_id: 's1', token: 't', model: 'm', expires_at: 'e', max_seconds: 900,
         });
-        expect((await agentApi.voiceSession('c')).endpoint).toBe(LIVE_API_ENDPOINT);
+        expect((await callApi.voiceSession('c')).endpoint).toBe(LIVE_API_ENDPOINT);
     });
 
     it('sends a tool call with the session and call IDs and keeps the result unchanged', async () => {
         const result = { ok: false, provenance: 'LIVE', content: { error_code: 'X' }, truncated: false };
-        const { agentApi, request } = apiAnswering(result);
-        const answer = await agentApi.voiceToolCall('c', {
+        const { callApi, request } = apiAnswering(result);
+        const answer = await callApi.voiceToolCall('c', {
             sessionId: 's1', callId: 'call-1', tool: 'find_offers', arguments: { market_product: 'B30' },
         });
         expect(request.mock.calls[0][0]).toBe('/agent/conversations/c/voice-tool-calls');
@@ -48,8 +50,8 @@ describe('voice call routes', () => {
     });
 
     it('posts a voice turn with both transcripts and the call IDs', async () => {
-        const { agentApi, request } = apiAnswering({ user_seq: 5, assistant_seq: 6 });
-        const saved = await agentApi.voiceTurn('c', {
+        const { callApi, request } = apiAnswering({ user_seq: 5, assistant_seq: 6 });
+        const saved = await callApi.voiceTurn('c', {
             sessionId: 's1', heard: 'what matched', said: 'Nothing matched.', callIds: ['call-1'],
         });
         expect(request.mock.calls[0][0]).toBe('/agent/conversations/c/voice-turns');

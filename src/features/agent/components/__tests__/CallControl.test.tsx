@@ -6,6 +6,7 @@ import { AgentPanel } from '../AgentPanel';
 import { api } from '../../../../services/api';
 import type { AgentDraft } from '../../api/agentTypes';
 import type { VoiceCallSession, VoiceToolResult } from '../../api/voiceCallWire';
+import { voiceCallApi } from '../../api/voiceCallApi';
 import { pcmToBase64 } from '../../voice/liveSession';
 import { loadNamespace } from '../../../../i18n';
 import {
@@ -50,9 +51,9 @@ beforeEach(async () => {
     vi.spyOn(api.agent, 'history').mockResolvedValue({ ...conversation, messages: [], drafts: [] });
     vi.spyOn(api.agent, 'createConversation').mockResolvedValue(conversation);
     vi.spyOn(api.agent, 'transcriptionToken').mockImplementation(() => new Promise(() => {}));
-    vi.spyOn(api.agent, 'voiceSession').mockResolvedValue(callSession);
-    vi.spyOn(api.agent, 'voiceToolCall').mockResolvedValue(offers);
-    vi.spyOn(api.agent, 'voiceTurn').mockResolvedValue({ userSeq: 3, assistantSeq: 4 });
+    vi.spyOn(voiceCallApi, 'voiceSession').mockResolvedValue(callSession);
+    vi.spyOn(voiceCallApi, 'voiceToolCall').mockResolvedValue(offers);
+    vi.spyOn(voiceCallApi, 'voiceTurn').mockResolvedValue({ userSeq: 3, assistantSeq: 4 });
     vi.spyOn(api.agent, 'draft').mockResolvedValue(draft);
     vi.spyOn(api.agent, 'confirmDraft');
     vi.spyOn(api.orderbook, 'myOrders').mockResolvedValue([]);
@@ -129,7 +130,7 @@ describe('Call control', () => {
     it('opens the Live session with the token of the call session and sends the microphone audio', async () => {
         show();
         const socket = await startCall();
-        expect(api.agent.voiceSession).toHaveBeenCalledExactlyOnceWith('c');
+        expect(voiceCallApi.voiceSession).toHaveBeenCalledExactlyOnceWith('c');
         expect(new URL(socket.url).searchParams.get('access_token')).toBe(callSession.token);
         expect(fakes.getUserMedia).toHaveBeenCalledOnce();
     });
@@ -138,8 +139,8 @@ describe('Call control', () => {
         show();
         const socket = await startCall();
         toolCall(socket, 'call-1', 'find_offers', { market_product: 'B30' });
-        await waitFor(() => expect(api.agent.voiceToolCall).toHaveBeenCalledOnce());
-        expect(api.agent.voiceToolCall).toHaveBeenCalledWith('c', {
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceToolCall).toHaveBeenCalledWith('c', {
             sessionId: 's1', callId: 'call-1', tool: 'find_offers', arguments: { market_product: 'B30' },
         });
         const response = { id: 'call-1', name: 'find_offers', response: offers };
@@ -148,7 +149,7 @@ describe('Call control', () => {
     });
 
     it('tells the model that a refused tool call failed, and shows the refusal', async () => {
-        vi.mocked(api.agent.voiceToolCall).mockRejectedValue(new Error('429'));
+        vi.mocked(voiceCallApi.voiceToolCall).mockRejectedValue(new Error('429'));
         show();
         const socket = await startCall();
         toolCall(socket, 'call-1', 'find_offers', {});
@@ -167,14 +168,14 @@ describe('Call control', () => {
         heard(socket, ' in ARA?');
         expect(screen.getByText('Cheapest B30 in ARA?')).toBeTruthy();
         toolCall(socket, 'call-1', 'find_offers', { market_product: 'B30' });
-        await waitFor(() => expect(api.agent.voiceToolCall).toHaveBeenCalledOnce());
+        await waitFor(() => expect(voiceCallApi.voiceToolCall).toHaveBeenCalledOnce());
         // The turn end that closes a tool call comes before the spoken answer: no voice turn yet.
         turnComplete(socket);
         said(socket, 'There are no offers');
         said(socket, ' in ARA.');
         turnComplete(socket);
-        await waitFor(() => expect(api.agent.voiceTurn).toHaveBeenCalledOnce());
-        expect(api.agent.voiceTurn).toHaveBeenCalledWith('c', {
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
             sessionId: 's1', heard: 'Cheapest B30 in ARA?', said: 'There are no offers in ARA.', callIds: ['call-1'],
         });
         const log = screen.getByRole('log');
@@ -196,7 +197,7 @@ describe('Call control', () => {
 
     it('shows a draft from create_draft as the normal draft card, which only a click confirms', async () => {
         const created = { ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' }, truncated: false };
-        vi.mocked(api.agent.voiceToolCall).mockResolvedValue(created);
+        vi.mocked(voiceCallApi.voiceToolCall).mockResolvedValue(created);
         show();
         const socket = await startCall();
         heard(socket, 'Bid 921 tonnes of Spore ethanol at 990');
@@ -205,7 +206,7 @@ describe('Call control', () => {
         expect(screen.getByRole('button', { name: 'Confirm' })).toBeTruthy();
         said(socket, 'Check the card and click Confirm.');
         turnComplete(socket);
-        await waitFor(() => expect(api.agent.voiceTurn).toHaveBeenCalledOnce());
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
         expect(api.agent.confirmDraft).not.toHaveBeenCalled();
     });
 
@@ -229,8 +230,8 @@ describe('Call control', () => {
         heard(socket, 'What has matched this week?');
         fireEvent.click(screen.getByRole('button', { name: endText }));
         expectMicrophoneReleased(socket);
-        await waitFor(() => expect(api.agent.voiceTurn).toHaveBeenCalledOnce());
-        expect(api.agent.voiceTurn).toHaveBeenCalledWith('c', {
+        await waitFor(() => expect(voiceCallApi.voiceTurn).toHaveBeenCalledOnce());
+        expect(voiceCallApi.voiceTurn).toHaveBeenCalledWith('c', {
             sessionId: 's1', heard: 'What has matched this week?', said: '', callIds: [],
         });
         expect(screen.getByRole('button', { name: startText })).toBeTruthy();

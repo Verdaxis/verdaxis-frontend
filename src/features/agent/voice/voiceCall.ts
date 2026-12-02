@@ -8,11 +8,10 @@ import {
     errorCodeFromToolResult,
     toolFailureResult,
     type VoiceCallSession,
-    type VoiceToolCallRequest,
     type VoiceToolResult,
     type VoiceTurnRequest,
-    type VoiceTurnSaved,
 } from '../api/voiceCallWire';
+import type { VoiceCallApi } from '../api/voiceCallApi';
 import { openLiveSession, type LiveCloseReason, type LiveSession, type LiveToolCall } from './liveSession';
 import { PcmCaptureError, startPcmCapture, type PcmCapture, type PcmCaptureErrorKind } from './pcmCapture';
 import { createPcmPlayer, type PcmPlayer } from './pcmPlayer';
@@ -31,12 +30,6 @@ export type CallProblemKind = PcmCaptureErrorKind | 'unavailable' | 'rate_limite
 export interface CallProblem {
     kind: CallProblemKind;
     retryAfterSeconds?: number;
-}
-
-export interface VoiceCallApi {
-    voiceSession(conversationId: string): Promise<VoiceCallSession>;
-    voiceToolCall(conversationId: string, call: VoiceToolCallRequest): Promise<VoiceToolResult>;
-    voiceTurn(conversationId: string, turn: VoiceTurnRequest): Promise<VoiceTurnSaved>;
 }
 
 export interface VoiceCallListener {
