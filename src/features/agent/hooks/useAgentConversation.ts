@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../../services/api';
 import { AgentError, type AgentHistory, type AgentMessageInput, type AgentTurn } from '../api/agentTypes';
 import type { AgentMessageMode } from '../api/voiceCallWire';
-import { draftIdsOf, type CallToolRow, type CallTurn } from '../voice/callTurn';
+import { draftIdsOf, userTextOf, type CallToolRow, type CallTurn } from '../voice/callTurn';
 
 interface AssistantRow {
     role: 'assistant';
@@ -21,7 +21,8 @@ export type AgentRow =
 /** The two messages of an ended call turn, as the history will show them. */
 function callTurnRows(turn: CallTurn): AgentRow[] {
     const rows: AgentRow[] = [];
-    if (turn.heard !== '') rows.push({ role: 'user', text: turn.heard, mode: 'call' });
+    const userText = userTextOf(turn);
+    if (userText !== null) rows.push({ role: 'user', text: userText, mode: 'call' });
     if (turn.said === '' && turn.tools.length === 0) return rows;
     const draftIds = draftIdsOf(turn.tools);
     // The stored sequence number is not needed on the screen; the next history load gives it.

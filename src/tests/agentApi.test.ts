@@ -83,7 +83,8 @@ it.each([
 
 it('keeps the Retry-After and the code of a busy refusal', async () => {
     mockResponse({ detail: { code: 'AGENT_BUSY' } }, 503, { 'Retry-After': '5' });
-    const turn = { sessionId: 's', heard: 'Cheapest B30?', said: 'None.', callIds: [] };
+    const clientTurnId = '6f1c2a9e-4b7d-4e2a-9c3f-0a1b2c3d4e5f';
+    const turn = { sessionId: 's', heard: 'Cheapest B30?', said: 'None.', callIds: [], clientTurnId };
     await expect(voiceCallApi.voiceTurn('c', turn)).rejects.toMatchObject({
         kind: 'busy',
         retryAfterSeconds: 5,
