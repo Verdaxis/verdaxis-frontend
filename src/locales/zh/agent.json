@@ -50,7 +50,6 @@
     "discardTitle": "丢弃这份草稿？",
     "discardMessage": "这份草稿将被标记为已丢弃。",
     "discardError": "无法丢弃这份草稿。",
-    "later": "后续版本将支持使用通行密钥确认。",
     "loading": "正在加载草稿…",
     "loadError": "无法加载这份草稿。",
     "status": {
@@ -58,6 +57,30 @@
       "confirmed": "已确认",
       "rejected": "已丢弃",
       "expired": "已过期"
+    }
+  },
+  "confirm": {
+    "button": "确认",
+    "needsLimit": "请先添加限价",
+    "title": "下这笔订单？",
+    "liveOrder": "这将下一笔实盘订单。",
+    "place": "下单",
+    "total": "总价值（美元）",
+    "openOrderBID": "您在此市场已有一笔未成交买单：{{quantity}} 公吨，价格 {{price}}",
+    "openOrderASK": "您在此市场已有一笔未成交卖单：{{quantity}} 公吨，价格 {{price}}",
+    "placed": "订单已提交",
+    "viewOrder": "在我的订单中查看",
+    "refusal": {
+      "DRAFT_NOT_OPEN": "这份草稿已不再有效，无法下单。",
+      "DRAFT_NO_LIMIT_PRICE": "这份草稿没有限价，无法下单。",
+      "DRAFT_SIDE_NOT_SUPPORTED": "本版本只能确认买入草稿。",
+      "DRAFT_CHANGED": "草稿条款已更改。请让助手生成新的草稿。",
+      "DRAFT_DEMO_MARKET": "该市场只有演示数据，无法下单。",
+      "DRAFT_ORDER_MISMATCH": "这份草稿已有一笔条款不同的订单。未下新订单。",
+      "ORDER_REFUSED": "订单被拒绝：{{message}}",
+      "orderRefusedWithoutMessage": "订单被拒绝。",
+      "ORDER_UNAVAILABLE": "订单服务没有响应。请再次点击确认；这不会重复下单。",
+      "failed": "无法确认这份草稿。请再次点击确认；这不会重复下单。"
     }
   }
 }
