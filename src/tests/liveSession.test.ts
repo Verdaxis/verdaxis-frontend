@@ -175,6 +175,30 @@ describe('openLiveSession in a call', () => {
         ]);
     });
 
+    it('gives all tool calls of one message to the handler at once and sends the results in their order', async () => {
+        const answers: ((value: unknown) => void)[] = [];
+        const { call, socket } = openCall(() => new Promise(resolve => { answers.push(resolve); }));
+        const functionCalls = [
+            { id: 'call-1', name: 'list_markets', args: {} },
+            { id: 'call-2', name: 'find_offers', args: {} },
+        ];
+        socket.receive({ toolCall: { functionCalls } });
+        expect(call.onToolCall).toHaveBeenCalledTimes(2);
+        answers[1]({ ok: true, content: 'second' });
+        await settle();
+        expect(socket.sent).toHaveLength(1);
+        answers[0]({ ok: true, content: 'first' });
+        await settle();
+        expect(socket.sent.slice(1)).toEqual([
+            { toolResponse: { functionResponses: [
+                { id: 'call-1', name: 'list_markets', response: { ok: true, content: 'first' } },
+            ] } },
+            { toolResponse: { functionResponses: [
+                { id: 'call-2', name: 'find_offers', response: { ok: true, content: 'second' } },
+            ] } },
+        ]);
+    });
+
     it('sends no tool result after the session is closed', async () => {
         let finish!: (value: unknown) => void;
         const { session, socket } = openCall(() => new Promise(resolve => { finish = resolve; }));
