@@ -930,7 +930,11 @@ export const agentRequest: AgentRequest = async (path, options, timeoutMs) => {
             switch (cause.status) {
                 case 423: throw new AgentError('paused');
                 case 422: throw new AgentError('invalid');
-                case 503: throw new AgentError(cause.code === 'AGENT_BUSY' ? 'busy' : 'unavailable');
+                case 503:
+                    if (cause.code === 'AGENT_BUSY') {
+                        throw new AgentError('busy', cause.retryAfterSeconds ?? undefined, cause.code);
+                    }
+                    throw new AgentError('unavailable');
                 case 429:
                     // The daily budget response has no code or Retry-After on the wire.
                     if (cause.code === 'AGENT_DAILY_BUDGET_EXCEEDED' || (!cause.code && cause.message === 'Daily assistant limit reached.')) {

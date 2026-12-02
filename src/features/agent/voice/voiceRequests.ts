@@ -6,10 +6,16 @@ import { AgentError } from '../api/agentTypes';
 
 const TOO_MANY_VOICE_REQUESTS_CODE = 'AGENT_VOICE_TOO_MANY_REQUESTS';
 /** The backend's Retry-After for too many voice requests, used when the response has none. */
-const DEFAULT_RETRY_AFTER_SECONDS = 1;
+const DEFAULT_TOO_MANY_RETRY_AFTER_SECONDS = 1;
+/** The backend's Retry-After for a busy refusal, used when the response has none. */
+const DEFAULT_BUSY_RETRY_AFTER_SECONDS = 5;
 
-export function isTooManyVoiceRequests(error: unknown): boolean {
+function isTooManyVoiceRequests(error: unknown): boolean {
     return error instanceof AgentError && error.code === TOO_MANY_VOICE_REQUESTS_CODE;
+}
+
+function isBusy(error: unknown): boolean {
+    return error instanceof AgentError && error.kind === 'busy';
 }
 
 /**
@@ -20,9 +26,17 @@ export function isBackendRefusal(error: unknown): boolean {
     return error instanceof AgentError || error instanceof ApiError;
 }
 
-function retryDelayMilliseconds(error: unknown): number {
-    if (!isTooManyVoiceRequests(error)) return 0;
-    const seconds = (error as AgentError).retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS;
+/**
+ * A refusal that stored nothing and asks the client to try again later. Only these are sent again:
+ * the backend does not store a turn post idempotently, so a request with an unknown outcome is not.
+ */
+function isRetryableRefusal(error: unknown): error is AgentError {
+    return isTooManyVoiceRequests(error) || isBusy(error);
+}
+
+function retryDelayMilliseconds(error: AgentError): number {
+    const defaultSeconds = isBusy(error) ? DEFAULT_BUSY_RETRY_AFTER_SECONDS : DEFAULT_TOO_MANY_RETRY_AFTER_SECONDS;
+    const seconds = error.retryAfterSeconds ?? defaultSeconds;
     return seconds * 1000;
 }
 
@@ -31,15 +45,17 @@ function wait(milliseconds: number): Promise<void> {
 }
 
 /**
- * Sends a request, and sends it one time more when `canRetry` accepts the error of the first try.
- * A refusal for too many voice requests is sent again after its Retry-After wait.
+ * Sends a request, and sends it one time more after a retryable refusal and its Retry-After wait.
+ * `isStillWanted` is asked before and after the wait: the request is not sent again when the
+ * caller no longer takes its answer.
  */
-export async function sendWithOneRetry<T>(send: () => Promise<T>, canRetry: (error: unknown) => boolean) {
+export async function sendWithOneRetry<T>(send: () => Promise<T>, isStillWanted: () => boolean) {
     try {
         return await send();
     } catch (error) {
-        if (!canRetry(error)) throw error;
+        if (!isRetryableRefusal(error) || !isStillWanted()) throw error;
         await wait(retryDelayMilliseconds(error));
+        if (!isStillWanted()) throw error;
         return send();
     }
 }

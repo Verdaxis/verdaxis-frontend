@@ -23,7 +23,7 @@ import { PcmCaptureError, startPcmCapture, type PcmCapture, type PcmCaptureError
 import { createPcmPlayer, type PcmPlayer } from './pcmPlayer';
 import { openPlayerAudio } from './playerAudio';
 import { EMPTY_CALL_TURN, type CallToolRow, type CallTurn } from './callTurn';
-import { isBackendRefusal, isTooManyVoiceRequests, sendWithOneRetry } from './voiceRequests';
+import { isBackendRefusal, sendWithOneRetry } from './voiceRequests';
 
 export type { CallToolRow, CallTurn } from './callTurn';
 
@@ -384,9 +384,9 @@ export class VoiceCall {
             arguments: call.args,
         };
         const send = () => this.api.voiceToolCall(conversationId, request);
-        const canRetry = (error: unknown) => isTooManyVoiceRequests(error) && this.isActive(attempt);
+        const isStillWanted = () => this.isActive(attempt);
         try {
-            const result = await sendWithOneRetry(send, canRetry);
+            const result = await sendWithOneRetry(send, isStillWanted);
             this.addTool(attempt, turn, toolRow(call, result), true);
             return result;
         } catch (error) {
@@ -482,9 +482,10 @@ export class VoiceCall {
         }
         const request = turn.request(session.sessionId, attempt.unstoredCallIds.splice(0));
         const send = () => this.api.voiceTurn(conversationId, request);
-        const canRetry = (error: unknown) => !isSessionGoneCode(backendErrorCode(error));
+        // An ended call still stores its turns; only a session that the backend no longer accepts does not.
+        const isStillWanted = () => !attempt.sessionGone;
         try {
-            await sendWithOneRetry(send, canRetry);
+            await sendWithOneRetry(send, isStillWanted);
         } catch (error) {
             this.receiveTurnNotSaved(attempt, request.callIds, error);
         }
