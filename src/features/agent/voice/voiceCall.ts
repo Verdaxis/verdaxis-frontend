@@ -114,8 +114,12 @@ class TurnRecorder {
     addTool(row: CallToolRow, answeredByBackend: boolean) {
         this.tools.push(row);
         if (answeredByBackend) this.callIds.push(row.callId);
-        this.runningToolCount -= 1;
-        if (this.runningToolCount === 0) this.notifyToolsAnswered();
+        this.finishTool();
+    }
+
+    /** A tool call that was not sent: the call ended while it waited for the calls before it. */
+    dropTool() {
+        this.finishTool();
     }
 
     /** Takes the speech that interrupted the model, for the next turn. */
@@ -166,6 +170,11 @@ class TurnRecorder {
 
     private heard() {
         return `${this.heardBeforeAnswer.text()}${this.heardDuringAnswer.text()}`.trim();
+    }
+
+    private finishTool() {
+        this.runningToolCount -= 1;
+        if (this.runningToolCount === 0) this.notifyToolsAnswered();
     }
 
     private notifyToolsAnswered() {
@@ -362,6 +371,11 @@ export class VoiceCall {
 
     /** Sends one tool call to the backend and gives the answer for the model. Never rejects. */
     private async sendTool(attempt: Attempt, turn: TurnRecorder, call: LiveToolCall): Promise<unknown> {
+        // The call ended while this tool call waited: the session no longer takes its answer.
+        if (!this.isActive(attempt)) {
+            turn.dropTool();
+            return toolFailureResult(null);
+        }
         const conversationId = attempt.conversationId ?? '';
         const request = {
             sessionId: attempt.session?.sessionId ?? '',

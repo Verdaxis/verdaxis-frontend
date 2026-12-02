@@ -208,10 +208,12 @@ export function openLiveSession(config: LiveSessionConfig): LiveSession {
         if (content.generationComplete) config.onGenerationComplete?.();
         if (config.call) handleCallContent(config.call, content);
     }
-    // The calls of one message run in order, so that the backend sees them in the model's order.
+    // The handler gets all calls of one message at once and runs them in the model's order. The
+    // results go back in the same order.
     async function runToolCalls(call: LiveCallHandlers, toolCalls: LiveToolCall[]) {
-        for (const toolCall of toolCalls) {
-            const response = await call.onToolCall(toolCall).catch(() => FAILED_TOOL_RESPONSE);
+        const responses = toolCalls.map(toolCall => call.onToolCall(toolCall).catch(() => FAILED_TOOL_RESPONSE));
+        for (const [index, toolCall] of toolCalls.entries()) {
+            const response = await responses[index];
             if (finished) return;
             const functionResponse = { id: toolCall.id, name: toolCall.name, response };
             sendJson({ toolResponse: { functionResponses: [functionResponse] } });
