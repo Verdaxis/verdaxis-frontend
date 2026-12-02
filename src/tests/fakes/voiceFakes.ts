@@ -60,7 +60,9 @@ export class FakeAudioContext {
     close = vi.fn(async () => undefined);
     resume = vi.fn(async () => undefined);
     createMediaStreamSource = vi.fn(() => this.source);
-    createBuffer = vi.fn((channels: number, length: number, rate: number) => new FakeAudioBuffer(channels, length, rate));
+    createBuffer = vi.fn(
+        (channels: number, length: number, rate: number) => new FakeAudioBuffer(channels, length, rate),
+    );
     createBufferSource = vi.fn(() => {
         const source = new FakeBufferSource();
         this.bufferSources.push(source);
