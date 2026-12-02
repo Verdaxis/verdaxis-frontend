@@ -136,7 +136,7 @@ src/
     admin/OffboardingTrades.tsx     admin-only confirmed/delivered trade list and responsible-person reassignment
     market-support/                 acting banner and final order confirmation
     public/                         localized public shell and components
-  features/agent/components/         ability-gated buyer assistant panel below the Header; useAgentConversation resumes history and sends separate forwarded text. AgentMessageList renders scoped Query-backed draft cards and enables only the newest unanswered question
+  features/agent/components/         ability-gated buyer assistant panel below the Header; useAgentConversation resumes history and sends separate forwarded text. AgentMessageList renders scoped Query-backed draft cards and enables only the newest unanswered question. DraftCard confirms an open buyer draft through ConfirmDraftDialog (terms, total, open orders on the same market); the backend places at most one order per draft
   features/agent/api/                private buyer assistant client, conversation/draft types and scoped query keys
   features/marketplace/             Marketplace composition and unchanged presentation components; old component path is a re-export shim
     hooks/                          useMarketplaceSelection, useMarketplaceQueries, useTakeTrade, useCancelOrder

@@ -137,3 +137,15 @@ it.each(['list', 'history'])('recovers from a %s load failure without creating a
     expect(await screen.findByText('Recovered')).toBeTruthy();
     await typeMessage(); expect(api.agent.createConversation).not.toHaveBeenCalled();
 });
+
+it('keeps an older question read-only when the last stored message is a user message without text', async () => {
+    vi.mocked(api.agent.listConversations).mockResolvedValue([conversation]);
+    const question = { question: 'Which port?', options: ['Singapore'] };
+    vi.spyOn(api.agent, 'history').mockResolvedValue({ ...conversation, drafts: [], messages: [
+        { role: 'assistant', seq: 2, createdAt: '', content: { ...turn, question, drafts: [] } },
+        { role: 'user', seq: 3, createdAt: '', content: { text: null } },
+    ] });
+    show();
+    const option = await screen.findByRole<HTMLButtonElement>('button', { name: 'Singapore' });
+    expect(option.disabled).toBe(true);
+});

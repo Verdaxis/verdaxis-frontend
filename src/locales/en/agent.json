@@ -50,7 +50,6 @@
     "discardTitle": "Discard this draft?",
     "discardMessage": "This draft will be marked as discarded.",
     "discardError": "Could not discard this draft.",
-    "later": "Confirmation with a passkey comes in a later release.",
     "loading": "Loading draft…",
     "loadError": "Could not load this draft.",
     "status": {
@@ -73,5 +72,29 @@
     "rate_limited": "Too many dictations. Try again shortly.",
     "wait": "Too many dictations. Try again in {{seconds}} seconds.",
     "closed": "Dictation stopped early. Check the text in the message field."
+  },
+  "confirm": {
+    "button": "Confirm",
+    "needsLimit": "Add a limit price first",
+    "title": "Place this order?",
+    "liveOrder": "This places a live order.",
+    "place": "Place order",
+    "total": "Total value (USD)",
+    "openOrderBID": "You have an open bid here: {{quantity}} MT at {{price}}",
+    "openOrderASK": "You have an open offer here: {{quantity}} MT at {{price}}",
+    "placed": "Order placed",
+    "viewOrder": "View in My orders",
+    "refusal": {
+      "DRAFT_NOT_OPEN": "This draft is no longer open; an order is not possible.",
+      "DRAFT_NO_LIMIT_PRICE": "This draft has no limit price; an order is not possible.",
+      "DRAFT_SIDE_NOT_SUPPORTED": "Only a bid draft can be confirmed in this release.",
+      "DRAFT_CHANGED": "The draft terms have changed. Ask the assistant for a new draft.",
+      "DRAFT_DEMO_MARKET": "This market has demo data only; an order is not possible.",
+      "DRAFT_ORDER_MISMATCH": "An order for this draft exists with different terms. No new order was placed.",
+      "ORDER_REFUSED": "The order was refused: {{message}}",
+      "orderRefusedWithoutMessage": "The order was refused.",
+      "ORDER_UNAVAILABLE": "The order service did not answer. Click Confirm again; this cannot place a second order.",
+      "failed": "Could not confirm this draft. Click Confirm again; this cannot place a second order."
+    }
   }
 }

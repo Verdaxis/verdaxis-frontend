@@ -12,6 +12,8 @@ export interface AgentDraftSummary {
     status: 'draft' | 'confirmed' | 'rejected' | 'expired';
     createdAt: string;
     updatedAt: string;
+    /** The order that Confirm placed; null until the draft is confirmed. */
+    orderId: string | null;
 }
 export interface AgentDraft extends AgentDraftSummary {
     conversationId: string;
@@ -45,7 +47,11 @@ export interface AgentHistory extends AgentConversation {
     drafts: AgentDraftSummary[];
 }
 export class AgentError extends Error {
-    constructor(readonly kind: 'paused' | 'rate_limited' | 'daily_budget' | 'busy' | 'unavailable' | 'invalid', readonly retryAfterSeconds?: number) {
+    constructor(
+        readonly kind: 'paused' | 'rate_limited' | 'daily_budget' | 'busy' | 'unavailable' | 'invalid'
+            | 'draft_refused',
+        readonly retryAfterSeconds?: number,
+    ) {
         super(kind);
         this.name = 'AgentError';
     }
@@ -64,6 +70,8 @@ export interface WireAgentDraftSummary {
     status: AgentDraft['status'];
     created_at: string;
     updated_at: string;
+    /** Absent in responses of a backend without the confirm route. */
+    order_id?: string | null;
 }
 export interface WireAgentDraft extends WireAgentDraftSummary {
     conversation_id: string;
@@ -84,4 +92,35 @@ export interface WireAgentTranscriptionToken {
     model: string;
     endpoint: string;
     expires_at: string;
+}
+
+// Draft confirmation: the refusal codes of POST /agent/drafts/{id}/confirm.
+export const draftRefusalCodes = [
+    'DRAFT_NOT_OPEN',
+    'DRAFT_NO_LIMIT_PRICE',
+    'DRAFT_SIDE_NOT_SUPPORTED',
+    'DRAFT_CHANGED',
+    'DRAFT_DEMO_MARKET',
+    'DRAFT_ORDER_MISMATCH',
+    'ORDER_REFUSED',
+    'ORDER_UNAVAILABLE',
+] as const;
+export type DraftRefusalCode = typeof draftRefusalCodes[number];
+export function isDraftRefusalCode(code: string | null): code is DraftRefusalCode {
+    return draftRefusalCodes.some(refusalCode => refusalCode === code);
+}
+/** The confirm route refused the draft. `orderMessage` is the order command's own message. */
+export class DraftRefusedError extends AgentError {
+    constructor(readonly code: DraftRefusalCode, readonly orderMessage: string | null) {
+        super('draft_refused');
+        this.name = 'DraftRefusedError';
+    }
+}
+export interface AgentDraftConfirmation {
+    draft: AgentDraft;
+    orderId: string;
+}
+export interface WireAgentDraftConfirmation {
+    draft: WireAgentDraft;
+    order: { id: string; status: string | null };
 }
