@@ -107,7 +107,8 @@
     "ended": {
       "hung_up": "The call ended.",
       "time_limit": "The call reached its time limit. Start a new call to continue.",
-      "lost": "The call was lost."
+      "lost": "The call was lost.",
+      "session_ended": "The call session has ended. Start a new call to continue."
     },
     "problem": {
       "denied": "Allow the microphone in the browser to call.",

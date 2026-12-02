@@ -3,14 +3,15 @@
 // Only lazily loaded code may import values from this file; the entry chunk imports types only.
 import { TOOL_LIMIT_ERROR_CODE } from '../voice/callTurn';
 
-/** The Live API method that accepts a short-life token (token probe, plan task D4a.0). */
-export const LIVE_API_ENDPOINT = [
-    'wss://generativelanguage.googleapis.com/ws/',
-    'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained',
-].join('');
+/** The mode of a stored message: spoken in a call, or typed or dictated. */
+export type AgentMessageMode = 'call' | 'text';
 
-/** The mode of a stored message. Absent for a typed or dictated message. */
-export type AgentMessageMode = 'call';
+/** The backend refuses these when a call session is unknown or past its end; the call cannot go on. */
+const SESSION_GONE_CODES = new Set(['VOICE_SESSION_ENDED', 'VOICE_SESSION_NOT_FOUND']);
+
+export function isSessionGoneCode(code: string | null): boolean {
+    return code !== null && SESSION_GONE_CODES.has(code);
+}
 
 // POST /agent/conversations/{id}/voice-sessions
 export interface VoiceCallSession {
@@ -26,8 +27,7 @@ export interface WireVoiceCallSession {
     session_id: string;
     token: string;
     model: string;
-    /** The transcription token route sends it; the plan does not list it for this route. */
-    endpoint?: string;
+    endpoint: string;
     expires_at: string;
     max_seconds: number;
 }
@@ -37,7 +37,7 @@ export function mapVoiceCallSession(row: WireVoiceCallSession): VoiceCallSession
         sessionId: row.session_id,
         token: row.token,
         model: row.model,
-        endpoint: row.endpoint ?? LIVE_API_ENDPOINT,
+        endpoint: row.endpoint,
         expiresAt: row.expires_at,
         maxSeconds: row.max_seconds,
     };
@@ -57,14 +57,14 @@ export function voiceToolCallBody(call: VoiceToolCallRequest) {
 }
 
 /**
- * The backend's `ToolResult`. It goes back to the model unchanged, so it keeps the wire keys.
- * `provenance` is LIVE, BENCHMARK, DEMO, CALCULATED or USER_DATA.
+ * The backend's tool result. It goes back to the model unchanged, so it keeps the wire keys.
+ * `provenance` is LIVE, BENCHMARK, DEMO, CALCULATED or USER_DATA; `null` when the backend did not run
+ * the call (HTTP 200 with `content.error_code` INVALID_ARGUMENTS).
  */
 export interface VoiceToolResult {
     ok: boolean;
-    provenance: string;
+    provenance: string | null;
     content: unknown;
-    truncated: boolean;
 }
 
 const CREATE_DRAFT_TOOL = 'create_draft';
@@ -102,12 +102,11 @@ function toolFailureMessage(errorCode: string | null) {
 export function toolFailureResult(errorCode: string | null = null): VoiceToolResult {
     return {
         ok: false,
-        provenance: 'LIVE',
+        provenance: null,
         content: {
             error_code: errorCode ?? 'TOOL_UNAVAILABLE',
             message: toolFailureMessage(errorCode),
         },
-        truncated: false,
     };
 }
 
@@ -129,16 +128,34 @@ export interface WireVoiceTurnSaved {
     assistant_seq: number;
 }
 
+/** The backend accepts at most this many characters (code points) in each transcript. */
+const MAX_TRANSCRIPT_CHARACTERS = 4_000;
+/** The backend accepts at most this many call IDs in one turn: the tool call limit of a session. */
+const MAX_CALL_IDS = 60;
+
+/** Cuts by code points, as the backend counts, so that no surrogate pair is split. */
+function cutTranscript(text: string) {
+    const characters = Array.from(text);
+    if (characters.length <= MAX_TRANSCRIPT_CHARACTERS) return text;
+    return characters.slice(0, MAX_TRANSCRIPT_CHARACTERS).join('');
+}
+
 export function voiceTurnBody(turn: VoiceTurnRequest) {
-    return { session_id: turn.sessionId, heard: turn.heard, said: turn.said, call_ids: turn.callIds };
+    return {
+        session_id: turn.sessionId,
+        heard: cutTranscript(turn.heard),
+        said: cutTranscript(turn.said),
+        call_ids: turn.callIds.slice(0, MAX_CALL_IDS),
+    };
 }
 
 export function mapVoiceTurnSaved(row: WireVoiceTurnSaved): VoiceTurnSaved {
     return { userSeq: row.user_seq, assistantSeq: row.assistant_seq };
 }
 
-// GET /agent/conversations/{id}: a call turn has `mode: "call"` in the content of both rows.
+// GET /agent/conversations/{id}: each message has the top-level field `mode`, "call" or "text".
+// The history route hides the placeholder row that a call turn's user row replaces.
 // agentApi imports only this type, so that this file stays out of the entry chunk.
-export interface WireModeContent {
-    mode?: AgentMessageMode | null;
+export interface WireMessageMode {
+    mode: AgentMessageMode;
 }

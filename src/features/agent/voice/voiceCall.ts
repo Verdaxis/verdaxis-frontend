@@ -7,6 +7,7 @@ import { AgentError } from '../api/agentTypes';
 import {
     draftIdFromToolResult,
     errorCodeFromToolResult,
+    isSessionGoneCode,
     toolFailureResult,
     type VoiceCallSession,
     type VoiceToolResult,
@@ -26,7 +27,8 @@ export const CALL_LIMIT_SECONDS = 900;
 const TICK_MILLISECONDS = 1_000;
 
 export type CallState = 'idle' | 'connecting' | 'live' | 'ended' | 'error';
-export type CallEndReason = 'hung_up' | 'time_limit' | 'lost';
+/** `session_ended`: the backend no longer accepts the call session (HTTP 410 or 404). */
+export type CallEndReason = 'hung_up' | 'time_limit' | 'lost' | 'session_ended';
 export type CallProblemKind = PcmCaptureErrorKind | 'unavailable' | 'rate_limited' | 'turn_not_saved';
 
 export interface CallProblem {
@@ -137,17 +139,24 @@ class TurnRecorder {
         return this.heard() === '' && !this.hasSpeech && this.tools.length === 0;
     }
 
-    /** The backend stores a turn only with heard text or a tool call. */
+    /** The backend stores a turn only with heard text. */
     get isStorable() {
-        return this.heard() !== '' || this.callIds.length > 0;
+        return this.heard() !== '';
+    }
+
+    /** The IDs of the tool calls that the backend answered in this turn. */
+    get answeredCallIds(): string[] {
+        return [...this.callIds];
     }
 
     view(): CallTurn {
         return { heard: this.heard(), said: this.said.trim(), tools: [...this.tools] };
     }
 
-    request(sessionId: string): VoiceTurnRequest {
-        return { sessionId, heard: this.heard(), said: this.said.trim(), callIds: [...this.callIds] };
+    /** `earlierCallIds`: the calls of earlier turns that were not stored because nothing was heard. */
+    request(sessionId: string, earlierCallIds: string[]): VoiceTurnRequest {
+        const callIds = [...earlierCallIds, ...this.callIds];
+        return { sessionId, heard: this.heard(), said: this.said.trim(), callIds };
     }
 
     private heard() {
@@ -210,6 +219,13 @@ interface Attempt {
     player: PcmPlayer | null;
     timer: ReturnType<typeof setInterval> | null;
     turn: TurnRecorder;
+    /**
+     * Tool calls of ended turns without heard text. The backend keeps such a turn open, so the
+     * calls belong to the next stored turn.
+     */
+    unstoredCallIds: string[];
+    /** The backend refused the session with 410 or 404: it stores nothing more of this call. */
+    sessionGone: boolean;
 }
 
 export class VoiceCall {
@@ -276,6 +292,8 @@ export class VoiceCall {
             player: null,
             timer: null,
             turn: new TurnRecorder(),
+            unstoredCallIds: [],
+            sessionGone: false,
         };
         this.attempt = attempt;
         this.listener.onProblem(null);
@@ -332,6 +350,7 @@ export class VoiceCall {
         } catch (error) {
             const errorCode = backendErrorCode(error);
             this.addTool(attempt, turn, unavailableToolRow(call, errorCode), false);
+            if (isSessionGoneCode(errorCode)) this.endGoneSession(attempt);
             return toolFailureResult(errorCode);
         }
     }
@@ -395,10 +414,27 @@ export class VoiceCall {
     private saveTurn(attempt: Attempt, turn: TurnRecorder) {
         const conversationId = attempt.conversationId;
         const session = attempt.session;
-        if (!conversationId || !session || !turn.isStorable) return;
-        this.api.voiceTurn(conversationId, turn.request(session.sessionId)).catch(() => {
-            if (!this.disposed) this.listener.onProblem({ kind: 'turn_not_saved' });
-        });
+        if (!conversationId || !session || attempt.sessionGone) return;
+        if (!turn.isStorable) {
+            attempt.unstoredCallIds.push(...turn.answeredCallIds);
+            return;
+        }
+        const request = turn.request(session.sessionId, attempt.unstoredCallIds.splice(0));
+        this.api.voiceTurn(conversationId, request).catch(error => this.receiveTurnNotSaved(attempt, error));
+    }
+
+    private receiveTurnNotSaved(attempt: Attempt, error: unknown) {
+        if (isSessionGoneCode(backendErrorCode(error))) {
+            this.endGoneSession(attempt);
+            return;
+        }
+        if (!this.disposed) this.listener.onProblem({ kind: 'turn_not_saved' });
+    }
+
+    /** The backend no longer accepts the session: end the call and store nothing more of it. */
+    private endGoneSession(attempt: Attempt) {
+        attempt.sessionGone = true;
+        this.end(attempt, 'session_ended');
     }
 
     private isActive(attempt: Attempt) {
