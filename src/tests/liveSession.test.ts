@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    base64ToPcm,
     liveSessionUrl,
     openLiveSession,
     pcmToBase64,
+    type LiveCallHandlers,
     type LiveSessionConfig,
 } from '../features/agent/voice/liveSession';
 import { FakeWebSocket, installVoiceFakes } from './fakes/voiceFakes';
@@ -111,5 +113,101 @@ describe('openLiveSession', () => {
         expect(socket.sent).toHaveLength(1);
         expect(config.onClose).not.toHaveBeenCalled();
         expect(config.onInputTranscript).not.toHaveBeenCalled();
+    });
+});
+
+function openCall(onToolCall: LiveCallHandlers['onToolCall'] = async () => ({ ok: true })) {
+    const call = {
+        onToolCall: vi.fn(onToolCall),
+        onOutputAudio: vi.fn<LiveCallHandlers['onOutputAudio']>(),
+        onOutputTranscript: vi.fn<LiveCallHandlers['onOutputTranscript']>(),
+        onInterrupted: vi.fn<LiveCallHandlers['onInterrupted']>(),
+        onTurnComplete: vi.fn<LiveCallHandlers['onTurnComplete']>(),
+    };
+    const config = {
+        endpoint: ENDPOINT,
+        token: 'auth_tokens/fake call',
+        model: 'gemini-3.8-live',
+        onInputTranscript: vi.fn<LiveSessionConfig['onInputTranscript']>(),
+        onClose: vi.fn<LiveSessionConfig['onClose']>(),
+        call,
+    };
+    const session = openLiveSession(config);
+    const socket = FakeWebSocket.last;
+    socket.accept();
+    return { call, config, session, socket };
+}
+
+/** Lets the awaited tool handler and the response that follows it run. */
+async function settle() {
+    for (let round = 0; round < 5; round += 1) await Promise.resolve();
+}
+
+describe('openLiveSession in a call', () => {
+    it('asks for audio answers and both transcripts in the setup', () => {
+        const { socket } = openCall();
+        expect(socket.sent[0]).toEqual({
+            setup: {
+                model: 'models/gemini-3.8-live',
+                generationConfig: { responseModalities: ['AUDIO'] },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {},
+            },
+        });
+    });
+
+    it('gives each tool call to the handler and sends its result back with the call ID', async () => {
+        const result = { ok: true, provenance: 'LIVE', content: { items: [] }, truncated: false };
+        const { call, socket } = openCall(async () => result);
+        const functionCalls = [
+            { id: 'call-1', name: 'list_markets', args: {} },
+            { id: 'call-2', name: 'find_offers', args: { market_product: 'B30' } },
+        ];
+        socket.receive({ toolCall: { functionCalls } });
+        await settle();
+        expect(call.onToolCall.mock.calls).toEqual([
+            [{ id: 'call-1', name: 'list_markets', args: {} }],
+            [{ id: 'call-2', name: 'find_offers', args: { market_product: 'B30' } }],
+        ]);
+        expect(socket.sent.slice(1)).toEqual([
+            { toolResponse: { functionResponses: [{ id: 'call-1', name: 'list_markets', response: result }] } },
+            { toolResponse: { functionResponses: [{ id: 'call-2', name: 'find_offers', response: result }] } },
+        ]);
+    });
+
+    it('sends no tool result after the session is closed', async () => {
+        let finish!: (value: unknown) => void;
+        const { session, socket } = openCall(() => new Promise(resolve => { finish = resolve; }));
+        socket.receive({ toolCall: { functionCalls: [{ id: 'call-1', name: 'list_markets', args: {} }] } });
+        session.close();
+        finish({ ok: true });
+        await settle();
+        expect(socket.sent).toHaveLength(1);
+    });
+
+    it('decodes the 24 kHz answer audio and reports the spoken text, interruptions and turn ends', () => {
+        const { call, socket } = openCall();
+        const audio = new Int16Array([1, -1, 300]);
+        const inlineData = { mimeType: 'audio/pcm;rate=24000', data: pcmToBase64(audio) };
+        socket.receive({ serverContent: { modelTurn: { parts: [{ inlineData }] } } });
+        socket.receive({ serverContent: { outputTranscription: { text: 'The cheapest' } } });
+        socket.receive({ serverContent: { interrupted: true } });
+        socket.receive({ serverContent: { turnComplete: true } });
+        expect(call.onOutputAudio).toHaveBeenCalledOnce();
+        expect(Array.from(call.onOutputAudio.mock.calls[0][0])).toEqual([1, -1, 300]);
+        expect(call.onOutputTranscript.mock.calls).toEqual([['The cheapest']]);
+        expect(call.onInterrupted).toHaveBeenCalledOnce();
+        expect(call.onTurnComplete).toHaveBeenCalledOnce();
+    });
+
+    it('reports the heard text of a call as finished pieces', () => {
+        const { config, socket } = openCall();
+        socket.receive({ serverContent: { inputTranscription: { text: 'Cheapest B30' } } });
+        expect(config.onInputTranscript.mock.calls).toEqual([['Cheapest B30', true]]);
+    });
+
+    it('decodes base64 as little-endian 16-bit samples', () => {
+        const pcm = base64ToPcm(btoa(String.fromCharCode(1, 0, 255, 255)));
+        expect(Array.from(pcm)).toEqual([1, -1]);
     });
 });

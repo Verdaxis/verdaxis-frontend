@@ -1,0 +1,319 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AgentPanel } from '../AgentPanel';
+import { api } from '../../../../services/api';
+import type { AgentDraft } from '../../api/agentTypes';
+import type { VoiceCallSession, VoiceToolResult } from '../../api/voiceCallWire';
+import { pcmToBase64 } from '../../voice/liveSession';
+import { loadNamespace } from '../../../../i18n';
+import {
+    FakeAudioContext,
+    FakeWebSocket,
+    installVoiceFakes,
+    type VoiceFakes,
+} from '../../../../tests/fakes/voiceFakes';
+
+const ability = vi.hoisted(() => ({ value: { allowed: true, reasonCode: null, reason: null } as unknown }));
+vi.mock('../../../../context/AbilitiesContext', () => ({ useAbility: () => ability.value }));
+
+const conversation = { id: 'c', status: 'open' as const, createdAt: '2026-12-01', updatedAt: '2026-12-01' };
+const callSession: VoiceCallSession = {
+    sessionId: 's1',
+    token: 'auth_tokens/call',
+    model: 'gemini-3.8-live',
+    endpoint: 'wss://live.example.test/ws/BidiGenerateContentConstrained',
+    expiresAt: '2026-12-01T05:00:00Z',
+    maxSeconds: 900,
+};
+const offers: VoiceToolResult = { ok: true, provenance: 'LIVE', content: { items: [] }, truncated: false };
+const draft: AgentDraft = {
+    id: 'd1', conversationId: 'c', marketProduct: 'B30', side: 'BID', deliveryPoint: 'Singapore',
+    availabilityWindow: 'Feb 2027', quantityMt: 921, limitPriceUsd: 990, expiresAt: null,
+    status: 'draft', createdAt: '', updatedAt: '', termsDigest: '', sourceText: 'bid 921', orderId: null,
+};
+
+const startText = 'Start a call';
+const endText = 'End the call';
+const liveText = 'In a call. Speak freely; the assistant stops when you speak.';
+const timeLimitText = 'The call reached its time limit. Start a new call to continue.';
+const lostText = 'The call was lost.';
+
+let fakes: VoiceFakes;
+beforeEach(async () => {
+    vi.restoreAllMocks();
+    await loadNamespace('agent');
+    fakes = installVoiceFakes();
+    ability.value = { allowed: true, reasonCode: null, reason: null };
+    vi.spyOn(api.agent, 'listConversations').mockResolvedValue([conversation]);
+    vi.spyOn(api.agent, 'history').mockResolvedValue({ ...conversation, messages: [], drafts: [] });
+    vi.spyOn(api.agent, 'createConversation').mockResolvedValue(conversation);
+    vi.spyOn(api.agent, 'transcriptionToken').mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(api.agent, 'voiceSession').mockResolvedValue(callSession);
+    vi.spyOn(api.agent, 'voiceToolCall').mockResolvedValue(offers);
+    vi.spyOn(api.agent, 'voiceTurn').mockResolvedValue({ userSeq: 3, assistantSeq: 4 });
+    vi.spyOn(api.agent, 'draft').mockResolvedValue(draft);
+    vi.spyOn(api.agent, 'confirmDraft');
+    vi.spyOn(api.orderbook, 'myOrders').mockResolvedValue([]);
+});
+afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
+
+function panel() {
+    return (
+        <MemoryRouter>
+            <QueryClientProvider client={new QueryClient()}>
+                <AgentPanel scope={[1, 'buyer', null, null]} paused={false} onClose={vi.fn()} />
+            </QueryClientProvider>
+        </MemoryRouter>
+    );
+}
+
+function show() {
+    return render(panel());
+}
+
+/** Starts a call and waits until the microphone and the session are open. */
+async function startCall() {
+    fireEvent.click(await screen.findByRole('button', { name: startText }));
+    await waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+    const socket = FakeWebSocket.last;
+    act(() => socket.accept());
+    await screen.findByText(liveText);
+    return socket;
+}
+
+function receive(socket: FakeWebSocket, message: object) {
+    act(() => socket.receive(message));
+}
+
+function heard(socket: FakeWebSocket, text: string) {
+    receive(socket, { serverContent: { inputTranscription: { text } } });
+}
+
+function said(socket: FakeWebSocket, text: string) {
+    receive(socket, { serverContent: { outputTranscription: { text } } });
+}
+
+function turnComplete(socket: FakeWebSocket) {
+    receive(socket, { serverContent: { turnComplete: true } });
+}
+
+function toolCall(socket: FakeWebSocket, id: string, name: string, args: object) {
+    receive(socket, { toolCall: { functionCalls: [{ id, name, args }] } });
+}
+
+function answerAudio(socket: FakeWebSocket) {
+    const inlineData = { mimeType: 'audio/pcm;rate=24000', data: pcmToBase64(new Int16Array(2400)) };
+    receive(socket, { serverContent: { modelTurn: { parts: [{ inlineData }] } } });
+}
+
+function expectMicrophoneReleased(socket: FakeWebSocket) {
+    expect(fakes.track.stop).toHaveBeenCalledOnce();
+    expect(socket.closeCalls).toEqual([1000]);
+}
+
+describe('Call control', () => {
+    it('has no call button without the voice ability', async () => {
+        ability.value = { allowed: false, reasonCode: 'AGENT_VOICE_DISABLED', reason: null };
+        show();
+        await screen.findByRole('textbox', { name: 'Message' });
+        await act(async () => undefined);
+        expect(screen.queryByRole('button', { name: startText })).toBeNull();
+    });
+
+    it('opens the Live session with the token of the call session and sends the microphone audio', async () => {
+        show();
+        const socket = await startCall();
+        expect(api.agent.voiceSession).toHaveBeenCalledExactlyOnceWith('c');
+        expect(new URL(socket.url).searchParams.get('access_token')).toBe(callSession.token);
+        expect(fakes.getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    it('sends each tool call to the backend once and returns its result into the session', async () => {
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', { market_product: 'B30' });
+        await waitFor(() => expect(api.agent.voiceToolCall).toHaveBeenCalledOnce());
+        expect(api.agent.voiceToolCall).toHaveBeenCalledWith('c', {
+            sessionId: 's1', callId: 'call-1', tool: 'find_offers', arguments: { market_product: 'B30' },
+        });
+        const response = { id: 'call-1', name: 'find_offers', response: offers };
+        await waitFor(() => expect(socket.sent).toContainEqual({ toolResponse: { functionResponses: [response] } }));
+        expect(screen.getByText('Offer search: live data')).toBeTruthy();
+    });
+
+    it('tells the model that a refused tool call failed, and shows the refusal', async () => {
+        vi.mocked(api.agent.voiceToolCall).mockRejectedValue(new Error('429'));
+        show();
+        const socket = await startCall();
+        toolCall(socket, 'call-1', 'find_offers', {});
+        await waitFor(() => expect(socket.sent.some(message => 'toolResponse' in (message as object))).toBe(true));
+        const message = socket.sent.find(sent => 'toolResponse' in (sent as object)) as {
+            toolResponse: { functionResponses: { response: { ok: boolean } }[] };
+        };
+        expect(message.toolResponse.functionResponses[0].response.ok).toBe(false);
+        expect(await screen.findByText('Offer search: not available')).toBeTruthy();
+    });
+
+    it('posts one voice turn with both transcripts and the call IDs, and shows both as messages', async () => {
+        show();
+        const socket = await startCall();
+        heard(socket, 'Cheapest B30');
+        heard(socket, ' in ARA?');
+        expect(screen.getByText('Cheapest B30 in ARA?')).toBeTruthy();
+        toolCall(socket, 'call-1', 'find_offers', { market_product: 'B30' });
+        await waitFor(() => expect(api.agent.voiceToolCall).toHaveBeenCalledOnce());
+        // The turn end that closes a tool call comes before the spoken answer: no voice turn yet.
+        turnComplete(socket);
+        said(socket, 'There are no offers');
+        said(socket, ' in ARA.');
+        turnComplete(socket);
+        await waitFor(() => expect(api.agent.voiceTurn).toHaveBeenCalledOnce());
+        expect(api.agent.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1', heard: 'Cheapest B30 in ARA?', said: 'There are no offers in ARA.', callIds: ['call-1'],
+        });
+        const log = screen.getByRole('log');
+        await waitFor(() => expect(within(log).getByText('Cheapest B30 in ARA?')).toBeTruthy());
+        expect(within(log).getByText('There are no offers in ARA.')).toBeTruthy();
+        expect(within(log).getAllByLabelText('Spoken in a call')).toHaveLength(2);
+    });
+
+    it('empties the playback queue at once when the user interrupts', async () => {
+        show();
+        const socket = await startCall();
+        answerAudio(socket);
+        answerAudio(socket);
+        const output = FakeAudioContext.output();
+        expect(output?.bufferSources).toHaveLength(2);
+        receive(socket, { serverContent: { interrupted: true } });
+        for (const source of output?.bufferSources ?? []) expect(source.stop).toHaveBeenCalledOnce();
+    });
+
+    it('shows a draft from create_draft as the normal draft card, which only a click confirms', async () => {
+        const created = { ok: true, provenance: 'USER_DATA', content: { id: 'd1', status: 'draft' }, truncated: false };
+        vi.mocked(api.agent.voiceToolCall).mockResolvedValue(created);
+        show();
+        const socket = await startCall();
+        heard(socket, 'Bid 921 tonnes of Spore ethanol at 990');
+        toolCall(socket, 'call-2', 'create_draft', { quantity_mt: '921' });
+        expect(await screen.findByText('Draft bid: not on the order book')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Confirm' })).toBeTruthy();
+        said(socket, 'Check the card and click Confirm.');
+        turnComplete(socket);
+        await waitFor(() => expect(api.agent.voiceTurn).toHaveBeenCalledOnce());
+        expect(api.agent.confirmDraft).not.toHaveBeenCalled();
+    });
+
+    it('ends the call at 900 seconds and releases the microphone', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        show();
+        const socket = await startCall();
+        expect(screen.getByText('15:00 left')).toBeTruthy();
+        act(() => vi.advanceTimersByTime(899_000));
+        expect(screen.getByText('0:01 left')).toBeTruthy();
+        expect(socket.closeCalls).toEqual([]);
+        act(() => vi.advanceTimersByTime(1_000));
+        expect(await screen.findByText(timeLimitText)).toBeTruthy();
+        expectMicrophoneReleased(socket);
+        expect(screen.getByRole('button', { name: startText })).toBeTruthy();
+    });
+
+    it('ends the call on hang-up, posts the unfinished turn and releases the microphone', async () => {
+        show();
+        const socket = await startCall();
+        heard(socket, 'What has matched this week?');
+        fireEvent.click(screen.getByRole('button', { name: endText }));
+        expectMicrophoneReleased(socket);
+        await waitFor(() => expect(api.agent.voiceTurn).toHaveBeenCalledOnce());
+        expect(api.agent.voiceTurn).toHaveBeenCalledWith('c', {
+            sessionId: 's1', heard: 'What has matched this week?', said: '', callIds: [],
+        });
+        expect(screen.getByRole('button', { name: startText })).toBeTruthy();
+    });
+
+    it('shows a lost session, keeps the conversation and releases the microphone', async () => {
+        show();
+        const socket = await startCall();
+        act(() => socket.serverClose(1006, ''));
+        expect(await screen.findByText(lostText)).toBeTruthy();
+        expect(fakes.track.stop).toHaveBeenCalledOnce();
+        expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy();
+    });
+
+    it('maps an expired token during the call to the time limit', async () => {
+        show();
+        const socket = await startCall();
+        act(() => socket.serverClose(1011, 'auth token has expired'));
+        expect(await screen.findByText(timeLimitText)).toBeTruthy();
+        expect(fakes.track.stop).toHaveBeenCalledOnce();
+    });
+
+    it('ends the call when the voice ability goes away', async () => {
+        const view = show();
+        const socket = await startCall();
+        ability.value = { allowed: false, reasonCode: 'AGENT_VOICE_DISABLED', reason: null };
+        view.rerender(panel());
+        await waitFor(() => expectMicrophoneReleased(socket));
+        expect(screen.queryByRole('button', { name: startText })).toBeNull();
+    });
+
+    it('ends the call when the assistant is paused', async () => {
+        const view = show();
+        const socket = await startCall();
+        view.rerender(
+            <MemoryRouter>
+                <QueryClientProvider client={new QueryClient()}>
+                    <AgentPanel scope={[1, 'buyer', null, null]} paused onClose={vi.fn()} />
+                </QueryClientProvider>
+            </MemoryRouter>,
+        );
+        expectMicrophoneReleased(socket);
+    });
+
+    it('ends the call when the panel closes', async () => {
+        const view = show();
+        const socket = await startCall();
+        view.unmount();
+        expectMicrophoneReleased(socket);
+    });
+
+    it('explains a refused microphone and closes the session', async () => {
+        fakes.getUserMedia.mockRejectedValue(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+        show();
+        fireEvent.click(await screen.findByRole('button', { name: startText }));
+        expect(await screen.findByText('Allow the microphone in the browser to call.')).toBeTruthy();
+        expect(FakeWebSocket.last.closeCalls).toEqual([1000]);
+    });
+
+    it('keeps the message field usable during a call', async () => {
+        show();
+        await startCall();
+        const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+        expect(field.readOnly).toBe(false);
+    });
+
+    it('marks call turns from the history with a microphone', async () => {
+        vi.mocked(api.agent.history).mockResolvedValue({
+            ...conversation,
+            drafts: [],
+            messages: [
+                { role: 'user', seq: 1, createdAt: '', content: { text: 'Typed question' } },
+                { role: 'user', seq: 2, createdAt: '', content: { text: 'Spoken question' }, mode: 'call' },
+                {
+                    role: 'assistant', seq: 3, createdAt: '', mode: 'call',
+                    content: { reply: 'Spoken answer', draftIds: [], drafts: [], question: null,
+                        assistantSeq: 3, stopped: null },
+                },
+            ],
+        });
+        show();
+        const log = await screen.findByRole('log');
+        await within(log).findByText('Spoken answer');
+        expect(within(log).getAllByLabelText('Spoken in a call')).toHaveLength(2);
+    });
+});

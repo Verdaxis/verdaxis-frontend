@@ -1,5 +1,5 @@
-// Fakes for the browser audio and socket APIs used by the dictation code.
-// No test opens a real socket or a real microphone.
+// Fakes for the browser audio and socket APIs used by the dictation and call code.
+// No test opens a real socket, a real microphone or a real audio output.
 import { vi } from 'vitest';
 
 export const FAKE_MICROPHONE_RATE = 48_000;
@@ -22,16 +22,58 @@ export class FakeWorkletNode {
     }
 }
 
+export class FakeAudioBuffer {
+    readonly samples: Float32Array;
+    constructor(readonly numberOfChannels: number, readonly length: number, readonly sampleRate: number) {
+        this.samples = new Float32Array(length);
+    }
+    get duration() {
+        return this.length / this.sampleRate;
+    }
+    copyToChannel(source: Float32Array, channel: number) {
+        if (channel === 0) this.samples.set(source);
+    }
+}
+
+/** One scheduled piece of output audio. `finish()` plays it to its end. */
+export class FakeBufferSource {
+    buffer: FakeAudioBuffer | null = null;
+    onended: (() => void) | null = null;
+    connect = vi.fn();
+    disconnect = vi.fn();
+    start = vi.fn((_when?: number) => undefined);
+    stop = vi.fn(() => undefined);
+    finish() {
+        this.onended?.();
+    }
+}
+
 export class FakeAudioContext {
     static last: FakeAudioContext | null = null;
-    sampleRate = FAKE_MICROPHONE_RATE;
+    static instances: FakeAudioContext[] = [];
+    sampleRate: number;
+    currentTime = 0;
     destination = { kind: 'destination' };
     audioWorklet = { addModule: vi.fn(async (_url: string) => undefined) };
     source = { connect: vi.fn(), disconnect: vi.fn() };
+    bufferSources: FakeBufferSource[] = [];
     close = vi.fn(async () => undefined);
+    resume = vi.fn(async () => undefined);
     createMediaStreamSource = vi.fn(() => this.source);
-    constructor() {
+    createBuffer = vi.fn((channels: number, length: number, rate: number) => new FakeAudioBuffer(channels, length, rate));
+    createBufferSource = vi.fn(() => {
+        const source = new FakeBufferSource();
+        this.bufferSources.push(source);
+        return source;
+    });
+    constructor(options?: AudioContextOptions) {
+        this.sampleRate = options?.sampleRate ?? FAKE_MICROPHONE_RATE;
         FakeAudioContext.last = this;
+        FakeAudioContext.instances.push(this);
+    }
+    /** The context that plays the model's audio: the one made at the output rate. */
+    static output(rate = 24_000) {
+        return FakeAudioContext.instances.find(context => context.sampleRate === rate);
     }
 }
 
@@ -95,6 +137,7 @@ export function installVoiceFakes(): VoiceFakes {
     const track = new FakeTrack();
     const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }));
     FakeAudioContext.last = null;
+    FakeAudioContext.instances = [];
     FakeWorkletNode.last = null;
     FakeWebSocket.instances = [];
     vi.stubGlobal('AudioContext', FakeAudioContext);
