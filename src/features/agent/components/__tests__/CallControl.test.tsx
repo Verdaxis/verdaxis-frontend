@@ -83,9 +83,19 @@ function show() {
     return render(panel());
 }
 
+/**
+ * The call button, once it is enabled. The panel enables it when the history has loaded; a click
+ * before that does nothing.
+ */
+async function enabledStartButton() {
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: startText });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    return button;
+}
+
 /** Starts a call and waits until the microphone and the session are open. */
 async function startCall() {
-    fireEvent.click(await screen.findByRole('button', { name: startText }));
+    fireEvent.click(await enabledStartButton());
     await waitFor(() => expect(FakeWebSocket.last).toBeDefined());
     const socket = FakeWebSocket.last;
     act(() => socket.accept());
@@ -579,7 +589,7 @@ describe('Call control', () => {
 
     it('opens the answer audio in the click that starts the call', async () => {
         show();
-        const button = await screen.findByRole('button', { name: startText });
+        const button = await enabledStartButton();
         fireEvent.click(button);
         // No await since the click: a browser starts audio only in a user action.
         expect(FakeAudioContext.output()).toBeDefined();
@@ -663,7 +673,7 @@ describe('Call control', () => {
     it('explains a refused microphone and closes the session', async () => {
         fakes.getUserMedia.mockRejectedValue(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
         show();
-        fireEvent.click(await screen.findByRole('button', { name: startText }));
+        fireEvent.click(await enabledStartButton());
         expect(await screen.findByText('Allow the microphone in the browser to call.')).toBeTruthy();
         expect(FakeWebSocket.last.closeCalls).toEqual([1000]);
         expectAudioClosed();
@@ -975,7 +985,7 @@ describe('Call control', () => {
 
     it('does not start the call when the voice ability goes away while the call code loads', async () => {
         const view = show();
-        fireEvent.click(await screen.findByRole('button', { name: startText }));
+        fireEvent.click(await enabledStartButton());
         ability.value = { allowed: false, reasonCode: 'AGENT_VOICE_DISABLED', reason: null };
         view.rerender(panel());
         await act(async () => {
@@ -989,7 +999,7 @@ describe('Call control', () => {
 
     it('does not start the call when the assistant is paused while the call code loads', async () => {
         const view = show();
-        fireEvent.click(await screen.findByRole('button', { name: startText }));
+        fireEvent.click(await enabledStartButton());
         view.rerender(
             <MemoryRouter>
                 <QueryClientProvider client={new QueryClient()}>
