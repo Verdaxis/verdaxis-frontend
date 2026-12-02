@@ -67,7 +67,9 @@ describe('voice call routes', () => {
                 { role: 'user', seq: 2, created_at: '', content: { text: 'spoken', mode: 'call' } },
                 {
                     role: 'assistant', seq: 3, created_at: '',
-                    content: { reply: 'said', drafts: [], question: null, assistant_seq: 3, stopped: null, mode: 'call' },
+                    content: {
+                        reply: 'said', drafts: [], question: null, assistant_seq: 3, stopped: null, mode: 'call',
+                    },
                 },
             ],
         });
