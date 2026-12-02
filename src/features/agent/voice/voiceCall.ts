@@ -1,0 +1,494 @@
+// One voice call: a call session from the backend, a Live session, the microphone and the answer audio.
+// Each tool call of the model goes to the backend, which runs it on the shared tool layer, and the
+// result goes back into the session. After each turn the two transcripts go to the backend.
+// The backend gives a tool call to the turn that is open when the call arrives, so ended turns are
+// shown and stored in the order they started, and a tool call waits until the earlier turns are stored.
+// No tool and no route here places, changes or confirms an order: Confirm is a click on the draft card.
+import { ApiError } from '../../../services/api';
+import { AgentError } from '../api/agentTypes';
+import {
+    draftIdFromToolResult,
+    errorCodeFromToolResult,
+    isSessionGoneCode,
+    toolFailureResult,
+    type VoiceCallSession,
+    type VoiceToolResult,
+    type VoiceTurnRequest,
+} from '../api/voiceCallWire';
+import type { VoiceCallApi } from '../api/voiceCallApi';
+import { openLiveSession, type LiveCloseReason, type LiveSession, type LiveToolCall } from './liveSession';
+import { PcmCaptureError, startPcmCapture, type PcmCapture, type PcmCaptureErrorKind } from './pcmCapture';
+import { createPcmPlayer, type PcmPlayer } from './pcmPlayer';
+import { openPlayerAudio } from './playerAudio';
+import { EMPTY_CALL_TURN, type CallToolRow, type CallTurn } from './callTurn';
+
+export type { CallToolRow, CallTurn } from './callTurn';
+
+/** The design limit of one call: 15 minutes. */
+export const CALL_LIMIT_SECONDS = 900;
+const TICK_MILLISECONDS = 1_000;
+
+export type CallState = 'idle' | 'connecting' | 'live' | 'ended' | 'error';
+/** `session_ended`: the backend no longer accepts the call session (HTTP 410 or 404). */
+export type CallEndReason = 'hung_up' | 'time_limit' | 'lost' | 'session_ended';
+export type CallProblemKind = PcmCaptureErrorKind | 'unavailable' | 'rate_limited' | 'turn_not_saved';
+
+export interface CallProblem {
+    kind: CallProblemKind;
+    retryAfterSeconds?: number;
+}
+
+export interface VoiceCallListener {
+    onState(state: CallState, endReason: CallEndReason | null): void;
+    /** The turn in progress changed. */
+    onTurn(turn: CallTurn): void;
+    /** A turn ended. It shows as two messages; the backend stores it at the same time. */
+    onTurnEnded(turn: CallTurn): void;
+    onSecondsLeft(seconds: number): void;
+    /** `null` clears the last problem when a new call starts. */
+    onProblem(problem: CallProblem | null): void;
+}
+
+/** Heard text: finished pieces that carry their own spaces, and the piece still in progress. */
+class HeardText {
+    private finished = '';
+    private draft = '';
+
+    add(text: string, final: boolean) {
+        if (final) {
+            this.finished += text;
+            this.draft = '';
+        } else {
+            this.draft = text;
+        }
+    }
+
+    /** A piece in progress is finished by the next final piece. */
+    get hasDraft() {
+        return this.draft !== '';
+    }
+
+    text() {
+        return `${this.finished}${this.draft}`;
+    }
+}
+
+/**
+ * Collects one turn: the heard and the said text, and the tool calls the backend answered.
+ * A turn can end while its tool calls still run; it is shown and stored when they are answered.
+ */
+class TurnRecorder {
+    private readonly heardBeforeAnswer: HeardText;
+    // Heard while the model spoke: the start of the next turn if the user interrupted the model.
+    private heardDuringAnswer = new HeardText();
+    private said = '';
+    private readonly tools: CallToolRow[] = [];
+    private readonly callIds: string[] = [];
+    private runningToolCount = 0;
+    private spokeAfterLastTool = false;
+    private toolsAnsweredListeners: (() => void)[] = [];
+
+    constructor(heard: HeardText = new HeardText()) {
+        this.heardBeforeAnswer = heard;
+    }
+
+    addHeard(text: string, final: boolean) {
+        const continuesQuestion = !this.hasSpeech || this.heardBeforeAnswer.hasDraft;
+        const target = continuesQuestion ? this.heardBeforeAnswer : this.heardDuringAnswer;
+        target.add(text, final);
+    }
+
+    addSaid(text: string) {
+        this.said += text;
+        if (text.trim() !== '') this.spokeAfterLastTool = true;
+    }
+
+    startTool() {
+        this.runningToolCount += 1;
+        this.spokeAfterLastTool = false;
+    }
+
+    addTool(row: CallToolRow, answeredByBackend: boolean) {
+        this.tools.push(row);
+        if (answeredByBackend) this.callIds.push(row.callId);
+        this.runningToolCount -= 1;
+        if (this.runningToolCount === 0) this.notifyToolsAnswered();
+    }
+
+    /** Takes the speech that interrupted the model, for the next turn. */
+    takeInterruptingSpeech(): HeardText {
+        const interrupting = this.heardDuringAnswer;
+        this.heardDuringAnswer = new HeardText();
+        return interrupting;
+    }
+
+    /** Resolves when no tool call of this turn runs: at once, or when the last one is answered. */
+    toolsAnswered(): Promise<void> {
+        if (this.runningToolCount === 0) return Promise.resolve();
+        return new Promise(resolve => this.toolsAnsweredListeners.push(resolve));
+    }
+
+    get hasSpeech() {
+        return this.said.trim() !== '';
+    }
+
+    /** The model answered: it spoke, and it spoke after the result of its last tool call. */
+    get isAnswered() {
+        return this.runningToolCount === 0 && this.spokeAfterLastTool;
+    }
+
+    get isEmpty() {
+        return this.heard() === '' && !this.hasSpeech && this.tools.length === 0;
+    }
+
+    /** The backend stores a turn only with heard text. */
+    get isStorable() {
+        return this.heard() !== '';
+    }
+
+    /** The IDs of the tool calls that the backend answered in this turn. */
+    get answeredCallIds(): string[] {
+        return [...this.callIds];
+    }
+
+    view(): CallTurn {
+        return { heard: this.heard(), said: this.said.trim(), tools: [...this.tools] };
+    }
+
+    /** `earlierCallIds`: the calls of earlier turns that were not stored because nothing was heard. */
+    request(sessionId: string, earlierCallIds: string[]): VoiceTurnRequest {
+        const callIds = [...earlierCallIds, ...this.callIds];
+        return { sessionId, heard: this.heard(), said: this.said.trim(), callIds };
+    }
+
+    private heard() {
+        return `${this.heardBeforeAnswer.text()}${this.heardDuringAnswer.text()}`.trim();
+    }
+
+    private notifyToolsAnswered() {
+        const listeners = this.toolsAnsweredListeners;
+        this.toolsAnsweredListeners = [];
+        for (const listener of listeners) listener();
+    }
+}
+
+function problemFrom(error: unknown): CallProblem {
+    if (error instanceof PcmCaptureError) return { kind: error.kind };
+    if (error instanceof AgentError && error.kind === 'rate_limited') {
+        return { kind: 'rate_limited', retryAfterSeconds: error.retryAfterSeconds };
+    }
+    return { kind: 'unavailable' };
+}
+
+/** The backend's code of a refused tool call; `null` when the backend did not answer. */
+function backendErrorCode(error: unknown): string | null {
+    if (error instanceof AgentError || error instanceof ApiError) return error.code;
+    return null;
+}
+
+function endReasonFrom(reason: LiveCloseReason): CallEndReason {
+    // The token of a call expires at the call limit; the server then closes the session.
+    return reason === 'expired' ? 'time_limit' : 'lost';
+}
+
+function toolRow(call: LiveToolCall, result: VoiceToolResult): CallToolRow {
+    return {
+        callId: call.id,
+        tool: call.name,
+        status: result.ok ? 'ok' : 'refused',
+        provenance: result.provenance,
+        errorCode: errorCodeFromToolResult(result),
+        draftId: draftIdFromToolResult(call.name, result),
+    };
+}
+
+function unavailableToolRow(call: LiveToolCall, errorCode: string | null): CallToolRow {
+    return {
+        callId: call.id,
+        tool: call.name,
+        status: 'unavailable',
+        provenance: null,
+        errorCode,
+        draftId: null,
+    };
+}
+
+interface Attempt {
+    conversationId: string | null;
+    session: VoiceCallSession | null;
+    live: LiveSession | null;
+    capture: PcmCapture | null;
+    player: PcmPlayer | null;
+    timer: ReturnType<typeof setInterval> | null;
+    turn: TurnRecorder;
+    /**
+     * Tool calls of ended turns without heard text. The backend keeps such a turn open, so the
+     * calls belong to the next stored turn.
+     */
+    unstoredCallIds: string[];
+    /** The backend refused the session with 410 or 404: it stores nothing more of this call. */
+    sessionGone: boolean;
+    /** Ended turns in start order: each is shown when the turns before it are shown and its tools answered. */
+    closing: Promise<void>;
+    /** Turn posts, one after the other in the order the turns were shown. Never rejects. */
+    storing: Promise<void>;
+}
+
+export class VoiceCall {
+    private attempt: Attempt | null = null;
+    private disposed = false;
+
+    constructor(
+        private readonly api: VoiceCallApi,
+        private readonly ensureConversation: () => Promise<string>,
+        private readonly listener: VoiceCallListener,
+    ) {}
+
+    /**
+     * Starts a call. `audio` is the answer audio, opened in the click (`openPlayerAudio`); the call
+     * owns it from here. A second start while a call is active does nothing.
+     */
+    async start(audio: AudioContext | null = null): Promise<void> {
+        if (this.attempt || this.disposed) {
+            audio?.close().catch(() => undefined);
+            return;
+        }
+        const attempt = this.beginAttempt();
+        try {
+            attempt.player = createPcmPlayer(audio ?? openPlayerAudio());
+            attempt.conversationId = await this.ensureConversation();
+            if (!this.isActive(attempt)) return;
+            attempt.session = await this.api.voiceSession(attempt.conversationId);
+            if (!this.isActive(attempt)) return;
+            attempt.live = this.openSession(attempt, attempt.session);
+            const capture = await startPcmCapture(chunk => attempt.live?.sendAudio(chunk));
+            if (!this.isActive(attempt)) {
+                capture.stop();
+                return;
+            }
+            attempt.capture = capture;
+            this.goLive(attempt, attempt.session);
+        } catch (error) {
+            if (this.isActive(attempt)) this.fail(attempt, problemFrom(error));
+        }
+    }
+
+    /** The user hangs up. The unfinished turn is shown and stored. */
+    hangUp() {
+        const attempt = this.attempt;
+        if (attempt) this.end(attempt, 'hung_up');
+    }
+
+    /** The panel closed: release everything at once. The unfinished turn is stored, without callbacks. */
+    dispose() {
+        const attempt = this.attempt;
+        this.disposed = true;
+        if (!attempt) return;
+        this.attempt = null;
+        this.releaseResources(attempt);
+        this.queueTurnClose(attempt, attempt.turn);
+    }
+
+    private beginAttempt(): Attempt {
+        const attempt: Attempt = {
+            conversationId: null,
+            session: null,
+            live: null,
+            capture: null,
+            player: null,
+            timer: null,
+            turn: new TurnRecorder(),
+            unstoredCallIds: [],
+            sessionGone: false,
+            closing: Promise.resolve(),
+            storing: Promise.resolve(),
+        };
+        this.attempt = attempt;
+        this.listener.onProblem(null);
+        this.listener.onTurn(EMPTY_CALL_TURN);
+        this.listener.onState('connecting', null);
+        return attempt;
+    }
+
+    private openSession(attempt: Attempt, session: VoiceCallSession) {
+        return openLiveSession({
+            endpoint: session.endpoint,
+            token: session.token,
+            model: session.model,
+            onInputTranscript: (text, final) => this.receiveHeard(attempt, text, final),
+            onClose: reason => this.receiveClose(attempt, reason),
+            call: {
+                onToolCall: call => this.runTool(attempt, call),
+                onOutputAudio: pcm => attempt.player?.play(pcm),
+                onOutputTranscript: text => this.receiveSaid(attempt, text),
+                onInterrupted: () => this.receiveInterruption(attempt),
+                onTurnComplete: () => this.receiveTurnComplete(attempt),
+            },
+        });
+    }
+
+    private goLive(attempt: Attempt, session: VoiceCallSession) {
+        const limitSeconds = Math.min(session.maxSeconds, CALL_LIMIT_SECONDS);
+        const deadline = Date.now() + limitSeconds * 1000;
+        this.listener.onState('live', null);
+        this.listener.onSecondsLeft(limitSeconds);
+        attempt.timer = setInterval(() => this.tick(attempt, deadline), TICK_MILLISECONDS);
+    }
+
+    private tick(attempt: Attempt, deadline: number) {
+        if (!this.isActive(attempt)) return;
+        const secondsLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        this.listener.onSecondsLeft(secondsLeft);
+        if (secondsLeft === 0) this.end(attempt, 'time_limit');
+    }
+
+    private async runTool(attempt: Attempt, call: LiveToolCall): Promise<unknown> {
+        const turn = attempt.turn;
+        turn.startTool();
+        await this.earlierTurnsStored(attempt);
+        const request = {
+            sessionId: attempt.session?.sessionId ?? '',
+            callId: call.id,
+            tool: call.name,
+            arguments: call.args,
+        };
+        try {
+            const result = await this.api.voiceToolCall(attempt.conversationId ?? '', request);
+            this.addTool(attempt, turn, toolRow(call, result), true);
+            return result;
+        } catch (error) {
+            const errorCode = backendErrorCode(error);
+            this.addTool(attempt, turn, unavailableToolRow(call, errorCode), false);
+            if (isSessionGoneCode(errorCode)) this.endGoneSession(attempt);
+            return toolFailureResult(errorCode);
+        }
+    }
+
+    private addTool(attempt: Attempt, turn: TurnRecorder, row: CallToolRow, answeredByBackend: boolean) {
+        const isCurrentTurn = this.isActive(attempt) && attempt.turn === turn;
+        turn.addTool(row, answeredByBackend);
+        if (isCurrentTurn) this.listener.onTurn(turn.view());
+    }
+
+    private receiveHeard(attempt: Attempt, text: string, final: boolean) {
+        if (!this.isActive(attempt)) return;
+        attempt.turn.addHeard(text, final);
+        this.listener.onTurn(attempt.turn.view());
+    }
+
+    private receiveSaid(attempt: Attempt, text: string) {
+        if (!this.isActive(attempt)) return;
+        attempt.turn.addSaid(text);
+        this.listener.onTurn(attempt.turn.view());
+    }
+
+    private receiveInterruption(attempt: Attempt) {
+        if (!this.isActive(attempt)) return;
+        attempt.player?.clear();
+        // The user spoke over the model: what it said so far ends its turn, and what the user said
+        // while the model spoke starts the next turn.
+        if (attempt.turn.hasSpeech) this.finishTurn(attempt, attempt.turn.takeInterruptingSpeech());
+    }
+
+    private receiveTurnComplete(attempt: Attempt) {
+        if (!this.isActive(attempt)) return;
+        // A turn end that only closes a tool call comes before the spoken answer to its result.
+        if (attempt.turn.isAnswered) this.finishTurn(attempt);
+    }
+
+    private receiveClose(attempt: Attempt, reason: LiveCloseReason) {
+        if (!this.isActive(attempt)) return;
+        if (attempt.capture) this.end(attempt, endReasonFrom(reason));
+        else this.fail(attempt, { kind: 'unavailable' });
+    }
+
+    private finishTurn(attempt: Attempt, nextHeard?: HeardText) {
+        const turn = attempt.turn;
+        attempt.turn = new TurnRecorder(nextHeard);
+        this.listener.onTurn(attempt.turn.view());
+        this.queueTurnClose(attempt, turn);
+    }
+
+    /**
+     * Shows and stores an ended turn after the turns that started before it, and once its own tool
+     * calls are answered, so that it holds their results.
+     */
+    private queueTurnClose(attempt: Attempt, turn: TurnRecorder) {
+        const earlierTurnsClosed = attempt.closing;
+        attempt.closing = earlierTurnsClosed
+            .then(() => turn.toolsAnswered())
+            .then(() => this.closeTurn(attempt, turn));
+    }
+
+    /**
+     * Resolves when every turn that ended before now is shown and its post is answered. A tool call
+     * of the current turn waits for this, so the backend gives it to the current turn.
+     */
+    private async earlierTurnsStored(attempt: Attempt) {
+        await attempt.closing;
+        await attempt.storing;
+    }
+
+    private closeTurn(attempt: Attempt, turn: TurnRecorder) {
+        if (turn.isEmpty) return;
+        if (!this.disposed) this.listener.onTurnEnded(turn.view());
+        attempt.storing = attempt.storing.then(() => this.saveTurn(attempt, turn));
+    }
+
+    private async saveTurn(attempt: Attempt, turn: TurnRecorder) {
+        const conversationId = attempt.conversationId;
+        const session = attempt.session;
+        if (!conversationId || !session || attempt.sessionGone) return;
+        if (!turn.isStorable) {
+            attempt.unstoredCallIds.push(...turn.answeredCallIds);
+            return;
+        }
+        const request = turn.request(session.sessionId, attempt.unstoredCallIds.splice(0));
+        try {
+            await this.api.voiceTurn(conversationId, request);
+        } catch (error) {
+            this.receiveTurnNotSaved(attempt, error);
+        }
+    }
+
+    private receiveTurnNotSaved(attempt: Attempt, error: unknown) {
+        if (isSessionGoneCode(backendErrorCode(error))) {
+            this.endGoneSession(attempt);
+            return;
+        }
+        if (!this.disposed) this.listener.onProblem({ kind: 'turn_not_saved' });
+    }
+
+    /** The backend no longer accepts the session: end the call and store nothing more of it. */
+    private endGoneSession(attempt: Attempt) {
+        attempt.sessionGone = true;
+        this.end(attempt, 'session_ended');
+    }
+
+    private isActive(attempt: Attempt) {
+        return this.attempt === attempt;
+    }
+
+    private releaseResources(attempt: Attempt) {
+        if (attempt.timer !== null) clearInterval(attempt.timer);
+        attempt.capture?.stop();
+        attempt.live?.close();
+        attempt.player?.close();
+    }
+
+    private end(attempt: Attempt, reason: CallEndReason) {
+        if (!this.isActive(attempt)) return;
+        this.finishTurn(attempt);
+        this.attempt = null;
+        this.releaseResources(attempt);
+        this.listener.onState('ended', reason);
+    }
+
+    private fail(attempt: Attempt, problem: CallProblem) {
+        if (!this.isActive(attempt)) return;
+        this.attempt = null;
+        this.releaseResources(attempt);
+        this.listener.onState('error', null);
+        this.listener.onProblem(problem);
+    }
+}

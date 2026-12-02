@@ -96,5 +96,53 @@
       "ORDER_UNAVAILABLE": "订单服务没有响应。请再次点击确认；这不会重复下单。",
       "failed": "无法确认这份草稿。请再次点击确认；这不会重复下单。"
     }
+  },
+  "call": {
+    "start": "开始通话",
+    "end": "结束通话",
+    "connecting": "正在接通通话…",
+    "live": "通话中。请自由说话；您说话时助手会停下。",
+    "timeLeft": "剩余 {{time}}",
+    "mark": "在通话中说出",
+    "ended": {
+      "hung_up": "通话已结束。",
+      "time_limit": "通话已达到时间上限。请开始新的通话以继续。",
+      "lost": "通话已中断。",
+      "session_ended": "通话会话已结束。请开始新的通话以继续。"
+    },
+    "problem": {
+      "denied": "请在浏览器中允许使用麦克风以进行通话。",
+      "no_microphone": "未找到麦克风。请连接麦克风后再通话。",
+      "unsupported": "此浏览器无法进行通话。请使用键盘。",
+      "failed": "麦克风未能启动。请使用键盘。",
+      "unavailable": "通话目前不可用。请使用键盘。",
+      "rate_limited": "通话次数过多。请稍后再试。",
+      "wait": "通话次数过多。请在 {{seconds}} 秒后重试。",
+      "turn_not_saved": "有一轮通话未保存到对话记录中。"
+    },
+    "tool": {
+      "ok": "{{tool}}：{{source}}",
+      "refused": "{{tool}}：被拒绝",
+      "unavailable": "{{tool}}：不可用",
+      "limit": "{{tool}}：未执行，本轮已达到工具调用上限"
+    },
+    "source": {
+      "LIVE": "实时数据",
+      "BENCHMARK": "基准数据",
+      "DEMO": "演示数据",
+      "CALCULATED": "根据工具数据计算",
+      "USER_DATA": "您的数据"
+    },
+    "tools": {
+      "list_markets": "市场列表",
+      "get_market_slice": "市场数据",
+      "find_offers": "报价搜索",
+      "compare_slices": "市场比较",
+      "get_market_trades": "市场成交",
+      "get_my_orders": "您的订单",
+      "get_my_trades": "您的成交",
+      "create_draft": "草稿",
+      "ask_user": "问题"
+    }
   }
 }

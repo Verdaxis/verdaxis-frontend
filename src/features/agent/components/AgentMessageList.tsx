@@ -1,10 +1,13 @@
 import type { QueryScope } from '../../../lib/query/keys';
 import { DraftCard } from './DraftCard';
 import { QuestionCard } from './QuestionCard';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentRow } from '../hooks/useAgentConversation';
 import type { AgentMessageInput, AgentTurn } from '../api/agentTypes';
+import type { AgentMessageMode } from '../api/voiceCallWire';
+import type { CallToolRow } from '../voice/callTurn';
+import { assistantBubbleStyle, CallMark, ToolResultRows, userBubbleStyle } from './CallRows';
 
 type Retry = (input: AgentMessageInput) => Promise<boolean>;
 
@@ -49,20 +52,27 @@ interface ListProps {
     rows: AgentRow[];
     pending: boolean;
     retry: Retry;
+    /** Rows after the stored messages: the call turn in progress. */
+    children?: ReactNode;
 }
 interface ReplyProps extends Pick<ListProps, 'pending' | 'retry' | 'scope'> {
     newest: boolean;
     turn: AgentTurn;
     input?: AgentMessageInput;
+    mode?: AgentMessageMode;
+    tools?: CallToolRow[];
 }
 
-function Reply({ turn, input, retry, pending, scope, newest }: ReplyProps) {
+function Reply({ turn, input, retry, pending, scope, newest, mode, tools = [] }: ReplyProps) {
     const { t } = useTranslation('agent');
     const draftCount = turn.draftIds.length;
+    const showReply = turn.reply !== '' && turn.reply !== turn.question?.question;
     return (
-        <div className="mr-8 space-y-2 rounded-lg bg-slate-100 p-3 dark:bg-slate-800">
+        <div className={assistantBubbleStyle}>
             <span className="sr-only">{t('assistantRow')}</span>
-            {turn.reply !== turn.question?.question && <p className="whitespace-pre-wrap">{turn.reply}</p>}
+            {mode === 'call' && <CallMark />}
+            {showReply && <p className="whitespace-pre-wrap">{turn.reply}</p>}
+            <ToolResultRows tools={tools} />
             {turn.question && (
                 <QuestionCard
                     question={turn.question}
@@ -80,12 +90,12 @@ function Reply({ turn, input, retry, pending, scope, newest }: ReplyProps) {
     );
 }
 
-export function AgentMessageList({ rows, pending, retry, scope }: ListProps) {
+export function AgentMessageList({ rows, pending, retry, scope, children }: ListProps) {
     const { t } = useTranslation('agent');
     const log = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (log.current) log.current.scrollTop = log.current.scrollHeight;
-    }, [rows, pending]);
+    }, [rows, pending, children]);
     return (
         <div
             role="log"
@@ -94,8 +104,9 @@ export function AgentMessageList({ rows, pending, retry, scope }: ListProps) {
             className="min-h-0 flex-1 space-y-3 overflow-y-auto break-words p-4"
         >
             {rows.map((row, index) => row.role === 'user' ? (
-                <div key={index} className="ml-8 rounded-lg bg-verdaxis/10 p-3 dark:bg-verdaxis/20">
+                <div key={index} className={userBubbleStyle}>
                     <span className="sr-only">{t('buyerRow')}</span>
+                    {row.mode === 'call' && <CallMark />}
                     <p className="whitespace-pre-wrap">{row.text}</p>
                 </div>
             ) : (
@@ -107,8 +118,11 @@ export function AgentMessageList({ rows, pending, retry, scope }: ListProps) {
                     pending={pending}
                     scope={scope}
                     newest={index === rows.length - 1 && !row.hasLaterMessage}
+                    mode={row.mode}
+                    tools={row.tools}
                 />
             ))}
+            {children}
             {pending && <p aria-live="polite">{t('pending')}</p>}
         </div>
     );

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../services/api';
+import { voiceCallApi } from '../features/agent/api/voiceCallApi';
 import { setAccessToken } from '../services/authToken';
 import { agentKeys } from '../features/agent/api/agentKeys';
 import { subscribeReadInvalidations, type ReadInvalidation } from '../services/readCache';
@@ -78,6 +79,15 @@ it.each([
 ] as const)('maps HTTP %i to a typed refusal (%#)', async (status, body, kind) => {
     mockResponse(body, status, kind === 'rate_limited' ? { 'Retry-After': '42' } : {});
     await expect(api.agent.sendMessage('c', { text: 'hello' })).rejects.toMatchObject(kind === 'rate_limited' ? { kind, retryAfterSeconds: 42 } : { kind });
+});
+
+it('keeps the backend code of a refused voice tool call', async () => {
+    mockResponse({ detail: { code: 'AGENT_VOICE_TOOL_LIMIT' } }, 429);
+    const call = { sessionId: 's', callId: 'call-7', tool: 'find_offers', arguments: {} };
+    await expect(voiceCallApi.voiceToolCall('c', call)).rejects.toMatchObject({
+        kind: 'rate_limited',
+        code: 'AGENT_VOICE_TOOL_LIMIT',
+    });
 });
 
 it('includes the private identity scope in each agent query key', () => {

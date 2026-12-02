@@ -1,3 +1,4 @@
+import type { AgentMessageMode } from './voiceCallWire';
 export type AgentStopReason = 'tool_limit' | 'contract_errors' | 'timeout' | 'model_failure';
 export interface AgentQuestion { question: string; options: string[] }
 export interface AgentDraftSummary {
@@ -38,7 +39,7 @@ export interface AgentConversation {
     updatedAt: string;
 }
 type DraftReference = Pick<AgentDraft, 'id' | 'status'>;
-type Message<Reply, Text> = { seq: number; createdAt: string } & (
+type Message<Reply, Text> = { seq: number; createdAt: string; mode?: AgentMessageMode } & (
     | { role: 'user'; content: { text: Text } }
     | { role: 'assistant'; content: Reply }
 );
@@ -51,6 +52,8 @@ export class AgentError extends Error {
         readonly kind: 'paused' | 'rate_limited' | 'daily_budget' | 'busy' | 'unavailable' | 'invalid'
             | 'draft_refused',
         readonly retryAfterSeconds?: number,
+        /** The backend's error code, when the refusal sent one. */
+        readonly code: string | null = null,
     ) {
         super(kind);
         this.name = 'AgentError';

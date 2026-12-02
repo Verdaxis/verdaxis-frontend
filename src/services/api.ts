@@ -1,4 +1,4 @@
-import { createAgentApi } from '../features/agent/api/agentApi';
+import { createAgentApi, type AgentRequest } from '../features/agent/api/agentApi';
 import { AgentError } from '../features/agent/api/agentTypes';
 import { DraftRefusedError, isDraftRefusalCode } from '../features/agent/api/agentTypes';
 import { Port, Vessel, InventoryItem, Notification, PriceDiscoveryResponse, PricingOverlayResponse, Product, DeliveryPoint, MarketProduct } from '../types';
@@ -916,7 +916,8 @@ function draftRefusal(cause: ApiError): DraftRefusedError | null {
     return new DraftRefusedError(cause.code, typeof orderMessage === 'string' ? orderMessage : null);
 }
 
-const agent = createAgentApi(async (path, options, timeoutMs) => {
+/** The transport of the agent routes: known HTTP refusals become `AgentError`s. */
+export const agentRequest: AgentRequest = async (path, options, timeoutMs) => {
     try {
         return await fetchApi(path, { ...options, headers: getHeaders(), cache: 'no-store' }, undefined, timeoutMs);
     } catch (error) {
@@ -935,12 +936,14 @@ const agent = createAgentApi(async (path, options, timeoutMs) => {
                     if (cause.code === 'AGENT_DAILY_BUDGET_EXCEEDED' || (!cause.code && cause.message === 'Daily assistant limit reached.')) {
                         throw new AgentError('daily_budget');
                     }
-                    throw new AgentError('rate_limited', cause.retryAfterSeconds ?? undefined);
+                    throw new AgentError('rate_limited', cause.retryAfterSeconds ?? undefined, cause.code);
             }
         }
         throw error;
     }
-}, {
+};
+
+const agent = createAgentApi(agentRequest, {
     // A confirmed draft is an order placement: the same reads as `orderbook.create` become stale.
     orderPlaced: () => invalidateTradeExecutionReads('mutation-settled'),
 });
