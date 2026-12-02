@@ -122,7 +122,8 @@
     "tool": {
       "ok": "{{tool}}: {{source}}",
       "refused": "{{tool}}: refused",
-      "unavailable": "{{tool}}: not available"
+      "unavailable": "{{tool}}: not available",
+      "limit": "{{tool}}: not run, this turn reached its tool limit"
     },
     "source": {
       "LIVE": "live data",

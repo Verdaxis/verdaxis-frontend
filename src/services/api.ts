@@ -936,7 +936,7 @@ export const agentRequest: AgentRequest = async (path, options, timeoutMs) => {
                     if (cause.code === 'AGENT_DAILY_BUDGET_EXCEEDED' || (!cause.code && cause.message === 'Daily assistant limit reached.')) {
                         throw new AgentError('daily_budget');
                     }
-                    throw new AgentError('rate_limited', cause.retryAfterSeconds ?? undefined);
+                    throw new AgentError('rate_limited', cause.retryAfterSeconds ?? undefined, cause.code);
             }
         }
         throw error;

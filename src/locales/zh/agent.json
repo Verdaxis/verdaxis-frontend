@@ -122,7 +122,8 @@
     "tool": {
       "ok": "{{tool}}：{{source}}",
       "refused": "{{tool}}：被拒绝",
-      "unavailable": "{{tool}}：不可用"
+      "unavailable": "{{tool}}：不可用",
+      "limit": "{{tool}}：未执行，本轮已达到工具调用上限"
     },
     "source": {
       "LIVE": "实时数据",

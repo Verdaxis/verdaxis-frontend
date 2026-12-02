@@ -2,7 +2,13 @@
 // start, so that they are not part of the first load of the panel or of any page.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_CALL_TURN, type CallTurn } from '../voice/callTurn';
+import { tryOpenPlayerAudio } from '../voice/playerAudio';
 import type { CallEndReason, CallProblem, CallState, VoiceCall } from '../voice/voiceCall';
+
+/** Releases answer audio that no call took. */
+function closeAudio(audio: AudioContext | null) {
+    audio?.close().catch(() => undefined);
+}
 
 interface VoiceCallOptions {
     /** Gives the ID of the conversation of the call; makes the conversation when there is none. */
@@ -65,15 +71,21 @@ export function useVoiceCall({ ensureConversation, onTurnEnded }: VoiceCallOptio
     }, []);
 
     const start = useCallback(() => {
+        // Open the answer audio now, in the click: after the await below, the browser may refuse it.
+        const audio = tryOpenPlayerAudio();
         async function startCall() {
             // Two quick clicks share one load of the call code and one VoiceCall.
             loading.current ??= createCall();
             const instance = await loading.current;
-            if (!mounted.current) return;
+            if (!mounted.current) return closeAudio(audio);
             call.current = instance;
-            await instance.start();
+            // The call owns the audio from here: it closes the audio when the call ends.
+            await instance.start(audio);
         }
-        void startCall().catch(() => setProblem({ kind: 'unavailable' }));
+        startCall().catch(() => {
+            closeAudio(audio);
+            setProblem({ kind: 'unavailable' });
+        });
     }, [createCall]);
 
     const end = useCallback(() => {

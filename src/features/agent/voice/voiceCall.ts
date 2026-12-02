@@ -2,6 +2,7 @@
 // Each tool call of the model goes to the backend, which runs it on the shared tool layer, and the
 // result goes back into the session. After each turn the two transcripts go to the backend.
 // No tool and no route here places, changes or confirms an order: Confirm is a click on the draft card.
+import { ApiError } from '../../../services/api';
 import { AgentError } from '../api/agentTypes';
 import {
     draftIdFromToolResult,
@@ -15,6 +16,7 @@ import type { VoiceCallApi } from '../api/voiceCallApi';
 import { openLiveSession, type LiveCloseReason, type LiveSession, type LiveToolCall } from './liveSession';
 import { PcmCaptureError, startPcmCapture, type PcmCapture, type PcmCaptureErrorKind } from './pcmCapture';
 import { createPcmPlayer, type PcmPlayer } from './pcmPlayer';
+import { openPlayerAudio } from './playerAudio';
 import { EMPTY_CALL_TURN, type CallToolRow, type CallTurn } from './callTurn';
 
 export type { CallToolRow, CallTurn } from './callTurn';
@@ -43,35 +45,92 @@ export interface VoiceCallListener {
     onProblem(problem: CallProblem | null): void;
 }
 
-/** Collects one turn: the heard and the said text, and the tool calls the backend answered. */
+/** Heard text: finished pieces that carry their own spaces, and the piece still in progress. */
+class HeardText {
+    private finished = '';
+    private draft = '';
+
+    add(text: string, final: boolean) {
+        if (final) {
+            this.finished += text;
+            this.draft = '';
+        } else {
+            this.draft = text;
+        }
+    }
+
+    /** A piece in progress is finished by the next final piece. */
+    get hasDraft() {
+        return this.draft !== '';
+    }
+
+    text() {
+        return `${this.finished}${this.draft}`;
+    }
+}
+
+/**
+ * Collects one turn: the heard and the said text, and the tool calls the backend answered.
+ * A turn can end while its tool calls still run; it is shown and stored when they are answered.
+ */
 class TurnRecorder {
-    private heardFinished = '';
-    private heardDraft = '';
+    private readonly heardBeforeAnswer: HeardText;
+    // Heard while the model spoke: the start of the next turn if the user interrupted the model.
+    private heardDuringAnswer = new HeardText();
     private said = '';
     private readonly tools: CallToolRow[] = [];
     private readonly callIds: string[] = [];
+    private runningToolCount = 0;
+    private spokeAfterLastTool = false;
+    private afterToolsAnswered: (() => void) | null = null;
 
-    /** A call model sends the heard text in finished pieces that carry their own spaces. */
+    constructor(heard: HeardText = new HeardText()) {
+        this.heardBeforeAnswer = heard;
+    }
+
     addHeard(text: string, final: boolean) {
-        if (final) {
-            this.heardFinished += text;
-            this.heardDraft = '';
-        } else {
-            this.heardDraft = text;
-        }
+        const continuesQuestion = !this.hasSpeech || this.heardBeforeAnswer.hasDraft;
+        const target = continuesQuestion ? this.heardBeforeAnswer : this.heardDuringAnswer;
+        target.add(text, final);
     }
 
     addSaid(text: string) {
         this.said += text;
+        if (text.trim() !== '') this.spokeAfterLastTool = true;
+    }
+
+    startTool() {
+        this.runningToolCount += 1;
+        this.spokeAfterLastTool = false;
     }
 
     addTool(row: CallToolRow, answeredByBackend: boolean) {
         this.tools.push(row);
         if (answeredByBackend) this.callIds.push(row.callId);
+        this.runningToolCount -= 1;
+        if (this.runningToolCount === 0) this.runAfterToolsAnswered();
+    }
+
+    /** Takes the speech that interrupted the model, for the next turn. */
+    takeInterruptingSpeech(): HeardText {
+        const interrupting = this.heardDuringAnswer;
+        this.heardDuringAnswer = new HeardText();
+        return interrupting;
+    }
+
+    /** Runs `callback` when no tool call of this turn runs: at once, or when the last one is answered. */
+    whenToolsAnswered(callback: () => void) {
+        if (this.runningToolCount === 0) callback();
+        else this.afterToolsAnswered = callback;
     }
 
     get hasSpeech() {
         return this.said.trim() !== '';
+    }
+
+    /** The model answered: it spoke, and it spoke after the result of its last tool call. */
+    get isAnswered() {
+        return this.runningToolCount === 0 && this.spokeAfterLastTool;
     }
 
     get isEmpty() {
@@ -92,7 +151,13 @@ class TurnRecorder {
     }
 
     private heard() {
-        return `${this.heardFinished}${this.heardDraft}`.trim();
+        return `${this.heardBeforeAnswer.text()}${this.heardDuringAnswer.text()}`.trim();
+    }
+
+    private runAfterToolsAnswered() {
+        const callback = this.afterToolsAnswered;
+        this.afterToolsAnswered = null;
+        callback?.();
     }
 }
 
@@ -102,6 +167,12 @@ function problemFrom(error: unknown): CallProblem {
         return { kind: 'rate_limited', retryAfterSeconds: error.retryAfterSeconds };
     }
     return { kind: 'unavailable' };
+}
+
+/** The backend's code of a refused tool call; `null` when the backend did not answer. */
+function backendErrorCode(error: unknown): string | null {
+    if (error instanceof AgentError || error instanceof ApiError) return error.code;
+    return null;
 }
 
 function endReasonFrom(reason: LiveCloseReason): CallEndReason {
@@ -120,13 +191,13 @@ function toolRow(call: LiveToolCall, result: VoiceToolResult): CallToolRow {
     };
 }
 
-function unavailableToolRow(call: LiveToolCall): CallToolRow {
+function unavailableToolRow(call: LiveToolCall, errorCode: string | null): CallToolRow {
     return {
         callId: call.id,
         tool: call.name,
         status: 'unavailable',
         provenance: null,
-        errorCode: null,
+        errorCode,
         draftId: null,
     };
 }
@@ -151,12 +222,18 @@ export class VoiceCall {
         private readonly listener: VoiceCallListener,
     ) {}
 
-    /** Starts a call. A second start while a call is active does nothing. */
-    async start(): Promise<void> {
-        if (this.attempt || this.disposed) return;
+    /**
+     * Starts a call. `audio` is the answer audio, opened in the click (`openPlayerAudio`); the call
+     * owns it from here. A second start while a call is active does nothing.
+     */
+    async start(audio: AudioContext | null = null): Promise<void> {
+        if (this.attempt || this.disposed) {
+            audio?.close().catch(() => undefined);
+            return;
+        }
         const attempt = this.beginAttempt();
         try {
-            attempt.player = createPcmPlayer();
+            attempt.player = createPcmPlayer(audio ?? openPlayerAudio());
             attempt.conversationId = await this.ensureConversation();
             if (!this.isActive(attempt)) return;
             attempt.session = await this.api.voiceSession(attempt.conversationId);
@@ -187,7 +264,7 @@ export class VoiceCall {
         if (!attempt) return;
         this.attempt = null;
         this.releaseResources(attempt);
-        this.saveTurn(attempt, attempt.turn);
+        this.closeTurnWhenToolsAnswered(attempt, attempt.turn);
     }
 
     private beginAttempt(): Attempt {
@@ -241,6 +318,7 @@ export class VoiceCall {
 
     private async runTool(attempt: Attempt, call: LiveToolCall): Promise<unknown> {
         const turn = attempt.turn;
+        turn.startTool();
         const request = {
             sessionId: attempt.session?.sessionId ?? '',
             callId: call.id,
@@ -251,15 +329,17 @@ export class VoiceCall {
             const result = await this.api.voiceToolCall(attempt.conversationId ?? '', request);
             this.addTool(attempt, turn, toolRow(call, result), true);
             return result;
-        } catch {
-            this.addTool(attempt, turn, unavailableToolRow(call), false);
-            return toolFailureResult();
+        } catch (error) {
+            const errorCode = backendErrorCode(error);
+            this.addTool(attempt, turn, unavailableToolRow(call, errorCode), false);
+            return toolFailureResult(errorCode);
         }
     }
 
     private addTool(attempt: Attempt, turn: TurnRecorder, row: CallToolRow, answeredByBackend: boolean) {
+        const isCurrentTurn = this.isActive(attempt) && attempt.turn === turn;
         turn.addTool(row, answeredByBackend);
-        if (this.isActive(attempt) && attempt.turn === turn) this.listener.onTurn(turn.view());
+        if (isCurrentTurn) this.listener.onTurn(turn.view());
     }
 
     private receiveHeard(attempt: Attempt, text: string, final: boolean) {
@@ -277,14 +357,15 @@ export class VoiceCall {
     private receiveInterruption(attempt: Attempt) {
         if (!this.isActive(attempt)) return;
         attempt.player?.clear();
-        // The model stopped speaking: what it said so far ends its turn.
-        if (attempt.turn.hasSpeech) this.finishTurn(attempt);
+        // The user spoke over the model: what it said so far ends its turn, and what the user said
+        // while the model spoke starts the next turn.
+        if (attempt.turn.hasSpeech) this.finishTurn(attempt, attempt.turn.takeInterruptingSpeech());
     }
 
     private receiveTurnComplete(attempt: Attempt) {
         if (!this.isActive(attempt)) return;
-        // A turn end that only closes a tool call comes before the spoken answer.
-        if (attempt.turn.hasSpeech) this.finishTurn(attempt);
+        // A turn end that only closes a tool call comes before the spoken answer to its result.
+        if (attempt.turn.isAnswered) this.finishTurn(attempt);
     }
 
     private receiveClose(attempt: Attempt, reason: LiveCloseReason) {
@@ -293,12 +374,21 @@ export class VoiceCall {
         else this.fail(attempt, { kind: 'unavailable' });
     }
 
-    private finishTurn(attempt: Attempt) {
+    private finishTurn(attempt: Attempt, nextHeard?: HeardText) {
         const turn = attempt.turn;
-        attempt.turn = new TurnRecorder();
-        this.listener.onTurn(EMPTY_CALL_TURN);
+        attempt.turn = new TurnRecorder(nextHeard);
+        this.listener.onTurn(attempt.turn.view());
+        this.closeTurnWhenToolsAnswered(attempt, turn);
+    }
+
+    /** Shows and stores an ended turn once its tool calls are answered, so that it holds their results. */
+    private closeTurnWhenToolsAnswered(attempt: Attempt, turn: TurnRecorder) {
+        turn.whenToolsAnswered(() => this.closeTurn(attempt, turn));
+    }
+
+    private closeTurn(attempt: Attempt, turn: TurnRecorder) {
         if (turn.isEmpty) return;
-        this.listener.onTurnEnded(turn.view());
+        if (!this.disposed) this.listener.onTurnEnded(turn.view());
         this.saveTurn(attempt, turn);
     }
 

@@ -1,6 +1,7 @@
 // Every wire shape of the voice call routes (plan task D4b.1), in one file, so that a change of the
 // backend shapes is a change here only. The backend does not publish these routes in OpenAPI.
 // Only lazily loaded code may import values from this file; the entry chunk imports types only.
+import { TOOL_LIMIT_ERROR_CODE } from '../voice/callTurn';
 
 /** The Live API method that accepts a short-life token (token probe, plan task D4a.0). */
 export const LIVE_API_ENDPOINT = [
@@ -85,17 +86,26 @@ export function errorCodeFromToolResult(result: VoiceToolResult): string | null 
     return typeof code === 'string' ? code : null;
 }
 
+function toolFailureMessage(errorCode: string | null) {
+    if (errorCode === TOOL_LIMIT_ERROR_CODE) {
+        return 'This turn reached its limit of tool calls. Answer with the results you have.';
+    }
+    if (errorCode !== null) return 'The backend refused the tool call. Tell the user and do not guess the result.';
+    return 'The tool did not answer. Tell the user and do not guess the result.';
+}
+
 /**
- * The answer to the model when the backend did not answer a tool call. It has the form of a failed
- * `ToolResult`, so that the model reads it as it reads a refusal.
+ * The answer to the model when the backend did not run a tool call. It has the form of a failed
+ * `ToolResult`, so that the model reads it as it reads a refusal. `errorCode` is the backend's code
+ * of an HTTP refusal; `null` when the backend did not answer.
  */
-export function toolFailureResult(): VoiceToolResult {
+export function toolFailureResult(errorCode: string | null = null): VoiceToolResult {
     return {
         ok: false,
         provenance: 'LIVE',
         content: {
-            error_code: 'TOOL_UNAVAILABLE',
-            message: 'The tool did not answer. Tell the user and do not guess the result.',
+            error_code: errorCode ?? 'TOOL_UNAVAILABLE',
+            message: toolFailureMessage(errorCode),
         },
         truncated: false,
     };

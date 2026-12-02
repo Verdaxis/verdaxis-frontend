@@ -4,7 +4,7 @@ import { Mic } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { QueryScope } from '../../../lib/query/keys';
-import { draftIdsOf, type CallToolRow, type CallTurn } from '../voice/callTurn';
+import { draftIdsOf, TOOL_LIMIT_ERROR_CODE, type CallToolRow, type CallTurn } from '../voice/callTurn';
 import { DraftCard } from './DraftCard';
 
 export const userBubbleStyle = 'ml-8 rounded-lg bg-verdaxis/10 p-3 dark:bg-verdaxis/20';
@@ -25,6 +25,7 @@ export function CallMark() {
 
 function toolRowText(row: CallToolRow, t: TFunction<'agent'>) {
     const tool = t(`call.tools.${row.tool}`, { defaultValue: row.tool });
+    if (row.status === 'unavailable' && row.errorCode === TOOL_LIMIT_ERROR_CODE) return t('call.tool.limit', { tool });
     if (row.status === 'unavailable') return t('call.tool.unavailable', { tool });
     if (row.status === 'refused') return t('call.tool.refused', { tool });
     const provenance = row.provenance ?? '';

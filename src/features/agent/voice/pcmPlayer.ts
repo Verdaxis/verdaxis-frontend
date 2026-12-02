@@ -1,7 +1,9 @@
 // Plays the model's answer audio: 24 kHz 16-bit mono PCM, chunk after chunk without gaps.
 // `clear()` stops all queued audio at once, for an interruption by the user.
+import { openPlayerAudio, PLAYER_SAMPLE_RATE } from './playerAudio';
 
-export const PLAYER_SAMPLE_RATE = 24_000;
+export { PLAYER_SAMPLE_RATE } from './playerAudio';
+
 const PCM16_SCALE = 0x8000;
 
 export interface PcmPlayer {
@@ -23,10 +25,11 @@ function pcm16ToFloat(pcm: Int16Array): Float32Array<ArrayBuffer> {
     return samples;
 }
 
-/** Call it in the click that starts the call: a browser lets audio start only after a user action. */
-export function createPcmPlayer(): PcmPlayer {
-    const context = new AudioContext({ sampleRate: PLAYER_SAMPLE_RATE });
-    void context.resume();
+/**
+ * Plays into `context`, which the player then owns and closes. Open the context in the click that
+ * starts the call (`openPlayerAudio`): a browser lets audio start only after a user action.
+ */
+export function createPcmPlayer(context: AudioContext = openPlayerAudio()): PcmPlayer {
     const pending = new Set<AudioBufferSourceNode>();
     // The context time at which the queued audio ends.
     let queueEnd = 0;

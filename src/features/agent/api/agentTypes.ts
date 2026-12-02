@@ -52,6 +52,8 @@ export class AgentError extends Error {
         readonly kind: 'paused' | 'rate_limited' | 'daily_budget' | 'busy' | 'unavailable' | 'invalid'
             | 'draft_refused',
         readonly retryAfterSeconds?: number,
+        /** The backend's error code, when the refusal sent one. */
+        readonly code: string | null = null,
     ) {
         super(kind);
         this.name = 'AgentError';
