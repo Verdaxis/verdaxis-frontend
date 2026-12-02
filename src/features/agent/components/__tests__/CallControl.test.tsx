@@ -979,7 +979,7 @@ describe('Call control', () => {
         expect(screen.queryByText(turnNotSavedText)).toBeNull();
     });
 
-    it('posts a turn with only tool calls and no transcription until the hang-up once, with no heard text', async () => {
+    it('posts a turn with only tool calls and no transcription at the hang-up once, with heard ""', async () => {
         show();
         const socket = await startCall();
         toolCall(socket, 'call-1', 'find_offers', {});

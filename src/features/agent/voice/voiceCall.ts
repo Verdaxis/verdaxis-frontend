@@ -7,6 +7,10 @@
 // the model's order, and turn posts go one after the other, so at most one of each is in flight.
 // Each turn post carries the turn's own client turn ID, so a repeat of a post with an unknown outcome
 // cannot store the turn twice.
+// The input transcription can arrive after the turn end. So a turn that ends with tool results and
+// no heard text waits: heard text that arrives before the next turn does work belongs to it. It is
+// shown and posted when the next turn does work (a tool call or speech of the model), or when the call
+// ends, and then with heard "" if nothing was heard.
 // No tool and no route here places, changes or confirms an order: Confirm is a click on the draft card.
 import { ApiError } from '../../../services/api';
 import { AgentError } from '../api/agentTypes';
@@ -152,6 +156,11 @@ class TurnRecorder {
         return this.heard() === '' && !this.hasSpeech && this.tools.length === 0;
     }
 
+    /** An answered turn with tool results and no heard text: its transcription can still arrive. */
+    get waitsForHeardText() {
+        return isToolOnlyTurn(this.view());
+    }
+
     /** The backend stores a turn with heard text, or a turn whose tool calls it ran (with heard ""). */
     get isStorable() {
         return this.heard() !== '' || isToolOnlyTurn(this.view());
@@ -232,6 +241,8 @@ interface Attempt {
     player: PcmPlayer | null;
     timer: ReturnType<typeof setInterval> | null;
     turn: TurnRecorder;
+    /** An ended turn with tool results that waits for a late transcription; it is not shown or posted yet. */
+    waitingTurn: TurnRecorder | null;
     /**
      * Tool calls of ended turns whose post the backend refused. The backend keeps such a turn open, so
      * the calls belong to the next stored turn. Calls left here when the call ends stay in a turn that
@@ -300,6 +311,7 @@ export class VoiceCall {
         if (!attempt) return;
         this.attempt = null;
         this.releaseResources(attempt);
+        this.closeWaitingTurn(attempt);
         this.queueTurnClose(attempt, attempt.turn);
     }
 
@@ -312,6 +324,7 @@ export class VoiceCall {
             player: null,
             timer: null,
             turn: new TurnRecorder(),
+            waitingTurn: null,
             unstoredCallIds: [],
             sessionGone: false,
             closing: Promise.resolve(),
@@ -357,6 +370,7 @@ export class VoiceCall {
 
     /** Queues a tool call of the model after the tool calls before it. */
     private runTool(attempt: Attempt, call: LiveToolCall): Promise<unknown> {
+        this.closeWaitingTurn(attempt);
         const turn = attempt.turn;
         turn.startTool();
         // The turns that ended before this call: the backend must store them before it gets the call.
@@ -404,12 +418,15 @@ export class VoiceCall {
 
     private receiveHeard(attempt: Attempt, text: string, final: boolean) {
         if (!this.isActive(attempt)) return;
-        attempt.turn.addHeard(text, final);
-        this.listener.onTurn(attempt.turn.view());
+        // Heard text before the next turn does work is the late transcription of the waiting turn.
+        const turn = attempt.waitingTurn ?? attempt.turn;
+        turn.addHeard(text, final);
+        this.listener.onTurn(turn.view());
     }
 
     private receiveSaid(attempt: Attempt, text: string) {
         if (!this.isActive(attempt)) return;
+        this.closeWaitingTurn(attempt);
         attempt.turn.addSaid(text);
         this.listener.onTurn(attempt.turn.view());
     }
@@ -425,7 +442,9 @@ export class VoiceCall {
     private receiveTurnComplete(attempt: Attempt) {
         if (!this.isActive(attempt)) return;
         // A turn end that only closes a tool call comes before the spoken answer to its result.
-        if (attempt.turn.isAnswered) this.finishTurn(attempt);
+        if (!attempt.turn.isAnswered) return;
+        if (attempt.turn.waitsForHeardText) this.holdTurn(attempt);
+        else this.finishTurn(attempt);
     }
 
     private receiveClose(attempt: Attempt, reason: LiveCloseReason) {
@@ -439,6 +458,25 @@ export class VoiceCall {
         attempt.turn = new TurnRecorder(nextHeard);
         this.listener.onTurn(attempt.turn.view());
         this.queueTurnClose(attempt, turn);
+    }
+
+    /** The ended turn waits for a late transcription. The panel shows it as the turn in progress. */
+    private holdTurn(attempt: Attempt) {
+        attempt.waitingTurn = attempt.turn;
+        attempt.turn = new TurnRecorder();
+        this.listener.onTurn(attempt.waitingTurn.view());
+    }
+
+    /**
+     * The next turn does work, or the call ends: the waiting turn is shown and posted with the heard
+     * text it has, before the next turn. So the backend stores its tool calls in its own turn only.
+     */
+    private closeWaitingTurn(attempt: Attempt) {
+        const waitingTurn = attempt.waitingTurn;
+        if (waitingTurn === null) return;
+        attempt.waitingTurn = null;
+        if (this.isActive(attempt)) this.listener.onTurn(attempt.turn.view());
+        this.queueTurnClose(attempt, waitingTurn);
     }
 
     /**
@@ -542,6 +580,7 @@ export class VoiceCall {
 
     private end(attempt: Attempt, reason: CallEndReason) {
         if (!this.isActive(attempt)) return;
+        this.closeWaitingTurn(attempt);
         this.finishTurn(attempt);
         this.queueUnstoredCallsCheck(attempt);
         this.attempt = null;
@@ -553,6 +592,7 @@ export class VoiceCall {
         if (!this.isActive(attempt)) return;
         this.attempt = null;
         this.releaseResources(attempt);
+        this.closeWaitingTurn(attempt);
         this.listener.onState('error', null);
         this.listener.onProblem(problem);
     }
