@@ -2,7 +2,7 @@ import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
 import type { AgentTranscriptionToken, WireAgentTranscriptionToken } from './agentTypes';
 import type { AgentDraftConfirmation, WireAgentDraftConfirmation } from './agentTypes';
-import { messageMode, type WireModeContent } from './voiceCallWire';
+import type { WireModeContent } from './voiceCallWire';
 
 interface WireConversation {
     id: string;
@@ -38,7 +38,7 @@ function mapTurn<R extends string | null>(turn: WireTurn<R, { id: string }>) {
     };
 }
 function mapMessage(row: WireMessage): AgentHistory['messages'][number] {
-    const meta = { seq: row.seq, createdAt: row.created_at, mode: messageMode(row.content) };
+    const meta = { seq: row.seq, createdAt: row.created_at, mode: row.content.mode ?? undefined };
     return row.role === 'user'
         ? { ...meta, role: row.role, content: { text: row.content.text } }
         : { ...meta, role: row.role, content: { ...mapTurn(row.content), drafts: row.content.drafts } };

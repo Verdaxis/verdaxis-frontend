@@ -1,5 +1,6 @@
 // Every wire shape of the voice call routes (plan task D4b.1), in one file, so that a change of the
 // backend shapes is a change here only. The backend does not publish these routes in OpenAPI.
+// Only lazily loaded code may import values from this file; the entry chunk imports types only.
 
 /** The Live API method that accepts a short-life token (token probe, plan task D4a.0). */
 export const LIVE_API_ENDPOINT = [
@@ -127,10 +128,7 @@ export function mapVoiceTurnSaved(row: WireVoiceTurnSaved): VoiceTurnSaved {
 }
 
 // GET /agent/conversations/{id}: a call turn has `mode: "call"` in the content of both rows.
+// agentApi imports only this type, so that this file stays out of the entry chunk.
 export interface WireModeContent {
-    mode?: string | null;
-}
-
-export function messageMode(content: WireModeContent): AgentMessageMode | undefined {
-    return content.mode === 'call' ? 'call' : undefined;
+    mode?: AgentMessageMode | null;
 }
