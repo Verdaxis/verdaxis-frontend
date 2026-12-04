@@ -1,12 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { isValidDeskArtifact } from '../artifactValidation';
-import { compliantCost, ladderProposal, mandateProposal, offerTable, orderProposal } from '../../__tests__/fixtures';
+import {
+  compliantCost,
+  executionReceipt,
+  ladderProposal,
+  mandateProposal,
+  offerTable,
+  orderProposal,
+} from '../../__tests__/fixtures';
+import { withValidArtifacts } from '../artifactValidation';
 
 describe('isValidDeskArtifact', () => {
   it('accepts each artifact with the fields that its card reads', () => {
     expect(isValidDeskArtifact(orderProposal())).toBe(true);
     expect(isValidDeskArtifact(ladderProposal())).toBe(true);
     expect(isValidDeskArtifact(mandateProposal())).toBe(true);
+    expect(isValidDeskArtifact(executionReceipt())).toBe(true);
+  });
+
+  it('refuses a receipt with a field that its card shows but that is not a string', () => {
+    const fields = [
+      'order_id',
+      'side',
+      'market_product',
+      'delivery_point',
+      'availability_window',
+      'quantity_mt',
+      'price_usd_per_mt',
+      'executed_via',
+    ] as const;
+    for (const field of fields) {
+      expect(isValidDeskArtifact({ ...executionReceipt(), [field]: { name: 'Singapore' } })).toBe(false);
+      expect(isValidDeskArtifact({ ...executionReceipt(), [field]: 500 })).toBe(false);
+      expect(isValidDeskArtifact({ ...executionReceipt(), [field]: null })).toBe(false);
+      expect(isValidDeskArtifact({ ...executionReceipt(), [field]: undefined })).toBe(false);
+    }
   });
 
   it('refuses an artifact without a type or an ID', () => {
@@ -137,5 +165,21 @@ describe('isValidDeskArtifact', () => {
 
   it('accepts an artifact type that this client does not know; the renderer shows nothing for it', () => {
     expect(isValidDeskArtifact({ artifact_type: 'future_card', artifact_id: 'f-1' })).toBe(true);
+  });
+});
+
+describe('withValidArtifacts', () => {
+  it('gives an empty artifact list to an event whose list is null, absent or not a list', () => {
+    expect(withValidArtifacts({ id: 'e-1', artifacts: null })).toEqual({ id: 'e-1', artifacts: [] });
+    expect(withValidArtifacts({ id: 'e-2' })).toEqual({ id: 'e-2', artifacts: [] });
+    expect(withValidArtifacts({ id: 'e-3', artifacts: { 0: executionReceipt() } })).toEqual({ id: 'e-3', artifacts: [] });
+  });
+
+  it('returns an event whose artifacts all pass as it is, and drops the others', () => {
+    const event = { id: 'e-1', artifacts: [executionReceipt()] };
+    expect(withValidArtifacts(event)).toBe(event);
+    const malformed = { ...executionReceipt(), delivery_point: { name: 'Singapore' } };
+    expect(withValidArtifacts({ id: 'e-2', artifacts: [malformed, executionReceipt()] }))
+      .toEqual({ id: 'e-2', artifacts: [executionReceipt()] });
   });
 });

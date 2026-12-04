@@ -27,7 +27,11 @@
 // it after a short delay; the checkpoint moves only when the whole gap is read.
 // Before the first complete read (the first snapshot failed), the store holds
 // only the events that the stream delivered; a read then goes back to the
-// oldest of them, so a gap after them is not cut to the newest page.
+// oldest of them, so a gap after them is not cut to the newest page. When the
+// stream closed before the first complete read and before it delivered an
+// event, nothing marks where that gap starts, so a read then goes back to the
+// last page. An event that the stream delivers after such a gap does not mark
+// its start.
 // A read that fails while the stream stays open runs again after a short delay.
 //
 // Each time the stream opens, also the first time (the Desk was closed, so the
@@ -35,13 +39,14 @@
 // ladders are read again: the newest page of proposals updates the proposal
 // cards and the ladders, a shown ladder whose pending rows that page misses is
 // read by its group, and a single order that a card shows as pending and that
-// page misses is read by its ID. A card that mounts after that read, and that
-// the page missed, is read by its ID at once. A card that mounts while the
-// newest read of the page is on its way is read when that read ends, also when
-// it fails. At most PROPOSAL_LOOKUP_LIMIT reads by ID are on their way at one
-// time; the others wait. A read by ID that is on its way
-// when a receipt arrives can hold the state from before the receipt, so a
-// pending answer to it is not used and the order is read again.
+// page misses is read by its ID. When the read of the page fails, each single
+// order that a card shows as pending is read by its ID. A card that mounts
+// after that read, and that the page missed, is read by its ID at once. A card
+// that mounts while the newest read of the page is on its way is read when
+// that read ends, also when it fails. At most PROPOSAL_LOOKUP_LIMIT reads by
+// ID are on their way at one time; the others wait. A read by ID that is on
+// its way when a receipt arrives can hold the state from before the receipt,
+// so a pending answer to it is not used and the order is read again.
 //
 // Each artifact of a streamed or read event must pass the same shape check as
 // a voice artifact; one that fails is dropped before it reaches a store.
@@ -60,6 +65,7 @@ import type {
   DeskArtifact,
   DeskCapabilities,
   DeskEvent,
+  DeskFeedPage,
   DeskFeedStreamMessage,
   DeskProposal,
 } from '../api/deskTypes';
@@ -244,6 +250,34 @@ interface FeedRecovery {
  */
 type FeedPassResult = 'complete' | 'limited' | 'failed' | 'stopped';
 
+/**
+ * Where a feed pass is complete before the last page of the feed:
+ * - `checkpoint`: on the page with the newest event of the last complete read;
+ * - `streamedEvent`: before a complete read, on the page that reaches back to
+ *   the oldest event that the stream delivered before the gap;
+ * - `newestPage`: on the newest page, which is the first snapshot;
+ * - `lastPage`: only on the last page, because nothing marks where the gap starts.
+ */
+type FeedPassEnd =
+  | { kind: 'checkpoint'; eventId: string }
+  | { kind: 'streamedEvent'; event: DeskEvent }
+  | { kind: 'newestPage' }
+  | { kind: 'lastPage' };
+
+/** True when a page of a feed pass reaches `end`. `events` are the page items that passed `readDeskEvent`. */
+function pageReachesEnd(end: FeedPassEnd, page: DeskFeedPage, events: readonly DeskEvent[]): boolean {
+  switch (end.kind) {
+    case 'checkpoint':
+      return page.items.some((event) => event.id === end.eventId);
+    case 'streamedEvent':
+      return events.some((event) => event.id === end.event.id || compareEvents(event, end.event) < 0);
+    case 'newestPage':
+      return true;
+    case 'lastPage':
+      return false;
+  }
+}
+
 const defaultEventSource = (url: string): EventSource => new EventSource(url);
 
 const eventSourceAvailable = () => typeof EventSource !== 'undefined';
@@ -297,6 +331,11 @@ export function useDeskFeedStream({
     let feedGapPending = false;
     // A resynchronization that the page limit stopped; the next pass continues it.
     let feedRecovery: FeedRecovery | null = null;
+    // Set when a stream that had opened closes before the first complete feed
+    // read. It holds the oldest event that the stream delivered before then,
+    // or nothing when it delivered none. An event that the stream delivers
+    // later is newer than the gap, so it does not replace this one.
+    let gapBeforeFirstRead: { oldestStreamed: DeskEvent | undefined } | null = null;
     // The next feed pass after a failure or a page limit.
     let syncTimer: ReturnType<typeof setTimeout> | undefined;
     // The failed feed reads that ran again since the stream opened.
@@ -328,22 +367,47 @@ export function useDeskFeedStream({
     const deferredWatches = new Set<string>();
 
     /**
+     * Where the next feed pass is complete. After a complete read, at its
+     * checkpoint, or at the last page when the feed was empty. Before one, the
+     * store holds only the events that the stream delivered: the pass goes
+     * back to the oldest of them, so a gap after them is not skipped. When the
+     * stream delivered none and never closed, the newest page is the snapshot,
+     * also after a failed read: the open stream delivered each event after it
+     * opened, and the newest page holds the ones before. When it closed before
+     * it delivered one, the pass goes to the last page, because the newest
+     * page can miss the start of that gap.
+     */
+    const nextFeedPassEnd = (): FeedPassEnd => {
+      if (live.isFeedInitialized()) {
+        const checkpoint = live.getFeedCheckpoint();
+        return checkpoint === null ? { kind: 'lastPage' } : { kind: 'checkpoint', eventId: checkpoint };
+      }
+      if (gapBeforeFirstRead !== null) {
+        const { oldestStreamed } = gapBeforeFirstRead;
+        return oldestStreamed ? { kind: 'streamedEvent', event: oldestStreamed } : { kind: 'lastPage' };
+      }
+      // The feed events are oldest first. A failed or limited pass adds only
+      // events newer than this one, so the next pass keeps the same end.
+      const oldestStreamed = live.getSnapshot().feedEvents[0];
+      return oldestStreamed ? { kind: 'streamedEvent', event: oldestStreamed } : { kind: 'newestPage' };
+    };
+
+    /** Records a stream that closes before the first complete feed read, and the oldest event that it delivered. */
+    const recordGapBeforeFirstRead = () => {
+      if (gapBeforeFirstRead !== null || live.isFeedInitialized()) return;
+      gapBeforeFirstRead = { oldestStreamed: live.getSnapshot().feedEvents[0] };
+    };
+
+    /**
      * Reads one pass of at most FEED_SYNC_MAX_PAGES pages: a new pass from the
      * newest page, or the next pass of a recovery from its cursor. The pass is
-     * complete when it reaches the checkpoint or the last page. Before the
-     * first complete read, the store holds only the events that the stream
-     * delivered: the pass then goes back to the oldest of them, so a gap after
-     * them is not skipped. When the store holds none, the newest page is the
-     * snapshot and is complete. Only a complete pass moves the checkpoint, to
-     * the newest event of the pass that started the recovery. A pass that
-     * stops at the page limit records where it stopped.
+     * complete when it reaches the end that `nextFeedPassEnd` gives or the
+     * last page. Only a complete pass moves the checkpoint, to the newest
+     * event of the pass that started the recovery. A pass that stops at the
+     * page limit records where it stopped.
      */
     const readFeedPass = async (): Promise<FeedPassResult> => {
-      const initialized = live.isFeedInitialized();
-      const checkpoint = live.getFeedCheckpoint();
-      // The feed events are oldest first. A failed or limited pass adds only
-      // events newer than this one, so the next pass keeps the same anchor.
-      const oldestStreamed = initialized ? undefined : live.getSnapshot().feedEvents[0];
+      const end = nextFeedPassEnd();
       const continued = feedRecovery;
       let before = continued?.before;
       let newestId = continued?.newestId ?? null;
@@ -354,12 +418,7 @@ export function useDeskFeedStream({
           const events = readDeskEvents(page.items);
           live.addFeedEvents(events);
           if (!continued && pageCount === 0) newestId = newestEventId(events);
-          const reachedCheckpoint = initialized
-            ? checkpoint !== null && page.items.some((event) => event.id === checkpoint)
-            : oldestStreamed === undefined || events.some((event) => (
-              event.id === oldestStreamed.id || compareEvents(event, oldestStreamed) < 0
-            ));
-          if (reachedCheckpoint || !page.next_cursor) {
+          if (pageReachesEnd(end, page, events) || !page.next_cursor) {
             feedRecovery = null;
             live.setFeedCheckpoint(newestId);
             return 'complete';
@@ -529,7 +588,9 @@ export function useDeskFeedStream({
      * and the ladders that the thread shows. A shown ladder with a pending row
      * that the page misses, such as a ladder older than the page, is then read
      * by its group. A single order that a card shows as pending and that the
-     * page misses is read by its ID.
+     * page misses is read by its ID. A read of the page that fails lists
+     * nothing, so then each of them is read by its ID, at most
+     * PROPOSAL_LOOKUP_LIMIT in one refresh.
      *
      * Only the newest refresh records its page for the cards that mount later,
      * and only it reads the cards that mounted while its page was on its way,
@@ -561,14 +622,14 @@ export function useDeskFeedStream({
         missedLadders = ladderStatus.ladderIds().filter((ladderGroupId) => (
           ladderStatus.get(ladderGroupId)?.rows.some((row) => row.status === 'pending' && !listed.has(row.proposal_id))
         ));
-        const missedProposals = live.watchedProposalIds().filter((proposalId) => (
-          !listed.has(proposalId)
-          && !proposalLookups.has(proposalId)
-          && !waitingLookups.has(proposalId)
-          && isPendingOrUnknown(proposalId)
-        ));
-        for (const proposalId of pickLookups(missedProposals)) queueLookup(proposalId);
       }
+      const missedProposals = live.watchedProposalIds().filter((proposalId) => (
+        !listed.has(proposalId)
+        && !proposalLookups.has(proposalId)
+        && !waitingLookups.has(proposalId)
+        && isPendingOrUnknown(proposalId)
+      ));
+      for (const proposalId of pickLookups(missedProposals)) queueLookup(proposalId);
       if (isNewest) readDeferredWatches();
       await Promise.all(missedLadders.map(refreshLadder));
     };
@@ -611,6 +672,7 @@ export function useDeskFeedStream({
     };
 
     const closeSource = () => {
+      if (sourceOpened) recordGapBeforeFirstRead();
       source?.close();
       source = null;
       sourceOpened = false;

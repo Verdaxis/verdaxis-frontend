@@ -95,6 +95,19 @@ const LADDER_PROPOSAL_KEYS = [
 ] as const;
 const LADDER_PROPOSAL_OPTIONAL_KEYS = ['compliance_profile_label'] as const;
 
+// The fields of a receipt card: it formats the decimals, shows the side in a
+// badge, looks up the channel label, and shows the rest as text.
+const EXECUTION_RECEIPT_KEYS = [
+  'order_id',
+  'side',
+  'market_product',
+  'delivery_point',
+  'availability_window',
+  'quantity_mt',
+  'price_usd_per_mt',
+  'executed_via',
+] as const;
+
 // The assumptions of a cost ranking: the card shows each string, formats the decimals and shows the year.
 const COST_ASSUMPTION_KEYS = [
   'from_port',
@@ -177,7 +190,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
   clarification: (artifact) => isString(artifact.question) && isStringList(artifact.options),
   mandate_proposal: (artifact) => isString(artifact.kind) && isString(artifact.label),
   proactive_opportunity: (artifact) => isString(artifact.headline) && isString(artifact.summary),
-  execution_receipt: (artifact) => isString(artifact.order_id),
+  execution_receipt: (artifact) => hasStringFields(artifact, EXECUTION_RECEIPT_KEYS),
 };
 
 const isKnownArtifactType = (type: string): type is DeskArtifactType => (
@@ -202,10 +215,13 @@ export const validDeskArtifacts = (artifacts: readonly unknown[]): DeskArtifact[
 
 /**
  * The event with only the artifacts that pass `isValidDeskArtifact`. An event
- * without an artifact list, or whose artifacts all pass, is returned as it is.
+ * whose artifact list is null, absent or not a list gets an empty list, because
+ * the views read the list of each event. An event whose artifacts all pass is
+ * returned as it is.
  */
 export function withValidArtifacts<T>(event: T): T {
-  if (!isRecord(event) || !Array.isArray(event.artifacts)) return event;
+  if (!isRecord(event)) return event;
+  if (!Array.isArray(event.artifacts)) return { ...event, artifacts: [] };
   const artifacts: unknown[] = event.artifacts;
   const valid = validDeskArtifacts(artifacts);
   return valid.length === artifacts.length ? event : { ...event, artifacts: valid };

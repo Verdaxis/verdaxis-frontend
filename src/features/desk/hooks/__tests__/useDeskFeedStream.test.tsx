@@ -10,6 +10,7 @@ import {
   capabilities,
   deskActions,
   deskEvent,
+  executionReceipt,
   ladderProposal,
   mandateProposal,
   orderProposal,
@@ -285,6 +286,71 @@ describe('useDeskFeedStream', () => {
     ]);
     expect(live.getSnapshot().feedEvents).toHaveLength(71);
     expect(live.getFeedCheckpoint()).toBe('a-0');
+  });
+
+  it('reads to the last page after a failed first snapshot when the stream closed before it delivered an event', async () => {
+    // 70 events happen while the stream is down. Newest first, events 1 to 50
+    // are on the newest page and events 51 to 70 on the page before it.
+    const missed = feedEvents('missed', 70);
+    const newestPage: DeskFeedPage = { items: missed.slice(0, 50), next_cursor: 'cursor-1' };
+    const olderPage: DeskFeedPage = { items: missed.slice(50), next_cursor: null };
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) throw new TypeError('offline');
+        return query?.before === 'cursor-1' ? olderPage : newestPage;
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.isFeedInitialized()).toBe(false);
+
+    // The stream drops before it delivers an event, so nothing marks where the gap starts.
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents.map((event) => event.id)).toEqual(missed.map((event) => event.id).reverse());
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+  });
+
+  it('does not let an event streamed after an unmarked gap end the read before the last page', async () => {
+    const afterGap = feedEvents('after-gap', 1, 0);
+    const missed = feedEvents('missed', 70, 10);
+    const newestPage: DeskFeedPage = { items: [...afterGap, ...missed.slice(0, 49)], next_cursor: 'cursor-1' };
+    const olderPage: DeskFeedPage = { items: missed.slice(49), next_cursor: null };
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        // The first snapshot fails, and so does the first read after the gap.
+        if (mocks.feed.mock.calls.length <= 2) throw new TypeError('offline');
+        return query?.before === 'cursor-1' ? olderPage : newestPage;
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(2);
+
+    // This event is newer than the gap, so the read after the delay still goes to the last page.
+    act(() => FakeEventSource.latest().emit('proactive_card', { event: afterGap[0] }));
+    await advance(FEED_SYNC_RETRY_MS);
+
+    expect(feed.mock.calls.slice(2).map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents).toHaveLength(71);
+    expect(live.getFeedCheckpoint()).toBe('after-gap-0');
   });
 
   it('stops reading pages at the last page of the feed', async () => {
@@ -812,6 +878,42 @@ describe('useDeskFeedStream', () => {
     expect(getProposal.mock.calls).toEqual([['proposal-during'], ['proposal-after']]);
   });
 
+  it('reads the shown pending single orders by their ID, in turn, when the read of the proposals fails after the tab returns', async () => {
+    const shown = Array.from({ length: PROPOSAL_LOOKUP_LIMIT + 5 }, (_, index) => `shown-${index}`);
+    const { live, getProposal } = renderStream(true, (mocks) => {
+      mocks.listProposals
+        .mockResolvedValueOnce(shown.map(proposalRow))
+        .mockRejectedValue(new TypeError('offline'));
+    });
+    act(() => {
+      for (const proposalId of shown) live.watchProposal(proposalId);
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    // The newest page lists every shown order, so none is read by its ID.
+    expect(getProposal).not.toHaveBeenCalled();
+
+    // The read of the page fails after the tab returns: the mounted cards are read by their ID.
+    act(() => setVisibility('hidden'));
+    act(() => setVisibility('visible'));
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    const firstRound = getProposal.mock.calls.map(([proposalId]) => proposalId);
+    expect(firstRound).toEqual(shown.slice(0, PROPOSAL_LOOKUP_LIMIT));
+
+    // The next failed read starts with the orders that the first one left out.
+    act(() => setVisibility('hidden'));
+    act(() => setVisibility('visible'));
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    const secondRound = getProposal.mock.calls.slice(PROPOSAL_LOOKUP_LIMIT).map(([proposalId]) => proposalId);
+    expect(secondRound).toHaveLength(PROPOSAL_LOOKUP_LIMIT);
+    expect(secondRound.slice(0, 5)).toEqual(shown.slice(PROPOSAL_LOOKUP_LIMIT));
+  });
+
   it('keeps at most the lookup limit of reads by ID on their way when many cards mount at once', async () => {
     const settle = new Map<string, (proposal: DeskProposal) => void>();
     const { live, getProposal } = renderStream(true, (mocks) => {
@@ -1072,6 +1174,22 @@ describe('useDeskFeedStream', () => {
     expect(events.map((event) => event.id)).toEqual(['snapshot-1', 'live-1']);
     expect(events.map((event) => event.artifacts.map((artifact) => artifact.artifact_id)))
       .toEqual([['artifact-ok'], ['artifact-ok']]);
+  });
+
+  it('drops a streamed receipt artifact whose card would show an object', async () => {
+    const receipt = executionReceipt();
+    const malformed = { ...executionReceipt({ artifact_id: 'artifact-bad' }), delivery_point: { name: 'Singapore' } };
+    const { live } = renderStream();
+    await advance(0);
+    const source = FakeEventSource.latest();
+    act(() => source.open());
+    await advance(0);
+
+    act(() => source.emit('execution_receipt', {
+      event: deskEvent({ id: 'receipt-1', kind: 'system_event', artifacts: [malformed, receipt] as never }),
+    }));
+
+    expect(live.getSnapshot().feedEvents.map((event) => event.artifacts)).toEqual([[receipt]]);
   });
 
   it('drops a message without the documented shape', async () => {

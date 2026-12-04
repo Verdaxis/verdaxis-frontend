@@ -7,6 +7,7 @@ import type {
   DeskCapabilities,
   DeskEvent,
   DeskMandate,
+  ExecutionReceiptArtifact,
   LadderProposalArtifact,
   MandateProposalArtifact,
   OfferTableArtifact,
@@ -262,6 +263,20 @@ export const mandateProposal = (overrides: Partial<MandateProposalArtifact> = {}
   spread_over_index_usd: null,
   expires_at: '2027-01-31T23:59:59Z',
   status: 'proposed',
+  ...overrides,
+});
+
+export const executionReceipt = (overrides: Partial<ExecutionReceiptArtifact> = {}): ExecutionReceiptArtifact => ({
+  artifact_type: 'execution_receipt',
+  artifact_id: 'artifact-receipt-1',
+  order_id: 'order-1',
+  side: 'BID',
+  market_product: 'B30',
+  delivery_point: 'Singapore',
+  availability_window: '2027-02',
+  quantity_mt: '500',
+  price_usd_per_mt: '748.00',
+  executed_via: 'buyer_mandate',
   ...overrides,
 });
 

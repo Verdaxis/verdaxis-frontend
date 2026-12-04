@@ -102,7 +102,17 @@ describe('parseServerFrame artifacts', () => {
       { artifact_type: 'clarification', question: 'Which port?', options: ['SG'] },
       { artifact_type: 'mandate_proposal', kind: 'buyer_mandate', label: 'Monthly B30' },
       { artifact_type: 'proactive_opportunity', headline: 'Cheaper in RTM', summary: 'RTM is 4 USD lower' },
-      { artifact_type: 'execution_receipt', order_id: 'o1' },
+      {
+        artifact_type: 'execution_receipt',
+        order_id: 'o1',
+        side: 'BID',
+        market_product: 'B30',
+        delivery_point: 'SINGAPORE',
+        availability_window: '2027-02',
+        quantity_mt: '500',
+        price_usd_per_mt: '748.00',
+        executed_via: 'buyer_mandate',
+      },
     ];
     valid.forEach((artifact) => expect(artifactFrame(artifact)).not.toBeNull());
   });
@@ -127,6 +137,7 @@ describe('parseServerFrame artifacts', () => {
       { artifact_type: 'mandate_proposal', kind: 'buyer_mandate' },
       { artifact_type: 'proactive_opportunity', summary: 'No headline' },
       { artifact_type: 'execution_receipt' },
+      { artifact_type: 'execution_receipt', order_id: 'o1' },
     ];
     malformed.forEach((artifact) => expect(artifactFrame(artifact)).toBeNull());
   });

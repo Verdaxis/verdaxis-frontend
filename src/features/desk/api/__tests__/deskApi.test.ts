@@ -11,7 +11,7 @@ import {
   createDeskApi,
   deskFetch,
 } from '../deskApi';
-import { compliantCost, offerTable } from '../../__tests__/fixtures';
+import { compliantCost, executionReceipt, offerTable } from '../../__tests__/fixtures';
 
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -185,6 +185,59 @@ describe('deskApi request contract', () => {
     expect(result.user_event.artifacts).toEqual([]);
   });
 
+  it('gives thread-history events with a null or absent artifact list an empty list', async () => {
+    const events = [
+      { id: 'e-1', seq: 1, artifacts: null },
+      { id: 'e-2', seq: 2 },
+    ];
+    fetchMock.mockResolvedValue(jsonResponse({ thread: { id: 'thread-1' }, events }));
+
+    const read = await createDeskApi().threads.events('thread-1');
+
+    expect(read.map((event) => event.artifacts)).toEqual([[], []]);
+  });
+
+  it('gives turn events with a null or absent artifact list an empty list', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      user_event: { id: 'e-1', seq: 1, artifacts: null },
+      assistant_event: { id: 'e-2', seq: 2 },
+      artifacts: [],
+      proposals: [],
+      replayed: false,
+    }));
+
+    const result = await createDeskApi().threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' });
+
+    expect(result.user_event.artifacts).toEqual([]);
+    expect(result.assistant_event.artifacts).toEqual([]);
+  });
+
+  it('drops a receipt whose card would show an object, from the thread history and the turn', async () => {
+    const receipt = executionReceipt();
+    const malformed = { ...executionReceipt({ artifact_id: 'artifact-bad' }), delivery_point: { name: 'Singapore' } };
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      thread: { id: 'thread-1' },
+      events: [{ id: 'e-1', seq: 1, artifacts: [malformed, receipt] }],
+    }));
+
+    const history = await createDeskApi().threads.events('thread-1');
+
+    expect(history[0].artifacts).toEqual([receipt]);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      user_event: { id: 'e-2', seq: 2, artifacts: [] },
+      assistant_event: { id: 'e-3', seq: 3, artifacts: [malformed, receipt] },
+      artifacts: [receipt, malformed],
+      proposals: [],
+      replayed: false,
+    }));
+
+    const turn = await createDeskApi().threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' });
+
+    expect(turn.artifacts).toEqual([receipt]);
+    expect(turn.assistant_event.artifacts).toEqual([receipt]);
+  });
+
   it('refuses thread events without the thread', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ events: [] }));
 
@@ -228,8 +281,8 @@ describe('deskApi request contract', () => {
 
   it('reads the turn envelope, including a replayed turn', async () => {
     const body = {
-      user_event: { id: 'e-1', seq: 1 },
-      assistant_event: { id: 'e-2', seq: 2 },
+      user_event: { id: 'e-1', seq: 1, artifacts: [] },
+      assistant_event: { id: 'e-2', seq: 2, artifacts: [] },
       artifacts: [],
       proposals: [],
       replayed: true,
