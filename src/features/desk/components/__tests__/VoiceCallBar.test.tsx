@@ -80,4 +80,11 @@ describe('voice helpers', () => {
     expect(voiceErrorKey('SOMETHING_NEW')).toBe('voice.errors.generic');
     expect(voiceErrorKey('DESK_PAUSED')).toBe('errors.paused');
   });
+
+  it('explains the voice ticket refusals', () => {
+    expect(voiceErrorKey('VOICE_TICKET_INVALID')).toBe('voice.errors.connectionFailed');
+    expect(voiceErrorKey('VOICE_TICKET_USED')).toBe('voice.errors.connectionFailed');
+    expect(voiceErrorKey('VOICE_UNAVAILABLE')).toBe('voice.errors.unavailable');
+    expect(voiceErrorKey('VOICE_BUSY')).toBe('voice.errors.unavailable');
+  });
 });

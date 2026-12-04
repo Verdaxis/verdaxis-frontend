@@ -66,7 +66,7 @@ function upsertArtifact(current: DeskArtifact[], artifact: DeskArtifact): DeskAr
 interface UseDeskVoiceOptions {
   /** False while the Desk refuses voice; an open session then ends. */
   allowed: boolean;
-  /** Gives the socket URL of a new session, with a thread and a fresh stream token. */
+  /** Gives the socket URL of a new session, with a thread and a new single-use voice ticket. */
   resolveUrl: (mode: VoiceMode) => Promise<string>;
   /** Receives each final dictated phrase. It only fills the draft; it never sends. */
   onDictation: (text: string) => void;

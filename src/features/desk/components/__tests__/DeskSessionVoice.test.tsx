@@ -61,7 +61,9 @@ function fakeApi() {
       create: vi.fn(),
       sendTurn,
     },
-    voice: { streamToken: vi.fn(async () => 'stream-token-1') },
+    voice: {
+      ticket: vi.fn(async (_threadId: string, _mode: string) => ({ ticket: 'voice-ticket-1', expires_at: '2026-12-04T10:00:00Z' })),
+    },
   };
   return { api: api as unknown as DeskApi, raw: api, sendTurn, savedEvents };
 }
@@ -123,8 +125,8 @@ describe('DeskSession voice access', () => {
 });
 
 describe('DeskSession voice call', () => {
-  it('opens the socket of the open thread with a stream token', async () => {
-    const { api } = fakeApi();
+  it('opens the socket of the open thread with a single-use voice ticket', async () => {
+    const { api, raw } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
 
     const socket = await startCall();
@@ -134,7 +136,9 @@ describe('DeskSession voice call', () => {
     expect(url.pathname).toMatch(/\/desk\/voice\/ws$/);
     expect(url.searchParams.get('thread_id')).toBe('thread-1');
     expect(url.searchParams.get('mode')).toBe('call');
-    expect(url.searchParams.get('stream_token')).toBe('stream-token-1');
+    expect(url.searchParams.get('ticket')).toBe('voice-ticket-1');
+    expect(url.searchParams.has('stream_token')).toBe(false);
+    expect(raw.voice.ticket).toHaveBeenCalledWith('thread-1', 'call');
     expect(screen.getByTestId('voice-call-bar')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));
   });

@@ -11,6 +11,12 @@ const ERROR_KEYS: Record<string, string> = {
   [VOICE_ERROR.connectionFailed]: 'voice.errors.connectionFailed',
   [VOICE_ERROR.connectionLost]: 'voice.errors.connectionLost',
   [VOICE_ERROR.dictationInterrupted]: 'voice.errors.dictationInterrupted',
+  // A refused ticket: the next start gets a new ticket, so trying again can work.
+  VOICE_TICKET_INVALID: 'voice.errors.connectionFailed',
+  VOICE_TICKET_USED: 'voice.errors.connectionFailed',
+  // The server cannot issue or accept tickets now.
+  VOICE_UNAVAILABLE: 'voice.errors.unavailable',
+  VOICE_BUSY: 'voice.errors.unavailable',
   [MARKET_SUPPORT_ACTIVE_CODE]: 'voice.errors.assisted',
   DESK_PAUSED: 'errors.paused',
   TRADER_REQUIRED: 'errors.forbidden',

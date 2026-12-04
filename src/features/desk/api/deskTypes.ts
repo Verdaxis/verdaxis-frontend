@@ -359,6 +359,13 @@ export interface DeskEvent {
 
 export type DeskTurnMode = 'type' | 'dictate' | 'forwarded';
 
+/** The answer of `POST /api/desk/voice/ticket`: a single-use ticket that admits one voice socket. */
+export interface DeskVoiceTicket {
+  ticket: string;
+  /** RFC 3339 time after which the socket refuses the ticket. */
+  expires_at: string;
+}
+
 export interface DeskTurnInput {
   text: string;
   mode: DeskTurnMode;

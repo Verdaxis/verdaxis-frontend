@@ -74,17 +74,20 @@ interface VoiceSocketUrlInput {
   pageUrl: string;
   threadId: string;
   mode: VoiceMode;
-  /** A short-lived token from `/api/auth/stream-token`; a browser socket cannot send a header. */
-  streamToken: string;
+  /**
+   * A single-use ticket from `POST /api/desk/voice/ticket` for this thread and
+   * mode; a browser socket cannot send a header. The socket refuses a stream token.
+   */
+  ticket: string;
 }
 
 /** The socket URL of a voice session: the API base with `ws:` or `wss:` in place of `http:` or `https:`. */
-export function voiceSocketUrl({ apiBase, pageUrl, threadId, mode, streamToken }: VoiceSocketUrlInput): string {
+export function voiceSocketUrl({ apiBase, pageUrl, threadId, mode, ticket }: VoiceSocketUrlInput): string {
   const base = apiBase.replace(/\/+$/, '');
   const url = new URL(`${base}/desk/voice/ws`, pageUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('thread_id', threadId);
   url.searchParams.set('mode', mode);
-  url.searchParams.set('stream_token', streamToken);
+  url.searchParams.set('ticket', ticket);
   return url.toString();
 }

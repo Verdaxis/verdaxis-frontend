@@ -389,6 +389,7 @@
       "audioBlocked": "The browser did not start the microphone audio. Try again.",
       "connectionFailed": "The voice session did not start. Try again.",
       "connectionLost": "The voice session stopped unexpectedly. Try again.",
+      "unavailable": "Voice is not available now. Try again in a moment.",
       "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",
       "assisted": "Voice is not available in an assisted workspace.",
       "generic": "The voice session failed. Try again."

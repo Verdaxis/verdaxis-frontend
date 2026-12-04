@@ -313,6 +313,36 @@ describe('deskApi request contract', () => {
     await expect(createDeskApi().proposals.get('p-1')).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
   });
 
+  it('asks for a single-use voice ticket of one thread and mode', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ ticket: 'ticket-1', expires_at: '2026-12-04T10:00:00Z' }));
+
+    await expect(createDeskApi().voice.ticket('thread-1', 'dictate'))
+      .resolves.toEqual({ ticket: 'ticket-1', expires_at: '2026-12-04T10:00:00Z' });
+    const call = lastCall();
+    expect(call.url).toBe('/api/desk/voice/ticket');
+    expect(call.init.method).toBe('POST');
+    expect(call.headers.get('Authorization')).toBe('Bearer desk-token');
+    expect(call.body).toEqual({ thread_id: 'thread-1', mode: 'dictate' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no ticket', { expires_at: '2026-12-04T10:00:00Z' }],
+    ['an empty ticket', { ticket: '', expires_at: '2026-12-04T10:00:00Z' }],
+    ['no expiry', { ticket: 'ticket-1' }],
+    ['a stream token instead', { stream_token: 'stream-1' }],
+  ])('refuses a voice ticket body with %s', async (_name, body) => {
+    fetchMock.mockResolvedValue(jsonResponse(body));
+
+    await expect(createDeskApi().voice.ticket('thread-1', 'call')).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it('keeps the voice ticket refusal code', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: { code: 'VOICE_UNAVAILABLE', message: 'Voice is unavailable.' } }, 503));
+
+    await expect(createDeskApi().voice.ticket('thread-1', 'call')).rejects.toMatchObject({ code: 'VOICE_UNAVAILABLE', status: 503 });
+  });
+
   it.each(actionRoutes)('refuses a %s body without its envelope', async (_name, call) => {
     fetchMock.mockResolvedValue(jsonResponse({}));
 
