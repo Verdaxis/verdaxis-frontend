@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LadderConfirmResult, LadderProposalArtifact, LadderProposalRow } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
-import { formatDecimal, formatUsdDecimal } from '../../format';
+import { formatDecimal, formatUsdDecimal, sumDecimals } from '../../format';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -28,13 +28,17 @@ interface ConfirmSummary {
 }
 
 /**
- * Applies each row's outcome from a confirm-all response. A failed row stays
- * pending with its error, so it can be retried; a row without an outcome keeps
- * its state.
+ * The rows after a confirm-all. The refreshed ladder in the response is the
+ * base, so a row that was confirmed or changed elsewhere, and so has no outcome
+ * in this response, shows its current state. Each outcome of this confirm-all
+ * is then applied on top: a failed row keeps its state and shows its error, so
+ * a pending row can be retried.
  */
-function mergeOutcomes(rows: LadderProposalRow[], result: LadderConfirmResult): LadderProposalRow[] {
+function applyConfirmResult(rows: LadderProposalRow[], result: LadderConfirmResult): LadderProposalRow[] {
+  const refreshedRows = result.artifact?.rows;
+  const baseRows = Array.isArray(refreshedRows) ? refreshedRows.slice(0, MAX_LADDER_ROWS) : rows;
   const outcomes = new Map(result.rows.map((outcome) => [outcome.proposal_id, outcome]));
-  return rows.map((row) => {
+  return baseRows.map((row) => {
     const outcome = outcomes.get(row.proposal_id);
     if (!outcome) return row;
     if (outcome.status === 'failed') {
@@ -49,6 +53,12 @@ function mergeOutcomes(rows: LadderProposalRow[], result: LadderConfirmResult): 
   });
 }
 
+/** The exact total of decimal strings, or a dash when a value is not a plain decimal. */
+const formatTotal = (values: string[], format: (total: string) => string): string => {
+  const total = sumDecimals(values);
+  return total === null ? '—' : format(total);
+};
+
 /** A ladder of draft orders across windows, confirmed together with per-row results. */
 export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> = ({ artifact }) => {
   const { t } = useTranslation('desk');
@@ -60,7 +70,8 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
   const [summary, setSummary] = useState<ConfirmSummary | null>(null);
 
   const product = formatMarketProduct(artifact.market_product);
-  const pendingCount = rows.filter((row) => row.status === 'pending').length;
+  const pendingRows = rows.filter((row) => row.status === 'pending');
+  const pendingCount = pendingRows.length;
   const title = artifact.side === 'BID' ? t('ladder.titleBid') : t('ladder.titleAsk');
 
   const confirmAll = async () => {
@@ -68,7 +79,7 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
     setErrorKey(null);
     try {
       const result = await confirmLadder(artifact.ladder_group_id);
-      setRows((current) => mergeOutcomes(current, result));
+      setRows((current) => applyConfirmResult(current, result));
       setSummary({ confirmed: result.confirmed_count, failed: result.failed_count });
       setDialogOpen(false);
     } catch (error) {
@@ -78,16 +89,36 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
     }
   };
 
-  const terms = [
+  const marketTerms = [
     { label: t('terms.product'), value: product },
     { label: t('terms.deliveryPoint'), value: artifact.delivery_point },
     { label: t('ladder.priceStep'), value: formatUsdDecimal(artifact.price_step_usd) },
+  ];
+  const terms = [
+    ...marketTerms,
     { label: t('ladder.draftCount'), value: artifact.draft_count },
     {
       label: t('ladder.totalQuantity'),
       value: t('terms.quantityMt', { quantity: formatDecimal(artifact.total_quantity_mt) }),
     },
     { label: t('terms.totalValue'), value: formatUsdDecimal(artifact.total_value_usd) },
+  ];
+  // The dialog describes only the orders it places: after a partial success,
+  // the pending rows, not the whole ladder.
+  const pendingTerms = [
+    ...marketTerms,
+    { label: t('ladder.pendingOrders'), value: pendingCount },
+    {
+      label: t('ladder.pendingQuantity'),
+      value: formatTotal(
+        pendingRows.map((row) => row.quantity_mt),
+        (total) => t('terms.quantityMt', { quantity: formatDecimal(total) }),
+      ),
+    },
+    {
+      label: t('ladder.pendingValue'),
+      value: formatTotal(pendingRows.map((row) => row.value_usd), formatUsdDecimal),
+    },
   ];
 
   return (
@@ -168,7 +199,29 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
             <SideBadge side={artifact.side} />
             {title}
           </p>
-          <TermList terms={terms} />
+          <TermList terms={pendingTerms} />
+          <div className="mt-2 max-h-48 overflow-auto">
+            <table className={tableClass} aria-label={t('ladder.pendingOrders')}>
+              <thead>
+                <tr>
+                  <th scope="col" className={headerCellClass}>{t('terms.window')}</th>
+                  <th scope="col" className={`${headerCellClass} text-right`}>{t('terms.quantity')}</th>
+                  <th scope="col" className={`${headerCellClass} text-right`}>{t('terms.limitPrice')}</th>
+                  <th scope="col" className={`${headerCellClass} text-right`}>{t('ladder.value')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingRows.map((row) => (
+                  <tr key={row.proposal_id} data-testid="ladder-pending-row">
+                    <td className={cellClass}>{row.availability_window}</td>
+                    <td className={numberCellClass}>{formatDecimal(row.quantity_mt)}</td>
+                    <td className={numberCellClass}>{formatUsdDecimal(row.limit_price_usd)}</td>
+                    <td className={numberCellClass}>{formatUsdDecimal(row.value_usd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <ErrorText message={errorKey ? t(errorKey) : null} />
         </ConfirmDialog>
       )}

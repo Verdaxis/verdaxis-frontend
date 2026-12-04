@@ -91,31 +91,61 @@ async function trimAssets(cache) {
   }
 }
 
+/**
+ * Runs one cache write. Storage can fail, for example when the quota is full
+ * or the browser clears site data; a failed write only means a cache miss
+ * later, so it must never reject or replace the network response.
+ */
+async function writeCacheQuietly(write) {
+  try {
+    await write();
+  } catch {
+    // The response is still returned from the network.
+  }
+}
+
 // The HTML comes from the network when it can, so a new release is seen at once.
 async function networkFirstShell(request) {
+  let response;
   try {
-    const response = await fetch(request);
-    if (isCacheableResponse(response, isDeskPath)) {
-      const cache = await caches.open(CACHE_NAME);
-      await cache.put(SHELL_URL, response.clone());
-    }
-    return response;
+    response = await fetch(request);
   } catch (error) {
     const cached = await caches.match(SHELL_URL);
     if (cached) return cached;
     throw error;
   }
+  if (isCacheableResponse(response, isDeskPath)) {
+    const copy = response.clone();
+    await writeCacheQuietly(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(SHELL_URL, copy);
+    });
+  }
+  return response;
+}
+
+/** A cached asset, or `undefined` when there is none or the cache cannot be read. */
+async function readCachedAsset(request) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    return await cache.match(request);
+  } catch {
+    return undefined;
+  }
 }
 
 // A hashed asset never changes, so a cached copy is always correct.
 async function cacheFirstAsset(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
+  const cached = await readCachedAsset(request);
   if (cached) return cached;
   const response = await fetch(request);
   if (isCacheableResponse(response, isAssetPath)) {
-    await cache.put(request, response.clone());
-    await trimAssets(cache);
+    const copy = response.clone();
+    await writeCacheQuietly(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(request, copy);
+      await trimAssets(cache);
+    });
   }
   return response;
 }

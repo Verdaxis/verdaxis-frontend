@@ -160,6 +160,79 @@ describe('LadderProposalCard', () => {
     expect(screen.getByRole('button', { name: 'Confirm all (1)' })).toBeTruthy();
   });
 
+  it('asks to confirm only the pending rows when it retries after a partial success', async () => {
+    const ladder = ladderProposal();
+    ladder.rows[1] = { ...ladder.rows[1], quantity_mt: '0.1', value_usd: '1102500.10' };
+    ladder.rows[2] = { ...ladder.rows[2], quantity_mt: '0.2', value_usd: '1105000.20' };
+    const afterConfirm = ladderProposal();
+    afterConfirm.rows = ladder.rows.map((row, index) => (
+      index === 0 ? { ...row, status: 'confirmed' as const, order_id: 'order-1' } : row
+    ));
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => ({
+        ladder_group_id: 'ladder-1',
+        confirmed_count: 1,
+        failed_count: 2,
+        rows: [
+          { proposal_id: 'ladder-row-1', status: 'confirmed' as const, order_id: 'order-1' },
+          { proposal_id: 'ladder-row-2', status: 'failed' as const, error_message: 'Price outside the market band' },
+          { proposal_id: 'ladder-row-3', status: 'failed' as const, error_message: 'Price outside the market band' },
+        ],
+        artifact: afterConfirm,
+      })),
+    });
+    renderArtifact(ladder, actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+    await screen.findByText('1 confirmed, 2 failed.');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (2)' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'This places 2 live orders' });
+    const terms = within(dialog);
+    expect(terms.getByText('Orders to place').nextSibling?.textContent).toBe('2');
+    expect(terms.getByText('Quantity to place').nextSibling?.textContent).toBe('0.3 MT');
+    expect(terms.getByText('Value to place').nextSibling?.textContent).toBe('$2,207,500.30');
+    // The whole ladder's totals are not offered again.
+    expect(terms.queryByText('3,000 MT')).toBeNull();
+    expect(terms.queryByText('$3,307,500.00')).toBeNull();
+    const windows = terms.getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent);
+    expect(windows).toEqual(['2027-02', '2027-03']);
+  });
+
+  it('applies the refreshed ladder, so a row confirmed elsewhere is not retried', async () => {
+    const afterConfirm = ladderProposal();
+    afterConfirm.rows = afterConfirm.rows.map((row) => (
+      row.proposal_id === 'ladder-row-2' ? row : { ...row, status: 'confirmed' as const }
+    ));
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => ({
+        ladder_group_id: 'ladder-1',
+        confirmed_count: 1,
+        failed_count: 1,
+        // Row 3 was confirmed by another session, so this confirm-all has no outcome for it.
+        rows: [
+          { proposal_id: 'ladder-row-1', status: 'confirmed' as const, order_id: 'order-1' },
+          { proposal_id: 'ladder-row-2', status: 'failed' as const, error_message: 'Price outside the market band' },
+        ],
+        artifact: afterConfirm,
+      })),
+    });
+    renderArtifact(ladderProposal(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+    await screen.findByText('1 confirmed, 1 failed.');
+
+    const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
+    expect(statuses).toEqual(['confirmed', 'pending', 'confirmed']);
+    expect(screen.getByText('Price outside the market band')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (1)' }));
+    const dialog = screen.getByRole('dialog', { name: 'This places 1 live orders' });
+    const windows = within(dialog).getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent);
+    expect(windows).toEqual(['2027-02']);
+  });
+
   it('never shows more than 24 rows', () => {
     const ladder = ladderProposal();
     ladder.rows = Array.from({ length: 30 }, (_, index) => ({ ...ladder.rows[0], proposal_id: `row-${index}` }));

@@ -256,4 +256,50 @@ describe('deskApi request contract', () => {
     await expect(deskFetch('/desk/capabilities')).rejects.toMatchObject({ code: MARKET_SUPPORT_ACTIVE_CODE });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  /** A token whose payload names `subject`; `serial` makes each rotated token different. */
+  const tokenFor = (subject: string, serial: number) => `header.${btoa(JSON.stringify({ sub: subject, serial }))}.sig`;
+
+  it('does not resend a write after a 401 when an assisted workspace opens during the token refresh', async () => {
+    setAccessToken(tokenFor('user-1', 1));
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/auth/refresh')) {
+        // Market Support opens while the refresh is in flight; the rotated token is the same user's.
+        setMarketSupportContextId('support-context-1');
+        return jsonResponse({ access_token: tokenFor('user-1', 2) });
+      }
+      return jsonResponse({ detail: 'expired' }, 401);
+    });
+
+    const write = createDeskApi().ladders.confirmAll('group-1');
+
+    await expect(write).rejects.toMatchObject({ code: MARKET_SUPPORT_ACTIVE_CODE });
+    const deskCalls = fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/desk/'));
+    expect(deskCalls).toHaveLength(1);
+  });
+
+  it('drops a response whose body arrives after the signed-in identity changed', async () => {
+    const response = jsonResponse({ desk_enabled: true });
+    const readBody = response.json.bind(response);
+    response.json = async () => {
+      // The user signs out while the body is still downloading.
+      clearAccessToken();
+      return readBody();
+    };
+    fetchMock.mockResolvedValue(response);
+
+    await expect(createDeskApi().capabilities()).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('drops an error response whose body arrives after the signed-in identity changed', async () => {
+    const response = jsonResponse({ detail: { code: 'DESK_PAUSED', message: 'Desk paused' } }, 423);
+    const readText = response.text.bind(response);
+    response.text = async () => {
+      clearAccessToken();
+      return readText();
+    };
+    fetchMock.mockResolvedValue(response);
+
+    await expect(createDeskApi().capabilities()).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });

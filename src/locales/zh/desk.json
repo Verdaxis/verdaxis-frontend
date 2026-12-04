@@ -202,7 +202,10 @@
     "confirmTitle": "这将下 {{pending}} 笔实盘订单",
     "confirmDescription": "Verdaxis 会逐笔将待确认订单发送到实盘订单簿。每笔订单都可能立即成交。某笔订单失败不会影响其他订单。",
     "placeOrders": "下 {{pending}} 笔实盘订单",
-    "result": "已确认 {{confirmed}} 笔，失败 {{failed}} 笔。"
+    "result": "已确认 {{confirmed}} 笔，失败 {{failed}} 笔。",
+    "pendingOrders": "待下订单数",
+    "pendingQuantity": "待下数量",
+    "pendingValue": "待下价值"
   },
   "clarification": {
     "title": "交易助手需要您的回答",

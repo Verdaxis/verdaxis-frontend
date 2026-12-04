@@ -202,7 +202,10 @@
     "confirmTitle": "This places {{pending}} live orders",
     "confirmDescription": "Verdaxis sends the pending orders to the live order book one by one. Each order can trade at once. An order that fails does not stop the others.",
     "placeOrders": "Place {{pending}} live orders",
-    "result": "{{confirmed}} confirmed, {{failed}} failed."
+    "result": "{{confirmed}} confirmed, {{failed}} failed.",
+    "pendingOrders": "Orders to place",
+    "pendingQuantity": "Quantity to place",
+    "pendingValue": "Value to place"
   },
   "clarification": {
     "title": "The Desk needs an answer",

@@ -44,7 +44,7 @@ function loadWorker() {
   });
   const source = readFileSync(join(process.cwd(), 'public/sw-desk.js'), 'utf8');
   new Function('self', 'caches', 'fetch', source)(scope, caches, fetchMock);
-  return { listeners, scope, client, cache, fetchMock };
+  return { listeners, scope, client, cache, caches, fetchMock };
 }
 
 interface FakeResponseOptions {
@@ -194,6 +194,37 @@ describe('Desk service worker', () => {
 
     await expect(respondTo(worker, '/assets/MobileDeskShell-abc123.js', 'no-cors')).resolves.toBe(response);
     expect(worker.cache.put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a Desk page', '/m/orders', 'navigate'],
+    ['a hashed asset', '/assets/MobileDeskShell-abc123.js', 'no-cors'],
+  ] as const)('still answers %s from the network when the cache is full', async (_name, path, mode) => {
+    const fresh = fakeResponse(`${ORIGIN}${path}`);
+    worker.fetchMock.mockResolvedValue(fresh);
+    worker.cache.put.mockRejectedValue(new DOMException('Storage quota exceeded', 'QuotaExceededError'));
+
+    await expect(respondTo(worker, path, mode)).resolves.toBe(fresh);
+    expect(worker.cache.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('still answers a hashed asset from the network when trimming the cache fails', async () => {
+    const fresh = fakeResponse(`${ORIGIN}/assets/MobileDeskShell-abc123.js`);
+    worker.fetchMock.mockResolvedValue(fresh);
+    worker.cache.keys.mockRejectedValue(new DOMException('Storage unavailable', 'InvalidStateError'));
+
+    await expect(respondTo(worker, '/assets/MobileDeskShell-abc123.js', 'no-cors')).resolves.toBe(fresh);
+  });
+
+  it.each([
+    ['a Desk page', '/m/desk', 'navigate'],
+    ['a hashed asset', '/assets/MobileDeskShell-abc123.js', 'no-cors'],
+  ] as const)('still answers %s from the network when the cache cannot open', async (_name, path, mode) => {
+    const fresh = fakeResponse(`${ORIGIN}${path}`);
+    worker.fetchMock.mockResolvedValue(fresh);
+    worker.caches.open.mockRejectedValue(new DOMException('Storage unavailable', 'InvalidStateError'));
+
+    await expect(respondTo(worker, path, mode)).resolves.toBe(fresh);
   });
 
   it('opens the Desk at the notified event when no Desk window is open', async () => {

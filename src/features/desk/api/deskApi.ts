@@ -103,19 +103,34 @@ function assertSameIdentity(generation: number): void {
   }
 }
 
-/** The default transport: `fetch` against the configured API with the session token. */
-export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestInit): Promise<T> => {
-  // The Desk acts only for the signed-in user, never inside an assisted supplier workspace.
+/**
+ * The Desk acts only for the signed-in user, never inside an assisted supplier
+ * workspace. Market Support can open at any moment, for example while a token
+ * refresh is in flight, so every send checks again.
+ */
+function assertDeskAvailable(): void {
   if (getMarketSupportContextId()) {
     throw new DeskApiError('The Desk is unavailable in an assisted workspace.', 403, MARKET_SUPPORT_ACTIVE_CODE);
   }
+}
+
+/**
+ * The default transport: `fetch` against the configured API with the session token.
+ *
+ * The identity is checked again after each await, including after the body is
+ * read, so a response for an earlier session never reaches the app.
+ */
+export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestInit): Promise<T> => {
   const url = `${API_URL}${path}`;
   const generation = getAuthGeneration();
-  const send = (token: string | null) => fetch(url, {
-    ...init,
-    credentials: 'include',
-    headers: authorizedHeaders(init, token),
-  });
+  const send = (token: string | null) => {
+    assertDeskAvailable();
+    return fetch(url, {
+      ...init,
+      credentials: 'include',
+      headers: authorizedHeaders(init, token),
+    });
+  };
 
   let response = await send(getAccessToken());
   assertSameIdentity(generation);
@@ -128,12 +143,16 @@ export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestIn
     }
   }
   if (!response.ok) {
-    throw await errorFromResponse(response);
+    const error = await errorFromResponse(response);
+    assertSameIdentity(generation);
+    throw error;
   }
   if (response.status === 204) {
     return undefined as T;
   }
-  return await response.json() as T;
+  const body = await response.json() as T;
+  assertSameIdentity(generation);
+  return body;
 };
 
 const encodeId = (id: string) => encodeURIComponent(id);

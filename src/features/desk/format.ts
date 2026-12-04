@@ -24,6 +24,38 @@ export function formatDecimal(value: string | null | undefined): string {
   return `${sign}${grouped}${fraction}`;
 }
 
+/**
+ * Adds exact decimal strings: "0.1" and "0.2" give "0.3". Each value becomes
+ * an integer count of units at the widest fraction length, the counts are
+ * added as BigInt values, and the total is written back with that fraction
+ * length. No step uses a floating-point number. A value that is not a plain
+ * decimal gives `null`, because its sum is unknown.
+ */
+export function sumDecimals(values: readonly string[]): string | null {
+  const parsed: Array<{ negative: boolean; integerDigits: string; fractionDigits: string }> = [];
+  for (const value of values) {
+    const match = DECIMAL_PATTERN.exec(value.trim());
+    if (!match) return null;
+    const [, sign, integerDigits, fractionDigits = ''] = match;
+    parsed.push({ negative: sign === '-', integerDigits, fractionDigits });
+  }
+
+  const scale = Math.max(0, ...parsed.map((value) => value.fractionDigits.length));
+  let totalUnits = 0n;
+  for (const value of parsed) {
+    const units = BigInt(value.integerDigits + value.fractionDigits.padEnd(scale, '0'));
+    totalUnits += value.negative ? -units : units;
+  }
+
+  const negative = totalUnits < 0n;
+  const absoluteUnits = negative ? -totalUnits : totalUnits;
+  // At least one integer digit, so 3 units at scale 2 is written "0.03".
+  const digits = absoluteUnits.toString().padStart(scale + 1, '0');
+  const integerPart = digits.slice(0, digits.length - scale);
+  const fractionPart = scale > 0 ? `.${digits.slice(digits.length - scale)}` : '';
+  return `${negative ? '-' : ''}${integerPart}${fractionPart}`;
+}
+
 /** A US dollar amount: "748.00" becomes "$748.00" and "-12.5" becomes "-$12.5". */
 export function formatUsdDecimal(value: string | null | undefined): string {
   const formatted = formatDecimal(value);

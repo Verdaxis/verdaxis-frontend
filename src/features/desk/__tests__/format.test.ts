@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDecimal, formatUsdDecimal, formatUsdDifference } from '../format';
+import { formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../format';
 
 describe('Desk decimal formatting', () => {
   it('groups the integer digits and keeps every fraction digit as sent', () => {
@@ -24,5 +24,24 @@ describe('Desk decimal formatting', () => {
     expect(formatUsdDifference('-3.10')).toBe('-$3.10');
     expect(formatUsdDifference('0.00')).toBe('$0.00');
     expect(formatUsdDifference(null)).toBe('—');
+  });
+
+  it('adds decimal strings exactly, without floating-point error', () => {
+    expect(sumDecimals(['0.1', '0.2'])).toBe('0.3');
+    expect(sumDecimals(['1102500.10', '1105000.20'])).toBe('2207500.30');
+    expect(sumDecimals(['9007199254740993', '1'])).toBe('9007199254740994');
+    expect(sumDecimals(['1000.5', '250.25', '0.125'])).toBe('1250.875');
+  });
+
+  it('keeps the signs and the widest scale of the added values', () => {
+    expect(sumDecimals(['-5.10', '2'])).toBe('-3.10');
+    expect(sumDecimals(['-0.05', '0.02'])).toBe('-0.03');
+    expect(sumDecimals(['+1.5', '-1.5'])).toBe('0.0');
+    expect(sumDecimals([])).toBe('0');
+  });
+
+  it('gives no sum when a value is not a plain decimal', () => {
+    expect(sumDecimals(['1.5', 'n/a'])).toBeNull();
+    expect(sumDecimals(['1e3'])).toBeNull();
   });
 });
