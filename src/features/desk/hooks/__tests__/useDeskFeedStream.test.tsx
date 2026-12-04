@@ -353,6 +353,65 @@ describe('useDeskFeedStream', () => {
     expect(live.getFeedCheckpoint()).toBe('after-gap-0');
   });
 
+  it('reads to the last page when the drawer closed after a failed first snapshot and before the stream delivered an event', async () => {
+    // 70 events happen while the drawer is closed. Newest first, events 1 to
+    // 50 are on the newest page and events 51 to 70 on the page before it.
+    const missed = feedEvents('missed', 70);
+    const newestPage: DeskFeedPage = { items: missed.slice(0, 50), next_cursor: 'cursor-1' };
+    const olderPage: DeskFeedPage = { items: missed.slice(50), next_cursor: null };
+    const mocks = fakeApi();
+    mocks.feed.mockImplementation(async (query) => {
+      if (mocks.feed.mock.calls.length === 1) throw new TypeError('offline');
+      return query?.before === 'cursor-1' ? olderPage : newestPage;
+    });
+    const live = createDeskLiveStore();
+    const ladderStatus = createLadderStatusStore();
+    const mountStream = () => renderHook(() => useDeskFeedStream({
+      api: mocks.api,
+      enabled: true,
+      live,
+      ladderStatus,
+      createEventSource,
+    }));
+
+    const drawer = mountStream();
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.isFeedInitialized()).toBe(false);
+
+    // The drawer closes before the stream delivers an event, and opens again later.
+    drawer.unmount();
+    mountStream();
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(mocks.feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents.map((event) => event.id)).toEqual(missed.map((event) => event.id).reverse());
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+  });
+
+  it('marks no feed gap in the store when the user signs out before the first complete snapshot', async () => {
+    const { live } = renderStream(true, (mocks) => {
+      mocks.feed.mockRejectedValue(new TypeError('offline'));
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    // The store forgets this user's feed on sign-out, so the next user starts without a gap.
+    act(() => {
+      window.dispatchEvent(new Event('verdaxis:auth-logout'));
+    });
+
+    expect(live.getFeedGapBeforeFirstRead()).toBeNull();
+  });
+
   it('stops reading pages at the last page of the feed', async () => {
     const { feed, live } = renderStream(true, (mocks) => {
       mocks.feed

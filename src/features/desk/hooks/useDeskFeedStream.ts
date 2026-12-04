@@ -31,7 +31,10 @@
 // stream closed before the first complete read and before it delivered an
 // event, nothing marks where that gap starts, so a read then goes back to the
 // last page. An event that the stream delivers after such a gap does not mark
-// its start.
+// its start. The mark of such a gap is kept in the live store with the
+// checkpoint, so it stays when the drawer closes and this view unmounts; the
+// read after the drawer opens again then goes back as far as a read after a
+// reconnect does.
 // A read that fails while the stream stays open runs again after a short delay.
 //
 // Each time the stream opens, also the first time (the Desk was closed, so the
@@ -331,11 +334,9 @@ export function useDeskFeedStream({
     let feedGapPending = false;
     // A resynchronization that the page limit stopped; the next pass continues it.
     let feedRecovery: FeedRecovery | null = null;
-    // Set when a stream that had opened closes before the first complete feed
-    // read. It holds the oldest event that the stream delivered before then,
-    // or nothing when it delivered none. An event that the stream delivers
-    // later is newer than the gap, so it does not replace this one.
-    let gapBeforeFirstRead: { oldestStreamed: DeskEvent | undefined } | null = null;
+    // True after the user signed out or changed identity. The store has then
+    // forgotten this user's feed, so the stream that closes marks no gap in it.
+    let signedOut = false;
     // The next feed pass after a failure or a page limit.
     let syncTimer: ReturnType<typeof setTimeout> | undefined;
     // The failed feed reads that ran again since the stream opened.
@@ -375,27 +376,22 @@ export function useDeskFeedStream({
      * also after a failed read: the open stream delivered each event after it
      * opened, and the newest page holds the ones before. When it closed before
      * it delivered one, the pass goes to the last page, because the newest
-     * page can miss the start of that gap.
+     * page can miss the start of that gap. The store keeps that mark, so a
+     * stream that closed in an earlier mount of this view counts too.
      */
     const nextFeedPassEnd = (): FeedPassEnd => {
       if (live.isFeedInitialized()) {
         const checkpoint = live.getFeedCheckpoint();
         return checkpoint === null ? { kind: 'lastPage' } : { kind: 'checkpoint', eventId: checkpoint };
       }
-      if (gapBeforeFirstRead !== null) {
-        const { oldestStreamed } = gapBeforeFirstRead;
-        return oldestStreamed ? { kind: 'streamedEvent', event: oldestStreamed } : { kind: 'lastPage' };
+      const gap = live.getFeedGapBeforeFirstRead();
+      if (gap !== null) {
+        return gap.oldestStreamed ? { kind: 'streamedEvent', event: gap.oldestStreamed } : { kind: 'lastPage' };
       }
       // The feed events are oldest first. A failed or limited pass adds only
       // events newer than this one, so the next pass keeps the same end.
       const oldestStreamed = live.getSnapshot().feedEvents[0];
       return oldestStreamed ? { kind: 'streamedEvent', event: oldestStreamed } : { kind: 'newestPage' };
-    };
-
-    /** Records a stream that closes before the first complete feed read, and the oldest event that it delivered. */
-    const recordGapBeforeFirstRead = () => {
-      if (gapBeforeFirstRead !== null || live.isFeedInitialized()) return;
-      gapBeforeFirstRead = { oldestStreamed: live.getSnapshot().feedEvents[0] };
     };
 
     /**
@@ -671,8 +667,12 @@ export function useDeskFeedStream({
       void refreshProposalStatus();
     };
 
+    /**
+     * Closes the stream. A stream that had opened marks a gap in the store
+     * when no feed read has completed yet, also when the view unmounts.
+     */
     const closeSource = () => {
-      if (sourceOpened) recordGapBeforeFirstRead();
+      if (sourceOpened && !signedOut) live.recordFeedGapBeforeFirstRead();
       source?.close();
       source = null;
       sourceOpened = false;
@@ -767,6 +767,7 @@ export function useDeskFeedStream({
     };
 
     const handleSignOut = () => {
+      signedOut = true;
       disposed = true;
       stop();
       setStatus('off');

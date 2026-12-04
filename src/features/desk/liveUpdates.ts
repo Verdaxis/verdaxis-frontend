@@ -12,7 +12,10 @@
 //   changed the proposals or the mandates, so a panel that shows them reloads;
 // - the recovery checkpoint of the feed: whether a feed read has completed,
 //   and the newest event of the last complete one (none for an empty feed).
-//   A read after a gap goes back to it;
+//   A read after a gap goes back to it. Before the first complete read, it
+//   holds where a gap started: a stream that had opened closed, also because
+//   the drawer closed, and the oldest event that the stream delivered before
+//   then. The stream view unmounts with the drawer, so this mark stays here;
 // - the single-order proposals that a mounted card shows as pending, so a
 //   read after a gap can ask for one that the newest page of proposals misses,
 //   and so the feed stream can ask for a card that mounts after that read.
@@ -24,6 +27,15 @@ import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
 import type { DeskEvent, DeskProposal } from './api/deskTypes';
 
 export type LiveResource = 'proposals' | 'mandates';
+
+/**
+ * A stream that had opened closed before the first complete feed read. It
+ * holds the oldest event that the stream delivered before then, or nothing
+ * when it delivered none, so nothing marks where the gap starts.
+ */
+export interface FeedGapBeforeFirstRead {
+  oldestStreamed: DeskEvent | undefined;
+}
 
 export interface DeskLiveSnapshot {
   /** Proactive feed events, without repeats, oldest first. */
@@ -50,6 +62,15 @@ export interface DeskLiveStore {
   getFeedCheckpoint: () => string | null;
   /** Records a complete feed read and its newest event, or null for an empty feed. */
   setFeedCheckpoint: (eventId: string | null) => void;
+  /** The gap before the first complete feed read, or null when none was recorded. */
+  getFeedGapBeforeFirstRead: () => FeedGapBeforeFirstRead | null;
+  /**
+   * Records that a stream that had opened closed, with the oldest feed event
+   * that the store holds. Does nothing after a complete feed read, or when a
+   * gap is recorded already: an event that the stream delivers later is newer
+   * than that gap, so it does not mark its start.
+   */
+  recordFeedGapBeforeFirstRead: () => void;
   /**
    * Records that a card shows a proposal as pending. Returns the function
    * that removes the record; a proposal stays recorded while any card shows it.
@@ -114,6 +135,7 @@ export function createDeskLiveStore(): DeskLiveStore {
   // Not part of the snapshot: no view renders them.
   let feedInitialized = false;
   let feedCheckpoint: string | null = null;
+  let feedGapBeforeFirstRead: FeedGapBeforeFirstRead | null = null;
   // The number of mounted cards that show each proposal as pending.
   const watchCounts = new Map<string, number>();
   const listeners = new Set<() => void>();
@@ -148,6 +170,12 @@ export function createDeskLiveStore(): DeskLiveStore {
     setFeedCheckpoint: (eventId) => {
       feedInitialized = true;
       feedCheckpoint = eventId;
+      feedGapBeforeFirstRead = null;
+    },
+    getFeedGapBeforeFirstRead: () => feedGapBeforeFirstRead,
+    recordFeedGapBeforeFirstRead: () => {
+      if (feedInitialized || feedGapBeforeFirstRead !== null) return;
+      feedGapBeforeFirstRead = { oldestStreamed: snapshot.feedEvents[0] };
     },
     watchProposal: (proposalId) => {
       const count = watchCounts.get(proposalId) ?? 0;
@@ -180,6 +208,7 @@ export function createDeskLiveStore(): DeskLiveStore {
     clear: () => {
       feedInitialized = false;
       feedCheckpoint = null;
+      feedGapBeforeFirstRead = null;
       if (snapshot === EMPTY_SNAPSHOT) return;
       write(EMPTY_SNAPSHOT);
     },
