@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { DiscardProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
-import { useLiveProposal } from '../../hooks/useDeskLive';
+import { useLiveProposal, useWatchedProposal } from '../../hooks/useDeskLive';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -74,6 +74,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
 
   const product = formatMarketProduct(artifact.market_product);
   const isPending = state.status === 'pending';
+  // While the card shows the proposal as pending, a read after a gap finds it also when it is old.
+  useWatchedProposal(artifact.proposal_id, isPending);
   const acceptsOrders = proposalAcceptsOrders(artifact);
   const restsOnBook = proposalRestsOnBook(artifact);
   const limitPrice = artifact.limit_price_usd

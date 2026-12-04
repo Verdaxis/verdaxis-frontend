@@ -310,6 +310,30 @@ describe('ladder status store', () => {
       expect(store.get('ladder-1')?.rows).toEqual(confirmedRows());
     });
 
+    it('keeps a final row of the artifact when a read that started before the card arrives after it', () => {
+      const store = createLadderStatusStore();
+      const earlierRead = store.beginRead();
+      const rows = ladderRows().map((row, index) => (index === 0 ? { ...row, status: 'confirmed' as const } : row));
+
+      store.track('ladder-1', rows);
+      store.applyProposals(allPendingRows(), earlierRead);
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    });
+
+    it('still applies a read that started after the card showed the ladder', () => {
+      const store = createLadderStatusStore();
+      const rows = ladderRows().map((row, index) => (index === 0 ? { ...row, status: 'confirmed' as const } : row));
+      store.track('ladder-1', rows);
+
+      store.applyProposals(
+        [storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2', 'confirmed'), storedRow('ladder-row-3')],
+        store.beginRead(),
+      );
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'pending']);
+    });
+
     it('keeps what it knows when a card shows the ladder again', () => {
       const store = createLadderStatusStore();
       recordConfirm(store, { rows: confirmedRows(), statusUnknown: false });

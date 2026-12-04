@@ -213,6 +213,20 @@ describe('deskApi request contract', () => {
     ['turn', (api) => api.threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' })],
   ];
 
+  it('reads one proposal by its ID from its keyed envelope', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ proposal: { id: 'p 1', status: 'confirmed' } }));
+
+    await expect(createDeskApi().proposals.get('p 1')).resolves.toEqual({ id: 'p 1', status: 'confirmed' });
+    expect(lastCall().url).toBe('/api/desk/proposals/p%201');
+    expect(lastCall().init.method ?? 'GET').toBe('GET');
+  });
+
+  it('refuses a proposal body without its keyed envelope', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: 'p-1', status: 'confirmed' }));
+
+    await expect(createDeskApi().proposals.get('p-1')).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
   it.each(actionRoutes)('refuses a %s body without its envelope', async (_name, call) => {
     fetchMock.mockResolvedValue(jsonResponse({}));
 

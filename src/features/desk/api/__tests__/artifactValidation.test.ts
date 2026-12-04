@@ -44,6 +44,68 @@ describe('isValidDeskArtifact', () => {
     expect(isValidDeskArtifact({ ...ladderProposal(), rows: [{ ...rows[0], error_message: 404 }] })).toBe(false);
   });
 
+  it('refuses a flag that is not a boolean and a count that is not a finite number', () => {
+    expect(isValidDeskArtifact({ ...orderProposal(), accepts_orders: 'false' })).toBe(false);
+    expect(isValidDeskArtifact({ ...orderProposal(), executable_market: 'true' })).toBe(false);
+    expect(isValidDeskArtifact({ ...ladderProposal(), draft_count: {} })).toBe(false);
+    expect(isValidDeskArtifact({ ...ladderProposal(), draft_count: '3' })).toBe(false);
+    expect(isValidDeskArtifact({ ...ladderProposal(), draft_count: Number.NaN })).toBe(false);
+
+    const offerRow = {
+      delivery_point: 'Singapore',
+      price_usd_per_mt: '748.00',
+      quantity_mt: '500',
+      provenance: 'real',
+      executable: true,
+      is_cheapest: false,
+    };
+    const offerTable = {
+      artifact_type: 'offer_table',
+      artifact_id: 'offers-1',
+      searched_points: ['Singapore'],
+      rows: [offerRow],
+    };
+    expect(isValidDeskArtifact(offerTable)).toBe(true);
+    expect(isValidDeskArtifact({ ...offerTable, rows: [{ ...offerRow, executable: 'false' }] })).toBe(false);
+    expect(isValidDeskArtifact({ ...offerTable, rows: [{ ...offerRow, is_cheapest: 1 }] })).toBe(false);
+
+    const option = {
+      rank: 1,
+      delivery_point: 'Singapore',
+      fuel_price_usd_per_mt: '748.00',
+      ets_cost_usd_per_mt: '10.00',
+      fueleu_delta_usd_per_mt: '2.00',
+      total_compliant_usd_per_mt: '760.00',
+      total_voyage_compliant_usd: '380000.00',
+      executable: true,
+    };
+    const ranking = { artifact_type: 'compliant_cost_ranking', artifact_id: 'cost-1', assumptions: {}, options: [option] };
+    expect(isValidDeskArtifact(ranking)).toBe(true);
+    expect(isValidDeskArtifact({ ...ranking, options: [{ ...option, rank: '1' }] })).toBe(false);
+    expect(isValidDeskArtifact({ ...ranking, options: [{ ...option, executable: 'yes' }] })).toBe(false);
+
+    const trade = {
+      delivery_point: 'Singapore',
+      price_usd_per_mt: '748.00',
+      quantity_mt: '500',
+      value_usd: '374000.00',
+      is_yours: false,
+    };
+    const digest = { artifact_type: 'trade_digest', artifact_id: 'digest-1', trade_count: 1, trades: [trade] };
+    expect(isValidDeskArtifact(digest)).toBe(true);
+    expect(isValidDeskArtifact({ ...digest, trade_count: {} })).toBe(false);
+    expect(isValidDeskArtifact({ ...digest, trade_count: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(isValidDeskArtifact({ ...digest, trades: [{ ...trade, is_yours: 'false' }] })).toBe(false);
+  });
+
+  it('accepts an artifact that leaves out an optional flag or count', () => {
+    const { accepts_orders: _accepts, ...withoutAccepts } = { ...orderProposal(), accepts_orders: true };
+    expect(isValidDeskArtifact(withoutAccepts)).toBe(true);
+    expect(isValidDeskArtifact({ ...orderProposal(), accepts_orders: false })).toBe(true);
+    const { draft_count: _count, ...withoutCount } = ladderProposal();
+    expect(isValidDeskArtifact(withoutCount)).toBe(true);
+  });
+
   it('accepts a proposal whose optional fields are null or absent', () => {
     const { limit_price_usd: _price, total_value_usd: _total, expires_at: _expires, ...bare } = orderProposal();
     expect(isValidDeskArtifact(bare)).toBe(true);

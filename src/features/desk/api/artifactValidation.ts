@@ -18,6 +18,21 @@ const isStringList = (value: unknown): boolean => Array.isArray(value) && value.
 /** True for a field that a card shows or formats only when it is set. */
 const isOptionalString = (value: unknown): boolean => value === undefined || value === null || isString(value);
 
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * True when every one of `keys` that `record` sets (not null or absent) passes
+ * `check`. A card reads a set flag or count as it is: a string such as
+ * `"false"` would be a true flag, and an object would print as a count.
+ */
+const optionalFieldsPass = (
+  record: Record<string, unknown>,
+  keys: readonly string[],
+  check: (value: unknown) => boolean,
+): boolean => keys.every((key) => record[key] === undefined || record[key] === null || check(record[key]));
+
 /** True when `artifact` has a string at every one of `keys`, and a string, null or nothing at each of `optionalKeys`. */
 const hasStringFields = (
   artifact: Record<string, unknown>,
@@ -80,6 +95,27 @@ const LADDER_PROPOSAL_KEYS = [
 ] as const;
 const LADDER_PROPOSAL_OPTIONAL_KEYS = ['compliance_profile_label'] as const;
 
+// The flags and the counts of each artifact and list entry. A card branches on a flag and formats a count.
+const ORDER_PROPOSAL_FLAGS = ['accepts_orders', 'executable_market'] as const;
+const OFFER_ROW_FLAGS = ['executable', 'is_cheapest'] as const;
+const COST_OPTION_FLAGS = ['executable'] as const;
+const COST_OPTION_COUNTS = ['rank'] as const;
+const TRADE_FLAGS = ['is_yours'] as const;
+const TRADE_DIGEST_COUNTS = ['trade_count'] as const;
+const LADDER_PROPOSAL_COUNTS = ['draft_count'] as const;
+
+/** True when `value` is a list of objects whose set `flags` are booleans and whose set `counts` are finite numbers. */
+const entriesHaveTypedFields = (
+  value: unknown,
+  flags: readonly string[],
+  counts: readonly string[] = [],
+): boolean => (
+  Array.isArray(value)
+  && value.every((entry) => (
+    isRecord(entry) && optionalFieldsPass(entry, flags, isBoolean) && optionalFieldsPass(entry, counts, isFiniteNumber)
+  ))
+);
+
 /** True when `value` is a list of ladder rows that the ladder card can render. */
 const isLadderRowList = (value: unknown): boolean => (
   isRecordList(value, LADDER_ROW_KEYS)
@@ -94,15 +130,30 @@ const isLadderRowList = (value: unknown): boolean => (
  * shows nothing for it.
  */
 const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, unknown>) => boolean> = {
-  offer_table: (artifact) => isRecordList(artifact.rows, OFFER_ROW_KEYS) && isStringList(artifact.searched_points),
+  offer_table: (artifact) => (
+    isRecordList(artifact.rows, OFFER_ROW_KEYS)
+    && entriesHaveTypedFields(artifact.rows, OFFER_ROW_FLAGS)
+    && isStringList(artifact.searched_points)
+  ),
   compliant_cost_ranking: (artifact) => (
-    isRecordList(artifact.options, COST_OPTION_KEYS) && isRecord(artifact.assumptions)
+    isRecordList(artifact.options, COST_OPTION_KEYS)
+    && entriesHaveTypedFields(artifact.options, COST_OPTION_FLAGS, COST_OPTION_COUNTS)
+    && isRecord(artifact.assumptions)
   ),
   spread_snapshot: (artifact) => isRecord(artifact.slice_a) && isRecord(artifact.slice_b),
-  trade_digest: (artifact) => isRecordList(artifact.trades, TRADE_KEYS),
-  order_proposal: (artifact) => hasStringFields(artifact, ORDER_PROPOSAL_KEYS, ORDER_PROPOSAL_OPTIONAL_KEYS),
+  trade_digest: (artifact) => (
+    isRecordList(artifact.trades, TRADE_KEYS)
+    && entriesHaveTypedFields(artifact.trades, TRADE_FLAGS)
+    && optionalFieldsPass(artifact, TRADE_DIGEST_COUNTS, isFiniteNumber)
+  ),
+  order_proposal: (artifact) => (
+    hasStringFields(artifact, ORDER_PROPOSAL_KEYS, ORDER_PROPOSAL_OPTIONAL_KEYS)
+    && optionalFieldsPass(artifact, ORDER_PROPOSAL_FLAGS, isBoolean)
+  ),
   ladder_proposal: (artifact) => (
-    hasStringFields(artifact, LADDER_PROPOSAL_KEYS, LADDER_PROPOSAL_OPTIONAL_KEYS) && isLadderRowList(artifact.rows)
+    hasStringFields(artifact, LADDER_PROPOSAL_KEYS, LADDER_PROPOSAL_OPTIONAL_KEYS)
+    && optionalFieldsPass(artifact, LADDER_PROPOSAL_COUNTS, isFiniteNumber)
+    && isLadderRowList(artifact.rows)
   ),
   clarification: (artifact) => isString(artifact.question) && isStringList(artifact.options),
   mandate_proposal: (artifact) => isString(artifact.kind) && isString(artifact.label),

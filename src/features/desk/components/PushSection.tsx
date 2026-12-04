@@ -132,6 +132,9 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
       if (!session.isCurrent()) throw new PushSessionEndedError();
     };
     let subscription: PushSubscription | null = null;
+    // True when this opt-in made the browser subscription. Another tab can
+    // hold one that works; a failure here must not remove it.
+    let createdSubscription = false;
     try {
       assertSameSession();
       const permission = await Notification.requestPermission();
@@ -147,10 +150,13 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
         throw new PushStepError('push.errors.noWorker');
       });
       assertSameSession();
+      const existingSubscription = await ready.pushManager.getSubscription();
+      assertSameSession();
       subscription = await ready.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: applicationServerKey(vapidKey),
       });
+      createdSubscription = existingSubscription === null;
       assertSameSession();
       const saved = await api.push.subscribe(subscriptionInput(subscription, navigator.userAgent || null));
       assertSameSession();
@@ -160,9 +166,10 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
     } catch (error) {
       // Notifications are on only when the server holds the subscription for
       // this user too. Without it, the browser subscription receives nothing,
-      // or would notify the wrong user, so remove it: the section then says
-      // Off and offers a retry.
-      await subscription?.unsubscribe().catch(() => false);
+      // or would notify the wrong user, so remove the one that this opt-in
+      // made: the section then says Off and offers a retry. A subscription
+      // that was there before belongs to another tab and stays.
+      if (createdSubscription) await subscription?.unsubscribe().catch(() => false);
       setSubscribed(false);
       throw error;
     } finally {

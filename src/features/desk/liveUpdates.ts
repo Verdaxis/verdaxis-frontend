@@ -10,10 +10,14 @@
 //   shows a confirmation made elsewhere, also after it mounts again;
 // - a revision number per resource, which increases when the server may have
 //   changed the proposals or the mandates, so a panel that shows them reloads;
-// - the recovery checkpoint of the feed: the newest event of the last
-//   complete feed read. A read after a gap goes back to it.
-// It holds one signed-in user's data, so it forgets everything on sign-out
-// and on an identity change.
+// - the recovery checkpoint of the feed: whether a feed read has completed,
+//   and the newest event of the last complete one (none for an empty feed).
+//   A read after a gap goes back to it;
+// - the single-order proposals that a mounted card shows as pending, so a
+//   read after a gap can ask for one that the newest page of proposals misses.
+// It holds one signed-in user's data, so it forgets the data on sign-out and
+// on an identity change. The proposals that cards show belong to the mounted
+// cards, which remove them when they unmount.
 
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
 import type { DeskEvent, DeskProposal } from './api/deskTypes';
@@ -39,9 +43,19 @@ export interface DeskLiveStore {
    * proposal that is no longer pending never goes back to pending.
    */
   applyProposals: (proposals: readonly DeskProposal[]) => void;
-  /** The newest event of the last complete feed read, or null before one ended. */
+  /** True after a feed read completed, also one of an empty feed. */
+  isFeedInitialized: () => boolean;
+  /** The newest event of the last complete feed read, or null before one ended or for an empty feed. */
   getFeedCheckpoint: () => string | null;
-  setFeedCheckpoint: (eventId: string) => void;
+  /** Records a complete feed read and its newest event, or null for an empty feed. */
+  setFeedCheckpoint: (eventId: string | null) => void;
+  /**
+   * Records that a card shows a proposal as pending. Returns the function
+   * that removes the record; a proposal stays recorded while any card shows it.
+   */
+  watchProposal: (proposalId: string) => () => void;
+  /** The proposals that a mounted card shows as pending. */
+  watchedProposalIds: () => string[];
   /** Marks a resource as possibly changed on the server. */
   invalidate: (resource: LiveResource) => void;
   subscribe: (listener: () => void) => () => void;
@@ -91,8 +105,11 @@ const isNewerState = (known: DeskProposal | undefined, incoming: DeskProposal) =
 
 export function createDeskLiveStore(): DeskLiveStore {
   let snapshot = EMPTY_SNAPSHOT;
-  // Not part of the snapshot: no view renders it.
+  // Not part of the snapshot: no view renders them.
+  let feedInitialized = false;
   let feedCheckpoint: string | null = null;
+  // The number of mounted cards that show each proposal as pending.
+  const watchCounts = new Map<string, number>();
   const listeners = new Set<() => void>();
 
   /** Replaces the snapshot with a new object, so React sees the change. */
@@ -119,10 +136,24 @@ export function createDeskLiveStore(): DeskLiveStore {
       for (const proposal of changed) proposals.set(proposal.id, proposal);
       write({ ...snapshot, proposals });
     },
+    isFeedInitialized: () => feedInitialized,
     getFeedCheckpoint: () => feedCheckpoint,
     setFeedCheckpoint: (eventId) => {
+      feedInitialized = true;
       feedCheckpoint = eventId;
     },
+    watchProposal: (proposalId) => {
+      watchCounts.set(proposalId, (watchCounts.get(proposalId) ?? 0) + 1);
+      let watching = true;
+      return () => {
+        if (!watching) return;
+        watching = false;
+        const count = (watchCounts.get(proposalId) ?? 1) - 1;
+        if (count > 0) watchCounts.set(proposalId, count);
+        else watchCounts.delete(proposalId);
+      };
+    },
+    watchedProposalIds: () => [...watchCounts.keys()],
     invalidate: (resource) => {
       const revisions = { ...snapshot.revisions, [resource]: snapshot.revisions[resource] + 1 };
       write({ ...snapshot, revisions });
@@ -132,6 +163,7 @@ export function createDeskLiveStore(): DeskLiveStore {
       return () => listeners.delete(listener);
     },
     clear: () => {
+      feedInitialized = false;
       feedCheckpoint = null;
       if (snapshot === EMPTY_SNAPSHOT) return;
       write(EMPTY_SNAPSHOT);

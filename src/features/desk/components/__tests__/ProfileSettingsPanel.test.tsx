@@ -385,6 +385,22 @@ describe('ProfileSettingsPanel', () => {
       expect(readStoredSubscription()).toEqual({ endpoint: 'https://push.example/1', id: 'sub-1' });
     });
 
+    it('keeps a browser subscription that another tab made when this tab fails to save it', async () => {
+      const { pushManager, subscription } = fakePushBrowser();
+      // This tab read no subscription when it opened. Another tab then turned notifications on.
+      pushManager.getSubscription.mockResolvedValueOnce(null).mockResolvedValue(subscription);
+      const api = fakeApi();
+      api.push.subscribe.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+
+      const section = await screen.findByRole('region', { name: 'Notifications' });
+      expect(await within(section).findByRole('alert')).toBeTruthy();
+      expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
+      expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    });
+
     it('waits for the Desk service worker to become active before it subscribes', async () => {
       const installing = new FakeInstallingWorker();
       const { pushManager } = fakePushBrowser(null, { installing });

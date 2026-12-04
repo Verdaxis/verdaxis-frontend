@@ -223,6 +223,11 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
         withQuery('/proposals', { status: query.status, limit: query.limit, ladder_group_id: query.ladder_group_id }),
         'proposals',
       ),
+      /** One proposal by its ID, also one older than the newest page of the list. */
+      get: async (id: string): Promise<DeskProposal> => {
+        const path = `/proposals/${encodeId(id)}`;
+        return readEnvelope<{ proposal: DeskProposal }>(await get<unknown>(path), path, { objects: ['proposal'] }).proposal;
+      },
       confirm: (id: string, input: ConfirmProposalInput = {}) => sendFor<ConfirmProposalResult>(
         'POST',
         `/proposals/${encodeId(id)}/confirm`,

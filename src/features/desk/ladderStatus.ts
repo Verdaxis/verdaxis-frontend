@@ -278,12 +278,20 @@ export function createLadderStatusStore(): LadderStatusStore {
       if (entries.has(ladderGroupId)) return;
       // A row that is no longer pending is final, so only a pending row takes a status from a read.
       const merged = withKeptReads(rows, new Map(), (row) => row.status === 'pending');
+      // A final row of the artifact counts as a read that started after every
+      // read that is on its way now, so none of them can put it back to
+      // pending. A read that starts later still applies.
+      nextReadSeq += 1;
+      const rowReadSeqs = new Map(merged.rowReadSeqs);
+      for (const row of merged.rows) {
+        if (row.status !== 'pending') rowReadSeqs.set(row.proposal_id, nextReadSeq);
+      }
       entries.set(ladderGroupId, {
         status: { rows: merged.rows, statusUnknown: false, inFlight: false },
-        // Tracking is not a local change: a read that started earlier still applies.
+        // Tracking is not a local change: a read that started earlier still applies to the pending rows.
         lastLocalMutationSeq: 0,
         localMutationSeqBeforeConfirm: 0,
-        rowReadSeqs: merged.rowReadSeqs,
+        rowReadSeqs,
         confirmToken: null,
       });
       notify();

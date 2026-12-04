@@ -22,6 +22,8 @@ import { DeskFeed } from '../../components/DeskFeed';
 import { DeskSession, deepLinkedEventId } from '../../components/DeskSession';
 import {
   FEED_RECONNECT_MAX_MS,
+  FEED_SYNC_MAX_PAGES,
+  FEED_SYNC_RETRY_MS,
   feedStreamAllowed,
   feedStreamUrl,
   parseFeedMessage,
@@ -93,11 +95,13 @@ function fakeApi() {
     { items: [], next_cursor: null }
   ));
   const listProposals = vi.fn(async (_query?: { ladder_group_id?: string; limit?: number }): Promise<DeskProposal[]> => []);
+  const getProposal = vi.fn(async (id: string): Promise<DeskProposal> => proposalRow(id));
   return {
-    api: { streamToken, feed, proposals: { list: listProposals } } as unknown as DeskApi,
+    api: { streamToken, feed, proposals: { list: listProposals, get: getProposal } } as unknown as DeskApi,
     streamToken,
     feed,
     listProposals,
+    getProposal,
   };
 }
 
@@ -129,7 +133,7 @@ function renderStream(
 ) {
   const mocks = fakeApi();
   configure?.(mocks);
-  const { api, streamToken, feed, listProposals } = mocks;
+  const { api, streamToken, feed, listProposals, getProposal } = mocks;
   const ladderStatus = createLadderStatusStore();
   const hook = renderHook(
     (props: { enabled: boolean }) => useDeskFeedStream({
@@ -141,7 +145,7 @@ function renderStream(
     }),
     { initialProps: { enabled } },
   );
-  return { hook, api, streamToken, feed, listProposals, live, ladderStatus };
+  return { hook, api, streamToken, feed, listProposals, getProposal, live, ladderStatus };
 }
 
 const setVisibility = (state: DocumentVisibilityState) => {
@@ -266,25 +270,24 @@ describe('useDeskFeedStream', () => {
   });
 
   it('refreshes the proposals, the mandates and the shown ladders after a gap', async () => {
-    const { live, ladderStatus, listProposals } = renderStream(true, (mocks) => {
-      mocks.listProposals.mockResolvedValue([
-        { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1', status: 'confirmed' },
-      ]);
-    });
+    const { live, ladderStatus, listProposals } = renderStream();
     ladderStatus.track('ladder-1', ladderProposal().rows);
     await advance(0);
     act(() => FakeEventSource.latest().open());
     await advance(0);
-    // The first open needs no refresh: every view has just read its data.
-    expect(live.getSnapshot().revisions).toEqual({ proposals: 0, mandates: 0 });
-    expect(listProposals).not.toHaveBeenCalled();
+    // The first open also reads them: the Desk was closed, so the stream did not report their changes.
+    expect(live.getSnapshot().revisions).toEqual({ proposals: 1, mandates: 1 });
+    listProposals.mockClear();
+    listProposals.mockResolvedValue([
+      { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1', status: 'confirmed' },
+    ]);
 
     act(() => FakeEventSource.latest().fail());
     await advance(1000);
     act(() => FakeEventSource.latest().open());
     await advance(0);
 
-    expect(live.getSnapshot().revisions).toEqual({ proposals: 1, mandates: 1 });
+    expect(live.getSnapshot().revisions).toEqual({ proposals: 2, mandates: 2 });
     // The newest page misses the ladder's other pending rows, so the ladder is also read by its group.
     expect(listProposals.mock.calls.map(([query]) => query)).toEqual([
       { limit: 200 },
@@ -305,8 +308,9 @@ describe('useDeskFeedStream', () => {
     act(() => FakeEventSource.latest().open());
     await advance(0);
 
-    expect(live.getSnapshot().revisions).toEqual({ proposals: 1, mandates: 1 });
-    expect(listProposals).toHaveBeenCalledTimes(1);
+    // One refresh for each open: the first and the one after the hidden tab.
+    expect(live.getSnapshot().revisions).toEqual({ proposals: 2, mandates: 2 });
+    expect(listProposals).toHaveBeenCalledTimes(2);
   });
 
   it('reads the shown ladders again when an order receipt arrives', async () => {
@@ -322,6 +326,8 @@ describe('useDeskFeedStream', () => {
     const source = FakeEventSource.latest();
     act(() => source.open());
 
+    await advance(0);
+    listProposals.mockClear();
     act(() => source.emit('execution_receipt', { event: deskEvent({ id: 'receipt-1', kind: 'system_event' }) }));
     await advance(0);
 
@@ -380,6 +386,216 @@ describe('useDeskFeedStream', () => {
     ]);
     expect(live.getSnapshot().feedEvents).toHaveLength(81);
     expect(live.getFeedCheckpoint()).toBe('missed-0');
+  });
+
+  it('reads every page after an empty first snapshot, because the empty feed is the checkpoint', async () => {
+    const missedFirst = feedEvents('missed', 50, 0);
+    const missedSecond = feedEvents('older-missed', 1, 50);
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) return { items: [], next_cursor: null };
+        if (!query?.before) return { items: missedFirst, next_cursor: 'cursor-1' };
+        return { items: missedSecond, next_cursor: null };
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.getSnapshot().feedEvents).toHaveLength(0);
+
+    // 51 events happen while the stream is down.
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(feed.mock.calls.slice(1).map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents).toHaveLength(51);
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+  });
+
+  it('keeps the checkpoint when the page limit ends a recovery that has not reached it', async () => {
+    const known = feedEvents('known', 1, 2000);
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) return { items: known, next_cursor: null };
+        // Every page is full and has an older page after it: the gap is longer than the limit.
+        const page = query?.before ? Number(query.before.replace('cursor-', '')) : 0;
+        return { items: feedEvents(`page-${page}`, 50, page * 50), next_cursor: `cursor-${page + 1}` };
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.getFeedCheckpoint()).toBe('known-0');
+
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(feed).toHaveBeenCalledTimes(1 + FEED_SYNC_MAX_PAGES);
+    expect(live.getFeedCheckpoint()).toBe('known-0');
+  });
+
+  it('reads a failed recovery again after a short delay while the stream stays open', async () => {
+    const known = feedEvents('known', 1, 200);
+    const missedFirst = feedEvents('missed', 50, 0);
+    const missedSecond = feedEvents('older-missed', 30, 50);
+    let pageTwoFails = true;
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) return { items: known, next_cursor: null };
+        if (!query?.before) return { items: missedFirst, next_cursor: 'cursor-1' };
+        if (pageTwoFails) {
+          pageTwoFails = false;
+          throw new TypeError('offline');
+        }
+        return { items: [...missedSecond, ...known], next_cursor: 'cursor-2' };
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(3);
+    expect(live.getFeedCheckpoint()).toBe('known-0');
+
+    // The stream stays open; the recovery runs again on its own.
+    await advance(FEED_SYNC_RETRY_MS - 1);
+    expect(feed).toHaveBeenCalledTimes(3);
+    await advance(1);
+
+    expect(feed).toHaveBeenCalledTimes(5);
+    expect(live.getSnapshot().feedEvents).toHaveLength(81);
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it('does not run a delayed recovery after the stream unmounts', async () => {
+    const { feed, hook } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async () => {
+        if (mocks.feed.mock.calls.length === 1) return { items: feedEvents('known', 1), next_cursor: null };
+        throw new TypeError('offline');
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(2);
+
+    hook.unmount();
+    await advance(FEED_SYNC_RETRY_MS * 10);
+
+    expect(feed).toHaveBeenCalledTimes(2);
+  });
+
+  it('updates a single-order card when the drawer closes and opens again after a confirmation elsewhere', async () => {
+    const card = orderProposal({ proposal_id: 'proposal-1', artifact_id: 'artifact-single' });
+    const thread = [deskEvent({ id: 'event-1', artifacts: [card] })];
+    const mocks = fakeApi();
+    const ladderStatus = createLadderStatusStore();
+    const mountStream = () => renderHook(() => useDeskFeedStream({
+      api: mocks.api,
+      enabled: true,
+      live: deskLiveStore,
+      ladderStatus,
+      createEventSource,
+    }));
+    try {
+      const drawer = mountStream();
+      const view = render(
+        <DeskActionsProvider value={deskActions()}>
+          <DeskFeed events={thread} sending={false} />
+        </DeskActionsProvider>,
+      );
+      await advance(0);
+      act(() => FakeEventSource.latest().open());
+      await advance(0);
+      const badge = () => view.getByTestId('artifact-order-proposal').textContent;
+      expect(badge()).toContain('Pending');
+
+      // The drawer closes; the user confirms the proposal on another device.
+      drawer.unmount();
+      mocks.listProposals.mockResolvedValue([{ ...proposalRow('proposal-1'), status: 'confirmed', order_id: 'order-7' }]);
+
+      // The drawer opens again.
+      mountStream();
+      await advance(0);
+      act(() => FakeEventSource.latest().open());
+      await advance(0);
+
+      expect(badge()).toContain('Confirmed');
+    } finally {
+      deskLiveStore.clear();
+    }
+  });
+
+  it('reads a shown single order by its ID when the newest page of proposals misses it', async () => {
+    const card = orderProposal({ proposal_id: 'proposal-old', artifact_id: 'artifact-old' });
+    const thread = [deskEvent({ id: 'event-1', artifacts: [card] })];
+    const lookup = deferred<DeskProposal>();
+    const { getProposal } = renderStream(true, (mocks) => {
+      // The newest page holds 200 newer proposals and not this one.
+      mocks.listProposals.mockResolvedValue(Array.from({ length: 200 }, (_, index) => proposalRow(`newer-${index}`)));
+      mocks.getProposal.mockImplementation(() => lookup.promise);
+    }, deskLiveStore);
+    try {
+      const view = render(
+        <DeskActionsProvider value={deskActions()}>
+          <DeskFeed events={thread} sending={false} />
+        </DeskActionsProvider>,
+      );
+      await advance(0);
+      const source = FakeEventSource.latest();
+      act(() => source.open());
+      await advance(0);
+      // A receipt reads the proposals again while the lookup is on its way: one lookup is enough.
+      act(() => source.emit('execution_receipt', { event: deskEvent({ id: 'receipt-1', kind: 'system_event' }) }));
+      await advance(0);
+      expect(getProposal.mock.calls).toEqual([['proposal-old']]);
+
+      await act(async () => {
+        lookup.resolve({ ...proposalRow('proposal-old'), status: 'confirmed', order_id: 'order-9' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(view.getByTestId('artifact-order-proposal').textContent).toContain('Confirmed');
+    } finally {
+      deskLiveStore.clear();
+    }
+  });
+
+  it('does not read a single order by its ID when the newest page includes it', async () => {
+    const card = orderProposal({ proposal_id: 'proposal-1', artifact_id: 'artifact-single' });
+    const { getProposal } = renderStream(true, (mocks) => {
+      mocks.listProposals.mockResolvedValue([proposalRow('proposal-1')]);
+    }, deskLiveStore);
+    try {
+      render(
+        <DeskActionsProvider value={deskActions()}>
+          <DeskFeed events={[deskEvent({ id: 'event-1', artifacts: [card] })]} sending={false} />
+        </DeskActionsProvider>,
+      );
+      await advance(0);
+      act(() => FakeEventSource.latest().open());
+      await advance(0);
+
+      expect(getProposal).not.toHaveBeenCalled();
+    } finally {
+      deskLiveStore.clear();
+    }
   });
 
   it('updates a single-order card in the thread when a hidden-tab gap hid its confirmation', async () => {
@@ -455,6 +671,8 @@ describe('useDeskFeedStream', () => {
     ladderStatus.track('ladder-1', ladderProposal().rows);
     await advance(0);
     act(() => FakeEventSource.latest().open());
+    await advance(0);
+    listProposals.mockClear();
 
     act(() => setVisibility('hidden'));
     act(() => setVisibility('visible'));
@@ -480,6 +698,8 @@ describe('useDeskFeedStream', () => {
     await advance(0);
     const source = FakeEventSource.latest();
     act(() => source.open());
+    await advance(0);
+    listProposals.mockClear();
 
     act(() => source.emit('execution_receipt', { event: deskEvent({ id: 'receipt-1', kind: 'system_event' }) }));
     await advance(0);
@@ -513,19 +733,20 @@ describe('useDeskFeedStream', () => {
       event: proactiveEvent({ artifacts: [orderProposal(), mandateProposal()] }),
     }));
     expect(live.getSnapshot().feedEvents.map((event) => event.id)).toEqual(['proactive-1']);
-    expect(live.getSnapshot().revisions).toEqual({ proposals: 1, mandates: 1 });
+    // The open counts once, the card once more.
+    expect(live.getSnapshot().revisions).toEqual({ proposals: 2, mandates: 2 });
 
     const receipt = deskEvent({ id: 'receipt-1', kind: 'system_event', created_at: '2026-12-03T01:00:00Z' });
     act(() => source.emit('execution_receipt', { event: receipt }));
     expect(live.getSnapshot().feedEvents.map((event) => event.id)).toEqual(['proactive-1', 'receipt-1']);
-    expect(live.getSnapshot().revisions).toEqual({ proposals: 2, mandates: 2 });
+    expect(live.getSnapshot().revisions).toEqual({ proposals: 3, mandates: 3 });
 
     const row = ladderProposal().rows[0];
     const updated = { ...proposalRow(row.proposal_id), ladder_group_id: 'ladder-1', status: 'confirmed' as const };
     act(() => source.emit('proposal_updated', { proposal: updated }));
     expect(live.getSnapshot().proposals.get(row.proposal_id)?.status).toBe('confirmed');
     expect(ladderStatus.get('ladder-1')?.rows[0].status).toBe('confirmed');
-    expect(live.getSnapshot().revisions.proposals).toBe(3);
+    expect(live.getSnapshot().revisions.proposals).toBe(4);
   });
 
   it('drops artifacts without the documented shape from streamed events and feed pages', async () => {

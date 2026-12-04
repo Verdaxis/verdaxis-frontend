@@ -14,6 +14,14 @@ export function useLiveProposal(proposalId: string, store: DeskLiveStore = deskL
 }
 
 /**
+ * Records a proposal that a card shows as pending while `active`, so a read
+ * after a gap asks for it by its ID when the newest page of proposals misses it.
+ */
+export function useWatchedProposal(proposalId: string, active: boolean, store: DeskLiveStore = deskLiveStore): void {
+  useEffect(() => (active ? store.watchProposal(proposalId) : undefined), [store, proposalId, active]);
+}
+
+/**
  * Calls `reload` each time the stream marks the resource as changed after
  * this component mounted. The first load is the caller's own.
  */
