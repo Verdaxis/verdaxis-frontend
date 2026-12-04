@@ -15,10 +15,15 @@
 // The feed snapshot (`GET /api/desk/feed`) is read only after the stream is
 // open. An event that happens while the snapshot is on its way then arrives
 // on the stream, and the store drops the copy that is in both, so no event
-// falls between the snapshot and the stream. After a gap (a dropped stream or
-// a hidden tab), the read goes back page by page to the newest event that the
-// store already holds, and the proposals, the mandates and the shown ladders
-// are read again, because the stream did not report their changes.
+// falls between the snapshot and the stream. A complete read records its
+// newest event as the recovery checkpoint. After a gap (a dropped stream or
+// a hidden tab), the read goes back page by page to that checkpoint. A read
+// that fails part way leaves the checkpoint as it was, so the next read goes
+// back past the pages that this one added. The proposals, the mandates and
+// the shown ladders are also read again, because the stream did not report
+// their changes: the newest page of proposals updates the proposal cards and
+// the ladders, and a shown ladder whose pending rows that page misses is read
+// by its group.
 //
 // Each artifact of a streamed or read event must pass the same shape check as
 // a voice artifact; one that fails is dropped before it reaches a store.
@@ -41,8 +46,8 @@ import type {
   DeskProposal,
 } from '../api/deskTypes';
 import { isValidDeskArtifact } from '../api/artifactValidation';
-import { deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
-import { deskLiveStore, type DeskLiveStore } from '../liveUpdates';
+import { PROPOSAL_PAGE_LIMIT, deskLadderStatus, readLadderProposals, type LadderStatusStore } from '../ladderStatus';
+import { compareEvents, deskLiveStore, type DeskLiveStore } from '../liveUpdates';
 
 /** The first delay before a dropped stream opens again. */
 export const FEED_RECONNECT_BASE_MS = 1_000;
@@ -56,7 +61,7 @@ export const FEED_SYNC_PAGE_SIZE = 50;
 /**
  * The most pages that one resynchronization reads. A gap longer than this
  * many events leaves its oldest events out of the live feed; the Desk thread
- * still has them.
+ * still has them. A read that reaches this limit counts as complete.
  */
 export const FEED_SYNC_MAX_PAGES = 10;
 
@@ -115,6 +120,13 @@ export function readDeskEvent(value: unknown): DeskEvent | null {
 /** The events of a feed page that pass `readDeskEvent`. */
 const readDeskEvents = (values: readonly unknown[]): DeskEvent[] => (
   values.flatMap((value) => readDeskEvent(value) ?? [])
+);
+
+/** The ID of the newest event, or null for no events. */
+const newestEventId = (events: readonly DeskEvent[]): string | null => (
+  events.reduce<DeskEvent | null>((newest, event) => (
+    newest === null || compareEvents(event, newest) > 0 ? event : newest
+  ), null)?.id ?? null
 );
 
 function isDeskProposal(value: unknown): value is DeskProposal {
@@ -233,48 +245,83 @@ export function useDeskFeedStream({
     let feedReadStarted = false;
 
     /**
-     * Reads the newest feed page. When the store already holds events, it
-     * reads older pages too, until it reaches one of them: the events between
-     * are the ones that a gap missed.
+     * Reads the newest feed page. After a complete read, it reads older pages
+     * too, until it reaches the checkpoint of that read: the events between
+     * are the ones that a gap missed. Only a read that ends, at the
+     * checkpoint, at the last page or at the page limit, moves the checkpoint
+     * to the newest event that it read.
      */
     const syncFeed = async () => {
       feedReadStarted = true;
-      const known = new Set(live.getSnapshot().feedEvents.map((event) => event.id));
+      const checkpoint = live.getFeedCheckpoint();
+      let newestId: string | null = null;
       let before: string | undefined;
       try {
         for (let pageCount = 0; pageCount < FEED_SYNC_MAX_PAGES; pageCount += 1) {
           const page = await api.feed({ limit: FEED_SYNC_PAGE_SIZE, before });
           if (disposed) return;
-          live.addFeedEvents(readDeskEvents(page.items));
-          const reachedKnownEvent = page.items.some((event) => known.has(event.id));
-          if (known.size === 0 || reachedKnownEvent || !page.next_cursor) return;
+          const events = readDeskEvents(page.items);
+          live.addFeedEvents(events);
+          if (pageCount === 0) newestId = newestEventId(events);
+          // Before the first complete read there is no gap: the newest page is the snapshot.
+          const reachedCheckpoint = checkpoint === null || page.items.some((event) => event.id === checkpoint);
+          if (reachedCheckpoint || !page.next_cursor) break;
           before = page.next_cursor;
         }
       } catch {
-        // The stream and the next resynchronization add what this read missed.
+        // The checkpoint stays, so the next resynchronization reads these pages again.
+        return;
+      }
+      if (newestId !== null) live.setFeedCheckpoint(newestId);
+    };
+
+    /**
+     * Reads the stored proposals of one ladder by its group and applies them.
+     * The read starts immediately before the request, so the ladder store
+     * ignores this list for a ladder that changed while it was on its way.
+     */
+    const refreshLadder = async (ladderGroupId: string) => {
+      const read = ladderStatus.beginRead();
+      try {
+        const proposals = await readLadderProposals(api, ladderGroupId);
+        if (disposed) return;
+        ladderStatus.applyProposals(proposals, read);
+        live.applyProposals(proposals);
+      } catch {
+        // The next gap, receipt or card refresh reads it again.
       }
     };
 
     /**
-     * Reads the stored proposals again for the ladders that cards show. The
-     * read starts immediately before the request, so the ladder store ignores
-     * this list for a ladder that changed while it was on its way.
+     * Reads the newest page of stored proposals again, for the proposal cards
+     * and the ladders that the thread shows. A shown ladder with a pending row
+     * that the page misses, such as a ladder older than the page, is then read
+     * by its group.
      */
-    const refreshLadders = async () => {
+    const refreshProposalStatus = async () => {
       const read = ladderStatus.beginRead();
+      let proposals: DeskProposal[];
       try {
-        const proposals = await api.proposals.list();
-        if (!disposed) ladderStatus.applyProposals(proposals, read);
+        proposals = await api.proposals.list({ limit: PROPOSAL_PAGE_LIMIT });
       } catch {
         // The next gap, receipt or card refresh reads them again.
+        return;
       }
+      if (disposed) return;
+      ladderStatus.applyProposals(proposals, read);
+      live.applyProposals(proposals);
+      const listed = new Set(proposals.map((proposal) => proposal.id));
+      const missedLadders = ladderStatus.ladderIds().filter((ladderGroupId) => (
+        ladderStatus.get(ladderGroupId)?.rows.some((row) => row.status === 'pending' && !listed.has(row.proposal_id))
+      ));
+      await Promise.all(missedLadders.map(refreshLadder));
     };
 
     /** Asks every view of the proposals and the mandates to read them again. */
     const refreshAfterGap = () => {
       live.invalidate('proposals');
       live.invalidate('mandates');
-      void refreshLadders();
+      void refreshProposalStatus();
     };
 
     const closeSource = () => {
@@ -306,8 +353,8 @@ export function useDeskFeedStream({
       const message = parseFeedMessage(type, event.data);
       if (!message) return;
       applyFeedMessage(message, live, ladderStatus);
-      // A receipt does not name the ladder row that it placed; read the shown ladders again.
-      if (message.type === 'execution_receipt') void refreshLadders();
+      // A receipt does not name the proposal that it placed; read the shown proposals again.
+      if (message.type === 'execution_receipt') void refreshProposalStatus();
     };
 
     const connect = async () => {

@@ -10,7 +10,7 @@ import type {
   WebAuthnPurpose,
 } from '../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
-import { deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
+import { deskLadderStatus, readLadderProposals, type LadderStatusStore } from '../ladderStatus';
 import type { MandateActions } from './mandateActions';
 
 /** What an artifact card may ask the Desk to do. */
@@ -47,9 +47,6 @@ export function useDeskActions(): DeskActions {
   }
   return actions;
 }
-
-/** The largest page of proposals that the server returns. */
-const PROPOSAL_PAGE_LIMIT = 200;
 
 /**
  * A confirmation that failed before its request was sent, for example
@@ -102,13 +99,7 @@ export function createExecutionActions({ api, hasPasskey, ladderStatus = deskLad
       const assertion = await signConfirmation('confirm_ladder', ladderGroupId);
       return api.ladders.confirmAll(ladderGroupId, assertion);
     },
-    refreshLadder: async (ladderGroupId: string) => {
-      // The ladder filter returns this ladder's rows even when it is older than
-      // the newest page. A server without the filter answers with the newest
-      // page, so keep only this ladder's rows; a caller treats a missing row as unknown.
-      const proposals = await api.proposals.list({ ladder_group_id: ladderGroupId, limit: PROPOSAL_PAGE_LIMIT });
-      return proposals.filter((proposal) => proposal.ladder_group_id === ladderGroupId);
-    },
+    refreshLadder: (ladderGroupId: string) => readLadderProposals(api, ladderGroupId),
     ladderStatus,
   };
 }

@@ -15,6 +15,16 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 
 const isStringList = (value: unknown): boolean => Array.isArray(value) && value.every(isString);
 
+/** True for a field that a card shows or formats only when it is set. */
+const isOptionalString = (value: unknown): boolean => value === undefined || value === null || isString(value);
+
+/** True when `artifact` has a string at every one of `keys`, and a string, null or nothing at each of `optionalKeys`. */
+const hasStringFields = (
+  artifact: Record<string, unknown>,
+  keys: readonly string[],
+  optionalKeys: readonly string[] = [],
+): boolean => keys.every((key) => isString(artifact[key])) && optionalKeys.every((key) => isOptionalString(artifact[key]));
+
 /** True when `value` is a list of objects that each have a string at every one of `keys`. */
 const isRecordList = (value: unknown, keys: readonly string[]): boolean => (
   Array.isArray(value) && value.every((entry) => isRecord(entry) && keys.every((key) => isString(entry[key])))
@@ -39,6 +49,42 @@ const LADDER_ROW_KEYS = [
   'value_usd',
   'status',
 ] as const;
+const LADDER_ROW_OPTIONAL_KEYS = ['order_id', 'error_message'] as const;
+
+// The string fields of a proposal card: it formats the decimals and dates, and shows or sends the rest.
+const ORDER_PROPOSAL_KEYS = [
+  'proposal_id',
+  'side',
+  'market_product',
+  'delivery_point',
+  'availability_window',
+  'quantity_mt',
+  'status',
+] as const;
+const ORDER_PROPOSAL_OPTIONAL_KEYS = [
+  'limit_price_usd',
+  'total_value_usd',
+  'expires_at',
+  'compliance_profile_label',
+  'order_id',
+  'source_text',
+] as const;
+const LADDER_PROPOSAL_KEYS = [
+  'ladder_group_id',
+  'side',
+  'market_product',
+  'delivery_point',
+  'price_step_usd',
+  'total_quantity_mt',
+  'total_value_usd',
+] as const;
+const LADDER_PROPOSAL_OPTIONAL_KEYS = ['compliance_profile_label'] as const;
+
+/** True when `value` is a list of ladder rows that the ladder card can render. */
+const isLadderRowList = (value: unknown): boolean => (
+  isRecordList(value, LADDER_ROW_KEYS)
+  && (value as Record<string, unknown>[]).every((row) => hasStringFields(row, [], LADDER_ROW_OPTIONAL_KEYS))
+);
 
 /**
  * The parts of each artifact type that its card reads without a check: lists
@@ -54,8 +100,10 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
   ),
   spread_snapshot: (artifact) => isRecord(artifact.slice_a) && isRecord(artifact.slice_b),
   trade_digest: (artifact) => isRecordList(artifact.trades, TRADE_KEYS),
-  order_proposal: (artifact) => isString(artifact.proposal_id),
-  ladder_proposal: (artifact) => isString(artifact.ladder_group_id) && isRecordList(artifact.rows, LADDER_ROW_KEYS),
+  order_proposal: (artifact) => hasStringFields(artifact, ORDER_PROPOSAL_KEYS, ORDER_PROPOSAL_OPTIONAL_KEYS),
+  ladder_proposal: (artifact) => (
+    hasStringFields(artifact, LADDER_PROPOSAL_KEYS, LADDER_PROPOSAL_OPTIONAL_KEYS) && isLadderRowList(artifact.rows)
+  ),
   clarification: (artifact) => isString(artifact.question) && isStringList(artifact.options),
   mandate_proposal: (artifact) => isString(artifact.kind) && isString(artifact.label),
   proactive_opportunity: (artifact) => isString(artifact.headline) && isString(artifact.summary),

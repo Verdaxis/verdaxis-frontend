@@ -5,6 +5,7 @@
 // iPhone and iPad deliver Web Push only to a Desk added to the Home Screen
 // (iOS 16.4 or later), so a Safari tab there has no `PushManager`.
 
+import { AUTH_IDENTITY_CHANGED_EVENT, getAuthIdentity } from '../../services/authToken';
 import { DESK_PUSH_SUBSCRIPTION_KEY } from '../../services/deskPushSignOut';
 import type { DeskPushSubscriptionInput } from './api/deskTypes';
 import { base64UrlDecode, base64UrlEncode } from './api/webauthn';
@@ -113,6 +114,40 @@ export function activeRegistration(
     const timer = setTimeout(() => finish(new Error('The Desk service worker did not activate.')), timeoutMs);
     worker.addEventListener('statechange', handleStateChange);
   });
+}
+
+/** The events that end the signed-in session. */
+const SESSION_END_EVENTS = [AUTH_IDENTITY_CHANGED_EVENT, 'verdaxis:auth-logout'];
+
+/** The session that started a push opt-in. */
+export interface PushSessionGuard {
+  /** True while the user who started the opt-in is still signed in and was not signed out in between. */
+  isCurrent: () => boolean;
+  /** Stops watching for a sign-out. */
+  dispose: () => void;
+}
+
+/**
+ * Watches the session that starts a push opt-in. The opt-in waits for a
+ * permission prompt, the service worker and the push service, and the user
+ * can sign out, or another user can sign in, during each wait. A subscription
+ * made then must not be registered for the wrong user. A sign-out counts
+ * also when the same user signs in again, because sign-out removed this
+ * browser's subscription.
+ */
+export function watchPushSession(): PushSessionGuard {
+  const identity = getAuthIdentity();
+  let signedOut = identity === null;
+  const handleSignOut = () => {
+    signedOut = true;
+  };
+  for (const type of SESSION_END_EVENTS) window.addEventListener(type, handleSignOut);
+  return {
+    isCurrent: () => !signedOut && getAuthIdentity() === identity,
+    dispose: () => {
+      for (const type of SESSION_END_EVENTS) window.removeEventListener(type, handleSignOut);
+    },
+  };
 }
 
 /** This browser's subscription to Desk notifications, or null when it has none. */

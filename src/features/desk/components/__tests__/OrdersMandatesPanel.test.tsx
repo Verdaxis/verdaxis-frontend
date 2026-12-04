@@ -140,6 +140,14 @@ describe('OrdersMandatesPanel', () => {
       expect(within(card).getByTestId('proposal-resting-note')).toBeTruthy();
     });
 
+    it('lets the user confirm a live market from an older server that sends only executable_market', async () => {
+      const { card, confirm } = await renderProposal({ ...proposalRow('p-legacy'), executable_market: true });
+
+      expect(confirm.disabled).toBe(false);
+      expect(within(card).queryByText(/does not accept orders now/)).toBeNull();
+      expect(within(card).queryByTestId('proposal-resting-note')).toBeNull();
+    });
+
     it('keeps Confirm disabled when the server does not say whether the market takes orders', async () => {
       const { card, confirm } = await renderProposal(proposalRow('p-unknown'));
 

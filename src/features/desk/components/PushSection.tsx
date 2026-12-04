@@ -12,6 +12,7 @@ import {
   readPushEnvironment,
   readStoredSubscription,
   subscriptionInput,
+  watchPushSession,
   writeStoredSubscription,
 } from '../push';
 import { actionErrorKey } from './DeskActionsContext';
@@ -30,6 +31,17 @@ class PushStepError extends Error {
 }
 
 const pushErrorKey = (error: unknown) => (error instanceof PushStepError ? error.key : actionErrorKey(error));
+
+/**
+ * An opt-in that stopped because its user signed out or another user signed
+ * in. The section belongs to that session, so it shows no error.
+ */
+class PushSessionEndedError extends Error {
+  constructor() {
+    super('The session that turned notifications on has ended.');
+    this.name = 'PushSessionEndedError';
+  }
+}
 
 const PhoneGuidance: React.FC<{ emphasizeIos: boolean }> = ({ emphasizeIos }) => {
   const { t } = useTranslation('desk');
@@ -103,7 +115,7 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
     try {
       await action();
     } catch (error) {
-      setErrorKey(pushErrorKey(error));
+      if (!(error instanceof PushSessionEndedError)) setErrorKey(pushErrorKey(error));
     } finally {
       setBusy(false);
       // The browser permission can change during the prompt.
@@ -112,31 +124,50 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
   };
 
   const turnOn = () => run(async () => {
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') throw new PushStepError('push.errors.denied');
-    const vapidKey = capabilities.vapid_public_key || await api.push.vapidKey();
-    const registration = await deskPushRegistration();
-    if (!registration) throw new PushStepError('push.errors.noWorker');
-    // A worker registered just now is still installing; subscribe once it is active.
-    const ready = await activeRegistration(registration).catch(() => {
-      throw new PushStepError('push.errors.noWorker');
-    });
-    const subscription = await ready.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: applicationServerKey(vapidKey),
-    });
-    // Notifications are on only when the server holds the subscription too.
-    // Without it, the browser subscription receives nothing, so remove it:
-    // the section then says Off and offers a retry.
-    const saved = await api.push.subscribe(subscriptionInput(subscription, navigator.userAgent || null))
-      .catch(async (error: unknown) => {
-        await subscription.unsubscribe().catch(() => false);
-        setSubscribed(false);
-        throw error;
+    // The session is read before the first prompt or wait, and checked after
+    // each one: a subscription must never be registered for a user who
+    // signed in while this opt-in was waiting.
+    const session = watchPushSession();
+    const assertSameSession = () => {
+      if (!session.isCurrent()) throw new PushSessionEndedError();
+    };
+    let subscription: PushSubscription | null = null;
+    try {
+      assertSameSession();
+      const permission = await Notification.requestPermission();
+      assertSameSession();
+      if (permission !== 'granted') throw new PushStepError('push.errors.denied');
+      const vapidKey = capabilities.vapid_public_key || await api.push.vapidKey();
+      assertSameSession();
+      const registration = await deskPushRegistration();
+      assertSameSession();
+      if (!registration) throw new PushStepError('push.errors.noWorker');
+      // A worker registered just now is still installing; subscribe once it is active.
+      const ready = await activeRegistration(registration).catch(() => {
+        throw new PushStepError('push.errors.noWorker');
       });
-    writeStoredSubscription({ endpoint: subscription.endpoint, id: saved.id });
-    setSubscribed(true);
-    onCapabilitiesChanged();
+      assertSameSession();
+      subscription = await ready.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey(vapidKey),
+      });
+      assertSameSession();
+      const saved = await api.push.subscribe(subscriptionInput(subscription, navigator.userAgent || null));
+      assertSameSession();
+      writeStoredSubscription({ endpoint: subscription.endpoint, id: saved.id });
+      setSubscribed(true);
+      onCapabilitiesChanged();
+    } catch (error) {
+      // Notifications are on only when the server holds the subscription for
+      // this user too. Without it, the browser subscription receives nothing,
+      // or would notify the wrong user, so remove it: the section then says
+      // Off and offers a retry.
+      await subscription?.unsubscribe().catch(() => false);
+      setSubscribed(false);
+      throw error;
+    } finally {
+      session.dispose();
+    }
   });
 
   const turnOff = () => run(async () => {

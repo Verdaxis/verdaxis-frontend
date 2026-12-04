@@ -64,6 +64,23 @@ describe('parseServerFrame artifacts', () => {
   const artifactFrame = (artifact: Record<string, unknown>) => (
     parseServerFrame(JSON.stringify({ type: 'artifact', artifact: { artifact_id: 'a1', ...artifact } }))
   );
+  // The string fields that a proposal card formats or shows.
+  const orderTerms = {
+    side: 'BID',
+    market_product: 'B30',
+    delivery_point: 'Singapore',
+    availability_window: '2027-02',
+    quantity_mt: '500',
+    status: 'pending',
+  };
+  const ladderTerms = {
+    side: 'ASK',
+    market_product: 'B30',
+    delivery_point: 'Singapore',
+    price_step_usd: '2.50',
+    total_quantity_mt: '3000',
+    total_value_usd: '3307500.00',
+  };
 
   it('accepts an artifact of each known type with its required parts', () => {
     const valid: Array<Record<string, unknown>> = [
@@ -71,8 +88,8 @@ describe('parseServerFrame artifacts', () => {
       { artifact_type: 'compliant_cost_ranking', options: [], assumptions: { from_port: 'SG' } },
       { artifact_type: 'spread_snapshot', slice_a: { demo_status: 'EMPTY' }, slice_b: { demo_status: 'EMPTY' } },
       { artifact_type: 'trade_digest', trades: [] },
-      { artifact_type: 'order_proposal', proposal_id: 'p1' },
-      { artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows: [] },
+      { artifact_type: 'order_proposal', proposal_id: 'p1', ...orderTerms },
+      { artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows: [], ...ladderTerms },
       { artifact_type: 'clarification', question: 'Which port?', options: ['SG'] },
       { artifact_type: 'mandate_proposal', kind: 'buyer_mandate', label: 'Monthly B30' },
       { artifact_type: 'proactive_opportunity', headline: 'Cheaper in RTM', summary: 'RTM is 4 USD lower' },
@@ -89,10 +106,12 @@ describe('parseServerFrame artifacts', () => {
       { artifact_type: 'compliant_cost_ranking', options: {}, assumptions: {} },
       { artifact_type: 'spread_snapshot', slice_a: { demo_status: 'EMPTY' } },
       { artifact_type: 'trade_digest', trades: null },
-      { artifact_type: 'order_proposal' },
-      { artifact_type: 'order_proposal', proposal_id: 7 },
-      { artifact_type: 'ladder_proposal', ladder_group_id: 'g1' },
-      { artifact_type: 'ladder_proposal', rows: [] },
+      { artifact_type: 'order_proposal', ...orderTerms },
+      { artifact_type: 'order_proposal', proposal_id: 7, ...orderTerms },
+      { artifact_type: 'order_proposal', proposal_id: 'p1', ...orderTerms, quantity_mt: 500 },
+      { artifact_type: 'ladder_proposal', ladder_group_id: 'g1', ...ladderTerms },
+      { artifact_type: 'ladder_proposal', rows: [], ...ladderTerms },
+      { artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows: [] },
       { artifact_type: 'clarification', question: 'Which port?' },
       { artifact_type: 'clarification', options: [] },
       { artifact_type: 'mandate_proposal', kind: 'buyer_mandate' },
@@ -126,7 +145,7 @@ describe('parseServerFrame artifacts', () => {
       { artifact_type: 'compliant_cost_ranking', options, assumptions: { from_port: 'SG' } }
     );
     const digest = (trades: unknown[]) => ({ artifact_type: 'trade_digest', trades });
-    const ladder = (rows: unknown[]) => ({ artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows });
+    const ladder = (rows: unknown[]) => ({ artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows, ...ladderTerms });
 
     // The complete entries pass, so each rejection below is caused by the one bad entry.
     [offerTable([offerRow]), ranking([costOption]), digest([trade]), ladder([ladderRow])]

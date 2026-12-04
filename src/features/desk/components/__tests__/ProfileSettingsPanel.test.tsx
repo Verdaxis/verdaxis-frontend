@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskProfile, DeskPushSubscriptionInput, DeskTrigger, DeskTriggerInput } from '../../api/deskTypes';
+import { AUTH_IDENTITY_CHANGED_EVENT, clearAccessToken, setAccessToken } from '../../../../services/authToken';
 import { PasskeyError, createPasskey, getPasskeyAssertion } from '../../api/webauthn';
 import { capabilities } from '../../__tests__/fixtures';
 import { readStoredSubscription, writeStoredSubscription } from '../../push';
@@ -115,13 +116,16 @@ class FakeInstallingWorker extends EventTarget {
   }
 }
 
+/** An access token whose only claim is the user ID; the client reads `sub` and never checks the signature. */
+const tokenFor = (userId: string) => `header.${btoa(JSON.stringify({ sub: userId }))}.signature`;
+
 function fakePushBrowser(
   current: PushSubscription | null = null,
-  { installing }: { installing?: FakeInstallingWorker } = {},
+  { installing, withKeys = true }: { installing?: FakeInstallingWorker; withKeys?: boolean } = {},
 ) {
   const subscription = {
     endpoint: 'https://push.example/1',
-    getKey: (name: string) => new Uint8Array(name === 'auth' ? [9, 9] : [1, 2, 3]).buffer,
+    getKey: (name: string) => (withKeys ? new Uint8Array(name === 'auth' ? [9, 9] : [1, 2, 3]).buffer : null),
     unsubscribe: vi.fn(async () => true),
   } as unknown as PushSubscription;
   const pushManager = {
@@ -255,6 +259,87 @@ describe('ProfileSettingsPanel', () => {
   });
 
   describe('notifications', () => {
+    beforeEach(() => {
+      setAccessToken(tokenFor('user-a'));
+    });
+
+    afterEach(() => {
+      clearAccessToken();
+    });
+
+    it('rolls the browser subscription back when it has no encryption keys', async () => {
+      const { subscription } = fakePushBrowser(null, { withKeys: false });
+      const api = fakeApi();
+      const onCapabilitiesChanged = renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+
+      const section = await screen.findByRole('region', { name: 'Notifications' });
+      expect(await within(section).findByRole('alert')).toBeTruthy();
+      expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(api.push.subscribe).not.toHaveBeenCalled();
+      expect(readStoredSubscription()).toBeNull();
+      expect(within(section).getByText('Notifications are off for this device.')).toBeTruthy();
+      expect(onCapabilitiesChanged).not.toHaveBeenCalled();
+    });
+
+    it('subscribes nothing when another user signs in while the service worker activates', async () => {
+      const installing = new FakeInstallingWorker();
+      const { pushManager } = fakePushBrowser(null, { installing });
+      const api = fakeApi();
+      renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // User A signs out and user B signs in before the worker is active.
+      setAccessToken(tokenFor('user-b'));
+      installing.moveTo('activated');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const section = await screen.findByRole('region', { name: 'Notifications' });
+      await waitFor(() => expect(within(section).getByRole('button', { name: 'Turn on notifications' })).toBeTruthy());
+      expect(pushManager.subscribe).not.toHaveBeenCalled();
+      expect(api.push.subscribe).not.toHaveBeenCalled();
+      expect(readStoredSubscription()).toBeNull();
+    });
+
+    it('removes a browser subscription made while the user signed out, and never registers it', async () => {
+      const { pushManager, subscription } = fakePushBrowser();
+      let finishSubscribe: (value: PushSubscription) => void = () => {};
+      pushManager.subscribe.mockImplementationOnce(() => new Promise((resolve) => {
+        finishSubscribe = resolve;
+      }));
+      const api = fakeApi();
+      renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+      await waitFor(() => expect(pushManager.subscribe).toHaveBeenCalledTimes(1));
+      window.dispatchEvent(new CustomEvent('verdaxis:auth-logout'));
+      setAccessToken(tokenFor('user-b'));
+      finishSubscribe(subscription);
+
+      await waitFor(() => expect(subscription.unsubscribe).toHaveBeenCalledTimes(1));
+      expect(api.push.subscribe).not.toHaveBeenCalled();
+      expect(readStoredSubscription()).toBeNull();
+    });
+
+    it('subscribes nothing when the identity changed during the permission prompt', async () => {
+      const { pushManager, requestPermission } = fakePushBrowser();
+      requestPermission.mockImplementationOnce(async () => {
+        window.dispatchEvent(new CustomEvent(AUTH_IDENTITY_CHANGED_EVENT));
+        return 'granted';
+      });
+      const api = fakeApi();
+      renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+      await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(pushManager.subscribe).not.toHaveBeenCalled();
+      expect(api.push.subscribe).not.toHaveBeenCalled();
+    });
+
     it('subscribes this browser with the VAPID key from the capabilities', async () => {
       const { pushManager, requestPermission } = fakePushBrowser();
       const api = fakeApi();
