@@ -1,33 +1,102 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MandateProposalArtifact } from '../../api/deskTypes';
-import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
-import { ArtifactFrame, StatusBadge, TermList } from './cardParts';
+import type { DeskMandate, MandateProposalArtifact, MandateStatus } from '../../api/deskTypes';
+import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  ArtifactFrame,
+  ErrorText,
+  StatusBadge,
+  TermList,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from './cardParts';
+import { useMandateTerms } from './mandateTerms';
 
-/** Limits for autonomous execution. Activation needs a separate, signed confirmation. */
+type CardStatus = 'proposed' | MandateStatus;
+
+/**
+ * Limits for autonomous execution that the Desk proposed. Nothing is active
+ * until the user activates it in the dialog, signed with a passkey when the
+ * user has one.
+ */
 export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }> = ({ artifact }) => {
-  const { t, i18n } = useTranslation('desk');
-  const quantity = (value: string) => t('terms.quantityMt', { quantity: formatDecimal(value) });
+  const { t } = useTranslation('desk');
+  const { activateMandateProposal, discardMandateProposal } = useDeskActions();
+  const terms = useMandateTerms(artifact);
+  const [status, setStatus] = useState<CardStatus>(artifact.status);
+  // True when the user discarded a proposal that the server never stored.
+  const [dismissed, setDismissed] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  // One ID for every attempt of this activation, so the server can drop a repeated create.
+  const clientRequestId = useRef(crypto.randomUUID());
 
-  const terms = [
-    { label: t('mandate.kind'), value: t(`mandate.kinds.${artifact.kind}`) },
-    { label: t('mandate.maxOrder'), value: quantity(artifact.max_order_qty_mt) },
-    { label: t('mandate.maxDaily'), value: quantity(artifact.max_daily_qty_mt) },
-    { label: t('mandate.maxPrice'), value: formatUsdDecimal(artifact.max_price_usd) },
-    { label: t('mandate.spreadOverIndex'), value: formatUsdDecimal(artifact.spread_over_index_usd) },
-    { label: t('terms.expires'), value: formatDateTime(artifact.expires_at, i18n.language) },
-  ];
+  const isProposed = status === 'proposed' && !dismissed;
+
+  const run = async (action: () => Promise<DeskMandate | null>) => {
+    setBusy(true);
+    setErrorKey(null);
+    try {
+      const mandate = await action();
+      if (mandate) setStatus(mandate.status);
+      else setDismissed(true);
+      setDialogOpen(false);
+    } catch (error) {
+      setErrorKey(actionErrorKey(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activate = () => run(() => activateMandateProposal(artifact, clientRequestId.current));
+  const discard = () => run(() => discardMandateProposal(artifact));
+  const titleKey = artifact.kind === 'buyer_mandate' ? 'mandate.activateTitleBuyer' : 'mandate.activateTitleSupplier';
+  const title = t(titleKey);
 
   return (
     <ArtifactFrame
       testId="artifact-mandate-proposal"
       title={artifact.label}
       subtitle={t('mandate.title')}
-      badge={<StatusBadge status={artifact.status} />}
+      badge={<StatusBadge status={dismissed ? 'rejected' : status} />}
     >
       <TermList terms={terms} />
-      {artifact.status === 'proposed' && (
-        <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{t('mandate.activationNote')}</p>
+      {isProposed && (
+        <>
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{t('mandate.activationNote')}</p>
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void discard()}>
+              {t('actions.discard')}
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={busy}
+              onClick={() => {
+                setErrorKey(null);
+                setDialogOpen(true);
+              }}
+            >
+              {t('mandate.activate')}
+            </button>
+          </div>
+        </>
+      )}
+      {!dialogOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {dialogOpen && (
+        <ConfirmDialog
+          title={title}
+          description={t('mandate.activateDescription')}
+          confirmLabel={t('mandate.activate')}
+          busy={busy}
+          onCancel={() => setDialogOpen(false)}
+          onConfirm={() => void activate()}
+        >
+          <TermList terms={terms} />
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
       )}
     </ArtifactFrame>
   );

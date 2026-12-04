@@ -15,10 +15,14 @@ import type {
   DeskFeedPage,
   DeskMandate,
   DeskMandateInput,
+  DeskMandateStatusUpdate,
   DeskMemoryItem,
+  DeskPasskeyCredential,
   DeskProfile,
   DeskProfileUpdate,
   DeskProposal,
+  DeskPushSubscription,
+  DeskPushSubscriptionInput,
   DeskThread,
   DeskTrigger,
   DeskTriggerInput,
@@ -226,6 +230,28 @@ export interface FeedQuery {
   limit?: number;
 }
 
+export interface ProposalQuery {
+  status?: ProposalStatus;
+  limit?: number;
+  /** Only the rows of one ladder, however old it is. */
+  ladder_group_id?: string;
+}
+
+/** The path of the live feed stream, below the API base. */
+export const DESK_FEED_STREAM_PATH = `${DESK_BASE_PATH}/feed/stream`;
+
+/**
+ * Reads the feed page. The route answers `{ items }`; an earlier draft of the
+ * contract named the list `events`, so both are accepted.
+ */
+function readFeedPage(body: unknown, path: string): DeskFeedPage {
+  if (!isRecord(body)) throw unexpectedResponse(path);
+  const items = Array.isArray(body.items) ? body.items : body.events;
+  if (!Array.isArray(items)) throw unexpectedResponse(path);
+  const nextCursor = typeof body.next_cursor === 'string' ? body.next_cursor : null;
+  return { items: items as DeskEvent[], next_cursor: nextCursor };
+}
+
 export function createDeskApi(transport: DeskTransport = deskFetch) {
   const get = <T>(path: string) => transport<T>(`${DESK_BASE_PATH}${path}`);
   const send = <T>(method: string, path: string, body?: unknown) => transport<T>(`${DESK_BASE_PATH}${path}`, {
@@ -243,6 +269,19 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
   const sendFor = async <T>(method: string, path: string, body: unknown, shape: EnvelopeShape): Promise<T> => (
     readEnvelope<T>(await send<unknown>(method, path, body), path, shape)
   );
+
+  /** Sends a write that answers with one object under one key, such as `{ "mandate": {...} }`. */
+  const sendForItem = async <T>(method: string, path: string, body: unknown, key: string): Promise<T> => (
+    (await sendFor<Record<string, T>>(method, path, body, { objects: [key] }))[key]
+  );
+
+  /** The shared short-lived token of the routes that cannot send an `Authorization` header. */
+  const streamToken = async (): Promise<string> => {
+    const path = '/auth/stream-token';
+    const body = await transport<unknown>(path);
+    if (!isRecord(body) || typeof body.stream_token !== 'string') throw unexpectedResponse(path);
+    return body.stream_token;
+  };
 
   /**
    * Reads every event of a thread. The route answers `{ thread, events }` with
@@ -299,8 +338,9 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
     },
 
     proposals: {
-      list: (status?: ProposalStatus, limit?: number) => (
-        getList<DeskProposal>(withQuery('/proposals', { status, limit }), 'proposals')
+      list: (query: ProposalQuery = {}) => getList<DeskProposal>(
+        withQuery('/proposals', { status: query.status, limit: query.limit, ladder_group_id: query.ladder_group_id }),
+        'proposals',
       ),
       confirm: (id: string, input: ConfirmProposalInput = {}) => sendFor<ConfirmProposalResult>(
         'POST',
@@ -327,41 +367,53 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
 
     mandates: {
       list: () => getList<DeskMandate>('/mandates', 'mandates'),
-      create: (input: DeskMandateInput) => send<DeskMandate>('POST', '/mandates', input),
-      setStatus: (id: string, status: 'active' | 'paused') => (
-        send<DeskMandate>('PATCH', `/mandates/${encodeId(id)}`, { status })
+      create: (input: DeskMandateInput) => sendForItem<DeskMandate>('POST', '/mandates', input, 'mandate'),
+      setStatus: (id: string, update: DeskMandateStatusUpdate) => (
+        sendForItem<DeskMandate>('PATCH', `/mandates/${encodeId(id)}`, update, 'mandate')
       ),
-      revoke: (id: string, webauthnAssertion?: WebAuthnAssertion) => send<DeskMandate>(
+      revoke: (id: string, webauthnAssertion?: WebAuthnAssertion) => sendForItem<DeskMandate>(
         'POST',
         `/mandates/${encodeId(id)}/revoke`,
         webauthnAssertion ? { webauthn_assertion: webauthnAssertion } : {},
+        'mandate',
       ),
     },
 
     triggers: {
       list: () => getList<DeskTrigger>('/triggers', 'triggers'),
-      create: (input: DeskTriggerInput) => send<DeskTrigger>('POST', '/triggers', input),
+      create: (input: DeskTriggerInput) => sendForItem<DeskTrigger>('POST', '/triggers', input, 'trigger'),
       update: (id: string, update: DeskTriggerUpdate) => (
-        send<DeskTrigger>('PATCH', `/triggers/${encodeId(id)}`, update)
+        sendForItem<DeskTrigger>('PATCH', `/triggers/${encodeId(id)}`, update, 'trigger')
       ),
       remove: (id: string) => send<void>('DELETE', `/triggers/${encodeId(id)}`),
     },
 
-    feed: (query: FeedQuery = {}) => (
-      get<DeskFeedPage>(withQuery('/feed', { before: query.before, limit: query.limit }))
-    ),
+    feed: async (query: FeedQuery = {}): Promise<DeskFeedPage> => {
+      const path = withQuery('/feed', { before: query.before, limit: query.limit });
+      return readFeedPage(await get<unknown>(path), path);
+    },
+
+    /** A short-lived token for the voice socket and the feed stream. */
+    streamToken,
 
     voice: {
-      /**
-       * A short-lived token for the voice socket, which cannot send an
-       * `Authorization` header. The route is the shared stream-token route.
-       */
-      streamToken: async (): Promise<string> => {
-        const path = '/auth/stream-token';
-        const body = await transport<unknown>(path);
-        if (!isRecord(body) || typeof body.stream_token !== 'string') throw unexpectedResponse(path);
-        return body.stream_token;
+      /** The voice socket's token; the same shared stream-token route as `streamToken`. */
+      streamToken,
+    },
+
+    push: {
+      /** The VAPID public key, for a server whose capabilities do not carry it. */
+      vapidKey: async (): Promise<string> => {
+        const path = '/push/vapid-key';
+        const body = await get<unknown>(path);
+        const key = isRecord(body) ? body.vapid_public_key ?? body.public_key : undefined;
+        if (typeof key !== 'string' || key === '') throw unexpectedResponse(path);
+        return key;
       },
+      subscribe: (input: DeskPushSubscriptionInput) => (
+        sendForItem<DeskPushSubscription>('POST', '/push/subscriptions', input, 'subscription')
+      ),
+      unsubscribe: (id: string) => send<void>('DELETE', `/push/subscriptions/${encodeId(id)}`),
     },
 
     webauthn: {
@@ -370,6 +422,8 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
       stepUpStart: (purpose: WebAuthnPurpose, targetId: string) => (
         send<WebAuthnStepUpStart>('POST', '/webauthn/step-up/start', { purpose, target_id: targetId })
       ),
+      credentials: () => getList<DeskPasskeyCredential>('/webauthn/credentials', 'credentials'),
+      revokeCredential: (id: string) => send<void>('DELETE', `/webauthn/credentials/${encodeId(id)}`),
     },
   };
 }

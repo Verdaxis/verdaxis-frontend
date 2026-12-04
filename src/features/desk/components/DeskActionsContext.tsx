@@ -6,12 +6,15 @@ import type {
   DeskProposal,
   DiscardProposalResult,
   LadderConfirmResult,
+  WebAuthnAssertion,
+  WebAuthnPurpose,
 } from '../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
 import { deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
+import type { MandateActions } from './mandateActions';
 
 /** What an artifact card may ask the Desk to do. */
-export interface DeskActions {
+export interface DeskActions extends Pick<MandateActions, 'activateMandateProposal' | 'discardMandateProposal'> {
   /** Sends a message into the current thread, for example a clarification answer. */
   sendText: (text: string) => Promise<boolean>;
   confirmProposal: (proposalId: string) => Promise<ConfirmProposalResult>;
@@ -68,17 +71,24 @@ interface ExecutionActionOptions {
   ladderStatus?: LadderStatusStore;
 }
 
+/**
+ * Signs a server step-up challenge with the user's passkey. Any failure here
+ * comes before the signed request is sent, so it becomes `ConfirmNotSentError`.
+ */
+export async function signStepUp(api: DeskApi, purpose: WebAuthnPurpose, targetId: string): Promise<WebAuthnAssertion> {
+  try {
+    const challenge = await api.webauthn.stepUpStart(purpose, targetId);
+    return await getPasskeyAssertion(challenge.challenge_id, challenge.options);
+  } catch (error) {
+    throw new ConfirmNotSentError(error);
+  }
+}
+
 /** The order actions: each asks for a passkey first when the user has one. */
 export function createExecutionActions({ api, hasPasskey, ladderStatus = deskLadderStatus }: ExecutionActionOptions) {
-  /** Signs a confirmation with the user's passkey. Any failure here comes before the confirmation is sent. */
-  const signConfirmation = async (action: 'confirm_proposal' | 'confirm_ladder', targetId: string) => {
-    try {
-      const challenge = await api.webauthn.stepUpStart(action, targetId);
-      return await getPasskeyAssertion(challenge.challenge_id, challenge.options);
-    } catch (error) {
-      throw new ConfirmNotSentError(error);
-    }
-  };
+  const signConfirmation = (action: 'confirm_proposal' | 'confirm_ladder', targetId: string) => (
+    signStepUp(api, action, targetId)
+  );
 
   return {
     confirmProposal: async (proposalId: string) => {
@@ -93,10 +103,10 @@ export function createExecutionActions({ api, hasPasskey, ladderStatus = deskLad
       return api.ladders.confirmAll(ladderGroupId, assertion);
     },
     refreshLadder: async (ladderGroupId: string) => {
-      // The list route has no ladder filter, so read the newest page and keep
-      // this ladder's rows. A caller must treat a missing row as unknown.
-      // When the route accepts `ladder_group_id`, pass it here instead.
-      const proposals = await api.proposals.list(undefined, PROPOSAL_PAGE_LIMIT);
+      // The ladder filter returns this ladder's rows even when it is older than
+      // the newest page. A server without the filter answers with the newest
+      // page, so keep only this ladder's rows; a caller treats a missing row as unknown.
+      const proposals = await api.proposals.list({ ladder_group_id: ladderGroupId, limit: PROPOSAL_PAGE_LIMIT });
       return proposals.filter((proposal) => proposal.ladder_group_id === ladderGroupId);
     },
     ladderStatus,

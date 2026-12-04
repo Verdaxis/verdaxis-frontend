@@ -5,7 +5,9 @@ import { API_URL } from '../../../services/config';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
+import { useDeskLive } from '../hooks/useDeskLive';
 import { useDeskThread } from '../hooks/useDeskThread';
+import { mergeFeedEvents } from '../liveUpdates';
 import { useDeskVoice, voiceStartBlock } from '../voice/useDeskVoice';
 import { voiceSocketUrl, type VoiceMode } from '../voice/voiceProtocol';
 import { DeskActionsProvider, actionErrorKey, createExecutionActions, type DeskActions } from './DeskActionsContext';
@@ -18,6 +20,7 @@ import {
 } from './DeskComposer';
 import { DeskFeed } from './DeskFeed';
 import { VoiceCallBar } from './VoiceCallBar';
+import { createMandateActions } from './mandateActions';
 import { secondaryButtonClass } from './artifacts/cardParts';
 
 interface DeskSessionProps {
@@ -41,11 +44,21 @@ export const appendDictation = (draft: string, phrase: string): string => {
   return joined.slice(0, MAX_TEXT_LENGTH);
 };
 
+/** The event or artifact that the page URL links to, such as `/m/desk?event=<id>` from a push notification. */
+export function deepLinkedEventId(search: string): string | null {
+  const id = new URLSearchParams(search).get('event');
+  return id && id.trim() !== '' ? id : null;
+}
+
 /** The Desk conversation: the feed of the open thread, the voice status and the composer below it. */
 export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) => {
   const { t } = useTranslation('desk');
   const thread = useDeskThread(api);
   const { send, sending, ensureThread, refresh } = thread;
+  // The proactive cards and receipts that the live feed stream delivered, shown in time order with the thread.
+  const { feedEvents } = useDeskLive();
+  const events = useMemo(() => mergeFeedEvents(thread.events, feedEvents), [thread.events, feedEvents]);
+  const [linkedId] = useState(() => deepLinkedEventId(window.location.search));
   // One state, so that every change applies to the newest text and dictated flag together.
   const [draft, setDraft] = useState<ComposerDraft>(EMPTY_DRAFT);
   const callEndRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -87,11 +100,16 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     },
   };
 
-  const actions = useMemo<DeskActions>(() => ({
-    ...createExecutionActions({ api, hasPasskey: capabilities.has_passkey }),
-    sendText: (text: string) => send({ text, mode: 'type' }),
-    sending,
-  }), [api, capabilities.has_passkey, send, sending]);
+  const actions = useMemo<DeskActions>(() => {
+    const mandates = createMandateActions({ api, hasPasskey: capabilities.has_passkey });
+    return {
+      ...createExecutionActions({ api, hasPasskey: capabilities.has_passkey }),
+      activateMandateProposal: mandates.activateMandateProposal,
+      discardMandateProposal: mandates.discardMandateProposal,
+      sendText: (text: string) => send({ text, mode: 'type' }),
+      sending,
+    };
+  }, [api, capabilities.has_passkey, send, sending]);
 
   if (thread.loadState === 'loading') {
     return (
@@ -117,7 +135,7 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     <DeskActionsProvider value={actions}>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <DeskFeed events={thread.events} sending={sending} liveArtifacts={voice.liveArtifacts} />
+          <DeskFeed events={events} sending={sending} liveArtifacts={voice.liveArtifacts} linkedId={linkedId} />
         </div>
         {thread.sendError !== null && (
           <p role="alert" className="px-3 pb-1 text-xs text-red-700 dark:text-red-300">

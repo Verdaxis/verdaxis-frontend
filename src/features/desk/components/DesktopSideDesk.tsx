@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { deskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
+import { feedStreamAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
 import { DeskPausedBanner } from './DeskPausedBanner';
 import { DESK_TABS, DeskTabContent, type DeskTab } from './DeskTabContent';
 
@@ -22,6 +23,8 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({ capabilities, 
   const [tab, setTab] = useState<DeskTab>('desk');
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  // The live feed runs only while the drawer is open, so the closed workspace holds no stream.
+  useDeskFeedStream({ api: deskApi, enabled: feedStreamAllowed(capabilities) });
 
   useEffect(() => {
     closeRef.current?.focus();

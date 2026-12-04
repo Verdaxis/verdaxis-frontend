@@ -1,13 +1,15 @@
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
-import type { DeskCapabilities, DeskMandate, DeskProposal, OrderProposalArtifact } from '../api/deskTypes';
-import { formatDateTime, formatDecimal, formatUsdDecimal } from '../format';
+import type { DeskCapabilities, DeskProposal, OrderProposalArtifact } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
+import { useLiveReload } from '../hooks/useDeskLive';
 import { deskLadderStatus } from '../ladderStatus';
 import { DeskActionsProvider, createExecutionActions, type DeskActions } from './DeskActionsContext';
+import { MandatesPanel } from './MandatesPanel';
 import { OrderProposalCard } from './artifacts/OrderProposalCard';
-import { ArtifactFrame, StatusBadge, TermList, secondaryButtonClass } from './artifacts/cardParts';
+import { secondaryButtonClass } from './artifacts/cardParts';
+import { createMandateActions } from './mandateActions';
 
 /**
  * A stored proposal shown with the proposal card. The card's text fields come
@@ -35,29 +37,6 @@ function proposalArtifact(proposal: DeskProposal): OrderProposalArtifact {
   };
 }
 
-const MandateItem: React.FC<{ mandate: DeskMandate }> = ({ mandate }) => {
-  const { t, i18n } = useTranslation('desk');
-  const quantity = (value: string) => t('terms.quantityMt', { quantity: formatDecimal(value) });
-  return (
-    <ArtifactFrame
-      testId="desk-mandate"
-      title={mandate.label}
-      subtitle={t(`mandate.kinds.${mandate.kind}`)}
-      badge={<StatusBadge status={mandate.status} />}
-    >
-      <TermList
-        terms={[
-          { label: t('mandate.maxOrder'), value: quantity(mandate.max_order_qty_mt) },
-          { label: t('mandate.maxDaily'), value: quantity(mandate.max_daily_qty_mt) },
-          { label: t('mandate.maxPrice'), value: formatUsdDecimal(mandate.max_price_usd) },
-          { label: t('mandate.spreadOverIndex'), value: formatUsdDecimal(mandate.spread_over_index_usd) },
-          { label: t('terms.expires'), value: formatDateTime(mandate.expires_at, i18n.language) },
-        ]}
-      />
-    </ArtifactFrame>
-  );
-};
-
 /** A load-failure message with a Retry button. */
 const LoadError: React.FC<{ onRetry: () => Promise<void> }> = ({ onRetry }) => {
   const { t } = useTranslation('desk');
@@ -66,23 +45,6 @@ const LoadError: React.FC<{ onRetry: () => Promise<void> }> = ({ onRetry }) => {
       {t('errors.generic')}
       <button type="button" className={secondaryButtonClass} onClick={() => void onRetry()}>{t('actions.retry')}</button>
     </div>
-  );
-};
-
-/** The user's mandates. It is mounted only when the server offers proactive features. */
-const MandateList: React.FC<{ api: DeskApi }> = ({ api }) => {
-  const { t } = useTranslation('desk');
-  const mandates = useDeskResource(api.mandates.list);
-  return (
-    <>
-      {mandates.state === 'error' && <LoadError onRetry={mandates.reload} />}
-      {mandates.state === 'ready' && mandates.data?.length === 0 && (
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.mandatesEmpty')}</p>
-      )}
-      <ul className="flex flex-col gap-2">
-        {(mandates.data ?? []).map((mandate) => <li key={mandate.id}><MandateItem mandate={mandate} /></li>)}
-      </ul>
-    </>
   );
 };
 
@@ -107,6 +69,8 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
   }, [api]);
   const proposals = useDeskResource(loadProposals);
   const reloadProposals = proposals.reload;
+  // A proposal that changed on the server, for example one a mandate placed, moves to its current section.
+  useLiveReload('proposals', reloadProposals);
 
   const actions = useMemo<DeskActions>(() => {
     const execution = createExecutionActions({
@@ -114,6 +78,7 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
       hasPasskey: capabilities.has_passkey,
       ladderStatus: deskLadderStatus,
     });
+    const mandates = createMandateActions({ api, hasPasskey: capabilities.has_passkey });
     // A confirm or discard changes the stored proposals, also when it fails
     // because another device changed them first; reload so each proposal
     // moves to its current section.
@@ -132,6 +97,8 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
       confirmLadder: thenReload(execution.confirmLadder),
       refreshLadder: execution.refreshLadder,
       ladderStatus: execution.ladderStatus,
+      activateMandateProposal: mandates.activateMandateProposal,
+      discardMandateProposal: mandates.discardMandateProposal,
       // This tab has no thread to send a message into.
       sendText: async () => false,
       sending: false,
@@ -172,7 +139,7 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
         <section aria-labelledby="desk-mandates" className="flex flex-col gap-2">
           <h2 id="desk-mandates" className="text-base font-semibold">{t('orders.mandatesTitle')}</h2>
           {capabilities.proactive_enabled ? (
-            <MandateList api={api} />
+            <MandatesPanel api={api} capabilities={capabilities} />
           ) : (
             <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.mandatesUnavailable')}</p>
           )}

@@ -227,15 +227,17 @@ describe('deskApi request contract', () => {
     expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/supply-profiles/sp-1']);
     await api.memory.forget('m-1');
     expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/memory/m-1']);
-    await api.mandates.setStatus('md-1', 'paused');
+    fetchMock.mockImplementationOnce(async () => jsonResponse({ mandate: { id: 'md-1' } }));
+    await api.mandates.setStatus('md-1', { status: 'paused' });
     expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
       'PATCH', '/api/desk/mandates/md-1', { status: 'paused' },
     ]);
     await api.triggers.remove('tr-1');
     expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/triggers/tr-1']);
+    fetchMock.mockImplementationOnce(async () => jsonResponse({ items: [], next_cursor: null }));
     await api.feed({ before: 'cursor-1', limit: 20 });
     expect(lastCall().url).toBe('/api/desk/feed?before=cursor-1&limit=20');
-    await api.proposals.list('pending');
+    await api.proposals.list({ status: 'pending' });
     expect(lastCall().url).toBe('/api/desk/proposals?status=pending');
     await api.webauthn.stepUpStart('confirm_ladder', 'group-1');
     expect(lastCall().body).toEqual({ purpose: 'confirm_ladder', target_id: 'group-1' });
@@ -339,8 +341,95 @@ describe('deskApi request contract', () => {
   it('lists proposals with a page limit', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ proposals: [] }));
 
-    await createDeskApi().proposals.list(undefined, 200);
+    await createDeskApi().proposals.list({ limit: 200 });
 
     expect(lastCall().url).toBe('/api/desk/proposals?limit=200');
+  });
+
+  it('lists the proposals of one ladder with the ladder filter', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ proposals: [] }));
+
+    await createDeskApi().proposals.list({ ladder_group_id: 'ladder/1', limit: 200 });
+
+    expect(lastCall().url).toBe('/api/desk/proposals?limit=200&ladder_group_id=ladder%2F1');
+  });
+
+  it('unwraps the keyed envelope of each mandate write', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ mandate: { id: 'md-1', status: 'active' } }));
+    const api = createDeskApi();
+    const input = {
+      kind: 'buyer_mandate' as const,
+      label: 'Top-up',
+      rules: { market_product: 'B30', delivery_point: 'Singapore' },
+      max_order_qty_mt: '500',
+      max_daily_qty_mt: '1000',
+      max_price_usd: '760.00',
+      expires_at: '2027-01-31T23:59:59Z',
+      client_request_id: 'request-1',
+    };
+
+    expect(await api.mandates.create(input)).toEqual({ id: 'md-1', status: 'active' });
+    expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual(['POST', '/api/desk/mandates', input]);
+    await api.mandates.revoke('md-1');
+    expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
+      'POST', '/api/desk/mandates/md-1/revoke', {},
+    ]);
+
+    fetchMock.mockImplementation(async () => jsonResponse({ id: 'md-1' }));
+    await expect(api.mandates.create(input)).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it('unwraps the keyed envelope of each trigger write', async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ trigger: { id: 'tr-1', enabled: false } }));
+    const api = createDeskApi();
+
+    const created = await api.triggers.create({ kind: 'price_below', config: { threshold_usd_per_mt: '700' } });
+    expect(created).toEqual({ id: 'tr-1', enabled: false });
+    expect([lastCall().init.method, lastCall().url]).toEqual(['POST', '/api/desk/triggers']);
+    await api.triggers.update('tr-1', { enabled: false });
+    expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
+      'PATCH', '/api/desk/triggers/tr-1', { enabled: false },
+    ]);
+  });
+
+  it.each([
+    ['items', { items: [{ id: 'e-1' }], next_cursor: 'c-2' }],
+    ['events', { events: [{ id: 'e-1' }], next_cursor: 'c-2' }],
+  ])('reads a feed page whose list is under %s', async (_key, body) => {
+    fetchMock.mockResolvedValue(jsonResponse(body));
+
+    expect(await createDeskApi().feed()).toEqual({ items: [{ id: 'e-1' }], next_cursor: 'c-2' });
+  });
+
+  it('refuses a feed page without a list', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ next_cursor: null }));
+
+    await expect(createDeskApi().feed()).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it('uses the documented push and passkey credential routes', async () => {
+    const api = createDeskApi();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ vapid_public_key: 'vapid-key' }));
+    expect(await api.push.vapidKey()).toBe('vapid-key');
+    expect(lastCall().url).toBe('/api/desk/push/vapid-key');
+
+    const input = { endpoint: 'https://push.example/1', p256dh: 'key', auth: 'secret', user_agent: null };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ subscription: { id: 'sub-1', endpoint: input.endpoint } }));
+    expect(await api.push.subscribe(input)).toEqual({ id: 'sub-1', endpoint: input.endpoint });
+    expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
+      'POST', '/api/desk/push/subscriptions', input,
+    ]);
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.push.unsubscribe('sub-1');
+    expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/push/subscriptions/sub-1']);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ credentials: [{ id: 'cred-1' }] }));
+    expect(await api.webauthn.credentials()).toEqual([{ id: 'cred-1' }]);
+    expect(lastCall().url).toBe('/api/desk/webauthn/credentials');
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.webauthn.revokeCredential('cred-1');
+    expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/webauthn/credentials/cred-1']);
   });
 });

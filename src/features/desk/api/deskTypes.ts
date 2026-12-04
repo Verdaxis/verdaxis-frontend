@@ -134,7 +134,14 @@ export interface OrderProposalArtifact {
   compliance_profile_label?: string | null;
   status: ProposalStatus;
   order_id?: string | null;
+  /** True when the market has live liquidity that this order can trade against now. */
   executable_market: boolean;
+  /**
+   * True when the market accepts a real order now, also with an empty book (the
+   * order then rests). False for a demo-only market. An older server omits it;
+   * the card then uses `executable_market`.
+   */
+  accepts_orders?: boolean;
   source_text: string;
 }
 
@@ -174,13 +181,17 @@ export interface ClarificationArtifact {
 export interface MandateProposalArtifact {
   artifact_type: 'mandate_proposal';
   artifact_id: string;
+  /** Set when the server already stores the proposed mandate. */
   mandate_id?: string | null;
   kind: MandateKind;
   label: string;
+  /** The market of the mandate, when the proposal names one. */
+  rules?: MandateRules | null;
   max_order_qty_mt: string;
   max_daily_qty_mt: string;
   max_price_usd?: string | null;
   spread_over_index_usd?: string | null;
+  last_look_threshold_mt?: string | null;
   expires_at: string;
   status: 'proposed' | MandateStatus;
 }
@@ -238,6 +249,8 @@ export interface DeskCapabilities {
   role: DeskRole;
   has_passkey: boolean;
   has_push: boolean;
+  /** The VAPID public key (base64url) for Web Push; absent when push is not configured. */
+  vapid_public_key?: string | null;
 }
 
 /** Defaults the assistant applies when a request omits them. */
@@ -430,11 +443,17 @@ export interface LadderConfirmResult {
   artifact: LadderProposalArtifact;
 }
 
+/** The market that a mandate or quote rule applies to, kept in its `rules`. */
+export interface MandateRules {
+  market_product?: string | null;
+  delivery_point?: string | null;
+}
+
 export interface DeskMandate {
   id: string;
   kind: MandateKind;
   label: string;
-  rules: Record<string, unknown>;
+  rules: MandateRules;
   max_order_qty_mt: string;
   max_daily_qty_mt: string;
   max_price_usd?: string | null;
@@ -448,13 +467,25 @@ export interface DeskMandate {
 export interface DeskMandateInput {
   kind: MandateKind;
   label: string;
-  rules: Record<string, unknown>;
+  rules: MandateRules;
   max_order_qty_mt: string;
   max_daily_qty_mt: string;
   max_price_usd?: string | null;
   spread_over_index_usd?: string | null;
   last_look_threshold_mt?: string | null;
   expires_at: string;
+  /**
+   * A client-generated UUID. The passkey step-up of the activation is bound to
+   * it, and the server uses it to drop a repeated create.
+   */
+  client_request_id: string;
+  webauthn_assertion?: WebAuthnAssertion;
+}
+
+/** A pause, a resume or an activation of a stored mandate. */
+export interface DeskMandateStatusUpdate {
+  status: 'active' | 'paused';
+  /** Required for `active` when the user has a passkey. */
   webauthn_assertion?: WebAuthnAssertion;
 }
 
@@ -488,6 +519,32 @@ export type DeskTriggerUpdate = Partial<Omit<DeskTriggerInput, 'kind'>>;
 export interface DeskFeedPage {
   items: DeskEvent[];
   next_cursor: string | null;
+}
+
+/** One message of the live feed stream (`GET /api/desk/feed/stream`). */
+export type DeskFeedStreamMessage =
+  | { type: 'proactive_card'; event: DeskEvent }
+  | { type: 'execution_receipt'; event: DeskEvent }
+  | { type: 'proposal_updated'; proposal: DeskProposal };
+
+export interface DeskPushSubscriptionInput {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+}
+
+export interface DeskPushSubscription {
+  id: string;
+  endpoint: string;
+  created_at: string;
+}
+
+export interface DeskPasskeyCredential {
+  id: string;
+  label: string;
+  created_at: string;
+  last_used_at?: string | null;
 }
 
 export type WebAuthnPurpose =

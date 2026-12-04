@@ -5,7 +5,10 @@ import type {
   ClarificationArtifact,
   CompliantCostArtifact,
   DeskCapabilities,
+  DeskEvent,
+  DeskMandate,
   LadderProposalArtifact,
+  MandateProposalArtifact,
   OfferTableArtifact,
   OrderProposalArtifact,
   SpreadSnapshotArtifact,
@@ -199,6 +202,13 @@ export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions =
   }))),
   // A new store for each test, so no ladder status leaks between tests.
   ladderStatus: createLadderStatusStore(),
+  activateMandateProposal: vi.fn(async (artifact: MandateProposalArtifact) => mandate({
+    id: artifact.mandate_id ?? 'mandate-new',
+    label: artifact.label,
+  })),
+  discardMandateProposal: vi.fn(async (artifact: MandateProposalArtifact) => (
+    artifact.mandate_id ? mandate({ id: artifact.mandate_id, status: 'revoked' }) : null
+  )),
   sending: false,
   ...overrides,
 });
@@ -221,4 +231,49 @@ export const proposalRow = (id: string) => ({
   status: 'pending' as const,
   order_id: null,
   created_at: '2026-12-03T00:00:00Z',
+});
+
+export const mandate = (overrides: Partial<DeskMandate> = {}): DeskMandate => ({
+  id: 'mandate-1',
+  kind: 'buyer_mandate',
+  label: 'Singapore B30 top-up',
+  rules: { market_product: 'B30', delivery_point: 'Singapore' },
+  max_order_qty_mt: '500',
+  max_daily_qty_mt: '1000',
+  max_price_usd: '760.00',
+  spread_over_index_usd: null,
+  last_look_threshold_mt: null,
+  status: 'active',
+  expires_at: '2027-01-31T23:59:59Z',
+  created_at: '2026-12-01T00:00:00Z',
+  ...overrides,
+});
+
+export const mandateProposal = (overrides: Partial<MandateProposalArtifact> = {}): MandateProposalArtifact => ({
+  artifact_type: 'mandate_proposal',
+  artifact_id: 'artifact-mandate-1',
+  mandate_id: null,
+  kind: 'buyer_mandate',
+  label: 'Singapore B30 top-up',
+  rules: { market_product: 'B30', delivery_point: 'Singapore' },
+  max_order_qty_mt: '500',
+  max_daily_qty_mt: '1000',
+  max_price_usd: '760.00',
+  spread_over_index_usd: null,
+  expires_at: '2027-01-31T23:59:59Z',
+  status: 'proposed',
+  ...overrides,
+});
+
+export const deskEvent = (overrides: Partial<DeskEvent> = {}): DeskEvent => ({
+  id: 'event-1',
+  thread_id: 'thread-1',
+  seq: 1,
+  kind: 'assistant_turn',
+  mode: 'type',
+  client_turn_id: null,
+  content: { text: 'Hello' },
+  artifacts: [],
+  created_at: '2026-12-03T00:00:00Z',
+  ...overrides,
 });

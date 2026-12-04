@@ -1,11 +1,12 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskMandate, DeskProposal, ProposalStatus } from '../../api/deskTypes';
 import { capabilities, ladderProposal, proposalRow } from '../../__tests__/fixtures';
 import { deskLadderStatus } from '../../ladderStatus';
+import { deskLiveStore } from '../../liveUpdates';
 import { OrdersMandatesPanel } from '../OrdersMandatesPanel';
 
 beforeAll(async () => {
@@ -145,4 +146,16 @@ describe('OrdersMandatesPanel', () => {
     expect(deskLadderStatus.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'pending']);
     deskLadderStatus.clear();
   });
+
+  it('reloads the proposals when the live feed reports a change', async () => {
+    const { api, listProposals } = fakeApi();
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities()} />);
+    await screen.findByTestId('artifact-order-proposal');
+    expect(listProposals).toHaveBeenCalledTimes(1);
+
+    act(() => deskLiveStore.invalidate('proposals'));
+
+    await waitFor(() => expect(listProposals).toHaveBeenCalledTimes(2));
+  });
 });
+
