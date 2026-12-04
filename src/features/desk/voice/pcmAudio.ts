@@ -124,8 +124,10 @@ export interface MicCapture {
    * Takes no new sound, then sends all sound taken so far: the blocks still on
    * their way from the worklet, and last the samples that wait for a whole
    * frame, as one shorter frame. The microphone stays open until `stop`.
+   * Resolves `true` when all of that sound was sent, and `false` when some may
+   * be lost: the worklet did not hand over its blocks in time, or `stop` came first.
    */
-  drain: () => Promise<void>;
+  drain: () => Promise<boolean>;
   stop: () => void;
 }
 
@@ -325,10 +327,12 @@ export async function startMicCapture(
       });
     },
     drain: async () => {
-      if (stopped() || !capture) return;
+      if (stopped() || !capture) return false;
       source?.disconnect();
-      await resolvesWithin(capture.handOver(), CAPTURE_DRAIN_TIMEOUT_MS, released.signal);
-      if (!stopped() && !muted) framer.flush();
+      const handedOver = await resolvesWithin(capture.handOver(), CAPTURE_DRAIN_TIMEOUT_MS, released.signal);
+      if (stopped()) return false;
+      if (!muted) framer.flush();
+      return handedOver;
     },
     stop,
   };

@@ -64,7 +64,7 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     allowed: voiceBlock === null,
     resolveUrl: resolveVoiceUrl,
     onDictation: (phrase) => {
-      setDraft((current) => ({ text: appendDictation(current.text, phrase), dictated: true }));
+      setDraft((current) => ({ ...current, text: appendDictation(current.text, phrase), dictated: true }));
     },
     // A call saves its turns and artifacts on the server; dictation saves nothing until Send.
     onEnded: (mode) => {

@@ -190,8 +190,9 @@ describe('startMicCapture', () => {
     node.post(new Float32Array(1_500).fill(0.5));
     expect(frames).toHaveLength(1);
 
-    await capture.drain();
+    const complete = await capture.drain();
 
+    expect(complete).toBe(true);
     // 860 samples: one more whole frame and a last part frame of 220 samples.
     expect(frames.map((frame) => frame.byteLength)).toEqual([1_280, 1_280, 440]);
     // No new sound is taken after Stop, but the microphone stays open until `stop`.
@@ -209,14 +210,16 @@ describe('startMicCapture', () => {
     node.deliver(new Float32Array(3_000).fill(0.5));
 
     let drained = false;
-    const drain = capture.drain().then(() => {
+    const drain = capture.drain().then((complete) => {
       drained = true;
+      return complete;
     });
     await vi.advanceTimersByTimeAsync(CAPTURE_DRAIN_TIMEOUT_MS - 1);
     expect(drained).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    await drain;
 
+    // Blocks still on their way may be lost: the drain reports it.
+    expect(await drain).toBe(false);
     expect(frames.map((frame) => frame.byteLength)).toEqual([1_280, 720]);
     capture.stop();
   });
@@ -227,8 +230,8 @@ describe('startMicCapture', () => {
     const capture = await startMicCapture((frame) => frames.push(frame));
     FakeAudioContext.instances[0].scriptProcessors[0].deliver(new Float32Array(3_000).fill(0.5));
 
-    await capture.drain();
-    await capture.drain();
+    expect(await capture.drain()).toBe(true);
+    expect(await capture.drain()).toBe(true);
 
     expect(frames.map((frame) => frame.byteLength)).toEqual([1_280, 720]);
     capture.stop();
@@ -240,7 +243,7 @@ describe('startMicCapture', () => {
     FakeWorkletNode.last().deliver(new Float32Array(3_000).fill(0.5));
     capture.stop();
 
-    await capture.drain();
+    expect(await capture.drain()).toBe(false);
 
     expect(frames).toHaveLength(1);
   });

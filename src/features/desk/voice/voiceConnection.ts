@@ -47,6 +47,8 @@ export class VoiceConnection {
   private finishing = false;
   /** True after `end_turn` was sent: the server now sends the last transcript and ends the session. */
   private endTurnSent = false;
+  /** True when the last audio may not all have reached the server: then no end of the dictation is normal. */
+  private lastAudioIncomplete = false;
   private disposed = false;
   /** The user's mute choice. It can change before the microphone opens. */
   private muted = false;
@@ -132,12 +134,23 @@ export class VoiceConnection {
     }
   }
 
-  /** The last words can still be on their way from the worklet, or wait in a part frame. */
+  /**
+   * The last words can still be on their way from the worklet, or wait in a
+   * part frame. When the worklet does not hand them over in time, `end_turn`
+   * still asks for the transcript of the words the server heard, but the end
+   * of the dictation is reported as interrupted.
+   */
   private async sendLastAudioAndEndTurn(): Promise<void> {
-    await this.mic?.drain();
+    const allAudioSent = (await this.mic?.drain()) ?? true;
     // A hangup, an unmount or a closed socket ended the session during the drain.
     if (this.disposed) return;
     this.mic?.stop();
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      // The socket started to close during the drain: `end_turn` cannot go out.
+      this.close('interrupted');
+      return;
+    }
+    this.lastAudioIncomplete = !allAudioSent;
     this.endTurnSent = true;
     this.send({ type: 'end_turn' });
     this.flushTimer = setTimeout(() => this.close('interrupted'), DICTATION_FLUSH_MS);
@@ -151,7 +164,7 @@ export class VoiceConnection {
   private socketCloseReason(event: CloseEvent): VoiceCloseReason {
     if (!this.finishing) return 'lost';
     const normalClose = event.wasClean !== false && event.code === NORMAL_CLOSURE;
-    return this.endTurnSent && normalClose ? 'finished' : 'interrupted';
+    return this.endTurnSent && !this.lastAudioIncomplete && normalClose ? 'finished' : 'interrupted';
   }
 
   private close(reason: VoiceCloseReason): void {
@@ -184,6 +197,11 @@ export class VoiceConnection {
     if (!frame) return;
     // The user talked over the model: drop its queued speech at once.
     if (frame.type === 'barge_in') this.player?.flush();
+    if (frame.type === 'state' && frame.state === 'ended' && this.lastAudioIncomplete) {
+      // The server ended the dictation normally, but it did not hear its last words.
+      this.close('interrupted');
+      return;
+    }
     this.events.onFrame(frame);
   }
 }

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capabilities, clarification, offerTable } from '../../__tests__/fixtures';
+import { CAPTURE_DRAIN_TIMEOUT_MS } from '../pcmAudio';
 import { DICTATION_FLUSH_MS, MAX_BUFFERED_AUDIO_BYTES } from '../voiceConnection';
 import { MAX_SESSION_SECONDS, VOICE_ERROR, useDeskVoice, voiceStartBlock } from '../useDeskVoice';
 import type { VoiceMode } from '../voiceProtocol';
@@ -512,6 +513,48 @@ describe('useDeskVoice dictation', () => {
     expect(result.current.state).toBe('error');
     expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
     expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('reports a dictation whose socket starts closing while its last speech is sent', async () => {
+    const { result, onEnded } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    await act(async () => {
+      result.current.finishDictation();
+      // The closing handshake starts while the worklet hands over the last blocks.
+      socket.startClosing();
+    });
+    act(() => socket.serverClose(1000));
+
+    // `end_turn` could not go out, so a clean close is not a finished dictation.
+    expect(socket.jsonFrames()).toEqual([]);
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an ended state', (socket: FakeWebSocket) => socket.serverJson({ type: 'state', state: 'ended' })],
+    ['a clean close', (socket: FakeWebSocket) => socket.serverClose(1000)],
+  ])('reports a dictation whose worklet does not hand over its last speech, after %s', async (_name, endSession) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { result, onDictation } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    FakeWorkletNode.last().answersDrain = false;
+
+    act(() => result.current.finishDictation());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CAPTURE_DRAIN_TIMEOUT_MS);
+    });
+    // The words that the server already heard still arrive.
+    expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]);
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
+    act(() => endSession(socket));
+
+    expect(onDictation).toHaveBeenCalledWith('Buy 500 MT');
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
   });
 
   it('reports a finished dictation whose socket closes uncleanly with a normal code', async () => {

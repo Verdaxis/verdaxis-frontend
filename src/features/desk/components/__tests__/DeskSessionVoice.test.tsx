@@ -411,6 +411,27 @@ describe('DeskSession dictation', () => {
     expect(pasted.value).toBe('Offer: 500 MT B30 at 748');
   });
 
+  it('does not put a failed instruction back beside a new forwarded message pasted during the send', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    const instruction = screen.getByLabelText('Instruction for the forwarded message') as HTMLTextAreaElement;
+    const pasted = screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement;
+    fireEvent.change(instruction, { target: { value: 'Accept this quote' } });
+    fireEvent.change(pasted, { target: { value: 'Quote A: 500 MT B30 at 748' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    // While quote A is in flight, the user pastes quote B and leaves the instruction empty.
+    fireEvent.change(pasted, { target: { value: 'Quote B: 300 MT B24 at 690' } });
+    await act(async () => turn.reject(new Error('network down')));
+
+    // The failed pair is not split: "Accept this quote" must not apply to quote B.
+    expect(instruction.value).toBe('');
+    expect(pasted.value).toBe('Quote B: 300 MT B24 at 690');
+  });
+
   it('keeps pasted text that a typed message did not send', async () => {
     const { api, sendTurn } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
