@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DeskApiError } from '../api/deskApi';
+import type { DeskArtifact, DeskCapabilities } from '../api/deskTypes';
+import { AudioCaptureBlockedError } from './pcmAudio';
+import { VoiceConnection, type VoiceCloseReason } from './voiceConnection';
+import type { ServerVoiceFrame, VoiceMode } from './voiceProtocol';
+
+export type VoiceState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
+
+/** The longest session the client keeps open. The server ends a session at the same limit. */
+export const MAX_SESSION_SECONDS = 15 * 60;
+
+/** Client-side error codes. A server error frame keeps its own code. */
+export const VOICE_ERROR = {
+  micDenied: 'VOICE_MIC_DENIED',
+  micUnavailable: 'VOICE_MIC_UNAVAILABLE',
+  /** The browser kept the audio context suspended, so the microphone gave no sound. */
+  audioBlocked: 'VOICE_AUDIO_BLOCKED',
+  connectionFailed: 'VOICE_CONNECTION_FAILED',
+  connectionLost: 'VOICE_CONNECTION_LOST',
+  /** A dictation was stopped, but its last transcript did not arrive. */
+  dictationInterrupted: 'VOICE_DICTATION_INTERRUPTED',
+} as const;
+
+/** The end state and error code of a socket that closed for `reason`. */
+function closeOutcome(reason: VoiceCloseReason): { state: 'idle' | 'error'; code: string | null } {
+  switch (reason) {
+    case 'finished':
+      return { state: 'idle', code: null };
+    case 'interrupted':
+      return { state: 'error', code: VOICE_ERROR.dictationInterrupted };
+    default:
+      return { state: 'error', code: VOICE_ERROR.connectionLost };
+  }
+}
+
+/** Why voice cannot start now, or `null` when it can. */
+export type VoiceBlock = 'disabled' | 'paused' | 'assisted';
+
+export function voiceStartBlock(capabilities: DeskCapabilities, marketSupportActive: boolean): VoiceBlock | null {
+  if (!capabilities.voice_enabled) return 'disabled';
+  if (capabilities.paused) return 'paused';
+  if (marketSupportActive) return 'assisted';
+  return null;
+}
+
+function startErrorCode(cause: unknown): string {
+  if (cause instanceof AudioCaptureBlockedError) return VOICE_ERROR.audioBlocked;
+  if (cause instanceof DOMException && (cause.name === 'NotAllowedError' || cause.name === 'SecurityError')) {
+    return VOICE_ERROR.micDenied;
+  }
+  if (cause instanceof DOMException && (cause.name === 'NotFoundError' || cause.name === 'NotSupportedError')) {
+    return VOICE_ERROR.micUnavailable;
+  }
+  if (cause instanceof DeskApiError && cause.code) return cause.code;
+  return VOICE_ERROR.connectionFailed;
+}
+
+/** Adds an artifact, or replaces the earlier version with the same ID. */
+function upsertArtifact(current: DeskArtifact[], artifact: DeskArtifact): DeskArtifact[] {
+  const index = current.findIndex((item) => item.artifact_id === artifact.artifact_id);
+  if (index === -1) return [...current, artifact];
+  return current.map((item, position) => (position === index ? artifact : item));
+}
+
+interface UseDeskVoiceOptions {
+  /** False while the Desk refuses voice; an open session then ends. */
+  allowed: boolean;
+  /** Gives the socket URL of a new session, with a thread and a fresh stream token. */
+  resolveUrl: (mode: VoiceMode) => Promise<string>;
+  /** Receives each final dictated phrase. It only fills the draft; it never sends. */
+  onDictation: (text: string) => void;
+  /** Called when a session ends, so that the thread can load what the server saved. */
+  onEnded: (mode: VoiceMode) => void;
+}
+
+/**
+ * A voice call or dictation over the Desk voice socket. The server runs the
+ * model and its tools; voice cannot confirm a proposal or place an order.
+ */
+export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseDeskVoiceOptions) {
+  const [state, setState] = useState<VoiceState>('idle');
+  const [mode, setMode] = useState<VoiceMode | null>(null);
+  const [heard, setHeard] = useState('');
+  const [said, setSaid] = useState('');
+  const [muted, setMuted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [liveArtifacts, setLiveArtifacts] = useState<DeskArtifact[]>([]);
+  const connection = useRef<VoiceConnection | null>(null);
+  const latest = useRef({ resolveUrl, onDictation, onEnded });
+
+  useEffect(() => {
+    latest.current = { resolveUrl, onDictation, onEnded };
+  });
+
+  /** Ends the session of `current`, unless a newer session has replaced it. */
+  const end = useCallback((current: VoiceConnection, nextState: 'idle' | 'error', code: string | null = null) => {
+    if (connection.current !== current) return;
+    current.dispose();
+    connection.current = null;
+    setState(nextState);
+    setError(code);
+    setMuted(false);
+    setHeard('');
+    setSaid('');
+    setStartedAt(null);
+    latest.current.onEnded(current.mode);
+  }, []);
+
+  const handleFrame = useCallback((current: VoiceConnection, frame: ServerVoiceFrame) => {
+    if (connection.current !== current) return;
+    switch (frame.type) {
+      case 'state':
+        if (frame.state === 'ended') end(current, 'idle');
+        else setState(frame.state);
+        return;
+      case 'transcript_in':
+        if (current.mode === 'dictate' && frame.final) {
+          if (frame.text.trim()) latest.current.onDictation(frame.text.trim());
+          setHeard('');
+        } else {
+          setHeard(frame.text);
+        }
+        return;
+      case 'transcript_out':
+        setSaid(frame.text);
+        return;
+      case 'artifact':
+        setLiveArtifacts((items) => upsertArtifact(items, frame.artifact));
+        return;
+      case 'error':
+        end(current, 'error', frame.code);
+        return;
+      default:
+        // `barge_in`: the connection has already dropped the queued speech.
+        return;
+    }
+  }, [end]);
+
+  const start = useCallback(async (nextMode: VoiceMode) => {
+    if (!allowed || connection.current) return;
+    let current: VoiceConnection;
+    try {
+      current = new VoiceConnection(nextMode, {
+        onFrame: (frame) => handleFrame(current, frame),
+        onClosed: (reason: VoiceCloseReason) => {
+          const outcome = closeOutcome(reason);
+          end(current, outcome.state, outcome.code);
+        },
+      });
+    } catch {
+      setState('error');
+      setError(VOICE_ERROR.micUnavailable);
+      return;
+    }
+    connection.current = current;
+    setMode(nextMode);
+    setState('connecting');
+    setError(null);
+    setHeard('');
+    setSaid('');
+    setMuted(false);
+    setLiveArtifacts([]);
+    setElapsedSeconds(0);
+    setStartedAt(Date.now());
+    try {
+      await current.open(() => latest.current.resolveUrl(nextMode));
+    } catch (cause) {
+      end(current, 'error', startErrorCode(cause));
+    }
+  }, [allowed, end, handleFrame]);
+
+  const hangup = useCallback(() => {
+    const current = connection.current;
+    if (!current) return;
+    current.hangup();
+    end(current, 'idle');
+  }, [end]);
+
+  const finishDictation = useCallback(() => {
+    const current = connection.current;
+    if (current?.mode !== 'dictate') return;
+    // Set first: a dictation stopped before its socket opens ends at once, and that end must win.
+    setState('thinking');
+    current.finishDictation();
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    const next = !muted;
+    connection.current?.setMuted(next);
+    setMuted(next);
+  }, [muted]);
+
+  const dismissError = useCallback(() => {
+    setError(null);
+    setState((value) => (value === 'error' ? 'idle' : value));
+  }, []);
+
+  // The session timer, and the client side of the session limit.
+  useEffect(() => {
+    if (startedAt === null) return undefined;
+    const timer = setInterval(() => {
+      const seconds = Math.floor((Date.now() - startedAt) / 1000);
+      setElapsedSeconds(seconds);
+      if (seconds >= MAX_SESSION_SECONDS) hangup();
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [startedAt, hangup]);
+
+  // A pause, an assisted workspace or a voice switch-off ends the session.
+  useEffect(() => {
+    if (!allowed) hangup();
+  }, [allowed, hangup]);
+
+  // A hidden tab must not keep the microphone open.
+  useEffect(() => {
+    const hangupWhenHidden = () => {
+      if (document.visibilityState === 'hidden') hangup();
+    };
+    document.addEventListener('visibilitychange', hangupWhenHidden);
+    return () => document.removeEventListener('visibilitychange', hangupWhenHidden);
+  }, [hangup]);
+
+  // Unmount (navigation, closed drawer, sign-out) releases everything without a state update.
+  useEffect(() => () => {
+    connection.current?.hangup();
+    connection.current = null;
+  }, []);
+
+  return {
+    state,
+    mode,
+    heard,
+    said,
+    muted,
+    error,
+    elapsedSeconds,
+    liveArtifacts,
+    active: state !== 'idle' && state !== 'error',
+    start,
+    hangup,
+    finishDictation,
+    toggleMute,
+    dismissError,
+  };
+}
+
+export type DeskVoice = ReturnType<typeof useDeskVoice>;

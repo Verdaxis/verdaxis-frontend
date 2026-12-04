@@ -342,5 +342,40 @@
       "cancelled": "The passkey prompt was closed.",
       "failed": "The passkey check failed."
     }
+  },
+  "voice": {
+    "call": "Call",
+    "startCall": "Start a voice call with the Desk",
+    "dictate": "Dictate",
+    "finishDictation": "Stop dictation",
+    "hangup": "End call",
+    "mute": "Mute the microphone",
+    "unmute": "Unmute the microphone",
+    "dismiss": "Close this message",
+    "callTitle": "Voice call",
+    "dictationTitle": "Dictation",
+    "elapsed": "Time: {{time}}",
+    "hearing": "Heard: {{text}}",
+    "you": "You",
+    "desk": "Desk",
+    "liveArtifacts": "From the call",
+    "callNotice": "Voice cannot place or confirm orders. Confirm each proposal on its card.",
+    "dictationNotice": "The Desk adds your words to the message. Examine the message, then tap Send.",
+    "states": {
+      "connecting": "Connecting…",
+      "listening": "Listening",
+      "thinking": "The Desk is working…",
+      "speaking": "The Desk is speaking. Speak to interrupt."
+    },
+    "errors": {
+      "micDenied": "The Desk cannot use the microphone. Allow microphone access in the browser settings.",
+      "micUnavailable": "No microphone is available in this browser.",
+      "audioBlocked": "The browser did not start the microphone audio. Try again.",
+      "connectionFailed": "The voice session did not start. Try again.",
+      "connectionLost": "The voice session stopped unexpectedly. Try again.",
+      "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",
+      "assisted": "Voice is not available in an assisted workspace.",
+      "generic": "The voice session failed. Try again."
+    }
   }
 }
