@@ -69,8 +69,9 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
 
   const resolveVoiceUrl = useCallback(async (mode: VoiceMode) => {
     const threadId = await ensureThread();
-    const streamToken = await api.voice.streamToken();
-    return voiceSocketUrl({ apiBase: API_URL, pageUrl: window.location.href, threadId, mode, streamToken });
+    // A ticket admits one socket, so each session start gets a new one.
+    const { ticket } = await api.voice.ticket(threadId, mode);
+    return voiceSocketUrl({ apiBase: API_URL, pageUrl: window.location.href, threadId, mode, ticket });
   }, [api, ensureThread]);
 
   const voice = useDeskVoice({

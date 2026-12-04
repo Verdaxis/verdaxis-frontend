@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { parseServerFrame, voiceSocketUrl } from '../voiceProtocol';
 
-const session = { threadId: 'thread 1', mode: 'call' as const, streamToken: 'token-1' };
-const expectedQuery = 'thread_id=thread+1&mode=call&stream_token=token-1';
+const session = { threadId: 'thread 1', mode: 'call' as const, ticket: 'ticket-1' };
+const expectedQuery = 'thread_id=thread+1&mode=call&ticket=ticket-1';
 
 describe('voiceSocketUrl', () => {
   it('uses wss for an https API base', () => {
     const apiBase = 'https://api.verdaxis.exchange/api';
     const url = voiceSocketUrl({ ...session, apiBase, pageUrl: 'https://app.test/m' });
     expect(url).toBe(`wss://api.verdaxis.exchange/api/desk/voice/ws?${expectedQuery}`);
+  });
+
+  it('carries the voice ticket and never a stream token', () => {
+    const url = new URL(voiceSocketUrl({ ...session, apiBase: '/api', pageUrl: 'https://app.test/m' }));
+    expect(url.searchParams.get('ticket')).toBe('ticket-1');
+    expect(url.searchParams.has('stream_token')).toBe(false);
   });
 
   it('uses ws for an http API base and drops a trailing slash', () => {

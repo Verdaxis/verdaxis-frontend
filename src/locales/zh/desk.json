@@ -389,6 +389,7 @@
       "audioBlocked": "浏览器未能启动麦克风音频。请重试。",
       "connectionFailed": "语音会话未能开始。请重试。",
       "connectionLost": "语音会话意外中断。请重试。",
+      "unavailable": "语音功能暂时不可用。请稍后重试。",
       "dictationInterrupted": "听写在最后几句话送达前已中断。请检查消息，然后听写或输入其余内容。",
       "assisted": "协助工作区中不提供语音功能。",
       "generic": "语音会话失败。请重试。"

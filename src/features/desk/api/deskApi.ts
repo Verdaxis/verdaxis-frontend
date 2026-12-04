@@ -34,6 +34,7 @@ import type {
   DeskTriggerUpdate,
   DeskTurnInput,
   DeskTurnResult,
+  DeskVoiceTicket,
   DiscardProposalResult,
   LadderConfirmResult,
   ProposalStatus,
@@ -45,6 +46,7 @@ import type {
   WebAuthnRegistrationStart,
   WebAuthnStepUpStart,
 } from './deskTypes';
+import type { VoiceMode } from '../voice/voiceProtocol';
 
 export {
   DeskApiError,
@@ -182,6 +184,19 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
   };
 
   /**
+   * A single-use ticket that admits one voice socket for one thread and mode.
+   * The voice socket refuses the shared stream token.
+   */
+  const voiceTicket = async (threadId: string, mode: VoiceMode): Promise<DeskVoiceTicket> => {
+    const path = '/voice/ticket';
+    const body = await send<unknown>('POST', path, { thread_id: threadId, mode });
+    if (!isRecord(body) || typeof body.ticket !== 'string' || body.ticket === '' || typeof body.expires_at !== 'string') {
+      throw unexpectedResponse(path);
+    }
+    return { ticket: body.ticket, expires_at: body.expires_at };
+  };
+
+  /**
    * Reads every event of a thread. The route answers `{ thread, events }` with
    * one page of events in sequence order, so the next page starts after the
    * last sequence number of a full page.
@@ -298,12 +313,12 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
       return readFeedPage(await get<unknown>(path), path);
     },
 
-    /** A short-lived token for the voice socket and the feed stream. */
+    /** A short-lived token for the feed stream. */
     streamToken,
 
     voice: {
-      /** The voice socket's token; the same shared stream-token route as `streamToken`. */
-      streamToken,
+      /** A single-use admission ticket of the voice socket. */
+      ticket: voiceTicket,
     },
 
     push: {
