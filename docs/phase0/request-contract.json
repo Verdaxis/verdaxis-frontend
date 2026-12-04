@@ -160,7 +160,8 @@
     "src/services/api.ts:fetch:url": "Transport adapter; method/path are classified at its callers.",
     "src/services/api.ts:fetchWithTimeout:url": "Transport adapter; method/path are classified at its callers.",
     "src/services/api.ts:fetchApi:path": "Transport adapter; method/path are classified at its callers.",
-    "src/features/desk/api/deskApi.ts:fetch:url": "Desk v2 transport adapter; the typed client in the same file names each /api/desk/* route and method.",
+    "src/features/desk/api/deskTransport.ts:fetch:url": "Desk v2 transport adapter; the typed client in deskApi.ts and the launcher's capabilities.ts name each /api/desk/* route and method.",
+    "src/features/desk/hooks/useDeskFeedStream.ts:EventSource:url": "Desk v2 live feed adapter: GET /api/desk/feed/stream?stream_token=..., built by feedStreamUrl from DESK_FEED_STREAM_PATH with the shared /api/auth/stream-token.",
     "src/data/secaZones.ts:fetch:ECA_ZONES_ASSET_URL": "Static same-origin asset: the hashed ECA zone geometry under /assets/ (immutable cache), fetched once after the map style loads. Not an API request.",
     "src/services/api.ts:fetchApi:`${path}?limit=${limit}&offset=${offset}`": "Transport adapter; method/path are classified at its callers."
   }
