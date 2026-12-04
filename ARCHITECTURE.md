@@ -25,10 +25,13 @@ index.html
         -> RouteMetadata + PublicMarketSync + TradeNotifier + AppRoutes
            -> localized public routes
            -> auth and onboarding routes
+           -> /m/* guard chain (ProtectedRoute -> RequireOrganization -> RequireProfile)
+              -> lazy MobileDeskShell (no MobileDesktopGate)
            -> /app guard chain
               -> ProtectedRoute -> RequireOrganization -> RequireProfile
               -> MobileDesktopGate -> DashboardLayout
                  -> Layout -> Sidebar + Header
+                 -> lazy DeskLauncher (desktop Side-Desk drawer when the Desk is enabled)
                  -> retained BuyerMap or nested Outlet workspace
                  -> Marketplace / ForwardCurveWorkspace / other views
                     -> services/api.ts -> readCache/authToken
@@ -43,6 +46,7 @@ index.html
 - `/app` is protected and organization/profile gated. The desktop workspace is available at widths of 768 px or more; `MobileDesktopGate` blocks narrower viewports. Platform admins can bypass organization onboarding.
 - Bare `/app` restores the last accepted page. Nested routes are the source of truth; the `Page` type remains for sidebar state, session restore, analytics, and smoke selectors.
 - Marketplace slices use `/app/m/:product/:port/:window`. Invalid slices return to `/app/marketplace`.
+- The mobile Desk uses `/m/*` (`/m/desk`, `/m/orders`, `/m/profile`). It has the same sign-in, organization and profile guards as `/app`, but no `MobileDesktopGate`, because it is built for phones. Only this route adds the PWA manifest link and registers `public/sw-desk.js` (scope `/m`, shell files only, never `/api/*`). The desktop workspace loads `DeskLauncher` lazily; it shows the Side-Desk drawer button only when `/api/desk/capabilities` reports the Desk enabled, and never in an assisted (Market Support) workspace.
 - The sidebar lists Command Center, Intelligence Map, Marketplace, Forward Curve, Watchlist, Analytics, and Trade History. Settings and Admin are separate footer/admin entries.
 - Buyer and Supplier modes share the main destinations. They change the Command Center content and the primary action to BID or ASK. The Command Center is a customizable widget grid (see Customizable home).
 - Marketplace owns catalog resolution, product counts, paged listings, orderbook depth, and the user's orders. Forward Curve owns market-period monitoring and selected-slice evidence. It opens Marketplace for order inspection or entry.
@@ -138,6 +142,7 @@ src/
     public/                         localized public shell and components
   features/agent/components/         ability-gated buyer assistant panel below the Header; useAgentConversation resumes history and sends separate forwarded text. AgentMessageList renders scoped Query-backed draft cards and enables only the newest unanswered question. DraftCard confirms an open buyer draft through ConfirmDraftDialog (terms, total, open orders on the same market); the backend places at most one order per draft. The panel header bar starts a voice call (useVoiceCall; voice code in voice/, loaded on the first start): Live session with a backend call token, tool calls routed to the backend, each turn posted with both transcripts and one client turn ID (a post with an unknown outcome is sent again one time with the same ID; a turn with tool calls and no heard text waits for a late transcription until the next turn does work or the call ends, then is posted with heard "" and shows as "(voice request)", as the history returns it); Confirm stays a click
   features/agent/api/                private buyer assistant client, conversation/draft types and scoped query keys; voiceCallWire.ts holds every voice call wire shape, and voiceCallApi.ts (loaded only with the call code) calls the voice call routes
+  features/desk/                    Desk v2 (greenfield; imports nothing from features/agent). api/: exact wire types (deskTypes.ts: DeskArtifact union with decimal strings), fetch client for /api/desk/* (deskApi.ts) and passkey base64url helpers (webauthn.ts). components/: MobileDeskShell (/m/* three tabs), DesktopSideDesk drawer and its lazy DeskLauncher, DeskSession (DeskFeed + DeskComposer with a forwarded-text mode), OrdersMandatesPanel, ProfileSettingsPanel, SupplyProfilesPanel, artifacts/ (one card per artifact type; order and ladder cards place orders only after a live-order confirm dialog). format.ts groups decimal strings without float conversion; pwa.ts adds the manifest and registers the service worker. Strings: lazy `desk` namespace
   features/marketplace/             Marketplace composition and unchanged presentation components; old component path is a re-export shim
     hooks/                          useMarketplaceSelection, useMarketplaceQueries, useTakeTrade, useCancelOrder
     api/                            Query keys/options and shared-client read/write adapters
@@ -209,6 +214,7 @@ scripts/
 | Area | Source | Tests/checks |
 |---|---|---|
 | Routes and sidebar | `App.tsx`, `layout/sidebarConfig.ts`, `types.ts` | `app-routing.test.tsx`, `sidebar-config.test.ts` |
+| Desk v2 (mobile `/m/*`, Side-Desk, artifacts, PWA shell) | `features/desk/`, `public/sw-desk.js`, `public/manifest.webmanifest` | `features/desk/**/__tests__/` (route gate exemption, artifacts, client contract, passkeys, service worker) |
 | Marketplace presentation/selection | `features/marketplace/components/`, `hooks/useMarketplaceSelection.ts` | `marketplace-structure.test.tsx`, `marketplace-selection.test.tsx`, `marketplace-green-fuels.test.tsx` |
 | Feature read contract and lifecycle | `features/{marketplace,orderbook}/api/`, `useMarketplaceQueries.ts`, `lib/query/` | `feature-api-contracts.test.ts`, `feature-query-options.test.ts`, `marketplace-query-lifecycle.test.tsx`, `query-client.test.tsx`, `query-invalidation.test.tsx`, `query-scope.test.tsx` |
 | OrderBook depth and clock | `features/orderbook/`, `lib/query/snapshotRequests.ts`, `refreshRegistry.ts` | `orderbook-{structure,interactions,query-lifecycle}.test.tsx`, `snapshot-requests.test.ts`, `snapshot-freshness.test.tsx`, `refresh-lifecycle.test.ts` |

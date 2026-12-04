@@ -22,7 +22,6 @@ import { RouteMetadata } from './components/RouteMetadata';
 import { PublicMarketSync } from './components/PublicMarketSync';
 import { analytics } from './services/analytics';
 import { Layout } from './components/Layout';
-import { OrderPlaceModal } from './components/OrderPlaceModal';
 import { ViewMode, Page, PAGE_SLUGS, Port, AvailabilityWindow } from './types';
 import { MarketSlice, parseSlicePath, sliceToPath } from './utils/sliceUrl';
 import { isOrderbookMarketProduct } from './utils/marketProduct';
@@ -55,6 +54,18 @@ const SignedInTradeNotifier: React.FC = () => {
   return <Suspense fallback={null}><TradeNotifier /></Suspense>;
 };
 const ProducerMapPage = lazyWithRetry(publicPageLoaders.producerMap);
+
+// The sidebar order form opens only inside the dashboard, so the public pages
+// never load it. It stays mounted after its first use.
+const loadOrderPlaceModal = () => import('./components/OrderPlaceModal')
+  .then((module) => ({ default: module.OrderPlaceModal }));
+const OrderPlaceModal = lazyWithRetry(loadOrderPlaceModal);
+
+// The mobile Desk (`/m/*`) and the desktop Desk launcher load only after sign-in.
+const MobileDeskShell = lazyWithRetry(() => import('./features/desk/components/MobileDeskShell'));
+const loadDeskLauncher = () => import('./features/desk/components/DeskLauncher')
+  .then((module) => ({ default: module.DeskLauncher }));
+const DeskLauncher = lazyWithRetry(loadDeskLauncher);
 
 // react-joyride (and its react-floater / redux peers) is a heavy dependency
 // for a tour that mounts only inside the dashboard, so it must not ride in the
@@ -310,6 +321,7 @@ const DashboardLayout: React.FC = () => {
     return (saved as ViewMode) || (user?.role === 'SUPPLIER' ? 'SUPPLIER' : 'BUYER');
   });
   const [sidebarModalSide, setSidebarModalSide] = useState<'BID' | 'ASK' | null>(null);
+  const [orderModalLoaded, setOrderModalLoaded] = useState(false);
   const [visitedMapScope, setVisitedMapScope] = useState<string | null>(null);
   const initializedSupportContext = useRef<string | null>(null);
 
@@ -418,7 +430,10 @@ const DashboardLayout: React.FC = () => {
       onSwitchView={handleSwitchView}
       currentPage={currentPage}
       onNavigate={handleNavigate}
-      onPrimaryAction={() => setSidebarModalSide(effectiveViewMode === 'BUYER' ? 'BID' : 'ASK')}
+      onPrimaryAction={() => {
+        setOrderModalLoaded(true);
+        setSidebarModalSide(effectiveViewMode === 'BUYER' ? 'BID' : 'ASK');
+      }}
     >
       {/* The tour library loads when a tour starts, never on first paint. The
           tour renders nothing until `isRunning`, so gating on it is invisible. */}
@@ -454,14 +469,20 @@ const DashboardLayout: React.FC = () => {
           </Suspense>
         </ErrorBoundary>
       )}
-      <OrderPlaceModal
-        isOpen={sidebarModalSide !== null}
-        onClose={() => setSidebarModalSide(null)}
-        side={sidebarModalSide || 'BID'}
-        prefillMarketProduct={sidebarPrefillProduct}
-        prefillRegion={sidebarMarketSlice?.port}
-        prefillAvailabilityWindow={sidebarMarketSlice?.window}
-      />
+      {orderModalLoaded && (
+        <Suspense fallback={null}>
+          <OrderPlaceModal
+            isOpen={sidebarModalSide !== null}
+            onClose={() => setSidebarModalSide(null)}
+            side={sidebarModalSide || 'BID'}
+            prefillMarketProduct={sidebarPrefillProduct}
+            prefillRegion={sidebarMarketSlice?.port}
+            prefillAvailabilityWindow={sidebarMarketSlice?.window}
+          />
+        </Suspense>
+      )}
+      {/* The Desk acts only for the signed-in user, never in an assisted workspace. */}
+      {!context && <Suspense fallback={null}><DeskLauncher key={dashboardScopeKey} /></Suspense>}
     </Layout>
   );
 };
@@ -659,6 +680,17 @@ export const AppRoutes: React.FC<AppProps> = ({ initialPublicPage }) => {
                     <Route path="/kyc" element={
                         <ProtectedRoute>
                             <KycPage />
+                        </ProtectedRoute>
+                    } />
+
+                    {/* The mobile Desk is built for phones, so the desktop-only gate does not wrap it. */}
+                    <Route path="/m/*" element={
+                        <ProtectedRoute>
+                            <RequireOrganization>
+                                <RequireProfile>
+                                    <MobileDeskShell />
+                                </RequireProfile>
+                            </RequireOrganization>
                         </ProtectedRoute>
                     } />
 
