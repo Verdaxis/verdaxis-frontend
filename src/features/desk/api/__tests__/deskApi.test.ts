@@ -302,4 +302,45 @@ describe('deskApi request contract', () => {
 
     await expect(createDeskApi().capabilities()).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('drops a failed body read when the signed-in identity changed during the read', async () => {
+    const response = jsonResponse({ desk_enabled: true });
+    response.json = async () => {
+      // The user signs out and the truncated body cannot be parsed.
+      clearAccessToken();
+      throw new SyntaxError('Unexpected end of JSON input');
+    };
+    fetchMock.mockResolvedValue(response);
+
+    await expect(createDeskApi().capabilities()).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('drops a failed error-body read when the signed-in identity changed during the read', async () => {
+    const response = jsonResponse({ detail: 'Bad gateway' }, 502);
+    response.text = async () => {
+      clearAccessToken();
+      throw new TypeError('network error');
+    };
+    fetchMock.mockResolvedValue(response);
+
+    await expect(createDeskApi().capabilities()).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('reports a failed body read as is when the identity did not change', async () => {
+    const response = jsonResponse({ desk_enabled: true });
+    response.json = async () => {
+      throw new SyntaxError('Unexpected end of JSON input');
+    };
+    fetchMock.mockResolvedValue(response);
+
+    await expect(createDeskApi().capabilities()).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it('lists proposals with a page limit', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ proposals: [] }));
+
+    await createDeskApi().proposals.list(undefined, 200);
+
+    expect(lastCall().url).toBe('/api/desk/proposals?limit=200');
+  });
 });

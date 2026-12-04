@@ -205,7 +205,9 @@
     "result": "{{confirmed}} confirmed, {{failed}} failed.",
     "pendingOrders": "Orders to place",
     "pendingQuantity": "Quantity to place",
-    "pendingValue": "Value to place"
+    "pendingValue": "Value to place",
+    "statusUnknown": "Refresh the order status before you try again.",
+    "refreshStatus": "Refresh status"
   },
   "clarification": {
     "title": "The Desk needs an answer",

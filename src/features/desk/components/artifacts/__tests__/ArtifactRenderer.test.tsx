@@ -13,6 +13,7 @@ import {
   ladderProposal,
   offerTable,
   orderProposal,
+  proposalRow,
   spreadSnapshot,
 } from '../../../__tests__/fixtures';
 
@@ -231,6 +232,89 @@ describe('LadderProposalCard', () => {
     const dialog = screen.getByRole('dialog', { name: 'This places 1 live orders' });
     const windows = within(dialog).getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent);
     expect(windows).toEqual(['2027-02']);
+  });
+
+  it('reads the ladder again after a failed confirm-all and retries only the rows still pending', async () => {
+    // The connection drops after the server placed rows 1 and 3.
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => {
+        throw new DeskApiError('Gateway timeout', 504, null);
+      }),
+      refreshLadder: vi.fn(async () => [
+        { ...proposalRow('ladder-row-1'), ladder_group_id: 'ladder-1', status: 'confirmed' as const, order_id: 'order-1' },
+        { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1' },
+        { ...proposalRow('ladder-row-3'), ladder_group_id: 'ladder-1', status: 'confirmed' as const, order_id: 'order-3' },
+      ]),
+    });
+    renderArtifact(ladderProposal(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+
+    const retry = await screen.findByRole('button', { name: 'Confirm all (1)' });
+    expect(actions.refreshLadder).toHaveBeenCalledWith('ladder-1');
+    const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
+    expect(statuses).toEqual(['confirmed', 'pending', 'confirmed']);
+    expect(screen.getByRole('alert').textContent).toBeTruthy();
+
+    fireEvent.click(retry);
+    const dialog = screen.getByRole('dialog', { name: 'This places 1 live orders' });
+    const windows = within(dialog).getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent);
+    expect(windows).toEqual(['2027-02']);
+    expect(within(dialog).getByText('Value to place').nextSibling?.textContent).toBe('$1,102,500.00');
+  });
+
+  it('blocks a retry when the ladder cannot be read again after a failed confirm-all', async () => {
+    const refreshLadder = vi.fn<DeskActions['refreshLadder']>(async () => {
+      throw new DeskApiError('Bad gateway', 502, null);
+    });
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+      refreshLadder,
+    });
+    renderArtifact(ladderProposal(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+
+    expect(await screen.findByText('Refresh the order status before you try again.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // The stale terms of all three rows are not offered again.
+    expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', true);
+
+    // A refresh that succeeds allows the retry with the rows still pending.
+    refreshLadder.mockResolvedValueOnce([
+      { ...proposalRow('ladder-row-1'), ladder_group_id: 'ladder-1', status: 'confirmed' as const },
+      { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1' },
+      { ...proposalRow('ladder-row-3'), ladder_group_id: 'ladder-1' },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+
+    const retry = await screen.findByRole('button', { name: 'Confirm all (2)' });
+    expect(retry).toHaveProperty('disabled', false);
+    expect(screen.queryByText('Refresh the order status before you try again.')).toBeNull();
+  });
+
+  it('blocks a retry when the refreshed ladder does not include every row', async () => {
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => {
+        throw new DeskApiError('Gateway timeout', 504, null);
+      }),
+      // Row 3 is older than the newest page of proposals, so its status is unknown.
+      refreshLadder: vi.fn(async () => [
+        { ...proposalRow('ladder-row-1'), ladder_group_id: 'ladder-1', status: 'confirmed' as const },
+        { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1' },
+      ]),
+    });
+    renderArtifact(ladderProposal(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+
+    expect(await screen.findByText('Refresh the order status before you try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', true);
   });
 
   it('never shows more than 24 rows', () => {

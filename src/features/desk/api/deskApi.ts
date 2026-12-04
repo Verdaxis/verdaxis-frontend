@@ -104,6 +104,24 @@ function assertSameIdentity(generation: number): void {
 }
 
 /**
+ * Reads a response body for the session that sent the request. When the
+ * identity changes during the read, the result is an `AbortError`, also when
+ * the read itself fails, for example on a truncated body, so that an earlier
+ * session's failure never reaches the app as a parse or stream error.
+ */
+async function readForIdentity<T>(generation: number, read: () => Promise<T>): Promise<T> {
+  let value: T;
+  try {
+    value = await read();
+  } catch (error) {
+    assertSameIdentity(generation);
+    throw error;
+  }
+  assertSameIdentity(generation);
+  return value;
+}
+
+/**
  * The Desk acts only for the signed-in user, never inside an assisted supplier
  * workspace. Market Support can open at any moment, for example while a token
  * refresh is in flight, so every send checks again.
@@ -118,7 +136,7 @@ function assertDeskAvailable(): void {
  * The default transport: `fetch` against the configured API with the session token.
  *
  * The identity is checked again after each await, including after the body is
- * read, so a response for an earlier session never reaches the app.
+ * read or fails to read, so a response for an earlier session never reaches the app.
  */
 export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestInit): Promise<T> => {
   const url = `${API_URL}${path}`;
@@ -143,16 +161,12 @@ export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestIn
     }
   }
   if (!response.ok) {
-    const error = await errorFromResponse(response);
-    assertSameIdentity(generation);
-    throw error;
+    throw await readForIdentity(generation, () => errorFromResponse(response));
   }
   if (response.status === 204) {
     return undefined as T;
   }
-  const body = await response.json() as T;
-  assertSameIdentity(generation);
-  return body;
+  return readForIdentity(generation, () => response.json() as Promise<T>);
 };
 
 const encodeId = (id: string) => encodeURIComponent(id);
@@ -285,7 +299,9 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
     },
 
     proposals: {
-      list: (status?: ProposalStatus) => getList<DeskProposal>(withQuery('/proposals', { status }), 'proposals'),
+      list: (status?: ProposalStatus, limit?: number) => (
+        getList<DeskProposal>(withQuery('/proposals', { status, limit }), 'proposals')
+      ),
       confirm: (id: string, input: ConfirmProposalInput = {}) => sendFor<ConfirmProposalResult>(
         'POST',
         `/proposals/${encodeId(id)}/confirm`,

@@ -52,7 +52,9 @@ interface ConfirmDialogProps {
 /**
  * A modal that asks the user to confirm a live order. It renders into the
  * document body, above every panel, keeps keyboard focus inside itself while
- * open and returns focus to the control that opened it.
+ * open and returns focus to the control that opened it. The panel is never
+ * taller than the screen and scrolls, so on a short screen, such as a phone
+ * held sideways, the terms and both buttons stay reachable.
  */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   title,
@@ -103,7 +105,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         tabIndex={-1}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl outline-none
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border
+          border-slate-200 bg-white p-4 text-slate-900 shadow-2xl outline-none
           dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         <div className="flex items-start gap-2">

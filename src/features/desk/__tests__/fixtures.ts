@@ -191,6 +191,11 @@ export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions =
     rows: [],
     artifact: ladderProposal(),
   })),
+  refreshLadder: vi.fn(async (ladderGroupId: string) => ladderProposal().rows.map((row) => ({
+    ...proposalRow(row.proposal_id),
+    ladder_group_id: ladderGroupId,
+    status: row.status,
+  }))),
   sending: false,
   ...overrides,
 });

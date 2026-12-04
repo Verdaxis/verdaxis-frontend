@@ -205,7 +205,9 @@
     "result": "已确认 {{confirmed}} 笔，失败 {{failed}} 笔。",
     "pendingOrders": "待下订单数",
     "pendingQuantity": "待下数量",
-    "pendingValue": "待下价值"
+    "pendingValue": "待下价值",
+    "statusUnknown": "请先刷新订单状态，再重试。",
+    "refreshStatus": "刷新状态"
   },
   "clarification": {
     "title": "交易助手需要您的回答",

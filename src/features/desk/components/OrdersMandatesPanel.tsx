@@ -115,6 +115,7 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
       confirmProposal: thenReload(execution.confirmProposal),
       discardProposal: thenReload(execution.discardProposal),
       confirmLadder: thenReload(execution.confirmLadder),
+      refreshLadder: execution.refreshLadder,
       // This tab has no thread to send a message into.
       sendText: async () => false,
       sending: false,

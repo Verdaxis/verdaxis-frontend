@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { LadderConfirmResult, LadderProposalArtifact, LadderProposalRow } from '../../api/deskTypes';
+import type {
+  DeskProposal,
+  LadderConfirmResult,
+  LadderProposalArtifact,
+  LadderProposalRow,
+} from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDecimal, formatUsdDecimal, sumDecimals } from '../../format';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
@@ -16,6 +21,7 @@ import {
   headerCellClass,
   numberCellClass,
   primaryButtonClass,
+  secondaryButtonClass,
   tableClass,
 } from './cardParts';
 
@@ -53,6 +59,28 @@ function applyConfirmResult(rows: LadderProposalRow[], result: LadderConfirmResu
   });
 }
 
+/**
+ * The rows with the status that the server stores now. Terms do not change
+ * after a proposal is made, so only the status and the order move. Returns
+ * null when the server's list does not include every row: the status of that
+ * row is unknown.
+ */
+function applyStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[]): LadderProposalRow[] | null {
+  const stored = new Map(proposals.map((proposal) => [proposal.id, proposal]));
+  const refreshedRows: LadderProposalRow[] = [];
+  for (const row of rows) {
+    const proposal = stored.get(row.proposal_id);
+    if (!proposal) return null;
+    refreshedRows.push({
+      ...row,
+      status: proposal.status,
+      order_id: proposal.order_id ?? row.order_id ?? null,
+      error_message: proposal.status === 'pending' ? row.error_message : null,
+    });
+  }
+  return refreshedRows;
+}
+
 /** The exact total of decimal strings, or a dash when a value is not a plain decimal. */
 const formatTotal = (values: string[], format: (total: string) => string): string => {
   const total = sumDecimals(values);
@@ -62,31 +90,58 @@ const formatTotal = (values: string[], format: (total: string) => string): strin
 /** A ladder of draft orders across windows, confirmed together with per-row results. */
 export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> = ({ artifact }) => {
   const { t } = useTranslation('desk');
-  const { confirmLadder } = useDeskActions();
+  const { confirmLadder, refreshLadder } = useDeskActions();
   const [rows, setRows] = useState<LadderProposalRow[]>(() => artifact.rows.slice(0, MAX_LADDER_ROWS));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [summary, setSummary] = useState<ConfirmSummary | null>(null);
+  // True when a confirm-all failed and the server's status of the rows could
+  // not be read again. Another confirmation then waits for a refresh.
+  const [statusUnknown, setStatusUnknown] = useState(false);
 
   const product = formatMarketProduct(artifact.market_product);
   const pendingRows = rows.filter((row) => row.status === 'pending');
   const pendingCount = pendingRows.length;
   const title = artifact.side === 'BID' ? t('ladder.titleBid') : t('ladder.titleAsk');
 
+  /** Reads the stored status of every row. On failure, the status stays unknown. */
+  const refreshStatus = async (currentRows: LadderProposalRow[]) => {
+    let refreshedRows: LadderProposalRow[] | null = null;
+    try {
+      refreshedRows = applyStoredStatus(currentRows, await refreshLadder(artifact.ladder_group_id));
+    } catch {
+      // The status stays unknown; the card asks for a refresh below.
+    }
+    if (refreshedRows) setRows(refreshedRows);
+    setStatusUnknown(refreshedRows === null);
+  };
+
   const confirmAll = async () => {
     setBusy(true);
     setErrorKey(null);
+    setSummary(null);
     try {
       const result = await confirmLadder(artifact.ladder_group_id);
       setRows((current) => applyConfirmResult(current, result));
       setSummary({ confirmed: result.confirmed_count, failed: result.failed_count });
-      setDialogOpen(false);
     } catch (error) {
       setErrorKey(actionErrorKey(error));
+      // A timeout or a dropped connection can come after the server placed
+      // some orders. Read the stored status before another confirmation, so
+      // a retry never shows the terms of rows that are already placed.
+      await refreshStatus(rows);
     } finally {
       setBusy(false);
+      setDialogOpen(false);
     }
+  };
+
+  const retryRefresh = async () => {
+    setBusy(true);
+    setErrorKey(null);
+    await refreshStatus(rows);
+    setBusy(false);
   };
 
   const marketTerms = [
@@ -170,12 +225,22 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
           {t('ladder.result', { confirmed: summary.confirmed, failed: summary.failed })}
         </p>
       )}
+      {statusUnknown && (
+        <p role="alert" className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+          {t('ladder.statusUnknown')}
+        </p>
+      )}
       {pendingCount > 0 && (
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex justify-end gap-2">
+          {statusUnknown && (
+            <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void retryRefresh()}>
+              {t('ladder.refreshStatus')}
+            </button>
+          )}
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={busy}
+            disabled={busy || statusUnknown}
             onClick={() => {
               setErrorKey(null);
               setDialogOpen(true);

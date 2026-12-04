@@ -1,7 +1,12 @@
 import React, { createContext, useContext } from 'react';
 import type { DeskApi } from '../api/deskApi';
 import { DeskApiError } from '../api/deskApi';
-import type { ConfirmProposalResult, DiscardProposalResult, LadderConfirmResult } from '../api/deskTypes';
+import type {
+  ConfirmProposalResult,
+  DeskProposal,
+  DiscardProposalResult,
+  LadderConfirmResult,
+} from '../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
 
 /** What an artifact card may ask the Desk to do. */
@@ -11,6 +16,8 @@ export interface DeskActions {
   confirmProposal: (proposalId: string) => Promise<ConfirmProposalResult>;
   discardProposal: (proposalId: string) => Promise<DiscardProposalResult>;
   confirmLadder: (ladderGroupId: string) => Promise<LadderConfirmResult>;
+  /** Reads the stored proposals of a ladder, for their current status. */
+  refreshLadder: (ladderGroupId: string) => Promise<DeskProposal[]>;
   /** True while a message is being sent. */
   sending: boolean;
 }
@@ -29,6 +36,9 @@ export function useDeskActions(): DeskActions {
   }
   return actions;
 }
+
+/** The largest page of proposals that the server returns. */
+const PROPOSAL_PAGE_LIMIT = 200;
 
 interface ExecutionActionOptions {
   api: DeskApi;
@@ -51,6 +61,12 @@ export function createExecutionActions({ api, hasPasskey }: ExecutionActionOptio
       const challenge = await api.webauthn.stepUpStart('confirm_ladder', ladderGroupId);
       const assertion = await getPasskeyAssertion(challenge.challenge_id, challenge.options);
       return api.ladders.confirmAll(ladderGroupId, assertion);
+    },
+    refreshLadder: async (ladderGroupId: string) => {
+      // The list route has no ladder filter, so read the newest page and keep
+      // this ladder's rows. A caller must treat a missing row as unknown.
+      const proposals = await api.proposals.list(undefined, PROPOSAL_PAGE_LIMIT);
+      return proposals.filter((proposal) => proposal.ladder_group_id === ladderGroupId);
     },
   };
 }

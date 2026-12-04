@@ -101,4 +101,12 @@ describe('ConfirmDialog', () => {
 
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
+
+  it('fits a short screen and scrolls, so the terms and both buttons stay reachable', () => {
+    openDialog();
+
+    const panel = screen.getByRole('dialog');
+    expect(panel.className).toContain('max-h-[calc(100dvh-2rem)]');
+    expect(panel.className).toContain('overflow-y-auto');
+  });
 });
