@@ -50,6 +50,28 @@ describe('createDownsampler', () => {
     expect(total).toBeLessThanOrEqual(16_000);
   });
 
+  it('keeps exact time over many 44.1 kHz render blocks', () => {
+    // 128 samples is the AudioWorklet render quantum; 3 445 blocks are about 10 seconds.
+    const blockSize = 128;
+    const blockCount = 3_445;
+    const downsample = createDownsampler(44_100);
+    let total = 0;
+    for (let block = 0; block < blockCount; block += 1) {
+      total += downsample(new Float32Array(blockSize)).length;
+    }
+    const inputSamples = blockSize * blockCount;
+    expect(total).toBe(Math.floor((inputSamples * 16_000) / 44_100));
+  });
+
+  it('keeps exact time over many 48 kHz blocks that do not divide by three', () => {
+    const downsample = createDownsampler(48_000);
+    let total = 0;
+    for (let block = 0; block < 1_000; block += 1) {
+      total += downsample(new Float32Array(100)).length;
+    }
+    expect(total).toBe(Math.floor((100 * 1_000) / 3));
+  });
+
   it('clamps samples outside the float range', () => {
     const downsample = createDownsampler(16_000);
     expect(Array.from(downsample(new Float32Array([2, -2])))).toEqual([0x7fff, -0x8000]);
@@ -109,6 +131,32 @@ describe('startMicCapture', () => {
   it('releases the microphone when the worklet does not load', async () => {
     const failure = new Error('worklet failed');
     FakeAudioContext.workletFailure = failure;
+
+    await expect(startMicCapture(() => undefined)).rejects.toBe(failure);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalled();
+  });
+
+  it('releases the microphone when the audio context cannot be made', async () => {
+    const failure = new DOMException('no audio device', 'NotSupportedError');
+    vi.stubGlobal('AudioContext', class {
+      constructor() {
+        throw failure;
+      }
+    });
+
+    await expect(startMicCapture(() => undefined)).rejects.toBe(failure);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('releases the microphone and the context when the capture graph cannot be made', async () => {
+    const failure = new Error('no media source');
+    class BrokenContext extends FakeAudioContext {
+      createMediaStreamSource = vi.fn(() => {
+        throw failure;
+      });
+    }
+    vi.stubGlobal('AudioContext', BrokenContext);
 
     await expect(startMicCapture(() => undefined)).rejects.toBe(failure);
     expect(fakes.streams[0].track.stop).toHaveBeenCalled();

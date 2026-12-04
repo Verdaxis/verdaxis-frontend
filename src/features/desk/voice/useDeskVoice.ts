@@ -15,7 +15,21 @@ export const VOICE_ERROR = {
   micUnavailable: 'VOICE_MIC_UNAVAILABLE',
   connectionFailed: 'VOICE_CONNECTION_FAILED',
   connectionLost: 'VOICE_CONNECTION_LOST',
+  /** A dictation was stopped, but its last transcript did not arrive. */
+  dictationInterrupted: 'VOICE_DICTATION_INTERRUPTED',
 } as const;
+
+/** The end state and error code of a socket that closed for `reason`. */
+function closeOutcome(reason: VoiceCloseReason): { state: 'idle' | 'error'; code: string | null } {
+  switch (reason) {
+    case 'finished':
+      return { state: 'idle', code: null };
+    case 'interrupted':
+      return { state: 'error', code: VOICE_ERROR.dictationInterrupted };
+    default:
+      return { state: 'error', code: VOICE_ERROR.connectionLost };
+  }
+}
 
 /** Why voice cannot start now, or `null` when it can. */
 export type VoiceBlock = 'disabled' | 'paused' | 'assisted';
@@ -127,9 +141,10 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     try {
       current = new VoiceConnection(nextMode, {
         onFrame: (frame) => handleFrame(current, frame),
-        onClosed: (reason: VoiceCloseReason) => (
-          reason === 'finished' ? end(current, 'idle') : end(current, 'error', VOICE_ERROR.connectionLost)
-        ),
+        onClosed: (reason: VoiceCloseReason) => {
+          const outcome = closeOutcome(reason);
+          end(current, outcome.state, outcome.code);
+        },
       });
     } catch {
       setState('error');

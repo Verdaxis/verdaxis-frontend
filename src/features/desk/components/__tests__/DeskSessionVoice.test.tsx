@@ -10,7 +10,8 @@ import type { DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
 import { capabilities, offerTable } from '../../__tests__/fixtures';
 import { FakeWebSocket, installVoiceFakes, restoreVoiceFakes, type VoiceFakes } from '../../voice/__tests__/voiceFakes';
-import { DeskSession, appendDictation } from '../DeskSession';
+import { MAX_TEXT_LENGTH } from '../DeskComposer';
+import { CALL_END_RECHECK_MS, DeskSession, appendDictation } from '../DeskSession';
 
 const CALL_BUTTON = 'Start a voice call with the Desk';
 
@@ -139,6 +140,31 @@ describe('DeskSession voice call', () => {
     expect(screen.queryByTestId('voice-call-bar')).toBeNull();
   });
 
+  it('loads the thread again shortly after a call, for a turn the server saves late', async () => {
+    const { api, raw, savedEvents } = fakeApi();
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    await startCall();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'End call' }));
+      await act(async () => undefined);
+      expect(raw.threads.events).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText('Rotterdam is the cheapest.')).toBeNull();
+
+      // The server finishes saving the call turn after the first reload.
+      savedEvents.push(callEvent());
+      await act(async () => {
+        vi.advanceTimersByTime(CALL_END_RECHECK_MS);
+      });
+      await act(async () => undefined);
+
+      expect(raw.threads.events).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('Rotterdam is the cheapest.')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows why a call failed', async () => {
     const { api } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
@@ -184,10 +210,77 @@ describe('DeskSession dictation', () => {
       text: 'Please buy 500 MT B30 in Singapore, January',
       mode: 'dictate',
     });
+    await waitFor(() => expect(draft.value).toBe(''));
+  });
+
+  it('keeps words dictated while a send is in flight', async () => {
+    const { api, sendTurn } = fakeApi();
+    let finishSend: () => void = () => undefined;
+    sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve) => {
+      finishSend = () => resolve({
+        user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
+        assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
+        artifacts: [],
+        proposals: [],
+      });
+    }));
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    const socket = FakeWebSocket.last();
+    socket.open();
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT B30', final: true }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'and 200 MT in Rotterdam', final: true }));
+    expect(draft.value).toBe('Buy 500 MT B30 and 200 MT in Rotterdam');
+
+    await act(async () => {
+      finishSend();
+    });
+
+    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'Buy 500 MT B30' });
+    await waitFor(() => expect(draft.value).toBe('and 200 MT in Rotterdam'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
+  });
+
+  it('keeps a draft that the user edited while a send was in flight', async () => {
+    const { api, sendTurn } = fakeApi();
+    let finishSend: () => void = () => undefined;
+    sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve) => {
+      finishSend = () => resolve({
+        user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
+        assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
+        artifacts: [],
+        proposals: [],
+      });
+    }));
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    fireEvent.change(draft, { target: { value: 'Buy 500' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    fireEvent.change(draft, { target: { value: 'Buy 5000' } });
+    await act(async () => {
+      finishSend();
+    });
+
+    expect(draft.value).toBe('Buy 5000');
   });
 
   it('joins dictated phrases with one space', () => {
     expect(appendDictation('', 'Buy B30')).toBe('Buy B30');
     expect(appendDictation('Buy B30  ', 'in Rotterdam')).toBe('Buy B30 in Rotterdam');
+  });
+
+  it('keeps the draft within the composer limit', () => {
+    const nearlyFull = 'a'.repeat(MAX_TEXT_LENGTH - 5);
+    expect(appendDictation(nearlyFull, 'Buy B30 in Rotterdam')).toBe(`${nearlyFull} Buy `);
+    expect(appendDictation(nearlyFull, 'Buy B30 in Rotterdam')).toHaveLength(MAX_TEXT_LENGTH);
+    expect(appendDictation('', 'b'.repeat(MAX_TEXT_LENGTH + 10))).toHaveLength(MAX_TEXT_LENGTH);
   });
 });

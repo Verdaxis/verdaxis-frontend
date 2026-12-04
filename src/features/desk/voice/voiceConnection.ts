@@ -4,11 +4,23 @@ import { parseServerFrame, type ClientVoiceFrame, type ServerVoiceFrame, type Vo
 /** How long a finished dictation waits for its last transcript before the client closes the socket. */
 export const DICTATION_FLUSH_MS = 4000;
 
+/**
+ * The most microphone audio that may wait in the socket's send buffer: about
+ * two seconds of 16 kHz PCM. On a slow uplink, newer frames are dropped
+ * instead of queued, so the server never hears speech that is seconds old.
+ */
+export const MAX_BUFFERED_AUDIO_BYTES = 64 * 1024;
+
 /** The WebSocket close code of a normal end. */
 const NORMAL_CLOSURE = 1000;
 
-/** Why the socket closed: a finished dictation, or a loss that nobody asked for. */
-export type VoiceCloseReason = 'finished' | 'lost';
+/**
+ * Why the socket closed:
+ * - `finished`: a dictation ended normally;
+ * - `interrupted`: a dictation was stopped, but its last transcript may be lost;
+ * - `lost`: the socket closed while the session was still running.
+ */
+export type VoiceCloseReason = 'finished' | 'interrupted' | 'lost';
 
 export interface VoiceConnectionEvents {
   onFrame: (frame: ServerVoiceFrame) => void;
@@ -29,6 +41,8 @@ export class VoiceConnection {
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
   private finishing = false;
   private disposed = false;
+  /** The user's mute choice. It can change before the microphone opens. */
+  private muted = false;
 
   constructor(readonly mode: VoiceMode, private readonly events: VoiceConnectionEvents) {
     // Only a call plays speech. The player is made now, inside the user's click.
@@ -42,17 +56,20 @@ export class VoiceConnection {
       mic.stop();
       return;
     }
+    // Apply a mute that the user chose while the permission prompt was open.
+    mic.setMuted(this.muted);
     this.mic = mic;
     const url = await resolveUrl();
     if (this.disposed) return;
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
     socket.onmessage = (event: MessageEvent) => this.receive(event.data);
-    socket.onclose = () => this.handleClose();
+    socket.onclose = (event: CloseEvent) => this.close(this.socketCloseReason(event.code));
     this.socket = socket;
   }
 
   setMuted(muted: boolean): void {
+    this.muted = muted;
     this.mic?.setMuted(muted);
   }
 
@@ -64,19 +81,21 @@ export class VoiceConnection {
 
   /**
    * Ends a dictation. The microphone stops now; the server sends the last
-   * transcript and ends the session, or the client closes it after `DICTATION_FLUSH_MS`.
+   * transcript and ends the session. If it does not do so within
+   * `DICTATION_FLUSH_MS`, the client closes the socket and reports that the
+   * last words may be lost.
    */
   finishDictation(): void {
     if (this.finishing || this.disposed) return;
     this.finishing = true;
     // Before the socket opens, nothing was heard: the dictation ends now.
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.handleClose();
+      this.close('finished');
       return;
     }
     this.mic?.stop();
     this.send({ type: 'end_turn' });
-    this.flushTimer = setTimeout(() => this.handleClose(), DICTATION_FLUSH_MS);
+    this.flushTimer = setTimeout(() => this.close('interrupted'), DICTATION_FLUSH_MS);
   }
 
   dispose(): void {
@@ -94,16 +113,24 @@ export class VoiceConnection {
     }
   }
 
-  private handleClose(): void {
+  /** Only a clean close after Stop ends a dictation normally. */
+  private socketCloseReason(code: number): VoiceCloseReason {
+    if (!this.finishing) return 'lost';
+    return code === NORMAL_CLOSURE ? 'finished' : 'interrupted';
+  }
+
+  private close(reason: VoiceCloseReason): void {
     if (this.disposed) return;
-    const reason: VoiceCloseReason = this.finishing ? 'finished' : 'lost';
     this.dispose();
     this.events.onClosed(reason);
   }
 
   private sendAudio(frame: ArrayBuffer): void {
-    if (this.finishing || this.socket?.readyState !== WebSocket.OPEN) return;
-    this.socket.send(frame);
+    if (this.muted || this.finishing) return;
+    const socket = this.socket;
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    if (socket.bufferedAmount > MAX_BUFFERED_AUDIO_BYTES) return;
+    socket.send(frame);
   }
 
   private send(frame: ClientVoiceFrame): void {

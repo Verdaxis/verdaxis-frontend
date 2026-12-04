@@ -3,7 +3,7 @@
 // Binary frames carry 16-bit signed little-endian mono PCM: 16 kHz from the
 // client, 24 kHz from the server. JSON frames carry control and results.
 
-import type { DeskArtifact } from '../api/deskTypes';
+import type { DeskArtifact, DeskArtifactType } from '../api/deskTypes';
 
 export type VoiceMode = 'call' | 'dictate';
 
@@ -32,9 +32,36 @@ const isRecord = (value: unknown): value is Record<string, unknown> => (
   value !== null && typeof value === 'object' && !Array.isArray(value)
 );
 
-const isArtifact = (value: unknown): value is DeskArtifact => (
-  isRecord(value) && typeof value.artifact_type === 'string' && typeof value.artifact_id === 'string'
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+/**
+ * The parts of each artifact type that its card reads without a check: lists
+ * that it maps, objects that it opens and IDs that its actions send. A frame
+ * without them would crash the card, so the client drops it. A type that this
+ * client does not know passes; the renderer shows nothing for it.
+ */
+const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, unknown>) => boolean> = {
+  offer_table: (artifact) => Array.isArray(artifact.rows) && Array.isArray(artifact.searched_points),
+  compliant_cost_ranking: (artifact) => Array.isArray(artifact.options) && isRecord(artifact.assumptions),
+  spread_snapshot: (artifact) => isRecord(artifact.slice_a) && isRecord(artifact.slice_b),
+  trade_digest: (artifact) => Array.isArray(artifact.trades),
+  order_proposal: (artifact) => isString(artifact.proposal_id),
+  ladder_proposal: (artifact) => isString(artifact.ladder_group_id) && Array.isArray(artifact.rows),
+  clarification: (artifact) => isString(artifact.question) && Array.isArray(artifact.options),
+  mandate_proposal: (artifact) => isString(artifact.kind) && isString(artifact.label),
+  proactive_opportunity: (artifact) => isString(artifact.headline) && isString(artifact.summary),
+  execution_receipt: (artifact) => isString(artifact.order_id),
+};
+
+const isKnownArtifactType = (type: string): type is DeskArtifactType => (
+  Object.prototype.hasOwnProperty.call(ARTIFACT_SHAPE_CHECKS, type)
 );
+
+const isArtifact = (value: unknown): value is DeskArtifact => {
+  if (!isRecord(value) || !isString(value.artifact_type) || !isString(value.artifact_id)) return false;
+  if (!isKnownArtifactType(value.artifact_type)) return true;
+  return ARTIFACT_SHAPE_CHECKS[value.artifact_type](value);
+};
 
 /** Reads one JSON frame from the server. A frame of unknown or malformed shape gives `null`. */
 export function parseServerFrame(raw: string): ServerVoiceFrame | null {

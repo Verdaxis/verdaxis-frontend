@@ -372,6 +372,7 @@
       "micUnavailable": "No microphone is available in this browser.",
       "connectionFailed": "The voice session did not start. Try again.",
       "connectionLost": "The voice session stopped unexpectedly. Try again.",
+      "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",
       "assisted": "Voice is not available in an assisted workspace.",
       "generic": "The voice session failed. Try again."
     }

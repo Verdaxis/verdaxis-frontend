@@ -41,30 +41,44 @@ function floatToInt16(sample: number): number {
 /**
  * Converts float samples at the device rate to 16-bit samples at `targetRate`.
  * Each output sample is the mean of the input samples it covers, which also
- * filters out most of the frequencies that the lower rate cannot carry. The
- * samples that do not fill a whole output sample are kept for the next block.
+ * filters out most of the frequencies that the lower rate cannot carry.
+ *
+ * Output sample `k` starts at input position `k * sourceRate / targetRate`,
+ * which is usually not a whole sample (2.75625 at 44.1 kHz). Positions are
+ * kept in integer "ticks" of `1 / targetRate` input samples, so the fraction
+ * carries from one block to the next without rounding error and the output
+ * keeps exact time over a long session.
  */
 export function createDownsampler(sourceRate: number, targetRate = INPUT_SAMPLE_RATE) {
-  const step = sourceRate / targetRate;
+  const ticksPerInputSample = Math.round(targetRate);
+  const ticksPerOutputSample = Math.round(sourceRate);
+  // The input samples after the last whole sample that the previous block used.
   let carry = new Float32Array(0);
+  // Where the next output sample starts, in ticks from the start of `carry`. Always below one input sample.
+  let phaseTicks = 0;
 
   return (block: Float32Array): Int16Array => {
     const samples = new Float32Array(carry.length + block.length);
     samples.set(carry);
     samples.set(block, carry.length);
-    const outputLength = Math.floor(samples.length / step);
-    const output = new Int16Array(outputLength);
-    for (let index = 0; index < outputLength; index += 1) {
-      const start = Math.floor(index * step);
-      const end = Math.max(start + 1, Math.floor((index + 1) * step));
+    const availableTicks = samples.length * ticksPerInputSample;
+    const output: number[] = [];
+    let startTicks = phaseTicks;
+    while (startTicks + ticksPerOutputSample <= availableTicks) {
+      const endTicks = startTicks + ticksPerOutputSample;
+      const first = Math.floor(startTicks / ticksPerInputSample);
+      const end = Math.max(first + 1, Math.floor(endTicks / ticksPerInputSample));
       let sum = 0;
-      for (let position = start; position < end; position += 1) {
+      for (let position = first; position < end; position += 1) {
         sum += samples[position];
       }
-      output[index] = floatToInt16(sum / (end - start));
+      output.push(floatToInt16(sum / (end - first)));
+      startTicks = endTicks;
     }
-    carry = samples.slice(Math.floor(outputLength * step));
-    return output;
+    const usedSamples = Math.floor(startTicks / ticksPerInputSample);
+    carry = samples.slice(usedSamples);
+    phaseTicks = startTicks - usedSamples * ticksPerInputSample;
+    return Int16Array.from(output);
   };
 }
 
@@ -143,24 +157,26 @@ export async function startMicCapture(onFrame: (frame: ArrayBuffer) => void): Pr
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const context = new AudioContext();
-  // Some mobile browsers create a context outside a click as suspended.
-  void context.resume().catch(() => undefined);
   let muted = false;
   let stopped = false;
+  let context: AudioContext | null = null;
   let node: AudioNode | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
 
+  // Releases whatever was made so far: setup can fail at any step after the microphone opens.
   const stop = () => {
     if (stopped) return;
     stopped = true;
     stream.getTracks().forEach((track) => track.stop());
     source?.disconnect();
     node?.disconnect();
-    void context.close().catch(() => undefined);
+    void context?.close().catch(() => undefined);
   };
 
   try {
+    context = new AudioContext();
+    // Some mobile browsers create a context outside a click as suspended.
+    void context.resume().catch(() => undefined);
     const downsample = createDownsampler(context.sampleRate);
     const toFrames = createFramer(onFrame);
     source = context.createMediaStreamSource(stream);

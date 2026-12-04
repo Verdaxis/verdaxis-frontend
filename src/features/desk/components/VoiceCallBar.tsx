@@ -9,6 +9,7 @@ const ERROR_KEYS: Record<string, string> = {
   [VOICE_ERROR.micUnavailable]: 'voice.errors.micUnavailable',
   [VOICE_ERROR.connectionFailed]: 'voice.errors.connectionFailed',
   [VOICE_ERROR.connectionLost]: 'voice.errors.connectionLost',
+  [VOICE_ERROR.dictationInterrupted]: 'voice.errors.dictationInterrupted',
   [MARKET_SUPPORT_ACTIVE_CODE]: 'voice.errors.assisted',
   DESK_PAUSED: 'errors.paused',
   TRADER_REQUIRED: 'errors.forbidden',

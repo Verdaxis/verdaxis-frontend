@@ -63,6 +63,11 @@ describe('VoiceCallBar', () => {
     render(<VoiceCallBar voice={voice({ state: 'error', active: false, error: VOICE_ERROR.micDenied })} />);
     expect(screen.getByRole('alert').textContent).toContain('Allow microphone access');
   });
+
+  it('explains a dictation that stopped before its last words arrived', () => {
+    render(<VoiceCallBar voice={voice({ state: 'error', active: false, error: VOICE_ERROR.dictationInterrupted })} />);
+    expect(screen.getByRole('alert').textContent).toContain('The dictation stopped before its last words arrived.');
+  });
 });
 
 describe('voice helpers', () => {

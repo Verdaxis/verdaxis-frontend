@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { API_URL } from '../../../services/config';
@@ -9,7 +9,7 @@ import { useDeskThread } from '../hooks/useDeskThread';
 import { useDeskVoice, voiceStartBlock } from '../voice/useDeskVoice';
 import { voiceSocketUrl, type VoiceMode } from '../voice/voiceProtocol';
 import { DeskActionsProvider, actionErrorKey, createExecutionActions, type DeskActions } from './DeskActionsContext';
-import { DeskComposer, type ComposerVoice } from './DeskComposer';
+import { DeskComposer, MAX_TEXT_LENGTH, type ComposerVoice } from './DeskComposer';
 import { DeskFeed } from './DeskFeed';
 import { VoiceCallBar } from './VoiceCallBar';
 import { secondaryButtonClass } from './artifacts/cardParts';
@@ -19,10 +19,21 @@ interface DeskSessionProps {
   capabilities: DeskCapabilities;
 }
 
-/** Adds a dictated phrase to the draft, with a space between it and the text before it. */
-export const appendDictation = (draft: string, phrase: string): string => (
-  draft.trim() ? `${draft.trimEnd()} ${phrase}` : phrase
-);
+/**
+ * How long after a call ends the thread loads again. The server can finish
+ * saving the last turn of a call shortly after the socket closes, so one
+ * later reload catches a turn that the first reload missed.
+ */
+export const CALL_END_RECHECK_MS = 1500;
+
+/**
+ * Adds a dictated phrase to the draft, with a space between it and the text
+ * before it. The result is cut to the composer's limit, as typing would be.
+ */
+export const appendDictation = (draft: string, phrase: string): string => {
+  const joined = draft.trim() ? `${draft.trimEnd()} ${phrase}` : phrase;
+  return joined.slice(0, MAX_TEXT_LENGTH);
+};
 
 /** The Desk conversation: the feed of the open thread, the voice status and the composer below it. */
 export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) => {
@@ -31,6 +42,9 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
   const { send, sending, ensureThread, refresh } = thread;
   const [draft, setDraft] = useState('');
   const [draftDictated, setDraftDictated] = useState(false);
+  const callEndRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(callEndRecheck.current), []);
 
   const voiceBlock = voiceStartBlock(capabilities, getMarketSupportContextId() !== null);
 
@@ -49,7 +63,10 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     },
     // A call saves its turns and artifacts on the server; dictation saves nothing until Send.
     onEnded: (mode) => {
-      if (mode === 'call') void refresh();
+      if (mode !== 'call') return;
+      void refresh();
+      clearTimeout(callEndRecheck.current);
+      callEndRecheck.current = setTimeout(() => void refresh(), CALL_END_RECHECK_MS);
     },
   });
 

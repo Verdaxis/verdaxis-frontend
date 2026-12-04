@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Forward, Loader2, Mic, Phone, Send, Square, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TurnRequest } from '../hooks/useDeskThread';
@@ -9,6 +9,20 @@ export const MAX_TEXT_LENGTH = 4000;
 export const MAX_FORWARDED_LENGTH = 16000;
 
 type ComposerMode = 'type' | 'forwarded';
+
+/**
+ * The draft that remains after `sentText` was sent. Words added after the sent
+ * text while the turn was in flight, for example by dictation, stay. A draft
+ * that the user changed in another way stays whole, so no edit is lost.
+ */
+export function draftAfterSend(currentDraft: string, sentText: string): string {
+  const draft = currentDraft.trimStart();
+  if (!draft.startsWith(sentText)) return currentDraft;
+  const rest = draft.slice(sentText.length);
+  // "Buy 500" was sent but the draft is now "Buy 5000": the user edited the sent words.
+  if (rest !== '' && !/^\s/.test(rest)) return currentDraft;
+  return rest.trimStart();
+}
 
 /** The voice buttons of the composer. Leave them out when voice is off for the user. */
 export interface ComposerVoice {
@@ -60,6 +74,11 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const [forwarded, setForwarded] = useState('');
   const textId = useId();
   const forwardedId = useId();
+  // The draft and pasted text now, read after an await, when the render's values are old.
+  const latest = useRef({ text, forwarded });
+  useEffect(() => {
+    latest.current = { text, forwarded };
+  });
 
   const trimmedText = text.trim();
   const trimmedForwarded = forwarded.trim();
@@ -75,11 +94,11 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
         mode: 'forwarded',
         attached_untrusted_text: trimmedForwarded,
       };
+    const sentForwarded = forwarded;
     const sent = await onSend(request);
-    if (sent) {
-      onTextChange('');
-      setForwarded('');
-    }
+    if (!sent) return;
+    onTextChange(draftAfterSend(latest.current.text, trimmedText));
+    if (latest.current.forwarded === sentForwarded) setForwarded('');
   };
 
   // Ctrl or Cmd with Enter sends; a plain Enter adds a line, which suits phones.

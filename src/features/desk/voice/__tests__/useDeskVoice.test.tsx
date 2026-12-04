@@ -1,11 +1,12 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capabilities, clarification, offerTable } from '../../__tests__/fixtures';
-import { DICTATION_FLUSH_MS } from '../voiceConnection';
+import { DICTATION_FLUSH_MS, MAX_BUFFERED_AUDIO_BYTES } from '../voiceConnection';
 import { MAX_SESSION_SECONDS, VOICE_ERROR, useDeskVoice, voiceStartBlock } from '../useDeskVoice';
 import type { VoiceMode } from '../voiceProtocol';
 import {
   FakeAudioContext,
+  FakeMediaStream,
   FakeWebSocket,
   FakeWorkletNode,
   installVoiceFakes,
@@ -206,6 +207,51 @@ describe('useDeskVoice call', () => {
     FakeAudioContext.instances.forEach((context) => expect(context.close).toHaveBeenCalled());
   });
 
+  it('keeps a mute that the user taps while the microphone is still opening', async () => {
+    let grant: (stream: FakeMediaStream) => void = () => undefined;
+    fakes.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => {
+      grant = resolve;
+    }));
+    const { result } = renderVoice();
+
+    act(() => {
+      void result.current.start('call');
+    });
+    act(() => result.current.toggleMute());
+    const stream = new FakeMediaStream();
+    await act(async () => {
+      grant(stream);
+    });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    const socket = FakeWebSocket.last();
+    socket.open();
+    FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.25));
+
+    expect(result.current.muted).toBe(true);
+    expect(stream.track.enabled).toBe(false);
+    expect(socket.audioFrames()).toHaveLength(0);
+
+    act(() => result.current.toggleMute());
+    FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.25));
+    expect(stream.track.enabled).toBe(true);
+    expect(socket.audioFrames()).toHaveLength(1);
+    act(() => result.current.hangup());
+  });
+
+  it('drops microphone frames while the socket cannot keep up', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+
+    socket.bufferedAmount = MAX_BUFFERED_AUDIO_BYTES + 1;
+    FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.25));
+    expect(socket.audioFrames()).toHaveLength(0);
+
+    socket.bufferedAmount = 0;
+    FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.25));
+    expect(socket.audioFrames()).toHaveLength(1);
+    act(() => result.current.hangup());
+  });
+
   it('mutes the microphone', async () => {
     const { result } = renderVoice();
     const socket = await startOpen(result);
@@ -317,16 +363,49 @@ describe('useDeskVoice dictation', () => {
     expect(onEnded).toHaveBeenCalledWith('dictate');
   });
 
-  it('closes a finished dictation that the server does not end', async () => {
+  it('reports a finished dictation that the server does not end in time', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { result } = renderVoice();
+    const { result, onDictation } = renderVoice();
     const socket = await startOpen(result, 'dictate');
 
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singa', final: false }));
     act(() => result.current.finishDictation());
     act(() => vi.advanceTimersByTime(DICTATION_FLUSH_MS));
 
     expect(socket.close).toHaveBeenCalled();
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    // The phrase that was already final stays in the draft.
+    expect(onDictation).toHaveBeenCalledTimes(1);
+    expect(onDictation).toHaveBeenCalledWith('Buy 500 MT');
+  });
+
+  it('reports a dictation whose socket breaks after Stop', async () => {
+    const { result, onDictation } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singa', final: false }));
+    act(() => result.current.finishDictation());
+    act(() => socket.serverClose(1006));
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(result.current.heard).toBe('');
+    expect(onDictation).toHaveBeenCalledTimes(1);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('ends normally when the server closes a finished dictation cleanly', async () => {
+    const { result, onEnded } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    act(() => result.current.finishDictation());
+    act(() => socket.serverClose(1000));
+
     expect(result.current.state).toBe('idle');
     expect(result.current.error).toBeNull();
+    expect(onEnded).toHaveBeenCalledWith('dictate');
   });
 });

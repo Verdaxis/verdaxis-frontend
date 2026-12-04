@@ -33,6 +33,8 @@ export function useDeskThread(api: DeskApi) {
   // A retry of the same request reuses its turn ID, so the server can drop a duplicate.
   const pendingTurn = useRef<{ request: TurnRequest; clientTurnId: string } | null>(null);
   const threadIdRef = useRef<string | null>(null);
+  // The thread creation in flight. Concurrent callers (a voice start and a text send) share it.
+  const pendingEnsureRef = useRef<Promise<string> | null>(null);
 
   const load = useCallback(async () => {
     setLoadState('loading');
@@ -52,13 +54,25 @@ export function useDeskThread(api: DeskApi) {
     void load();
   }, [load]);
 
-  /** The ID of the open thread. A user with no open thread gets a new one. */
-  const ensureThread = useCallback(async (): Promise<string> => {
-    if (threadIdRef.current) return threadIdRef.current;
-    const thread = await api.threads.create();
-    threadIdRef.current = thread.id;
-    setThreadId(thread.id);
-    return thread.id;
+  /**
+   * The ID of the open thread. A user with no open thread gets a new one, and
+   * calls made while it is being created all receive that same thread.
+   */
+  const ensureThread = useCallback((): Promise<string> => {
+    if (threadIdRef.current) return Promise.resolve(threadIdRef.current);
+    if (pendingEnsureRef.current) return pendingEnsureRef.current;
+    const creation = (async () => {
+      try {
+        const thread = await api.threads.create();
+        threadIdRef.current = thread.id;
+        setThreadId(thread.id);
+        return thread.id;
+      } finally {
+        pendingEnsureRef.current = null;
+      }
+    })();
+    pendingEnsureRef.current = creation;
+    return creation;
   }, [api]);
 
   /** Adds events that the server saved outside a text turn, for example during a voice call. */

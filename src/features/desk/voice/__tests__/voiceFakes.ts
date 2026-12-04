@@ -14,9 +14,11 @@ export class FakeWebSocket {
 
   readyState = FakeWebSocket.CONNECTING;
   binaryType = 'blob';
+  /** Bytes queued by `send` that the socket has not yet put on the network. */
+  bufferedAmount = 0;
   sent: Array<string | ArrayBuffer> = [];
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
   send = vi.fn((data: string | ArrayBuffer) => {
     this.sent.push(data);
   });
@@ -46,9 +48,10 @@ export class FakeWebSocket {
     this.onmessage?.({ data: bytes });
   }
 
-  serverClose() {
+  /** Closes the socket from the server side. 1006 is an abnormal close, with no close frame. */
+  serverClose(code = 1006) {
     this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.();
+    this.onclose?.({ code });
   }
 
   jsonFrames(): unknown[] {
