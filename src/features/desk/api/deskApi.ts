@@ -25,6 +25,7 @@ import type {
   DeskTriggerUpdate,
   DeskTurnInput,
   DeskTurnResult,
+  DiscardProposalResult,
   LadderConfirmResult,
   ProposalStatus,
   SupplyProfile,
@@ -38,6 +39,9 @@ import type {
 
 /** The client-side code of a request the client refuses to send. */
 export const MARKET_SUPPORT_ACTIVE_CODE = 'DESK_MARKET_SUPPORT_ACTIVE';
+
+/** The client-side code of a successful response whose body does not have the documented shape. */
+export const UNEXPECTED_RESPONSE_CODE = 'DESK_UNEXPECTED_RESPONSE';
 
 export class DeskApiError extends Error {
   readonly status: number;
@@ -145,10 +149,44 @@ function withQuery(path: string, params: Record<string, string | number | undefi
   return encoded ? `${path}?${encoded}` : path;
 }
 
-/** A list route answers with `{ items }`; a bare array is accepted as the same list. */
-type ListBody<T> = T[] | { items: T[] };
+/**
+ * The status given to an unexpected response body. The server answered, but not
+ * with the documented shape, as a bad gateway would.
+ */
+const UNEXPECTED_RESPONSE_STATUS = 502;
 
-const listItems = <T>(body: ListBody<T>): T[] => (Array.isArray(body) ? body : body.items);
+const unexpectedResponse = (path: string) => new DeskApiError(
+  `The Desk sent an unexpected response for ${path}.`,
+  UNEXPECTED_RESPONSE_STATUS,
+  UNEXPECTED_RESPONSE_CODE,
+);
+
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+);
+
+interface EnvelopeShape {
+  /** Keys that must hold a JSON object. */
+  objects?: string[];
+  /** Keys that must hold a JSON array. */
+  arrays?: string[];
+}
+
+/**
+ * Checks that a response body is the keyed envelope of its route, for example
+ * `{ "threads": [...] }`, before the app reads it. A body of another shape
+ * becomes a typed error instead of a crash in a component.
+ */
+function readEnvelope<T>(body: unknown, path: string, shape: EnvelopeShape): T {
+  const matches = isRecord(body)
+    && (shape.objects ?? []).every((key) => isRecord(body[key]))
+    && (shape.arrays ?? []).every((key) => Array.isArray(body[key]));
+  if (!matches) throw unexpectedResponse(path);
+  return body as T;
+}
+
+/** The largest page of thread events that the server returns. */
+const EVENT_PAGE_SIZE = 200;
 
 export interface FeedQuery {
   before?: string;
@@ -162,6 +200,40 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
     body: body === undefined ? undefined : jsonBody(body),
   });
 
+  /** Reads a list route, which answers with its list under one key, such as `{ "threads": [...] }`. */
+  const getList = async <T>(path: string, key: string): Promise<T[]> => {
+    const body = await get<unknown>(path);
+    return readEnvelope<Record<string, T[]>>(body, path, { arrays: [key] })[key];
+  };
+
+  /** Sends a write whose answer must be the envelope of its route. */
+  const sendFor = async <T>(method: string, path: string, body: unknown, shape: EnvelopeShape): Promise<T> => (
+    readEnvelope<T>(await send<unknown>(method, path, body), path, shape)
+  );
+
+  /**
+   * Reads every event of a thread. The route answers `{ thread, events }` with
+   * one page of events in sequence order, so the next page starts after the
+   * last sequence number of a full page.
+   */
+  const threadEvents = async (threadId: string): Promise<DeskEvent[]> => {
+    const events: DeskEvent[] = [];
+    let afterSeq: number | undefined;
+    for (;;) {
+      const path = withQuery(`/threads/${encodeId(threadId)}/events`, { after_seq: afterSeq, limit: EVENT_PAGE_SIZE });
+      const page = readEnvelope<{ events: DeskEvent[] }>(await get<unknown>(path), path, {
+        objects: ['thread'],
+        arrays: ['events'],
+      }).events;
+      events.push(...page);
+      if (page.length < EVENT_PAGE_SIZE) return events;
+      const lastSeq = page[page.length - 1].seq;
+      // A page that does not move forward would repeat forever.
+      if (typeof lastSeq !== 'number' || lastSeq <= (afterSeq ?? 0)) throw unexpectedResponse(path);
+      afterSeq = lastSeq;
+    }
+  };
+
   return {
     capabilities: () => get<DeskCapabilities>('/capabilities'),
 
@@ -171,47 +243,55 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
     },
 
     supplyProfiles: {
-      list: async () => listItems(await get<ListBody<SupplyProfile>>('/supply-profiles')),
+      list: () => getList<SupplyProfile>('/supply-profiles', 'supply_profiles'),
       create: (input: SupplyProfileInput) => send<SupplyProfile>('POST', '/supply-profiles', input),
       archive: (id: string) => send<void>('DELETE', `/supply-profiles/${encodeId(id)}`),
     },
 
     memory: {
-      list: async () => listItems(await get<ListBody<DeskMemoryItem>>('/memory')),
+      list: () => getList<DeskMemoryItem>('/memory', 'memory'),
       forget: (id: string) => send<void>('DELETE', `/memory/${encodeId(id)}`),
     },
 
     threads: {
-      list: async () => listItems(await get<ListBody<DeskThread>>('/threads')),
+      list: () => getList<DeskThread>('/threads', 'threads'),
       create: (title?: string) => send<DeskThread>('POST', '/threads', title ? { title } : {}),
-      events: async (threadId: string) => listItems(
-        await get<ListBody<DeskEvent>>(`/threads/${encodeId(threadId)}/events`),
-      ),
-      sendTurn: (threadId: string, input: DeskTurnInput) => (
-        send<DeskTurnResult>('POST', `/threads/${encodeId(threadId)}/turns`, input)
+      events: threadEvents,
+      sendTurn: (threadId: string, input: DeskTurnInput) => sendFor<DeskTurnResult>(
+        'POST',
+        `/threads/${encodeId(threadId)}/turns`,
+        input,
+        { objects: ['user_event', 'assistant_event'], arrays: ['artifacts', 'proposals'] },
       ),
     },
 
     proposals: {
-      list: async (status?: ProposalStatus) => listItems(
-        await get<ListBody<DeskProposal>>(withQuery('/proposals', { status })),
+      list: (status?: ProposalStatus) => getList<DeskProposal>(withQuery('/proposals', { status }), 'proposals'),
+      confirm: (id: string, input: ConfirmProposalInput = {}) => sendFor<ConfirmProposalResult>(
+        'POST',
+        `/proposals/${encodeId(id)}/confirm`,
+        input,
+        { objects: ['proposal'] },
       ),
-      confirm: (id: string, input: ConfirmProposalInput = {}) => (
-        send<ConfirmProposalResult>('POST', `/proposals/${encodeId(id)}/confirm`, input)
+      discard: (id: string) => sendFor<DiscardProposalResult>(
+        'POST',
+        `/proposals/${encodeId(id)}/discard`,
+        {},
+        { objects: ['proposal'] },
       ),
-      discard: (id: string) => send<ConfirmProposalResult>('POST', `/proposals/${encodeId(id)}/discard`, {}),
     },
 
     ladders: {
-      confirmAll: (ladderGroupId: string, webauthnAssertion?: WebAuthnAssertion) => send<LadderConfirmResult>(
+      confirmAll: (ladderGroupId: string, webauthnAssertion?: WebAuthnAssertion) => sendFor<LadderConfirmResult>(
         'POST',
         `/ladders/${encodeId(ladderGroupId)}/confirm-all`,
         webauthnAssertion ? { webauthn_assertion: webauthnAssertion } : {},
+        { arrays: ['rows'] },
       ),
     },
 
     mandates: {
-      list: async () => listItems(await get<ListBody<DeskMandate>>('/mandates')),
+      list: () => getList<DeskMandate>('/mandates', 'mandates'),
       create: (input: DeskMandateInput) => send<DeskMandate>('POST', '/mandates', input),
       setStatus: (id: string, status: 'active' | 'paused') => (
         send<DeskMandate>('PATCH', `/mandates/${encodeId(id)}`, { status })
@@ -224,7 +304,7 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
     },
 
     triggers: {
-      list: async () => listItems(await get<ListBody<DeskTrigger>>('/triggers')),
+      list: () => getList<DeskTrigger>('/triggers', 'triggers'),
       create: (input: DeskTriggerInput) => send<DeskTrigger>('POST', '/triggers', input),
       update: (id: string, update: DeskTriggerUpdate) => (
         send<DeskTrigger>('PATCH', `/triggers/${encodeId(id)}`, update)

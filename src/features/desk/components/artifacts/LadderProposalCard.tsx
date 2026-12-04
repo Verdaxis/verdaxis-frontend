@@ -27,17 +27,24 @@ interface ConfirmSummary {
   failed: number;
 }
 
-/** Applies each row's outcome from a confirm-all response; a row without an outcome keeps its state. */
+/**
+ * Applies each row's outcome from a confirm-all response. A failed row stays
+ * pending with its error, so it can be retried; a row without an outcome keeps
+ * its state.
+ */
 function mergeOutcomes(rows: LadderProposalRow[], result: LadderConfirmResult): LadderProposalRow[] {
   const outcomes = new Map(result.rows.map((outcome) => [outcome.proposal_id, outcome]));
   return rows.map((row) => {
     const outcome = outcomes.get(row.proposal_id);
     if (!outcome) return row;
+    if (outcome.status === 'failed') {
+      return { ...row, error_message: outcome.error_message ?? null };
+    }
     return {
       ...row,
-      status: outcome.status,
+      status: 'confirmed',
       order_id: outcome.order_id ?? row.order_id ?? null,
-      error_message: outcome.error_message ?? null,
+      error_message: null,
     };
   });
 }

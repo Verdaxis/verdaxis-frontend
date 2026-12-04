@@ -180,6 +180,8 @@ export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions =
   sendText: vi.fn(async () => true),
   confirmProposal: vi.fn(async (id: string) => ({
     proposal: { ...proposalRow(id), status: 'confirmed' as const, order_id: 'order-9' },
+    order: { id: 'order-9', status: 'OPEN' },
+    receipt: null,
   })),
   discardProposal: vi.fn(async (id: string) => ({ proposal: { ...proposalRow(id), status: 'rejected' as const } })),
   confirmLadder: vi.fn(async (ladderGroupId: string) => ({
@@ -187,6 +189,7 @@ export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions =
     confirmed_count: 0,
     failed_count: 0,
     rows: [],
+    artifact: ladderProposal(),
   })),
   sending: false,
   ...overrides,

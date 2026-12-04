@@ -1,11 +1,12 @@
 // The installable shell of the mobile Desk.
 //
-// Only the `/m` routes add the manifest link and register the service worker,
+// Only the `/m/*` routes add the manifest link and register the service worker,
 // so the public pages stay unchanged and are never controlled by the worker.
+// The scope ends with a slash: a scope of `/m` would be a prefix of `/map/*`.
 
 export const DESK_MANIFEST_HREF = '/manifest.webmanifest';
 export const DESK_SERVICE_WORKER_URL = '/sw-desk.js';
-export const DESK_SERVICE_WORKER_SCOPE = '/m';
+export const DESK_SERVICE_WORKER_SCOPE = '/m/';
 const THEME_COLOR = '#0f172a';
 const TOUCH_ICON_HREF = '/desk-icon-192.png';
 

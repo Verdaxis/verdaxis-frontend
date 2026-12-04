@@ -683,6 +683,9 @@ export const AppRoutes: React.FC<AppProps> = ({ initialPublicPage }) => {
                         </ProtectedRoute>
                     } />
 
+                    {/* The Desk service worker controls `/m/` only, so a bare `/m` (and the
+                        `/m/` root) go to the Desk tab inside that scope. `/map/*` is a separate route. */}
+                    <Route path="/m" element={<Navigate to="/m/desk" replace />} />
                     {/* The mobile Desk is built for phones, so the desktop-only gate does not wrap it. */}
                     <Route path="/m/*" element={
                         <ProtectedRoute>

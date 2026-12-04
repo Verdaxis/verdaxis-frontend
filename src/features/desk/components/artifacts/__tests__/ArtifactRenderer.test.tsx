@@ -132,9 +132,16 @@ describe('LadderProposalCard', () => {
         failed_count: 1,
         rows: [
           { proposal_id: 'ladder-row-1', status: 'confirmed' as const, order_id: 'order-1' },
-          { proposal_id: 'ladder-row-2', status: 'pending' as const, error_message: 'Price outside the market band' },
+          {
+            proposal_id: 'ladder-row-2',
+            status: 'failed' as const,
+            order_id: null,
+            error_code: 'ORDER_UNAVAILABLE',
+            error_message: 'Price outside the market band',
+          },
           { proposal_id: 'ladder-row-3', status: 'confirmed' as const, order_id: 'order-3' },
         ],
+        artifact: ladderProposal(),
       })),
     });
     renderArtifact(ladderProposal(), actions);

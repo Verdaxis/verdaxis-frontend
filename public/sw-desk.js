@@ -1,31 +1,72 @@
 /*
- * Verdaxis Desk service worker (scope `/m`).
+ * Verdaxis Desk service worker (scope `/m/`, so it never controls `/map/*`).
  *
- * It caches the application shell only: the `/m` HTML, the manifest, the icons
+ * It caches the application shell only: the Desk HTML, the manifest, the icons
  * and the content-hashed files under `/assets/`. It never caches `/api/*` or
  * any other origin, so prices, orders and account data always come from the
- * network. It also shows Web Push notifications and opens the Desk on a click.
+ * network. A response is cached only when it was not redirected and its final
+ * URL is on the same allowlist, so a redirect to `/api/*`, a login page or
+ * another origin is never stored. It also shows Web Push notifications and
+ * opens the Desk on a click.
  */
 
 const CACHE_PREFIX = 'verdaxis-desk-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}v1`;
-const SHELL_URL = '/m';
+// The shell HTML is the same SPA page for every Desk path; this is the start URL.
+const SHELL_URL = '/m/desk';
 const PRECACHE_URLS = [SHELL_URL, '/manifest.webmanifest', '/desk-icon-192.png', '/desk-icon-512.png'];
 // Each release adds new hashed files; keep only the most recent ones.
 const MAX_CACHED_ASSETS = 150;
-const DESK_PATH = /^\/m(?:\/|$)/;
+const DESK_PATH = /^\/m\//;
 const DEFAULT_TITLE = 'Verdaxis Desk';
 
 function isApiPath(pathname) {
   return pathname === '/api' || pathname.startsWith('/api/');
 }
 
+function isAssetPath(pathname) {
+  return pathname.startsWith('/assets/');
+}
+
+function isDeskPath(pathname) {
+  return DESK_PATH.test(pathname);
+}
+
+/**
+ * True only for a successful same-origin answer that was not redirected and
+ * whose final path passes `isAllowedPath`. The requested URL alone is not
+ * enough: a redirect can end at `/api/*`, a login page or another origin.
+ */
+function isCacheableResponse(response, isAllowedPath) {
+  if (!response || !response.ok || response.type !== 'basic' || response.redirected) return false;
+  let finalUrl;
+  try {
+    finalUrl = new URL(response.url);
+  } catch {
+    return false;
+  }
+  if (finalUrl.origin !== self.location.origin || isApiPath(finalUrl.pathname)) return false;
+  return isAllowedPath(finalUrl.pathname);
+}
+
+/**
+ * Stores each shell file that answers directly. A file that fails or is
+ * redirected is left out: the Desk still works from the network.
+ */
+async function precacheShell() {
+  const cache = await caches.open(CACHE_NAME);
+  for (const path of PRECACHE_URLS) {
+    try {
+      const response = await fetch(path, { cache: 'reload' });
+      if (isCacheableResponse(response, (finalPath) => finalPath === path)) await cache.put(path, response);
+    } catch {
+      // An offline install caches nothing; the next navigation fills the cache.
+    }
+  }
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -42,7 +83,7 @@ self.addEventListener('activate', (event) => {
 
 async function trimAssets(cache) {
   const requests = await cache.keys();
-  const assets = requests.filter((request) => new URL(request.url).pathname.startsWith('/assets/'));
+  const assets = requests.filter((request) => isAssetPath(new URL(request.url).pathname));
   const excess = assets.length - MAX_CACHED_ASSETS;
   // `keys()` lists entries in insertion order, so the oldest come first.
   for (let index = 0; index < excess; index += 1) {
@@ -54,7 +95,7 @@ async function trimAssets(cache) {
 async function networkFirstShell(request) {
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === 'basic') {
+    if (isCacheableResponse(response, isDeskPath)) {
       const cache = await caches.open(CACHE_NAME);
       await cache.put(SHELL_URL, response.clone());
     }
@@ -72,7 +113,7 @@ async function cacheFirstAsset(request) {
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
+  if (isCacheableResponse(response, isAssetPath)) {
     await cache.put(request, response.clone());
     await trimAssets(cache);
   }
@@ -87,10 +128,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || isApiPath(url.pathname)) return;
 
   if (request.mode === 'navigate') {
-    if (DESK_PATH.test(url.pathname)) event.respondWith(networkFirstShell(request));
+    if (isDeskPath(url.pathname)) event.respondWith(networkFirstShell(request));
     return;
   }
-  if (url.pathname.startsWith('/assets/')) {
+  if (isAssetPath(url.pathname)) {
     event.respondWith(cacheFirstAsset(request));
   }
 });
@@ -127,7 +168,7 @@ function deskUrl(eventId) {
 
 async function focusOrOpenDesk(target) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const deskWindow = windows.find((client) => DESK_PATH.test(new URL(client.url).pathname));
+  const deskWindow = windows.find((client) => isDeskPath(new URL(client.url).pathname));
   if (deskWindow) {
     try {
       const focused = await deskWindow.focus();

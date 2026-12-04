@@ -1,0 +1,101 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import i18n, { loadNamespace } from '../../../../i18n';
+import type { DeskApi } from '../../api/deskApi';
+import type { DeskMandate, DeskProposal, ProposalStatus } from '../../api/deskTypes';
+import { capabilities, proposalRow } from '../../__tests__/fixtures';
+import { OrdersMandatesPanel } from '../OrdersMandatesPanel';
+
+beforeAll(async () => {
+  await i18n.changeLanguage('en');
+  await loadNamespace('desk');
+});
+
+const mandate: DeskMandate = {
+  id: 'mandate-1',
+  kind: 'buyer_mandate',
+  label: 'Singapore B30 top-up',
+  rules: {},
+  max_order_qty_mt: '500',
+  max_daily_qty_mt: '1000',
+  max_price_usd: '760.00',
+  spread_over_index_usd: null,
+  status: 'active',
+  expires_at: '2027-01-31T00:00:00Z',
+  created_at: '2026-12-01T00:00:00Z',
+};
+
+/** A Desk API whose stored proposals change when a proposal is confirmed or discarded. */
+function fakeApi(initial: DeskProposal[] = [proposalRow('p-1')]) {
+  let stored = initial;
+  const setStatus = (id: string, status: ProposalStatus) => {
+    stored = stored.map((proposal) => (proposal.id === id ? { ...proposal, status } : proposal));
+    return stored.find((proposal) => proposal.id === id) as DeskProposal;
+  };
+  const listProposals = vi.fn(async () => stored);
+  const listMandates = vi.fn(async () => [mandate]);
+  const api = {
+    proposals: {
+      list: listProposals,
+      confirm: vi.fn(async (id: string) => ({
+        proposal: setStatus(id, 'confirmed'),
+        order: { id: 'order-1', status: 'OPEN' },
+        receipt: null,
+      })),
+      discard: vi.fn(async (id: string) => ({ proposal: setStatus(id, 'rejected') })),
+    },
+    ladders: { confirmAll: vi.fn() },
+    mandates: { list: listMandates },
+    webauthn: { stepUpStart: vi.fn() },
+  };
+  return { api: api as unknown as DeskApi, listProposals, listMandates };
+}
+
+const pendingSection = () => screen.getByRole('region', { name: 'Waiting for your confirmation' });
+
+describe('OrdersMandatesPanel', () => {
+  it('does not ask for mandates while proactive features are off', async () => {
+    const { api, listMandates } = fakeApi();
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities({ proactive_enabled: false })} />);
+
+    await screen.findByTestId('artifact-order-proposal');
+    expect(listMandates).not.toHaveBeenCalled();
+    const mandates = screen.getByRole('region', { name: 'Mandates' });
+    expect(within(mandates).getByText('Mandates are not available yet.')).toBeTruthy();
+    expect(within(mandates).queryByRole('alert')).toBeNull();
+    expect(within(mandates).queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('lists mandates when proactive features are on', async () => {
+    const { api, listMandates } = fakeApi();
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities({ proactive_enabled: true })} />);
+
+    expect(await screen.findByTestId('desk-mandate')).toBeTruthy();
+    expect(listMandates).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves a discarded proposal out of Pending at once', async () => {
+    const { api, listProposals } = fakeApi();
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities()} />);
+
+    fireEvent.click(await within(pendingSection()).findByRole('button', { name: 'Discard' }));
+
+    await waitFor(() => expect(within(pendingSection()).getByText('No proposals are waiting.')).toBeTruthy());
+    expect(listProposals).toHaveBeenCalledTimes(2);
+    const recent = screen.getByRole('region', { name: 'Recent proposals' });
+    expect(within(recent).getByTestId('artifact-order-proposal')).toBeTruthy();
+  });
+
+  it('moves a confirmed proposal out of Pending at once', async () => {
+    const { api, listProposals } = fakeApi();
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities()} />);
+
+    fireEvent.click(await within(pendingSection()).findByRole('button', { name: 'Review and confirm' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Place live order' }));
+
+    await waitFor(() => expect(within(pendingSection()).getByText('No proposals are waiting.')).toBeTruthy());
+    expect(listProposals).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('region', { name: 'Recent proposals' })).toBeTruthy();
+  });
+});

@@ -57,6 +57,34 @@ const MandateItem: React.FC<{ mandate: DeskMandate }> = ({ mandate }) => {
   );
 };
 
+/** A load-failure message with a Retry button. */
+const LoadError: React.FC<{ onRetry: () => Promise<void> }> = ({ onRetry }) => {
+  const { t } = useTranslation('desk');
+  return (
+    <div role="alert" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
+      {t('errors.generic')}
+      <button type="button" className={secondaryButtonClass} onClick={() => void onRetry()}>{t('actions.retry')}</button>
+    </div>
+  );
+};
+
+/** The user's mandates. It is mounted only when the server offers proactive features. */
+const MandateList: React.FC<{ api: DeskApi }> = ({ api }) => {
+  const { t } = useTranslation('desk');
+  const mandates = useDeskResource(api.mandates.list);
+  return (
+    <>
+      {mandates.state === 'error' && <LoadError onRetry={mandates.reload} />}
+      {mandates.state === 'ready' && mandates.data?.length === 0 && (
+        <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.mandatesEmpty')}</p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {(mandates.data ?? []).map((mandate) => <li key={mandate.id}><MandateItem mandate={mandate} /></li>)}
+      </ul>
+    </>
+  );
+};
+
 interface OrdersMandatesPanelProps {
   api: DeskApi;
   capabilities: DeskCapabilities;
@@ -67,14 +95,31 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
   const { t } = useTranslation('desk');
   const loadProposals = useCallback(() => api.proposals.list(), [api]);
   const proposals = useDeskResource(loadProposals);
-  const mandates = useDeskResource(api.mandates.list);
+  const reloadProposals = proposals.reload;
 
-  const actions = useMemo<DeskActions>(() => ({
-    ...createExecutionActions({ api, hasPasskey: capabilities.has_passkey }),
-    // This tab has no thread to send a message into.
-    sendText: async () => false,
-    sending: false,
-  }), [api, capabilities.has_passkey]);
+  const actions = useMemo<DeskActions>(() => {
+    const execution = createExecutionActions({ api, hasPasskey: capabilities.has_passkey });
+    // A confirm or discard changes the stored proposals, also when it fails
+    // because another device changed them first; reload so each proposal
+    // moves to its current section.
+    const thenReload = <Args extends unknown[], Result>(action: (...args: Args) => Promise<Result>) => (
+      async (...args: Args): Promise<Result> => {
+        try {
+          return await action(...args);
+        } finally {
+          void reloadProposals();
+        }
+      }
+    );
+    return {
+      confirmProposal: thenReload(execution.confirmProposal),
+      discardProposal: thenReload(execution.discardProposal),
+      confirmLadder: thenReload(execution.confirmLadder),
+      // This tab has no thread to send a message into.
+      sendText: async () => false,
+      sending: false,
+    };
+  }, [api, capabilities.has_passkey, reloadProposals]);
 
   const pending = (proposals.data ?? []).filter((proposal) => proposal.status === 'pending');
   const recent = (proposals.data ?? []).filter((proposal) => proposal.status !== 'pending');
@@ -87,23 +132,16 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
     </ul>
   );
 
-  const loadError = (reload: () => Promise<void>) => (
-    <div role="alert" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
-      {t('errors.generic')}
-      <button type="button" className={secondaryButtonClass} onClick={() => void reload()}>{t('actions.retry')}</button>
-    </div>
-  );
-
   return (
     <DeskActionsProvider value={actions}>
       <div className="flex flex-col gap-5">
         <section aria-labelledby="desk-pending" className="flex flex-col gap-2">
           <h2 id="desk-pending" className="text-base font-semibold">{t('orders.pendingTitle')}</h2>
-          {proposals.state === 'loading' && (
+          {proposals.state === 'loading' && proposals.data === null && (
             <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
           )}
-          {proposals.state === 'error' && loadError(proposals.reload)}
-          {proposals.state === 'ready' && pending.length === 0 && (
+          {proposals.state === 'error' && <LoadError onRetry={proposals.reload} />}
+          {proposals.data !== null && pending.length === 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.pendingEmpty')}</p>
           )}
           {proposalList(pending)}
@@ -116,13 +154,11 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
         )}
         <section aria-labelledby="desk-mandates" className="flex flex-col gap-2">
           <h2 id="desk-mandates" className="text-base font-semibold">{t('orders.mandatesTitle')}</h2>
-          {mandates.state === 'error' && loadError(mandates.reload)}
-          {mandates.state === 'ready' && mandates.data?.length === 0 && (
-            <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.mandatesEmpty')}</p>
+          {capabilities.proactive_enabled ? (
+            <MandateList api={api} />
+          ) : (
+            <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.mandatesUnavailable')}</p>
           )}
-          <ul className="flex flex-col gap-2">
-            {(mandates.data ?? []).map((mandate) => <li key={mandate.id}><MandateItem mandate={mandate} /></li>)}
-          </ul>
         </section>
       </div>
     </DeskActionsProvider>

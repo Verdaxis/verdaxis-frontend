@@ -243,7 +243,8 @@
     "pendingEmpty": "没有待确认的提议。",
     "recentTitle": "近期提议",
     "mandatesTitle": "授权",
-    "mandatesEmpty": "您没有授权。"
+    "mandatesEmpty": "您没有授权。",
+    "mandatesUnavailable": "授权功能尚未开放。"
   },
   "profile": {
     "title": "交易助手资料",

@@ -1,7 +1,7 @@
 import React, { createContext, useContext } from 'react';
 import type { DeskApi } from '../api/deskApi';
 import { DeskApiError } from '../api/deskApi';
-import type { ConfirmProposalResult, LadderConfirmResult } from '../api/deskTypes';
+import type { ConfirmProposalResult, DiscardProposalResult, LadderConfirmResult } from '../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
 
 /** What an artifact card may ask the Desk to do. */
@@ -9,7 +9,7 @@ export interface DeskActions {
   /** Sends a message into the current thread, for example a clarification answer. */
   sendText: (text: string) => Promise<boolean>;
   confirmProposal: (proposalId: string) => Promise<ConfirmProposalResult>;
-  discardProposal: (proposalId: string) => Promise<ConfirmProposalResult>;
+  discardProposal: (proposalId: string) => Promise<DiscardProposalResult>;
   confirmLadder: (ladderGroupId: string) => Promise<LadderConfirmResult>;
   /** True while a message is being sent. */
   sending: boolean;

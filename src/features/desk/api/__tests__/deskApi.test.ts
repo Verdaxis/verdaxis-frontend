@@ -4,7 +4,13 @@ import {
   clearMarketSupportContextId,
   setMarketSupportContextId,
 } from '../../../../services/marketSupportContextStore';
-import { DeskApiError, MARKET_SUPPORT_ACTIVE_CODE, createDeskApi, deskFetch } from '../deskApi';
+import {
+  DeskApiError,
+  MARKET_SUPPORT_ACTIVE_CODE,
+  UNEXPECTED_RESPONSE_CODE,
+  createDeskApi,
+  deskFetch,
+} from '../deskApi';
 
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -33,7 +39,13 @@ describe('deskApi request contract', () => {
   };
 
   it('sends a turn with the bearer token, the mode and the untrusted attachment', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ user_event: {}, assistant_event: {}, artifacts: [], proposals: [] }));
+    fetchMock.mockResolvedValue(jsonResponse({
+      user_event: {},
+      assistant_event: {},
+      artifacts: [],
+      proposals: [],
+      replayed: false,
+    }));
     const api = createDeskApi();
 
     await api.threads.sendTurn('thread/1', {
@@ -65,7 +77,7 @@ describe('deskApi request contract', () => {
   ];
 
   it.each(orderCalls)('posts %s to its route with an empty body when no passkey is used', async (_name, call, path) => {
-    fetchMock.mockResolvedValue(jsonResponse({}));
+    fetchMock.mockResolvedValue(jsonResponse({ proposal: {}, rows: [] }));
     await call(createDeskApi());
 
     expect(lastCall().url).toBe(path);
@@ -89,17 +101,126 @@ describe('deskApi request contract', () => {
     expect(lastCall().body).toEqual({ webauthn_assertion: assertion });
   });
 
-  it('reads list routes from an items envelope or a bare array', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [{ id: 'a' }] }));
-    fetchMock.mockResolvedValueOnce(jsonResponse([{ id: 'b' }]));
-    const api = createDeskApi();
+  // The keyed envelopes below are the bodies of the companion backend routes
+  // (`rs/read/src/desk/routes.rs`, `confirm.rs` and `orchestrator.rs`).
+  const listRoutes: Array<[string, DeskCall, string, Record<string, unknown>]> = [
+    ['threads', (api) => api.threads.list(), '/api/desk/threads', { threads: [{ id: 't-1' }] }],
+    ['proposals', (api) => api.proposals.list(), '/api/desk/proposals', { proposals: [{ id: 'p-1' }] }],
+    [
+      'supply profiles',
+      (api) => api.supplyProfiles.list(),
+      '/api/desk/supply-profiles',
+      { supply_profiles: [{ id: 'sp-1' }] },
+    ],
+    ['memory', (api) => api.memory.list(), '/api/desk/memory', { memory: [{ id: 'm-1' }] }],
+    ['mandates', (api) => api.mandates.list(), '/api/desk/mandates', { mandates: [{ id: 'md-1' }] }],
+    ['triggers', (api) => api.triggers.list(), '/api/desk/triggers', { triggers: [{ id: 'tr-1' }] }],
+  ];
 
-    await expect(api.supplyProfiles.list()).resolves.toEqual([{ id: 'a' }]);
-    await expect(api.memory.list()).resolves.toEqual([{ id: 'b' }]);
+  it.each(listRoutes)('reads the %s list from its keyed envelope', async (_name, call, path, body) => {
+    fetchMock.mockResolvedValue(jsonResponse(body));
+
+    const items = await call(createDeskApi());
+
+    expect(lastCall().url).toBe(path);
+    expect(items).toEqual(Object.values(body)[0]);
+  });
+
+  it.each(listRoutes)('refuses a %s body without its keyed envelope', async (_name, call) => {
+    for (const body of [[{ id: 'bare-array' }], { items: [{ id: 'items-envelope' }] }, { other: [] }]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(body));
+      await expect(call(createDeskApi())).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+    }
+  });
+
+  it('reads thread events from the thread-and-events envelope, one full page at a time', async () => {
+    const page = (fromSeq: number, count: number) => Array.from({ length: count }, (_, index) => ({
+      id: `e-${fromSeq + index}`,
+      seq: fromSeq + index,
+    }));
+    const thread = { id: 'thread-1', title: 'Desk session' };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ thread, events: page(1, 200) }))
+      .mockResolvedValueOnce(jsonResponse({ thread, events: page(201, 3) }));
+
+    const events = await createDeskApi().threads.events('thread-1');
+
+    expect(events.map((event) => event.seq)).toEqual(Array.from({ length: 203 }, (_, index) => index + 1));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/desk/threads/thread-1/events?limit=200',
+      '/api/desk/threads/thread-1/events?after_seq=200&limit=200',
+    ]);
+  });
+
+  it('refuses thread events without the thread', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ events: [] }));
+
+    await expect(createDeskApi().threads.events('thread-1')).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it('reads the confirm envelope with its proposal, order and receipt', async () => {
+    const body = {
+      proposal: { id: 'p-1', status: 'confirmed', order_id: 'order-1' },
+      order: { id: 'order-1', status: 'OPEN' },
+      receipt: { artifact_type: 'execution_receipt', order_id: 'order-1' },
+    };
+    fetchMock.mockResolvedValue(jsonResponse(body));
+
+    await expect(createDeskApi().proposals.confirm('p-1')).resolves.toEqual(body);
+  });
+
+  it('reads the discard envelope with its proposal', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ proposal: { id: 'p-1', status: 'rejected' } }));
+
+    await expect(createDeskApi().proposals.discard('p-1')).resolves.toEqual({
+      proposal: { id: 'p-1', status: 'rejected' },
+    });
+  });
+
+  it('reads the confirm-all envelope with per-row outcomes and the refreshed ladder', async () => {
+    const body = {
+      ladder_group_id: 'group-1',
+      confirmed_count: 1,
+      failed_count: 1,
+      rows: [
+        { proposal_id: 'r-1', status: 'confirmed', order_id: 'o-1', error_code: null, error_message: null },
+        { proposal_id: 'r-2', status: 'failed', order_id: null, error_code: 'ORDER_UNAVAILABLE', error_message: 'No' },
+      ],
+      artifact: { artifact_type: 'ladder_proposal', ladder_group_id: 'group-1', rows: [] },
+    };
+    fetchMock.mockResolvedValue(jsonResponse(body));
+
+    await expect(createDeskApi().ladders.confirmAll('group-1')).resolves.toEqual(body);
+  });
+
+  it('reads the turn envelope, including a replayed turn', async () => {
+    const body = {
+      user_event: { id: 'e-1', seq: 1 },
+      assistant_event: { id: 'e-2', seq: 2 },
+      artifacts: [],
+      proposals: [],
+      replayed: true,
+    };
+    fetchMock.mockResolvedValue(jsonResponse(body));
+
+    await expect(createDeskApi().threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' })).resolves.toEqual(body);
+  });
+
+  const actionRoutes: Array<[string, DeskCall]> = [
+    ['confirm', (api) => api.proposals.confirm('p-1')],
+    ['discard', (api) => api.proposals.discard('p-1')],
+    ['confirm all', (api) => api.ladders.confirmAll('group-1')],
+    ['turn', (api) => api.threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' })],
+  ];
+
+  it.each(actionRoutes)('refuses a %s body without its envelope', async (_name, call) => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+
+    await expect(call(createDeskApi())).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
   });
 
   it('uses the documented routes for supply profiles, memory, mandates, triggers and the feed', async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({}));
+    fetchMock.mockImplementation(async () => jsonResponse({ proposals: [] }));
     const api = createDeskApi();
 
     await api.supplyProfiles.archive('sp-1');

@@ -243,7 +243,8 @@
     "pendingEmpty": "No proposals are waiting.",
     "recentTitle": "Recent proposals",
     "mandatesTitle": "Mandates",
-    "mandatesEmpty": "You have no mandates."
+    "mandatesEmpty": "You have no mandates.",
+    "mandatesUnavailable": "Mandates are not available yet."
   },
   "profile": {
     "title": "Desk profile",

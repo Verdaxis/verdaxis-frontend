@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { ConfirmProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
+import type { DiscardProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
@@ -49,7 +49,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
     { label: t('terms.expires'), value: formatDateTime(artifact.expires_at, i18n.language) },
   ];
 
-  const runAction = async (action: () => Promise<ConfirmProposalResult>) => {
+  // A discard answers with the proposal only; a confirm adds its order and receipt.
+  const runAction = async (action: () => Promise<DiscardProposalResult>) => {
     setBusy(true);
     setErrorKey(null);
     try {

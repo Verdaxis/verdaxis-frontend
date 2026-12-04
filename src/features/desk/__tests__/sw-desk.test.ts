@@ -25,18 +25,63 @@ function loadWorker() {
       openWindow: vi.fn(async () => null),
     },
   };
-  const cache = { put: vi.fn(), match: vi.fn(async () => undefined), keys: vi.fn(async () => []), addAll: vi.fn() };
+  const cache = {
+    put: vi.fn(async (_key: string | { url: string }, _response: unknown) => undefined),
+    match: vi.fn(async () => undefined),
+    keys: vi.fn(async () => []),
+    addAll: vi.fn(async () => undefined),
+  };
   const caches = {
     open: vi.fn(async () => cache),
     match: vi.fn(async () => undefined),
     keys: vi.fn(async () => []),
     delete: vi.fn(),
   };
-  const fetchMock = vi.fn(async () => new Response('ok'));
+  // By default every request answers directly, from the URL it asked for.
+  const fetchMock = vi.fn(async (request: string | { url: string }) => {
+    const url = typeof request === 'string' ? new URL(request, ORIGIN).href : request.url;
+    return fakeResponse(url);
+  });
   const source = readFileSync(join(process.cwd(), 'public/sw-desk.js'), 'utf8');
   new Function('self', 'caches', 'fetch', source)(scope, caches, fetchMock);
-  return { listeners, scope, client };
+  return { listeners, scope, client, cache, fetchMock };
 }
+
+interface FakeResponseOptions {
+  redirected?: boolean;
+  ok?: boolean;
+  type?: ResponseType;
+}
+
+/** The parts of a `Response` the worker reads; `url` is the final URL after any redirect. */
+function fakeResponse(url: string, { redirected = false, ok = true, type = 'basic' }: FakeResponseOptions = {}) {
+  const response = { url, redirected, ok, type, clone: () => response };
+  return response;
+}
+
+/** Runs one event that the worker extends with `waitUntil` and waits for its work. */
+async function dispatchExtendable(listener: Listener | undefined, event: Record<string, unknown> = {}) {
+  let pending: Promise<unknown> = Promise.resolve();
+  listener?.({
+    ...event,
+    waitUntil: (promise: Promise<unknown>) => {
+      pending = promise;
+    },
+  });
+  await pending;
+}
+
+/** Runs one fetch event and returns the response the worker answered with. */
+async function respondTo(worker: ReturnType<typeof loadWorker>, path: string, mode: RequestMode) {
+  const event = fetchEvent(path, mode);
+  worker.listeners.get('fetch')?.(event);
+  expect(event.respondWith).toHaveBeenCalledTimes(1);
+  return await event.respondWith.mock.calls[0][0];
+}
+
+const cachedPaths = (worker: ReturnType<typeof loadWorker>) => worker.cache.put.mock.calls.map(
+  ([key]) => new URL(typeof key === 'string' ? key : key.url, ORIGIN).pathname,
+);
 
 function fetchEvent(path: string, mode: RequestMode = 'cors', method = 'GET') {
   return {
@@ -89,6 +134,66 @@ describe('Desk service worker', () => {
     expect(publicPage.respondWith).not.toHaveBeenCalled();
     expect(mapPage.respondWith).not.toHaveBeenCalled();
     expect(write.respondWith).not.toHaveBeenCalled();
+  });
+
+  it('precaches the shell files that answer directly from this origin', async () => {
+    await dispatchExtendable(worker.listeners.get('install'));
+
+    expect(cachedPaths(worker)).toEqual(['/m/desk', '/manifest.webmanifest', '/desk-icon-192.png', '/desk-icon-512.png']);
+    expect(worker.cache.addAll).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the API', `${ORIGIN}/api/auth/login`],
+    ['another origin', 'https://login.example.com/m/desk'],
+    ['a public page', `${ORIGIN}/en/`],
+  ])('never precaches a shell file redirected to %s', async (_name, finalUrl) => {
+    worker.fetchMock.mockImplementation(async (request: string | { url: string }) => {
+      const url = typeof request === 'string' ? new URL(request, ORIGIN).href : request.url;
+      return url.endsWith('/m/desk') ? fakeResponse(finalUrl, { redirected: true }) : fakeResponse(url);
+    });
+
+    await dispatchExtendable(worker.listeners.get('install'));
+
+    expect(cachedPaths(worker)).not.toContain('/m/desk');
+    expect(cachedPaths(worker)).not.toContain(new URL(finalUrl).pathname);
+    expect(worker.scope.skipWaiting).toHaveBeenCalled();
+  });
+
+  it('caches a Desk page that answers directly', async () => {
+    await respondTo(worker, '/m/orders', 'navigate');
+
+    expect(cachedPaths(worker)).toEqual(['/m/desk']);
+  });
+
+  it.each([
+    ['a redirect to the API', fakeResponse(`${ORIGIN}/api/auth/login`, { redirected: true })],
+    ['a redirect to another origin', fakeResponse('https://login.example.com/m/desk', { redirected: true })],
+    ['a redirect inside the Desk', fakeResponse(`${ORIGIN}/m/desk`, { redirected: true })],
+    ['an API response', fakeResponse(`${ORIGIN}/api/desk/capabilities`)],
+    ['an opaque redirect', fakeResponse('', { type: 'opaqueredirect', ok: false })],
+  ])('returns but never caches a Desk page answered by %s', async (_name, response) => {
+    worker.fetchMock.mockResolvedValue(response);
+
+    await expect(respondTo(worker, '/m/desk', 'navigate')).resolves.toBe(response);
+    expect(worker.cache.put).not.toHaveBeenCalled();
+  });
+
+  it('caches a hashed asset that answers directly', async () => {
+    await respondTo(worker, '/assets/MobileDeskShell-abc123.js', 'no-cors');
+
+    expect(cachedPaths(worker)).toEqual(['/assets/MobileDeskShell-abc123.js']);
+  });
+
+  it.each([
+    ['a redirect to the API', fakeResponse(`${ORIGIN}/api/desk/feed`, { redirected: true })],
+    ['a redirect to another origin', fakeResponse('https://cdn.example.com/assets/x.js', { redirected: true })],
+    ['a redirect to a page', fakeResponse(`${ORIGIN}/en/`, { redirected: true })],
+  ])('returns but never caches an asset answered by %s', async (_name, response) => {
+    worker.fetchMock.mockResolvedValue(response);
+
+    await expect(respondTo(worker, '/assets/MobileDeskShell-abc123.js', 'no-cors')).resolves.toBe(response);
+    expect(worker.cache.put).not.toHaveBeenCalled();
   });
 
   it('opens the Desk at the notified event when no Desk window is open', async () => {

@@ -21,9 +21,16 @@ vi.mock('../../../context/AuthContext', () => ({
   useAuth: () => authControl.current,
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock('../components/MobileDeskShell', () => ({
-  default: () => <div data-testid="mobile-desk-shell" />,
-}));
+vi.mock('../components/MobileDeskShell', async () => {
+  const { useLocation } = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+  const MobileDeskShellStub = () => <div data-testid="mobile-desk-shell" data-path={useLocation().pathname} />;
+  return { default: MobileDeskShellStub };
+});
+vi.mock('../../../components/public/LegacyRedirect', async () => {
+  const { useLocation } = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+  const LegacyRedirectStub = () => <div data-testid="legacy-redirect" data-path={useLocation().pathname} />;
+  return { default: LegacyRedirectStub };
+});
 vi.mock('../../../components/MobileGateScreen', () => ({
   default: () => <div data-testid="desktop-only-gate" />,
 }));
@@ -67,6 +74,21 @@ describe('the mobile Desk route', () => {
 
     expect(await screen.findByTestId('mobile-desk-shell')).toBeTruthy();
     expect(screen.queryByTestId('desktop-only-gate')).toBeNull();
+  });
+
+  it.each(['/m', '/m/'])('sends %s to the Desk tab inside the service worker scope', async (path) => {
+    stubPhoneViewport();
+    renderAt(path);
+
+    expect((await screen.findByTestId('mobile-desk-shell')).getAttribute('data-path')).toBe('/m/desk');
+  });
+
+  it('leaves the public producer map to its own route', async () => {
+    stubPhoneViewport();
+    renderAt('/map/producers');
+
+    expect((await screen.findByTestId('legacy-redirect')).getAttribute('data-path')).toBe('/map/producers');
+    expect(screen.queryByTestId('mobile-desk-shell')).toBeNull();
   });
 
   it('keeps the desktop-only gate on the trading workspace', async () => {

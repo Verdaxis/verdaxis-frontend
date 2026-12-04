@@ -378,6 +378,8 @@ export interface DeskTurnResult {
   assistant_event: DeskEvent;
   artifacts: DeskArtifact[];
   proposals: DeskProposal[];
+  /** True when a repeated `client_turn_id` returned the stored turn. */
+  replayed: boolean;
 }
 
 /** A WebAuthn assertion, every binary field base64url-encoded. */
@@ -394,13 +396,26 @@ export interface ConfirmProposalInput {
   webauthn_assertion?: WebAuthnAssertion;
 }
 
+/** The order a confirmation placed; `status` is null when the order row is gone. */
+export interface ConfirmedOrder {
+  id: string;
+  status: string | null;
+}
+
 export interface ConfirmProposalResult {
+  proposal: DeskProposal;
+  order: ConfirmedOrder | null;
+  receipt: ExecutionReceiptArtifact | null;
+}
+
+export interface DiscardProposalResult {
   proposal: DeskProposal;
 }
 
+/** One row of a confirm-all: `failed` leaves the proposal pending with an error. */
 export interface LadderRowOutcome {
   proposal_id: string;
-  status: ProposalStatus;
+  status: 'confirmed' | 'failed';
   order_id?: string | null;
   error_code?: string | null;
   error_message?: string | null;
@@ -411,6 +426,8 @@ export interface LadderConfirmResult {
   confirmed_count: number;
   failed_count: number;
   rows: LadderRowOutcome[];
+  /** The ladder card as it is after the confirm-all. */
+  artifact: LadderProposalArtifact;
 }
 
 export interface DeskMandate {
