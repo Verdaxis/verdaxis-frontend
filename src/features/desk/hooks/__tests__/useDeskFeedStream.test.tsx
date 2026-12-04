@@ -396,6 +396,87 @@ describe('useDeskFeedStream', () => {
     expect(live.getFeedCheckpoint()).toBe('missed-0');
   });
 
+  it('reads to the last page when the drawer closed after the token request and the read without a stream failed', async () => {
+    // 70 events happen while the drawer is closed. Newest first, events 1 to
+    // 50 are on the newest page and events 51 to 70 on the page before it.
+    const missed = feedEvents('missed', 70);
+    const newestPage: DeskFeedPage = { items: missed.slice(0, 50), next_cursor: 'cursor-1' };
+    const olderPage: DeskFeedPage = { items: missed.slice(50), next_cursor: null };
+    const mocks = fakeApi();
+    mocks.streamToken.mockRejectedValueOnce(new TypeError('offline'));
+    mocks.feed.mockImplementation(async (query) => {
+      if (mocks.feed.mock.calls.length === 1) throw new TypeError('offline');
+      return query?.before === 'cursor-1' ? olderPage : newestPage;
+    });
+    const live = createDeskLiveStore();
+    const ladderStatus = createLadderStatusStore();
+    const mountStream = () => renderHook(() => useDeskFeedStream({
+      api: mocks.api,
+      enabled: true,
+      live,
+      ladderStatus,
+      createEventSource,
+    }));
+
+    const drawer = mountStream();
+    await advance(0);
+    expect(FakeEventSource.instances).toHaveLength(0);
+    expect(mocks.feed).toHaveBeenCalledTimes(1);
+    expect(live.isFeedInitialized()).toBe(false);
+
+    // The drawer closes before the stream ever opened, and opens again later.
+    drawer.unmount();
+    expect(live.getFeedGapBeforeFirstRead()).toEqual({ oldestStreamed: undefined });
+    mountStream();
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(mocks.feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents.map((event) => event.id)).toEqual(missed.map((event) => event.id).reverse());
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+  });
+
+  it('does not end a first snapshot at the newest page when the stream drops while it is on its way', async () => {
+    // Newest first, events 1 to 50 are on the newest page and events 51 to 70 on the page before it.
+    const missed = feedEvents('missed', 70);
+    const newestPage = deferred<DeskFeedPage>();
+    const olderPage = deferred<DeskFeedPage>();
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation((query) => (
+        query?.before === 'cursor-1' ? olderPage.promise : newestPage.promise
+      ));
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(1);
+    expect(live.getFeedGapBeforeFirstRead()).toBeNull();
+
+    // The stream drops before it delivers a card, while the first snapshot is on its way.
+    act(() => FakeEventSource.latest().fail());
+    expect(live.getFeedGapBeforeFirstRead()).toEqual({ oldestStreamed: undefined });
+    await act(async () => newestPage.resolve({ items: missed.slice(0, 50), next_cursor: 'cursor-1' }));
+
+    // The newest page does not complete the read, so the gap mark stays until the last page.
+    expect(live.isFeedInitialized()).toBe(false);
+    expect(live.getFeedGapBeforeFirstRead()).toEqual({ oldestStreamed: undefined });
+    expect(feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+
+    await act(async () => olderPage.resolve({ items: missed.slice(50), next_cursor: null }));
+
+    expect(live.getSnapshot().feedEvents.map((event) => event.id)).toEqual(missed.map((event) => event.id).reverse());
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+    expect(live.getFeedGapBeforeFirstRead()).toBeNull();
+  });
+
   it('marks no feed gap in the store when the user signs out before the first complete snapshot', async () => {
     const { live } = renderStream(true, (mocks) => {
       mocks.feed.mockRejectedValue(new TypeError('offline'));

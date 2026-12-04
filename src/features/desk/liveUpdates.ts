@@ -13,9 +13,10 @@
 // - the recovery checkpoint of the feed: whether a feed read has completed,
 //   and the newest event of the last complete one (none for an empty feed).
 //   A read after a gap goes back to it. Before the first complete read, it
-//   holds where a gap started: a stream that had opened closed, also because
-//   the drawer closed, and the oldest event that the stream delivered before
-//   then. The stream view unmounts with the drawer, so this mark stays here;
+//   holds where a gap started: a stream that had opened closed, or the stream
+//   view unmounted because the drawer closed, also when its stream never
+//   opened, and the oldest event that the stream delivered before then. The
+//   stream view unmounts with the drawer, so this mark stays here;
 // - the single-order proposals that a mounted card shows as pending, so a
 //   read after a gap can ask for one that the newest page of proposals misses,
 //   and so the feed stream can ask for a card that mounts after that read.
@@ -29,9 +30,10 @@ import type { DeskEvent, DeskProposal } from './api/deskTypes';
 export type LiveResource = 'proposals' | 'mandates';
 
 /**
- * A stream that had opened closed before the first complete feed read. It
- * holds the oldest event that the stream delivered before then, or nothing
- * when it delivered none, so nothing marks where the gap starts.
+ * A stream that had opened closed, or the stream view unmounted, before the
+ * first complete feed read. It holds the oldest event that the stream
+ * delivered before then, or nothing when it delivered none, so nothing marks
+ * where the gap starts.
  */
 export interface FeedGapBeforeFirstRead {
   oldestStreamed: DeskEvent | undefined;
@@ -65,10 +67,11 @@ export interface DeskLiveStore {
   /** The gap before the first complete feed read, or null when none was recorded. */
   getFeedGapBeforeFirstRead: () => FeedGapBeforeFirstRead | null;
   /**
-   * Records that a stream that had opened closed, with the oldest feed event
-   * that the store holds. Does nothing after a complete feed read, or when a
-   * gap is recorded already: an event that the stream delivers later is newer
-   * than that gap, so it does not mark its start.
+   * Records that a stream that had opened closed, or that the stream view
+   * unmounted, with the oldest feed event that the store holds. Does nothing
+   * after a complete feed read, or when a gap is recorded already: an event
+   * that the stream delivers later is newer than that gap, so it does not
+   * mark its start.
    */
   recordFeedGapBeforeFirstRead: () => void;
   /**

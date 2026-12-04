@@ -34,7 +34,11 @@
 // its start. The mark of such a gap is kept in the live store with the
 // checkpoint, so it stays when the drawer closes and this view unmounts; the
 // read after the drawer opens again then goes back as far as a read after a
-// reconnect does.
+// reconnect does. A view that unmounts before the first complete read marks
+// such a gap also when its stream never opened, for example because the token
+// request and the read without a stream both failed. A read that is on its way
+// when a gap is marked does not end at the newest page: it goes back as far
+// as the mark says.
 // A read that fails while the stream stays open runs again after a short delay.
 //
 // Each time the stream opens, also the first time (the Desk was closed, so the
@@ -74,7 +78,12 @@ import type {
 } from '../api/deskTypes';
 import { withValidArtifacts } from '../api/artifactValidation';
 import { PROPOSAL_PAGE_LIMIT, deskLadderStatus, readLadderProposals, type LadderStatusStore } from '../ladderStatus';
-import { compareEvents, deskLiveStore, type DeskLiveStore } from '../liveUpdates';
+import {
+  compareEvents,
+  deskLiveStore,
+  type DeskLiveStore,
+  type FeedGapBeforeFirstRead,
+} from '../liveUpdates';
 
 /** The first delay before a dropped stream opens again. */
 export const FEED_RECONNECT_BASE_MS = 1_000;
@@ -281,6 +290,15 @@ function pageReachesEnd(end: FeedPassEnd, page: DeskFeedPage, events: readonly D
   }
 }
 
+/**
+ * Where a feed pass is complete after a gap before the first complete read:
+ * at the oldest event that the stream delivered before the gap, or at the
+ * last page when it delivered none.
+ */
+const gapPassEnd = (gap: FeedGapBeforeFirstRead): FeedPassEnd => (
+  gap.oldestStreamed ? { kind: 'streamedEvent', event: gap.oldestStreamed } : { kind: 'lastPage' }
+);
+
 const defaultEventSource = (url: string): EventSource => new EventSource(url);
 
 const eventSourceAvailable = () => typeof EventSource !== 'undefined';
@@ -385,9 +403,7 @@ export function useDeskFeedStream({
         return checkpoint === null ? { kind: 'lastPage' } : { kind: 'checkpoint', eventId: checkpoint };
       }
       const gap = live.getFeedGapBeforeFirstRead();
-      if (gap !== null) {
-        return gap.oldestStreamed ? { kind: 'streamedEvent', event: gap.oldestStreamed } : { kind: 'lastPage' };
-      }
+      if (gap !== null) return gapPassEnd(gap);
       // The feed events are oldest first. A failed or limited pass adds only
       // events newer than this one, so the next pass keeps the same end.
       const oldestStreamed = live.getSnapshot().feedEvents[0];
@@ -401,9 +417,14 @@ export function useDeskFeedStream({
      * last page. Only a complete pass moves the checkpoint, to the newest
      * event of the pass that started the recovery. A pass that stops at the
      * page limit records where it stopped.
+     *
+     * A gap before the first complete read can be marked while a page is on
+     * its way, for example when the stream drops during the first snapshot.
+     * The pass then ends where that mark says, not where it said at the start.
      */
     const readFeedPass = async (): Promise<FeedPassResult> => {
-      const end = nextFeedPassEnd();
+      const gapAtStart = live.getFeedGapBeforeFirstRead();
+      let end = nextFeedPassEnd();
       const continued = feedRecovery;
       let before = continued?.before;
       let newestId = continued?.newestId ?? null;
@@ -411,6 +432,8 @@ export function useDeskFeedStream({
         for (let pageCount = 0; pageCount < FEED_SYNC_MAX_PAGES; pageCount += 1) {
           const page = await api.feed({ limit: FEED_SYNC_PAGE_SIZE, before });
           if (disposed) return 'stopped';
+          const gap = live.getFeedGapBeforeFirstRead();
+          if (gap !== null && gap !== gapAtStart) end = gapPassEnd(gap);
           const events = readDeskEvents(page.items);
           live.addFeedEvents(events);
           if (!continued && pageCount === 0) newestId = newestEventId(events);
@@ -669,7 +692,7 @@ export function useDeskFeedStream({
 
     /**
      * Closes the stream. A stream that had opened marks a gap in the store
-     * when no feed read has completed yet, also when the view unmounts.
+     * when no feed read has completed yet.
      */
     const closeSource = () => {
       if (sourceOpened && !signedOut) live.recordFeedGapBeforeFirstRead();
@@ -781,6 +804,10 @@ export function useDeskFeedStream({
     return () => {
       disposed = true;
       stop();
+      // The feed is unknown from now until the next mount reads it. Before
+      // the first complete read, nothing else marks where that gap starts,
+      // also when the stream never opened. A signed-out user has no feed.
+      if (!signedOut) live.recordFeedGapBeforeFirstRead();
       unsubscribeWatches();
       document.removeEventListener('visibilitychange', handleVisibility);
       for (const type of SIGN_OUT_EVENTS) window.removeEventListener(type, handleSignOut);
