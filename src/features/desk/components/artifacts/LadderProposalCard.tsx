@@ -72,12 +72,14 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
   const { confirmLadder, refreshLadder, ladderStatus } = useDeskActions();
   const ladderGroupId = artifact.ladder_group_id;
   const [artifactRows] = useState<LadderProposalRow[]>(() => artifact.rows.slice(0, MAX_LADDER_ROWS));
-  // The rows and the "status unknown" guard live in the shared store, so a
-  // card mounted again after a tab switch keeps them.
+  // The rows, the "status unknown" guard and the running confirm-all live in
+  // the shared store, so a card mounted again after a tab switch keeps them.
   const readStatus = useCallback(() => ladderStatus.get(ladderGroupId), [ladderStatus, ladderGroupId]);
   const storedStatus = useSyncExternalStore(ladderStatus.subscribe, readStatus);
   const rows = storedStatus?.rows ?? artifactRows;
   const statusUnknown = storedStatus?.statusUnknown ?? false;
+  // True also when an earlier mount of this card started the confirm-all.
+  const confirmRunning = storedStatus?.inFlight ?? false;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -91,45 +93,62 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
   const pendingCount = pendingRows.length;
   const title = artifact.side === 'BID' ? t('ladder.titleBid') : t('ladder.titleAsk');
 
-  /** Reads the stored status of every row. On failure, the status stays unknown. */
-  const refreshStatus = async () => {
-    let proposals: DeskProposal[] | null = null;
+  /** Reads the stored proposals of the ladder, or null when the read fails. */
+  const readStoredProposals = async (): Promise<DeskProposal[] | null> => {
     try {
-      proposals = await refreshLadder(ladderGroupId);
+      return await refreshLadder(ladderGroupId);
     } catch {
-      // The status stays unknown; the card asks for a refresh below.
+      return null;
     }
-    const rowsBefore = currentRows();
-    const refreshedRows = proposals ? applyStoredStatus(rowsBefore, proposals) : null;
-    ladderStatus.set(ladderGroupId, { rows: refreshedRows ?? rowsBefore, statusUnknown: refreshedRows === null });
   };
 
   const confirmAll = async () => {
+    // The claim is taken before the request starts, and the store refuses a
+    // second one, so no other mount of this card can send the same rows again.
+    const claim = ladderStatus.beginConfirm(ladderGroupId, currentRows());
+    if (!claim) {
+      setDialogOpen(false);
+      return;
+    }
     setBusy(true);
     setErrorKey(null);
     setSummary(null);
     try {
       const result = await confirmLadder(ladderGroupId);
-      ladderStatus.set(ladderGroupId, { rows: applyConfirmResult(currentRows(), result), statusUnknown: false });
+      claim.finish({ rows: applyConfirmResult(currentRows(), result), statusUnknown: false });
       setSummary({ confirmed: result.confirmed_count, failed: result.failed_count });
     } catch (error) {
       setErrorKey(actionErrorKey(error));
-      // A failure before the request was sent, such as a closed passkey
-      // prompt, placed nothing. Any other failure, such as a timeout or a
-      // dropped connection, can come after the server placed some orders:
-      // read the stored status before another confirmation, so a retry never
-      // shows the terms of rows that are already placed.
-      if (!(error instanceof ConfirmNotSentError)) await refreshStatus();
+      if (error instanceof ConfirmNotSentError) {
+        // A failure before the request was sent, such as a closed passkey
+        // prompt, placed nothing.
+        claim.release();
+      } else {
+        // Any other failure, such as a timeout or a dropped connection, can
+        // come after the server placed some orders: read the stored status
+        // before another confirmation, so a retry never shows the terms of
+        // rows that are already placed. On a failed read, the status stays
+        // unknown.
+        const proposals = await readStoredProposals();
+        const rowsBefore = currentRows();
+        const refreshedRows = proposals ? applyStoredStatus(rowsBefore, proposals) : null;
+        claim.finish({ rows: refreshedRows ?? rowsBefore, statusUnknown: refreshedRows === null });
+      }
     } finally {
       setBusy(false);
       setDialogOpen(false);
     }
   };
 
+  /** Reads the stored status again after a confirm-all whose outcome is unknown. */
   const retryRefresh = async () => {
     setBusy(true);
     setErrorKey(null);
-    await refreshStatus();
+    // Read before the request starts: the store ignores the response if the
+    // ladder changed while it was on its way.
+    const snapshotSeq = ladderStatus.currentSeq();
+    const proposals = await readStoredProposals();
+    if (proposals) ladderStatus.applyProposals(proposals, snapshotSeq);
     setBusy(false);
   };
 
@@ -214,6 +233,11 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
           {t('ladder.result', { confirmed: summary.confirmed, failed: summary.failed })}
         </p>
       )}
+      {confirmRunning && (
+        <p role="status" className="mt-2 text-xs font-medium">
+          {t('ladder.confirming')}
+        </p>
+      )}
       {statusUnknown && (
         <p role="alert" className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">
           {t('ladder.statusUnknown')}
@@ -222,15 +246,21 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
       {pendingCount > 0 && (
         <div className="mt-3 flex justify-end gap-2">
           {statusUnknown && (
-            <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void retryRefresh()}>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={busy || confirmRunning}
+              onClick={() => void retryRefresh()}
+            >
               {t('ladder.refreshStatus')}
             </button>
           )}
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={busy || statusUnknown}
+            disabled={busy || confirmRunning || statusUnknown}
             onClick={() => {
+              if (ladderStatus.get(ladderGroupId)?.inFlight) return;
               setErrorKey(null);
               setDialogOpen(true);
             }}

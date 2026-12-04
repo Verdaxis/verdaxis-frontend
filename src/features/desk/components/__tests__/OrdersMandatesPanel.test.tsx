@@ -53,6 +53,12 @@ function fakeApi(initial: DeskProposal[] = [proposalRow('p-1')]) {
   return { api: api as unknown as DeskApi, listProposals, listMandates };
 }
 
+/** Records a ladder whose confirm-all outcome is unknown, as a Desk card does. */
+function recordUnknownLadder() {
+  deskLadderStatus.beginConfirm('ladder-1', ladderProposal().rows)
+    ?.finish({ rows: ladderProposal().rows, statusUnknown: true });
+}
+
 const pendingSection = () => screen.getByRole('region', { name: 'Waiting for your confirmation' });
 
 describe('OrdersMandatesPanel', () => {
@@ -101,7 +107,7 @@ describe('OrdersMandatesPanel', () => {
   });
 
   it('settles an unknown ladder status from the proposals it loads', async () => {
-    deskLadderStatus.set('ladder-1', { rows: ladderProposal().rows, statusUnknown: true });
+    recordUnknownLadder();
     const ladderRow = (id: string, status: ProposalStatus) => ({
       ...proposalRow(id),
       ladder_group_id: 'ladder-1',
@@ -117,6 +123,26 @@ describe('OrdersMandatesPanel', () => {
     await waitFor(() => expect(deskLadderStatus.get('ladder-1')?.statusUnknown).toBe(false));
     expect(listProposals).toHaveBeenCalledTimes(1);
     expect(deskLadderStatus.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    deskLadderStatus.clear();
+  });
+
+  it('does not settle an unknown ladder status from a list that started before the status became unknown', async () => {
+    const ladderRow = (id: string) => ({ ...proposalRow(id), ladder_group_id: 'ladder-1' });
+    const { api, listProposals } = fakeApi();
+    let settleList: (proposals: DeskProposal[]) => void = () => {};
+    listProposals.mockImplementationOnce(() => new Promise((resolve) => {
+      settleList = resolve;
+    }));
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities({ proactive_enabled: false })} />);
+    await waitFor(() => expect(listProposals).toHaveBeenCalledTimes(1));
+
+    // A confirm-all ends with an unknown outcome while the list request is open.
+    recordUnknownLadder();
+    settleList([ladderRow('ladder-row-1'), ladderRow('ladder-row-2'), ladderRow('ladder-row-3')]);
+
+    await screen.findAllByTestId('artifact-order-proposal');
+    expect(deskLadderStatus.get('ladder-1')?.statusUnknown).toBe(true);
+    expect(deskLadderStatus.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'pending']);
     deskLadderStatus.clear();
   });
 });

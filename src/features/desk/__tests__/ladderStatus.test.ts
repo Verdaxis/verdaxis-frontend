@@ -1,25 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../../services/authToken';
-import { createLadderStatusStore, deskLadderStatus } from '../ladderStatus';
+import type { LadderProposalRow } from '../api/deskTypes';
+import { createLadderStatusStore, deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
 import { ladderProposal, proposalRow } from './fixtures';
 
 const ladderRows = () => ladderProposal().rows;
+const confirmedRows = () => ladderRows().map((row) => ({ ...row, status: 'confirmed' as const }));
 const storedRow = (id: string, status: 'pending' | 'confirmed' = 'pending') => ({
   ...proposalRow(id),
   ladder_group_id: 'ladder-1',
   status,
 });
+const allPendingRows = () => [storedRow('ladder-row-1'), storedRow('ladder-row-2'), storedRow('ladder-row-3')];
+
+/** Records a finished confirm-all, as a card does. */
+function recordConfirm(
+  store: LadderStatusStore,
+  status: { rows: LadderProposalRow[]; statusUnknown: boolean },
+) {
+  const claim = store.beginConfirm('ladder-1', ladderRows());
+  if (!claim) throw new Error('The ladder is already being confirmed.');
+  claim.finish(status);
+}
 
 describe('ladder status store', () => {
   it('resolves an unknown status from fetched proposals that include every row', () => {
     const store = createLadderStatusStore();
-    store.set('ladder-1', { rows: ladderRows(), statusUnknown: true });
+    recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
 
     store.applyProposals([
       storedRow('ladder-row-1', 'confirmed'),
       storedRow('ladder-row-2'),
       storedRow('ladder-row-3', 'confirmed'),
-    ]);
+    ], store.currentSeq());
 
     const status = store.get('ladder-1');
     expect(status?.statusUnknown).toBe(false);
@@ -28,10 +41,10 @@ describe('ladder status store', () => {
 
   it('keeps the status unknown when fetched proposals miss a row', () => {
     const store = createLadderStatusStore();
-    const unknown = { rows: ladderRows(), statusUnknown: true };
-    store.set('ladder-1', unknown);
+    recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+    const unknown = store.get('ladder-1');
 
-    store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')]);
+    store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], store.currentSeq());
 
     expect(store.get('ladder-1')).toBe(unknown);
   });
@@ -39,16 +52,110 @@ describe('ladder status store', () => {
   it('does not add a ladder that no card has recorded', () => {
     const store = createLadderStatusStore();
 
-    store.applyProposals([storedRow('ladder-row-1')]);
+    store.applyProposals([storedRow('ladder-row-1')], store.currentSeq());
 
     expect(store.get('ladder-1')).toBeUndefined();
   });
 
+  it('lets only one confirm-all of a ladder run at a time', () => {
+    const store = createLadderStatusStore();
+
+    const claim = store.beginConfirm('ladder-1', ladderRows());
+    expect(claim).not.toBeNull();
+    expect(store.get('ladder-1')?.inFlight).toBe(true);
+    expect(store.beginConfirm('ladder-1', ladderRows())).toBeNull();
+
+    claim?.finish({ rows: confirmedRows(), statusUnknown: false });
+    expect(store.get('ladder-1')?.inFlight).toBe(false);
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'confirmed']);
+    expect(store.beginConfirm('ladder-1', confirmedRows())).not.toBeNull();
+  });
+
+  it('releases a claim without a change when the confirmation was not sent', () => {
+    const store = createLadderStatusStore();
+    const claim = store.beginConfirm('ladder-1', ladderRows());
+
+    claim?.release();
+
+    expect(store.get('ladder-1')).toMatchObject({ inFlight: false, statusUnknown: false });
+    expect(store.get('ladder-1')?.rows).toEqual(ladderRows());
+    expect(store.beginConfirm('ladder-1', ladderRows())).not.toBeNull();
+  });
+
+  it('ignores a claim that ends after the store was cleared', () => {
+    const store = createLadderStatusStore();
+    const claim = store.beginConfirm('ladder-1', ladderRows());
+
+    store.clear();
+    claim?.finish({ rows: confirmedRows(), statusUnknown: false });
+
+    expect(store.get('ladder-1')).toBeUndefined();
+  });
+
+  it('does not let fetched proposals change a ladder while its confirm-all runs', () => {
+    const store = createLadderStatusStore();
+    store.beginConfirm('ladder-1', ladderRows());
+
+    store.applyProposals(
+      [storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2'), storedRow('ladder-row-3')],
+      store.currentSeq(),
+    );
+
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'pending']);
+    expect(store.get('ladder-1')?.inFlight).toBe(true);
+  });
+
+  it('does not put confirmed rows back to pending from a list that started before the confirm-all', () => {
+    const store = createLadderStatusStore();
+    // The list request starts; then a confirm-all places every row.
+    const snapshotSeq = store.currentSeq();
+    recordConfirm(store, { rows: confirmedRows(), statusUnknown: false });
+
+    // The older list arrives last, with the rows still pending.
+    store.applyProposals(allPendingRows(), snapshotSeq);
+
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'confirmed']);
+  });
+
+  it('does not clear a needed refresh from a list that started before the status became unknown', () => {
+    const store = createLadderStatusStore();
+    recordConfirm(store, { rows: ladderRows(), statusUnknown: false });
+    const snapshotSeq = store.currentSeq();
+    // A second confirm-all fails after it was sent, and its status cannot be read.
+    recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+
+    store.applyProposals(allPendingRows(), snapshotSeq);
+    expect(store.get('ladder-1')?.statusUnknown).toBe(true);
+
+    // A list that starts after the failure settles the status.
+    store.applyProposals(allPendingRows(), store.currentSeq());
+    expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+  });
+
+  it('does not let an older list overwrite a newer one', () => {
+    const store = createLadderStatusStore();
+    recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+    const olderSeq = store.currentSeq();
+    const newerSeq = store.currentSeq();
+
+    store.applyProposals(
+      [storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2'), storedRow('ladder-row-3')],
+      newerSeq,
+    );
+    store.applyProposals(allPendingRows(), olderSeq);
+
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+  });
+
   it.each(['verdaxis:auth-logout', AUTH_IDENTITY_CHANGED_EVENT])('forgets every ladder on %s', (event) => {
-    deskLadderStatus.set('ladder-1', { rows: ladderRows(), statusUnknown: true });
+    recordConfirm(deskLadderStatus, { rows: ladderRows(), statusUnknown: true });
+    const claim = deskLadderStatus.beginConfirm('ladder-2', ladderRows());
 
     window.dispatchEvent(new CustomEvent(event));
 
     expect(deskLadderStatus.get('ladder-1')).toBeUndefined();
+    expect(deskLadderStatus.get('ladder-2')).toBeUndefined();
+    claim?.finish({ rows: ladderRows(), statusUnknown: false });
+    expect(deskLadderStatus.get('ladder-2')).toBeUndefined();
   });
 });

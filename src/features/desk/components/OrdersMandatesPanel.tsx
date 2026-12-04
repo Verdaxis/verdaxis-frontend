@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMandate, DeskProposal, OrderProposalArtifact } from '../api/deskTypes';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
+import { deskLadderStatus } from '../ladderStatus';
 import { DeskActionsProvider, createExecutionActions, type DeskActions } from './DeskActionsContext';
 import { OrderProposalCard } from './artifacts/OrderProposalCard';
 import { ArtifactFrame, StatusBadge, TermList, secondaryButtonClass } from './artifacts/cardParts';
@@ -93,12 +94,25 @@ interface OrdersMandatesPanelProps {
 /** Pending and recent Desk proposals, and the user's mandates. */
 export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, capabilities }) => {
   const { t } = useTranslation('desk');
-  const loadProposals = useCallback(() => api.proposals.list(), [api]);
+  const loadProposals = useCallback(async () => {
+    // The stored proposals also settle the status of a ladder that the Desk
+    // thread shows, for example one whose confirm-all outcome is unknown. The
+    // number is read before the request starts, so the store ignores this
+    // list for a ladder that changed while the list was on its way.
+    const snapshotSeq = deskLadderStatus.currentSeq();
+    const proposals = await api.proposals.list();
+    deskLadderStatus.applyProposals(proposals, snapshotSeq);
+    return proposals;
+  }, [api]);
   const proposals = useDeskResource(loadProposals);
   const reloadProposals = proposals.reload;
 
   const actions = useMemo<DeskActions>(() => {
-    const execution = createExecutionActions({ api, hasPasskey: capabilities.has_passkey });
+    const execution = createExecutionActions({
+      api,
+      hasPasskey: capabilities.has_passkey,
+      ladderStatus: deskLadderStatus,
+    });
     // A confirm or discard changes the stored proposals, also when it fails
     // because another device changed them first; reload so each proposal
     // moves to its current section.
@@ -122,13 +136,6 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
       sending: false,
     };
   }, [api, capabilities.has_passkey, reloadProposals]);
-
-  // The stored proposals also settle the status of a ladder that the Desk
-  // thread shows, for example one whose confirm-all outcome is unknown.
-  const { ladderStatus } = actions;
-  useEffect(() => {
-    if (proposals.data) ladderStatus.applyProposals(proposals.data);
-  }, [ladderStatus, proposals.data]);
 
   const pending = (proposals.data ?? []).filter((proposal) => proposal.status === 'pending');
   const recent = (proposals.data ?? []).filter((proposal) => proposal.status !== 'pending');

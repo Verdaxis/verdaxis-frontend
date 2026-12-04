@@ -5,8 +5,9 @@
 // forget that a confirm-all ended with an unknown outcome and offer the stale
 // terms of every row again. The store keeps the reconciled rows and the
 // "status unknown" guard of each ladder until a successful status read
-// replaces them. It holds one signed-in user's data, so it forgets every
-// ladder on sign-out and on an identity change.
+// replaces them. It also marks a confirm-all that is still running, so a card
+// mounted again cannot start a second one. It holds one signed-in user's data,
+// so it forgets every ladder on sign-out and on an identity change.
 
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
 import type { DeskProposal, LadderProposalRow } from './api/deskTypes';
@@ -19,13 +20,47 @@ export interface LadderStatus {
    * waits for a successful refresh.
    */
   statusUnknown: boolean;
+  /**
+   * True from the moment a confirm-all starts until it and the status read
+   * after a failure end. A card mounted again in this time must not start a
+   * second confirm-all of the same rows.
+   */
+  inFlight: boolean;
+}
+
+/** The outcome of a confirm-all, recorded when it ends. */
+export type LadderOutcome = Pick<LadderStatus, 'rows' | 'statusUnknown'>;
+
+/**
+ * The right to run the one confirm-all of a ladder. Call exactly one method.
+ * After the store is cleared, for example on sign-out, both do nothing.
+ */
+export interface LadderConfirmClaim {
+  /** Records the outcome and ends the confirm-all. */
+  finish: (outcome: LadderOutcome) => void;
+  /** Ends a confirm-all whose request was not sent; the rows stay as they were. */
+  release: () => void;
 }
 
 export interface LadderStatusStore {
   get: (ladderGroupId: string) => LadderStatus | undefined;
-  set: (ladderGroupId: string, status: LadderStatus) => void;
-  /** Applies already-fetched proposals to the ladders that the store holds. */
-  applyProposals: (proposals: DeskProposal[]) => void;
+  /**
+   * Starts a confirm-all of the ladder. Returns null when one is already
+   * running. `rows` are the rows the card shows, recorded if the store does
+   * not hold the ladder yet.
+   */
+  beginConfirm: (ladderGroupId: string, rows: LadderProposalRow[]) => LadderConfirmClaim | null;
+  /**
+   * The number of the latest change. Read it immediately before a request for
+   * proposals starts, and give it to `applyProposals` with the response.
+   */
+  currentSeq: () => number;
+  /**
+   * Applies fetched proposals to the ladders that the store holds. A ladder
+   * that changed after `snapshotSeq`, or whose confirm-all is running, stays
+   * as it is: the proposals are older than what the store knows.
+   */
+  applyProposals: (proposals: DeskProposal[], snapshotSeq: number) => void;
   subscribe: (listener: () => void) => () => void;
   clear: () => void;
 }
@@ -52,26 +87,62 @@ export function applyStoredStatus(rows: LadderProposalRow[], proposals: DeskProp
   return refreshedRows;
 }
 
+interface LadderEntry {
+  status: LadderStatus;
+  /** The `currentSeq` value of the last change to this ladder. */
+  lastChangeSeq: number;
+  /** Identifies the running confirm-all, or null when none runs. */
+  confirmToken: symbol | null;
+}
+
 export function createLadderStatusStore(): LadderStatusStore {
-  const statusByLadder = new Map<string, LadderStatus>();
+  const entries = new Map<string, LadderEntry>();
   const listeners = new Set<() => void>();
+  // Increases with each change, so a response can tell whether a ladder
+  // changed after its request started.
+  let seq = 0;
   const notify = () => {
     for (const listener of listeners) listener();
   };
 
+  /** Writes a ladder and records the change. A new status object lets React see it. */
+  const write = (ladderGroupId: string, status: LadderStatus, confirmToken: symbol | null) => {
+    seq += 1;
+    entries.set(ladderGroupId, { status, lastChangeSeq: seq, confirmToken });
+  };
+
+  /** Ends the confirm-all that `token` identifies, unless the store forgot it. */
+  const endConfirm = (ladderGroupId: string, token: symbol, outcome?: LadderOutcome) => {
+    const entry = entries.get(ladderGroupId);
+    if (entry?.confirmToken !== token) return;
+    const { rows, statusUnknown } = outcome ?? entry.status;
+    write(ladderGroupId, { rows, statusUnknown, inFlight: false }, null);
+    notify();
+  };
+
   return {
-    get: (ladderGroupId) => statusByLadder.get(ladderGroupId),
-    set: (ladderGroupId, status) => {
-      statusByLadder.set(ladderGroupId, status);
+    get: (ladderGroupId) => entries.get(ladderGroupId)?.status,
+    beginConfirm: (ladderGroupId, rows) => {
+      const entry = entries.get(ladderGroupId);
+      if (entry?.confirmToken) return null;
+      const token = Symbol(ladderGroupId);
+      const known = entry?.status ?? { rows, statusUnknown: false };
+      write(ladderGroupId, { ...known, inFlight: true }, token);
       notify();
+      return {
+        finish: (outcome) => endConfirm(ladderGroupId, token, outcome),
+        release: () => endConfirm(ladderGroupId, token),
+      };
     },
-    applyProposals: (proposals) => {
+    currentSeq: () => seq,
+    applyProposals: (proposals, snapshotSeq) => {
       let changed = false;
-      for (const [ladderGroupId, status] of statusByLadder) {
-        const refreshedRows = applyStoredStatus(status.rows, proposals);
+      for (const [ladderGroupId, entry] of entries) {
+        if (entry.confirmToken || entry.lastChangeSeq > snapshotSeq) continue;
+        const refreshedRows = applyStoredStatus(entry.status.rows, proposals);
         // A partial list leaves the ladder as it is: a missing row's status is unknown.
         if (!refreshedRows) continue;
-        statusByLadder.set(ladderGroupId, { rows: refreshedRows, statusUnknown: false });
+        write(ladderGroupId, { rows: refreshedRows, statusUnknown: false, inFlight: false }, null);
         changed = true;
       }
       if (changed) notify();
@@ -81,8 +152,8 @@ export function createLadderStatusStore(): LadderStatusStore {
       return () => listeners.delete(listener);
     },
     clear: () => {
-      if (statusByLadder.size === 0) return;
-      statusByLadder.clear();
+      if (entries.size === 0) return;
+      entries.clear();
       notify();
     },
   };

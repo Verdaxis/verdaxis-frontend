@@ -207,7 +207,8 @@
     "pendingQuantity": "Quantity to place",
     "pendingValue": "Value to place",
     "statusUnknown": "Refresh the order status before you try again.",
-    "refreshStatus": "Refresh status"
+    "refreshStatus": "Refresh status",
+    "confirming": "Placing the orders…"
   },
   "clarification": {
     "title": "The Desk needs an answer",

@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
-import type { DeskArtifact } from '../../../api/deskTypes';
+import type { DeskArtifact, LadderConfirmResult } from '../../../api/deskTypes';
 import { DeskApiError } from '../../../api/deskApi';
 import { PasskeyError } from '../../../api/webauthn';
 import { ConfirmNotSentError, DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
@@ -387,6 +387,79 @@ describe('LadderProposalCard', () => {
     const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
     expect(statuses).toEqual(['confirmed', 'pending', 'pending']);
     expect(screen.getByRole('button', { name: 'Confirm all (2)' })).toHaveProperty('disabled', false);
+  });
+
+  it('keeps Confirm all locked on a card mounted again while the confirm-all is still running', async () => {
+    let settleConfirm: (result: LadderConfirmResult) => void = () => {};
+    const confirmLadder = vi.fn<DeskActions['confirmLadder']>(() => new Promise((resolve) => {
+      settleConfirm = resolve;
+    }));
+    const actions = deskActions({ confirmLadder });
+    const ladder = (
+      <DeskActionsProvider value={actions}>
+        <ArtifactRenderer artifact={ladderProposal()} />
+      </DeskActionsProvider>
+    );
+    const firstMount = render(ladder);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+    expect(confirmLadder).toHaveBeenCalledTimes(1);
+
+    // A tab switch unmounts the card before the confirm-all settles; the thread renders it again.
+    firstMount.unmount();
+    render(ladder);
+
+    const confirmAll = screen.getByRole('button', { name: 'Confirm all (3)' });
+    expect(confirmAll).toHaveProperty('disabled', true);
+    expect(screen.getByText('Placing the orders…')).toBeTruthy();
+    fireEvent.click(confirmAll);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirmLadder).toHaveBeenCalledTimes(1);
+
+    const placed = ladderProposal();
+    placed.rows = placed.rows.map((row) => ({ ...row, status: 'confirmed' as const }));
+    settleConfirm({
+      ladder_group_id: 'ladder-1',
+      confirmed_count: 3,
+      failed_count: 0,
+      rows: placed.rows.map((row) => ({ proposal_id: row.proposal_id, status: 'confirmed' as const })),
+      artifact: placed,
+    });
+
+    await waitFor(() => {
+      const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
+      expect(statuses).toEqual(['confirmed', 'confirmed', 'confirmed']);
+    });
+    expect(screen.queryByText('Placing the orders…')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Confirm all/ })).toBeNull();
+    expect(confirmLadder).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a card mounted again confirm after the running confirm-all was not sent', async () => {
+    let failConfirm: (error: unknown) => void = () => {};
+    const confirmLadder = vi.fn<DeskActions['confirmLadder']>(() => new Promise((_resolve, reject) => {
+      failConfirm = reject;
+    }));
+    const actions = deskActions({ confirmLadder });
+    const ladder = (
+      <DeskActionsProvider value={actions}>
+        <ArtifactRenderer artifact={ladderProposal()} />
+      </DeskActionsProvider>
+    );
+    const firstMount = render(ladder);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+    firstMount.unmount();
+    render(ladder);
+    expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', true);
+
+    failConfirm(new ConfirmNotSentError(new PasskeyError('cancelled', 'The passkey prompt was dismissed.')));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', false));
+    expect(actions.refreshLadder).not.toHaveBeenCalled();
+    expect(screen.queryByText('Placing the orders…')).toBeNull();
   });
 
   it('does not ask for a status refresh when the passkey prompt is closed before the request is sent', async () => {

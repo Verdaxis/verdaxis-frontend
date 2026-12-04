@@ -207,7 +207,8 @@
     "pendingQuantity": "待下数量",
     "pendingValue": "待下价值",
     "statusUnknown": "请先刷新订单状态，再重试。",
-    "refreshStatus": "刷新状态"
+    "refreshStatus": "刷新状态",
+    "confirming": "正在下单…"
   },
   "clarification": {
     "title": "交易助手需要您的回答",
