@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isValidDeskArtifact } from '../artifactValidation';
-import { ladderProposal, mandateProposal, orderProposal } from '../../__tests__/fixtures';
+import { compliantCost, ladderProposal, mandateProposal, offerTable, orderProposal } from '../../__tests__/fixtures';
 
 describe('isValidDeskArtifact', () => {
   it('accepts each artifact with the fields that its card reads', () => {
@@ -79,7 +79,7 @@ describe('isValidDeskArtifact', () => {
       total_voyage_compliant_usd: '380000.00',
       executable: true,
     };
-    const ranking = { artifact_type: 'compliant_cost_ranking', artifact_id: 'cost-1', assumptions: {}, options: [option] };
+    const ranking = { ...compliantCost(), options: [option] };
     expect(isValidDeskArtifact(ranking)).toBe(true);
     expect(isValidDeskArtifact({ ...ranking, options: [{ ...option, rank: '1' }] })).toBe(false);
     expect(isValidDeskArtifact({ ...ranking, options: [{ ...option, executable: 'yes' }] })).toBe(false);
@@ -96,6 +96,28 @@ describe('isValidDeskArtifact', () => {
     expect(isValidDeskArtifact({ ...digest, trade_count: {} })).toBe(false);
     expect(isValidDeskArtifact({ ...digest, trade_count: Number.POSITIVE_INFINITY })).toBe(false);
     expect(isValidDeskArtifact({ ...digest, trades: [{ ...trade, is_yours: 'false' }] })).toBe(false);
+  });
+
+  it('refuses a cost ranking whose assumptions the card cannot show', () => {
+    expect(isValidDeskArtifact(compliantCost())).toBe(true);
+    expect(isValidDeskArtifact({ ...compliantCost(), assumptions: {} })).toBe(false);
+    expect(isValidDeskArtifact({ ...compliantCost(), assumptions: null })).toBe(false);
+    const assumptions = compliantCost().assumptions;
+    for (const key of ['from_port', 'to_port', 'ets_price_eur_per_tonne', 'eur_to_usd', 'fueleu_target_gco2_mj']) {
+      expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, [key]: 70 } })).toBe(false);
+      expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, [key]: undefined } })).toBe(false);
+    }
+    expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, reporting_year: '2027' } })).toBe(false);
+    expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, reporting_year: Number.NaN } })).toBe(false);
+    expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, vessel_name: 7 } })).toBe(false);
+    expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, vessel_name: null } })).toBe(true);
+  });
+
+  it('refuses an offer table whose certified-only flag is not a boolean', () => {
+    expect(isValidDeskArtifact(offerTable())).toBe(true);
+    expect(isValidDeskArtifact({ ...offerTable(), certified_only: false })).toBe(true);
+    expect(isValidDeskArtifact({ ...offerTable(), certified_only: 'false' })).toBe(false);
+    expect(isValidDeskArtifact({ ...offerTable(), certified_only: 0 })).toBe(false);
   });
 
   it('accepts an artifact that leaves out an optional flag or count', () => {

@@ -95,8 +95,19 @@ const LADDER_PROPOSAL_KEYS = [
 ] as const;
 const LADDER_PROPOSAL_OPTIONAL_KEYS = ['compliance_profile_label'] as const;
 
+// The assumptions of a cost ranking: the card shows each string, formats the decimals and shows the year.
+const COST_ASSUMPTION_KEYS = [
+  'from_port',
+  'to_port',
+  'ets_price_eur_per_tonne',
+  'eur_to_usd',
+  'fueleu_target_gco2_mj',
+] as const;
+const COST_ASSUMPTION_OPTIONAL_KEYS = ['vessel_name'] as const;
+
 // The flags and the counts of each artifact and list entry. A card branches on a flag and formats a count.
 const ORDER_PROPOSAL_FLAGS = ['accepts_orders', 'executable_market'] as const;
+const OFFER_TABLE_FLAGS = ['certified_only'] as const;
 const OFFER_ROW_FLAGS = ['executable', 'is_cheapest'] as const;
 const COST_OPTION_FLAGS = ['executable'] as const;
 const COST_OPTION_COUNTS = ['rank'] as const;
@@ -122,6 +133,13 @@ const isLadderRowList = (value: unknown): boolean => (
   && (value as Record<string, unknown>[]).every((row) => hasStringFields(row, [], LADDER_ROW_OPTIONAL_KEYS))
 );
 
+/** True when `value` holds the assumptions that the cost ranking card shows and edits. */
+const isCostAssumptions = (value: unknown): boolean => (
+  isRecord(value)
+  && hasStringFields(value, COST_ASSUMPTION_KEYS, COST_ASSUMPTION_OPTIONAL_KEYS)
+  && isFiniteNumber(value.reporting_year)
+);
+
 /**
  * The parts of each artifact type that its card reads without a check: lists
  * that it maps and the fields of their entries, objects that it opens and IDs
@@ -134,11 +152,12 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     isRecordList(artifact.rows, OFFER_ROW_KEYS)
     && entriesHaveTypedFields(artifact.rows, OFFER_ROW_FLAGS)
     && isStringList(artifact.searched_points)
+    && optionalFieldsPass(artifact, OFFER_TABLE_FLAGS, isBoolean)
   ),
   compliant_cost_ranking: (artifact) => (
     isRecordList(artifact.options, COST_OPTION_KEYS)
     && entriesHaveTypedFields(artifact.options, COST_OPTION_FLAGS, COST_OPTION_COUNTS)
-    && isRecord(artifact.assumptions)
+    && isCostAssumptions(artifact.assumptions)
   ),
   spread_snapshot: (artifact) => isRecord(artifact.slice_a) && isRecord(artifact.slice_b),
   trade_digest: (artifact) => (

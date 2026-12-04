@@ -14,7 +14,8 @@
 //   and the newest event of the last complete one (none for an empty feed).
 //   A read after a gap goes back to it;
 // - the single-order proposals that a mounted card shows as pending, so a
-//   read after a gap can ask for one that the newest page of proposals misses.
+//   read after a gap can ask for one that the newest page of proposals misses,
+//   and so the feed stream can ask for a card that mounts after that read.
 // It holds one signed-in user's data, so it forgets the data on sign-out and
 // on an identity change. The proposals that cards show belong to the mounted
 // cards, which remove them when they unmount.
@@ -56,6 +57,11 @@ export interface DeskLiveStore {
   watchProposal: (proposalId: string) => () => void;
   /** The proposals that a mounted card shows as pending. */
   watchedProposalIds: () => string[];
+  /**
+   * Calls `listener` with each proposal that a card starts to show as pending
+   * when no other card shows it. Returns the function that removes the listener.
+   */
+  subscribeWatches: (listener: (proposalId: string) => void) => () => void;
   /** Marks a resource as possibly changed on the server. */
   invalidate: (resource: LiveResource) => void;
   subscribe: (listener: () => void) => () => void;
@@ -111,6 +117,7 @@ export function createDeskLiveStore(): DeskLiveStore {
   // The number of mounted cards that show each proposal as pending.
   const watchCounts = new Map<string, number>();
   const listeners = new Set<() => void>();
+  const watchListeners = new Set<(proposalId: string) => void>();
 
   /** Replaces the snapshot with a new object, so React sees the change. */
   const write = (next: DeskLiveSnapshot) => {
@@ -143,7 +150,11 @@ export function createDeskLiveStore(): DeskLiveStore {
       feedCheckpoint = eventId;
     },
     watchProposal: (proposalId) => {
-      watchCounts.set(proposalId, (watchCounts.get(proposalId) ?? 0) + 1);
+      const count = watchCounts.get(proposalId) ?? 0;
+      watchCounts.set(proposalId, count + 1);
+      if (count === 0) {
+        for (const listener of watchListeners) listener(proposalId);
+      }
       let watching = true;
       return () => {
         if (!watching) return;
@@ -154,6 +165,10 @@ export function createDeskLiveStore(): DeskLiveStore {
       };
     },
     watchedProposalIds: () => [...watchCounts.keys()],
+    subscribeWatches: (listener) => {
+      watchListeners.add(listener);
+      return () => watchListeners.delete(listener);
+    },
     invalidate: (resource) => {
       const revisions = { ...snapshot.revisions, [resource]: snapshot.revisions[resource] + 1 };
       write({ ...snapshot, revisions });

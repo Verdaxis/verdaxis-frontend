@@ -19,17 +19,23 @@
 // newest event as the recovery checkpoint; a read of an empty feed records
 // that the feed is known and empty. After a gap (a dropped stream or a hidden
 // tab), the read goes back page by page to that checkpoint, or to the last
-// page when the feed was empty. A read that fails part way, or that stops at
-// the page limit before the checkpoint, leaves the checkpoint as it was, so
-// the next read goes back past the pages that this one added. A read that
-// fails while the stream stays open runs again after a short delay.
+// page when the feed was empty. The feed reads run one at a time, so a late
+// first snapshot cannot overwrite the checkpoint of a later read. A read that
+// fails part way leaves the checkpoint as it was, so the next read goes back
+// past the pages that this one added. A read that stops at the page limit
+// before the checkpoint keeps the cursor where it stopped and continues from
+// it after a short delay; the checkpoint moves only when the whole gap is read.
+// A read that fails while the stream stays open runs again after a short delay.
 //
 // Each time the stream opens, also the first time (the Desk was closed, so the
 // stream did not report anything), the proposals, the mandates and the shown
 // ladders are read again: the newest page of proposals updates the proposal
 // cards and the ladders, a shown ladder whose pending rows that page misses is
 // read by its group, and a single order that a card shows as pending and that
-// page misses is read by its ID.
+// page misses is read by its ID. A card that mounts after that read, and that
+// the page missed, is read by its ID at once. A read by ID that is on its way
+// when a receipt arrives can hold the state from before the receipt, so a
+// pending answer to it is not used and the order is read again.
 //
 // Each artifact of a streamed or read event must pass the same shape check as
 // a voice artifact; one that fails is dropped before it reaches a store.
@@ -65,12 +71,15 @@ export const FEED_RECONNECT_MAX_MS = 30_000;
 export const FEED_SYNC_PAGE_SIZE = 50;
 
 /**
- * The most pages that one resynchronization reads. A gap longer than this
- * many events leaves its oldest events out of the live feed; the Desk thread
- * still has them. A read that reaches this limit before the checkpoint is not
- * complete: the checkpoint stays, so a later read goes back to it again.
+ * The most pages that one pass of a resynchronization reads, so one gap does
+ * not send a long series of requests at once. A pass that reaches this limit
+ * before the checkpoint is not complete: the checkpoint stays, and the next
+ * pass continues from the page where this one stopped.
  */
 export const FEED_SYNC_MAX_PAGES = 10;
+
+/** The delay before the next pass of a resynchronization that the page limit stopped. */
+export const FEED_SYNC_CONTINUE_MS = 1_000;
 
 /** The delay before a failed feed read runs again while the stream stays open. */
 export const FEED_SYNC_RETRY_MS = 2_000;
@@ -81,7 +90,7 @@ export const FEED_SYNC_MAX_RETRIES = 5;
 /**
  * The most single orders that one refresh reads by their ID. A card shows
  * each, so more than this would mean a very long thread; the next refresh
- * reads the rest.
+ * reads first the ones that this one left out.
  */
 export const PROPOSAL_LOOKUP_LIMIT = 20;
 
@@ -214,6 +223,23 @@ const isStopError = (error: unknown) => (
   || (error instanceof DeskApiError && error.code === MARKET_SUPPORT_ACTIVE_CODE)
 );
 
+/**
+ * A resynchronization that a pass stopped at the page limit before it reached
+ * the checkpoint. The next pass continues from `before`.
+ */
+interface FeedRecovery {
+  /** The cursor of the next older page to read. */
+  before: string;
+  /** The newest event of the pass that started the recovery; the checkpoint when it ends. */
+  newestId: string | null;
+}
+
+/**
+ * How a feed pass ended: it read the whole gap, it stopped at the page limit,
+ * a request failed, or the view unmounted.
+ */
+type FeedPassResult = 'complete' | 'limited' | 'failed' | 'stopped';
+
 const defaultEventSource = (url: string): EventSource => new EventSource(url);
 
 const eventSourceAvailable = () => typeof EventSource !== 'undefined';
@@ -260,61 +286,125 @@ export function useDeskFeedStream({
     // True after the first feed read started, so a stream that cannot open
     // still shows the feed once.
     let feedReadStarted = false;
-    let syncRetryTimer: ReturnType<typeof setTimeout> | undefined;
+    // True while a feed pass runs. The passes run one at a time, so two of
+    // them never start from the same checkpoint.
+    let feedSyncRunning = false;
+    // True when a gap asked for a pass from the newest page that has not started yet.
+    let feedGapPending = false;
+    // A resynchronization that the page limit stopped; the next pass continues it.
+    let feedRecovery: FeedRecovery | null = null;
+    // The next feed pass after a failure or a page limit.
+    let syncTimer: ReturnType<typeof setTimeout> | undefined;
     // The failed feed reads that ran again since the stream opened.
     let syncRetryCount = 0;
     // The single orders whose read by ID is on its way, so a second refresh does not ask again.
     const proposalLookups = new Set<string>();
+    // The reads by ID that were on their way when a refresh started. The server
+    // can have answered them before the change that the refresh is for, so a
+    // pending answer is not used and the order is read again.
+    const staleLookups = new Set<string>();
+    // The single orders that a refresh read by ID in this round. A refresh
+    // reads first the ones that are not in it, so each shown order is read
+    // also when there are more than PROPOSAL_LOOKUP_LIMIT.
+    const lookupRound = new Set<string>();
+    // The IDs on the newest page of proposals of the last refresh, or null before one ended.
+    let lastListedIds: ReadonlySet<string> | null = null;
+    // The refreshes whose read of the newest page of proposals is on its way.
+    let proposalListsRunning = 0;
 
     /**
-     * Reads the newest feed page. After a complete read, it reads older pages
-     * too, until it reaches the checkpoint of that read: the events between
-     * are the ones that a gap missed. Only a read that ends at the checkpoint
-     * or at the last page moves the checkpoint to the newest event that it
-     * read; a read that stops at the page limit leaves it.
+     * Reads one pass of at most FEED_SYNC_MAX_PAGES pages: a new pass from the
+     * newest page, or the next pass of a recovery from its cursor. The pass is
+     * complete when it reaches the checkpoint or the last page; before the
+     * first complete read, the newest page is the snapshot and is complete.
+     * Only a complete pass moves the checkpoint, to the newest event of the
+     * pass that started the recovery. A pass that stops at the page limit
+     * records where it stopped.
      */
-    const syncFeed = async () => {
-      feedReadStarted = true;
-      clearTimeout(syncRetryTimer);
+    const readFeedPass = async (): Promise<FeedPassResult> => {
       const initialized = live.isFeedInitialized();
       const checkpoint = live.getFeedCheckpoint();
-      let newestId: string | null = null;
-      let before: string | undefined;
-      let complete = false;
+      const continued = feedRecovery;
+      let before = continued?.before;
+      let newestId = continued?.newestId ?? null;
       try {
         for (let pageCount = 0; pageCount < FEED_SYNC_MAX_PAGES; pageCount += 1) {
           const page = await api.feed({ limit: FEED_SYNC_PAGE_SIZE, before });
-          if (disposed) return;
+          if (disposed) return 'stopped';
           const events = readDeskEvents(page.items);
           live.addFeedEvents(events);
-          if (pageCount === 0) newestId = newestEventId(events);
-          // Before the first complete read there is no gap: the newest page is the snapshot.
+          if (!continued && pageCount === 0) newestId = newestEventId(events);
           const reachedCheckpoint = !initialized
             || (checkpoint !== null && page.items.some((event) => event.id === checkpoint));
           if (reachedCheckpoint || !page.next_cursor) {
-            complete = true;
-            break;
+            feedRecovery = null;
+            live.setFeedCheckpoint(newestId);
+            return 'complete';
           }
           before = page.next_cursor;
         }
       } catch {
-        // The checkpoint stays, so the next resynchronization reads these pages again.
-        scheduleSyncRetry();
-        return;
+        // The checkpoint and a recovery's cursor stay, so the next pass reads these pages again.
+        return 'failed';
       }
-      syncRetryCount = 0;
-      if (complete) live.setFeedCheckpoint(newestId);
+      if (before !== undefined) feedRecovery = { before, newestId };
+      return 'limited';
     };
 
     /**
-     * Runs a failed feed read again after a short delay while the stream is
-     * open, a limited number of times. A stream that drops reads the feed
-     * again when it opens.
+     * Runs the feed passes that are due, one at a time: first the rest of a
+     * recovery that the page limit stopped, then a new pass when a gap asked
+     * for one while a pass ran. A pass that stops at the page limit continues
+     * after a short delay; a failed pass runs again after a short delay.
      */
+    const runFeedSync = async () => {
+      if (feedSyncRunning) return;
+      feedSyncRunning = true;
+      clearTimeout(syncTimer);
+      try {
+        while (!disposed && (feedRecovery !== null || feedGapPending)) {
+          const isNewPass = feedRecovery === null;
+          if (isNewPass) feedGapPending = false;
+          const result = await readFeedPass();
+          if (result === 'stopped') return;
+          if (result === 'failed') {
+            if (isNewPass) feedGapPending = true;
+            scheduleSyncRetry();
+            return;
+          }
+          syncRetryCount = 0;
+          if (result === 'limited') {
+            scheduleSync(FEED_SYNC_CONTINUE_MS);
+            return;
+          }
+        }
+      } finally {
+        feedSyncRunning = false;
+      }
+    };
+
+    /** Asks for a feed pass from the newest page, after a pass that runs now. */
+    const requestFeedSync = () => {
+      feedReadStarted = true;
+      feedGapPending = true;
+      void runFeedSync();
+    };
+
+    /**
+     * Runs the due feed passes after `delay` while the stream is open. A
+     * stream that drops runs them when it opens again.
+     */
+    const scheduleSync = (delay: number) => {
+      if (disposed || !sourceOpened) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => void runFeedSync(), delay);
+    };
+
+    /** Runs a failed feed pass again after a short delay, a limited number of times. */
     const scheduleSyncRetry = () => {
-      if (disposed || !sourceOpened || syncRetryCount >= FEED_SYNC_MAX_RETRIES) return;
+      if (syncRetryCount >= FEED_SYNC_MAX_RETRIES) return;
       syncRetryCount += 1;
-      syncRetryTimer = setTimeout(() => void syncFeed(), FEED_SYNC_RETRY_MS);
+      scheduleSync(FEED_SYNC_RETRY_MS);
     };
 
     /**
@@ -334,21 +424,49 @@ export function useDeskFeedStream({
       }
     };
 
+    /** True when the store holds no settled state of a proposal that a card shows. */
+    const isPendingOrUnknown = (proposalId: string) => (
+      (live.getSnapshot().proposals.get(proposalId)?.status ?? 'pending') === 'pending'
+    );
+
     /**
      * Reads one single order that a card shows by its ID and applies it. A
-     * read of the same order that is on its way is not repeated.
+     * read of the same order that is on its way is not repeated. When a
+     * refresh started while this read was on its way, a pending or failed
+     * answer can be older than the change that the refresh is for, so the
+     * order is read again. A settled answer is final and is applied.
      */
-    const lookUpProposal = async (proposalId: string) => {
+    const lookUpProposal = async (proposalId: string): Promise<void> => {
       proposalLookups.add(proposalId);
+      let proposal: DeskProposal | null = null;
       try {
-        const proposal = await api.proposals.get(proposalId);
-        if (disposed) return;
-        live.applyProposals([proposal]);
+        proposal = await api.proposals.get(proposalId);
       } catch {
         // The next gap, receipt or card refresh reads it again.
       } finally {
         proposalLookups.delete(proposalId);
       }
+      if (disposed) return;
+      const stale = staleLookups.delete(proposalId);
+      if (stale && (proposal === null || proposal.status === 'pending')) {
+        await lookUpProposal(proposalId);
+        return;
+      }
+      if (proposal) live.applyProposals([proposal]);
+    };
+
+    /**
+     * At most PROPOSAL_LOOKUP_LIMIT of `candidates`: first the ones that this
+     * round did not read, then the others. When the round has read every
+     * candidate, the next round starts.
+     */
+    const pickLookups = (candidates: readonly string[]): string[] => {
+      const notRead = candidates.filter((proposalId) => !lookupRound.has(proposalId));
+      const read = candidates.filter((proposalId) => lookupRound.has(proposalId));
+      const picked = [...notRead, ...read].slice(0, PROPOSAL_LOOKUP_LIMIT);
+      for (const proposalId of picked) lookupRound.add(proposalId);
+      if (candidates.every((proposalId) => lookupRound.has(proposalId))) lookupRound.clear();
+      return picked;
     };
 
     /**
@@ -359,30 +477,41 @@ export function useDeskFeedStream({
      * page misses is read by its ID.
      */
     const refreshProposalStatus = async () => {
+      for (const proposalId of proposalLookups) staleLookups.add(proposalId);
       const read = ladderStatus.beginRead();
       let proposals: DeskProposal[];
+      proposalListsRunning += 1;
       try {
         proposals = await api.proposals.list({ limit: PROPOSAL_PAGE_LIMIT });
       } catch {
         // The next gap, receipt or card refresh reads them again.
         return;
+      } finally {
+        proposalListsRunning -= 1;
       }
       if (disposed) return;
       ladderStatus.applyProposals(proposals, read);
       live.applyProposals(proposals);
       const listed = new Set(proposals.map((proposal) => proposal.id));
+      lastListedIds = listed;
       const missedLadders = ladderStatus.ladderIds().filter((ladderGroupId) => (
         ladderStatus.get(ladderGroupId)?.rows.some((row) => row.status === 'pending' && !listed.has(row.proposal_id))
       ));
-      const knownProposals = live.getSnapshot().proposals;
-      const missedProposals = live.watchedProposalIds()
-        .filter((proposalId) => (
-          !listed.has(proposalId)
-          && !proposalLookups.has(proposalId)
-          && (knownProposals.get(proposalId)?.status ?? 'pending') === 'pending'
-        ))
-        .slice(0, PROPOSAL_LOOKUP_LIMIT);
-      await Promise.all([...missedLadders.map(refreshLadder), ...missedProposals.map(lookUpProposal)]);
+      const missedProposals = live.watchedProposalIds().filter((proposalId) => (
+        !listed.has(proposalId) && !proposalLookups.has(proposalId) && isPendingOrUnknown(proposalId)
+      ));
+      await Promise.all([...missedLadders.map(refreshLadder), ...pickLookups(missedProposals).map(lookUpProposal)]);
+    };
+
+    /**
+     * Reads a single order by its ID when a card starts to show it after the
+     * last refresh ended and that refresh's page missed it. A refresh that is
+     * on its way, or the first one when the stream opens, reads it instead.
+     */
+    const handleProposalWatched = (proposalId: string) => {
+      if (disposed || proposalListsRunning > 0 || lastListedIds === null) return;
+      if (lastListedIds.has(proposalId) || proposalLookups.has(proposalId)) return;
+      if (isPendingOrUnknown(proposalId)) void lookUpProposal(proposalId);
     };
 
     /**
@@ -405,7 +534,7 @@ export function useDeskFeedStream({
     const stop = () => {
       attemptSeq += 1;
       clearTimeout(retryTimer);
-      clearTimeout(syncRetryTimer);
+      clearTimeout(syncTimer);
       closeSource();
     };
 
@@ -414,7 +543,7 @@ export function useDeskFeedStream({
       if (disposed) return;
       setStatus('retrying');
       // Until the stream opens, the feed still shows what the server has.
-      if (!feedReadStarted) void syncFeed();
+      if (!feedReadStarted) requestFeedSync();
       const delay = reconnectDelay(attempt);
       attempt += 1;
       retryTimer = setTimeout(() => void connect(), delay);
@@ -435,7 +564,7 @@ export function useDeskFeedStream({
       if (disposed || document.visibilityState === 'hidden') return;
       if (!openSource) {
         // Without a stream, the feed shows what the server has now.
-        if (!feedReadStarted) void syncFeed();
+        if (!feedReadStarted) requestFeedSync();
         return;
       }
       setStatus('connecting');
@@ -470,7 +599,7 @@ export function useDeskFeedStream({
         attempt = 0;
         syncRetryCount = 0;
         setStatus('open');
-        void syncFeed();
+        requestFeedSync();
         refreshProposalsAndMandates();
       };
       stream.onerror = () => {
@@ -496,6 +625,7 @@ export function useDeskFeedStream({
       setStatus('off');
     };
 
+    const unsubscribeWatches = live.subscribeWatches(handleProposalWatched);
     void connect();
     document.addEventListener('visibilitychange', handleVisibility);
     for (const type of SIGN_OUT_EVENTS) window.addEventListener(type, handleSignOut);
@@ -503,6 +633,7 @@ export function useDeskFeedStream({
     return () => {
       disposed = true;
       stop();
+      unsubscribeWatches();
       document.removeEventListener('visibilitychange', handleVisibility);
       for (const type of SIGN_OUT_EVENTS) window.removeEventListener(type, handleSignOut);
     };

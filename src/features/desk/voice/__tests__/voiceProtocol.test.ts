@@ -82,10 +82,19 @@ describe('parseServerFrame artifacts', () => {
     total_value_usd: '3307500.00',
   };
 
+  const costAssumptions = {
+    from_port: 'SG',
+    to_port: 'RTM',
+    reporting_year: 2027,
+    ets_price_eur_per_tonne: '70.00',
+    eur_to_usd: '1.08',
+    fueleu_target_gco2_mj: '89.3368',
+  };
+
   it('accepts an artifact of each known type with its required parts', () => {
     const valid: Array<Record<string, unknown>> = [
       { artifact_type: 'offer_table', rows: [], searched_points: ['SINGAPORE'] },
-      { artifact_type: 'compliant_cost_ranking', options: [], assumptions: { from_port: 'SG' } },
+      { artifact_type: 'compliant_cost_ranking', options: [], assumptions: costAssumptions },
       { artifact_type: 'spread_snapshot', slice_a: { demo_status: 'EMPTY' }, slice_b: { demo_status: 'EMPTY' } },
       { artifact_type: 'trade_digest', trades: [] },
       { artifact_type: 'order_proposal', proposal_id: 'p1', ...orderTerms },
@@ -104,6 +113,7 @@ describe('parseServerFrame artifacts', () => {
       { artifact_type: 'offer_table', rows: [] },
       { artifact_type: 'compliant_cost_ranking', options: [] },
       { artifact_type: 'compliant_cost_ranking', options: {}, assumptions: {} },
+      { artifact_type: 'compliant_cost_ranking', options: [], assumptions: { from_port: 'SG' } },
       { artifact_type: 'spread_snapshot', slice_a: { demo_status: 'EMPTY' } },
       { artifact_type: 'trade_digest', trades: null },
       { artifact_type: 'order_proposal', ...orderTerms },
@@ -142,7 +152,7 @@ describe('parseServerFrame artifacts', () => {
     };
     const offerTable = (rows: unknown[]) => ({ artifact_type: 'offer_table', rows, searched_points: ['SINGAPORE'] });
     const ranking = (options: unknown[]) => (
-      { artifact_type: 'compliant_cost_ranking', options, assumptions: { from_port: 'SG' } }
+      { artifact_type: 'compliant_cost_ranking', options, assumptions: costAssumptions }
     );
     const digest = (trades: unknown[]) => ({ artifact_type: 'trade_digest', trades });
     const ladder = (rows: unknown[]) => ({ artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows, ...ladderTerms });

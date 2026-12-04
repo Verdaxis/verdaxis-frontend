@@ -74,6 +74,9 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
 
   const product = formatMarketProduct(artifact.market_product);
   const isPending = state.status === 'pending';
+  // A proposal that settled elsewhere while the dialog was open, for example a
+  // confirm on another device, cannot be placed again, so the dialog closes.
+  const showDialog = dialogOpen && isPending;
   // While the card shows the proposal as pending, a read after a gap finds it also when it is old.
   useWatchedProposal(artifact.proposal_id, isPending);
   const acceptsOrders = proposalAcceptsOrders(artifact);
@@ -167,8 +170,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
           </button>
         </div>
       )}
-      {!dialogOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
-      {dialogOpen && (
+      {!showDialog && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {showDialog && (
         <ConfirmDialog
           title={t('proposal.confirmTitle')}
           description={t('proposal.confirmDescription')}

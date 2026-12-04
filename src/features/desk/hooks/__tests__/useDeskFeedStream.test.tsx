@@ -22,8 +22,10 @@ import { DeskFeed } from '../../components/DeskFeed';
 import { DeskSession, deepLinkedEventId } from '../../components/DeskSession';
 import {
   FEED_RECONNECT_MAX_MS,
+  FEED_SYNC_CONTINUE_MS,
   FEED_SYNC_MAX_PAGES,
   FEED_SYNC_RETRY_MS,
+  PROPOSAL_LOOKUP_LIMIT,
   feedStreamAllowed,
   feedStreamUrl,
   parseFeedMessage,
@@ -165,6 +167,8 @@ const proactiveEvent = (overrides: Partial<DeskEvent> = {}) => deskEvent({
 describe('useDeskFeedStream', () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
+    // A test that clears the shared store while its stream is mounted can let a late read refill it.
+    deskLiveStore.clear();
     vi.useFakeTimers();
   });
 
@@ -441,6 +445,80 @@ describe('useDeskFeedStream', () => {
     expect(live.getFeedCheckpoint()).toBe('known-0');
   });
 
+  it('continues a recovery that the page limit ended until it reaches the checkpoint', async () => {
+    const known = feedEvents('known', 1, 2000);
+    // 501 events happened during the gap: ten full pages, then one event and the checkpoint on page 11.
+    const pageAt = (page: number): DeskFeedPage => (page < FEED_SYNC_MAX_PAGES
+      ? { items: feedEvents(`page-${page}`, 50, page * 50), next_cursor: `cursor-${page + 1}` }
+      : { items: [...feedEvents(`page-${page}`, 1, page * 50), ...known], next_cursor: `cursor-${page + 1}` });
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) return { items: known, next_cursor: null };
+        return pageAt(query?.before ? Number(query.before.replace('cursor-', '')) : 0);
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(1 + FEED_SYNC_MAX_PAGES);
+    const eventIds = () => live.getSnapshot().feedEvents.map((event) => event.id);
+    expect(eventIds()).not.toContain('page-10-0');
+    expect(live.getFeedCheckpoint()).toBe('known-0');
+
+    // The next pass starts from the cursor where the page limit stopped, not from the newest page.
+    await advance(FEED_SYNC_CONTINUE_MS);
+
+    expect(feed.mock.calls.at(-1)?.[0]).toEqual({ limit: 50, before: `cursor-${FEED_SYNC_MAX_PAGES}` });
+    expect(feed).toHaveBeenCalledTimes(2 + FEED_SYNC_MAX_PAGES);
+    expect(eventIds()).toContain('page-10-0');
+    expect(live.getSnapshot().feedEvents).toHaveLength(502);
+    // The whole gap is read, so the checkpoint moves to the newest event of the first pass.
+    expect(live.getFeedCheckpoint()).toBe('page-0-0');
+  });
+
+  it('runs one feed read at a time, so a late empty snapshot does not cut a recovery to one page', async () => {
+    const snapshot = deferred<DeskFeedPage>();
+    const missedFirst = feedEvents('missed', 50, 0);
+    const missedSecond = feedEvents('older-missed', 1, 50);
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) return snapshot.promise;
+        if (!query?.before) return { items: missedFirst, next_cursor: 'cursor-1' };
+        return { items: missedSecond, next_cursor: null };
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(1);
+
+    // The stream drops and opens again while the first snapshot is still on its way.
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(feed).toHaveBeenCalledTimes(1);
+
+    // The server read an empty feed for the first snapshot; 51 events came after it.
+    await act(async () => {
+      snapshot.resolve({ items: [], next_cursor: null });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents).toHaveLength(51);
+    expect(live.getFeedCheckpoint()).toBe('missed-0');
+  });
+
   it('reads a failed recovery again after a short delay while the stream stays open', async () => {
     const known = feedEvents('known', 1, 200);
     const missedFirst = feedEvents('missed', 50, 0);
@@ -575,6 +653,100 @@ describe('useDeskFeedStream', () => {
     } finally {
       deskLiveStore.clear();
     }
+  });
+
+  it('reads an older single order by its ID when its card mounts after the proposals were read', async () => {
+    const card = orderProposal({ proposal_id: 'proposal-old', artifact_id: 'artifact-old' });
+    const thread = [deskEvent({ id: 'event-1', artifacts: [card] })];
+    const { getProposal } = renderStream(true, (mocks) => {
+      // The newest page holds 200 newer proposals and not this one.
+      mocks.listProposals.mockResolvedValue(Array.from({ length: 200 }, (_, index) => proposalRow(`newer-${index}`)));
+      mocks.getProposal.mockResolvedValue({ ...proposalRow('proposal-old'), status: 'confirmed', order_id: 'order-3' });
+    }, deskLiveStore);
+    try {
+      // The drawer opens again and reads the proposals before the thread shows the card.
+      await advance(0);
+      act(() => FakeEventSource.latest().open());
+      await advance(0);
+      expect(getProposal).not.toHaveBeenCalled();
+
+      const view = render(
+        <DeskActionsProvider value={deskActions()}>
+          <DeskFeed events={thread} sending={false} />
+        </DeskActionsProvider>,
+      );
+      await advance(0);
+
+      expect(getProposal.mock.calls).toEqual([['proposal-old']]);
+      expect(view.getByTestId('artifact-order-proposal').textContent).toContain('Confirmed');
+    } finally {
+      deskLiveStore.clear();
+    }
+  });
+
+  it('does not read a newly shown single order by its ID when the newest page listed it', async () => {
+    const { live, getProposal } = renderStream(true, (mocks) => {
+      mocks.listProposals.mockResolvedValue([proposalRow('proposal-1')]);
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    act(() => {
+      live.watchProposal('proposal-1');
+    });
+    await advance(0);
+
+    expect(getProposal).not.toHaveBeenCalled();
+  });
+
+  it('reads every shown older single order in turn when there are more than the lookup limit', async () => {
+    const live = createDeskLiveStore();
+    const watched = Array.from({ length: PROPOSAL_LOOKUP_LIMIT + 1 }, (_, index) => `old-${index}`);
+    for (const proposalId of watched) live.watchProposal(proposalId);
+    const { getProposal } = renderStream(true, undefined, live);
+    await advance(0);
+    const source = FakeEventSource.latest();
+    act(() => source.open());
+    await advance(0);
+    expect(getProposal).toHaveBeenCalledTimes(PROPOSAL_LOOKUP_LIMIT);
+    expect(getProposal).not.toHaveBeenCalledWith(`old-${PROPOSAL_LOOKUP_LIMIT}`);
+
+    // The next refresh reads first the order that the limit left out.
+    act(() => source.emit('execution_receipt', { event: deskEvent({ id: 'receipt-1', kind: 'system_event' }) }));
+    await advance(0);
+
+    expect(getProposal).toHaveBeenCalledWith(`old-${PROPOSAL_LOOKUP_LIMIT}`);
+    expect(getProposal).toHaveBeenCalledTimes(PROPOSAL_LOOKUP_LIMIT * 2);
+  });
+
+  it('reads a single order again when a receipt arrives while its read by ID is on its way', async () => {
+    const live = createDeskLiveStore();
+    live.watchProposal('proposal-old');
+    const firstLookup = deferred<DeskProposal>();
+    const { getProposal } = renderStream(true, (mocks) => {
+      mocks.listProposals.mockResolvedValue([]);
+      mocks.getProposal
+        .mockImplementationOnce(() => firstLookup.promise)
+        .mockResolvedValueOnce({ ...proposalRow('proposal-old'), status: 'confirmed', order_id: 'order-5' });
+    }, live);
+    await advance(0);
+    const source = FakeEventSource.latest();
+    act(() => source.open());
+    await advance(0);
+    expect(getProposal).toHaveBeenCalledTimes(1);
+
+    // The order is placed after the server read the first lookup, but before that lookup arrives.
+    act(() => source.emit('execution_receipt', { event: deskEvent({ id: 'receipt-1', kind: 'system_event' }) }));
+    await advance(0);
+    expect(getProposal).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      firstLookup.resolve(proposalRow('proposal-old'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(getProposal.mock.calls).toEqual([['proposal-old'], ['proposal-old']]);
+    expect(live.getSnapshot().proposals.get('proposal-old')?.status).toBe('confirmed');
   });
 
   it('does not read a single order by its ID when the newest page includes it', async () => {

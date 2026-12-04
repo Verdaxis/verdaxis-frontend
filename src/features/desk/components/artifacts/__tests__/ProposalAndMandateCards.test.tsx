@@ -119,6 +119,23 @@ describe('OrderProposalCard and accepts_orders', () => {
     expect(within(card).getByText('Order ID: live-order-7')).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Review and confirm' })).toBeNull();
   });
+
+  it('closes the Place order dialog when the live feed reports that the proposal is settled', async () => {
+    const actions = renderArtifact(orderProposal());
+    fireEvent.click(confirmButton());
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+
+    // The user confirms the proposal on another device while this dialog is open.
+    act(() => {
+      deskLiveStore.applyProposal({ ...proposalRow('proposal-1'), status: 'confirmed', order_id: 'order-elsewhere' });
+    });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Place live order' })).toBeNull();
+    const card = screen.getByTestId('artifact-order-proposal');
+    expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe('confirmed');
+    expect(actions.confirmProposal).not.toHaveBeenCalled();
+  });
 });
 
 describe('MandateProposalCard', () => {
