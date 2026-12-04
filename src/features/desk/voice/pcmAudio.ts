@@ -13,6 +13,18 @@ export const OUTPUT_SAMPLE_RATE = 24_000;
 /** 40 ms at 16 kHz: short enough for a natural call, long enough to keep about 25 frames a second. */
 export const CAPTURE_FRAME_SAMPLES = 640;
 
+/**
+ * How long the audio context may take to start. A browser can leave
+ * `resume()` pending without end, for example outside a click on a phone.
+ */
+export const AUDIO_RESUME_TIMEOUT_MS = 3000;
+
+/**
+ * How long a drain waits for the capture worklet to hand over the blocks it
+ * already posted. The worklet answers within a few milliseconds while it runs.
+ */
+export const CAPTURE_DRAIN_TIMEOUT_MS = 250;
+
 /** The buffer of the fallback capture node for browsers without AudioWorklet. */
 const SCRIPT_PROCESSOR_BUFFER = 4096;
 
@@ -21,9 +33,14 @@ const INT16_MIN_MAGNITUDE = 0x8000;
 
 const WORKLET_NAME = 'verdaxis-desk-pcm-capture';
 
-// The worklet only copies each block of input samples to the main thread.
+// The worklet copies each block of input samples to the main thread. It
+// answers a drain request after the blocks it posted before: the port keeps order.
 const WORKLET_SOURCE = `
 class DeskPcmCapture extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.port.onmessage = () => this.port.postMessage('drained');
+  }
   process(inputs) {
     const channel = inputs[0] && inputs[0][0];
     if (channel) this.port.postMessage(channel.slice(0));
@@ -103,8 +120,12 @@ function int16ToBytes(samples: Int16Array): ArrayBuffer {
 export interface MicCapture {
   /** While muted, the tracks are off and no frames are sent. */
   setMuted: (muted: boolean) => void;
-  /** Sends the samples that wait for a whole frame now, as one shorter frame. */
-  flush: () => void;
+  /**
+   * Takes no new sound, then sends all sound taken so far: the blocks still on
+   * their way from the worklet, and last the samples that wait for a whole
+   * frame, as one shorter frame. The microphone stays open until `stop`.
+   */
+  drain: () => Promise<void>;
   stop: () => void;
 }
 
@@ -155,35 +176,78 @@ async function loadCaptureWorklet(context: AudioContext): Promise<void> {
   }
 }
 
+interface CaptureNode {
+  node: AudioNode;
+  /** Resolves when every block that the node already took has reached `onBlock`. */
+  handOver: () => Promise<void>;
+}
+
 /** Connects `source` to a node that gives its samples to `onBlock`. The worklet must be loaded first. */
 function connectCaptureNode(
   context: AudioContext,
   source: MediaStreamAudioSourceNode,
   onBlock: (block: Float32Array) => void,
-): AudioNode {
+): CaptureNode {
   if (supportsAudioWorklet(context)) {
     // A node with no outputs still runs while its input is connected, and plays nothing.
     const node = new AudioWorkletNode(context, WORKLET_NAME, { numberOfInputs: 1, numberOfOutputs: 0 });
-    node.port.onmessage = (event: MessageEvent<Float32Array>) => onBlock(event.data);
+    let onDrained: () => void = () => undefined;
+    node.port.onmessage = (event: MessageEvent<unknown>) => {
+      if (event.data instanceof Float32Array) onBlock(event.data);
+      else onDrained();
+    };
     source.connect(node);
-    return node;
+    const handOver = () => new Promise<void>((resolve) => {
+      onDrained = resolve;
+      node.port.postMessage('drain');
+    });
+    return { node, handOver };
   }
   const node = context.createScriptProcessor(SCRIPT_PROCESSOR_BUFFER, 1, 1);
   node.onaudioprocess = (event) => onBlock(event.inputBuffer.getChannelData(0).slice(0));
   source.connect(node);
   // A script processor runs only while connected to the output; its output buffer stays silent.
   node.connect(context.destination);
-  return node;
+  // Its blocks come as events on the main thread; there is no queue to wait for.
+  return { node, handOver: async () => undefined };
 }
 
-/** Starts a context that the browser may have made suspended, or reports that it stays suspended. */
-async function resumeContext(context: AudioContext): Promise<void> {
+/**
+ * Waits for `promise` for at most `timeoutMs`, and no longer than until
+ * `signal` aborts. Resolves `true` when the promise resolved in time and
+ * `false` otherwise. A rejection in time passes through.
+ */
+function resolvesWithin(promise: Promise<unknown>, timeoutMs: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const settle = (finish: () => void) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', giveUp);
+      finish();
+    };
+    const giveUp = () => settle(() => resolve(false));
+    const timer = setTimeout(giveUp, timeoutMs);
+    signal.addEventListener('abort', giveUp);
+    promise.then(
+      () => settle(() => resolve(true)),
+      (error: unknown) => settle(() => reject(error)),
+    );
+  });
+}
+
+/**
+ * Starts a context that the browser may have made suspended, or reports that
+ * it stays suspended. Returns early, without an error, when `released`
+ * aborts; the caller then ends its setup.
+ */
+async function resumeContext(context: AudioContext, released: AbortSignal): Promise<void> {
+  let resumed: boolean;
   try {
-    await context.resume();
+    resumed = await resolvesWithin(context.resume(), AUDIO_RESUME_TIMEOUT_MS, released);
   } catch {
     throw new AudioCaptureBlockedError();
   }
-  if (context.state !== 'running') throw new AudioCaptureBlockedError();
+  if (released.aborted) return;
+  if (!resumed || context.state !== 'running') throw new AudioCaptureBlockedError();
 }
 
 /**
@@ -205,26 +269,28 @@ export async function startMicCapture(
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
   let muted = false;
-  let stopped = false;
+  // Aborted by `stop`. A setup step that waits ends early when it aborts.
+  const released = new AbortController();
+  const stopped = () => released.signal.aborted;
   let context: AudioContext | null = null;
-  let node: AudioNode | null = null;
+  let capture: CaptureNode | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   const framer = createFramer(onFrame);
 
   // Releases whatever was made so far: setup can fail or be aborted at any step after the microphone opens.
   const stop = () => {
-    if (stopped) return;
-    stopped = true;
+    if (stopped()) return;
+    released.abort();
     signal?.removeEventListener('abort', stop);
     stream.getTracks().forEach((track) => track.stop());
     source?.disconnect();
-    node?.disconnect();
+    capture?.node.disconnect();
     void context?.close().catch(() => undefined);
   };
 
   /** Ends setup after an `await` if `stop` ran while it waited. */
   const throwIfStopped = () => {
-    if (stopped) throw new DOMException('The microphone was released while it opened.', 'AbortError');
+    if (stopped()) throw new DOMException('The microphone was released while it opened.', 'AbortError');
   };
 
   if (signal?.aborted) stop();
@@ -234,7 +300,7 @@ export async function startMicCapture(
     throwIfStopped();
     context = new AudioContext();
     // Some mobile browsers create a context outside a click as suspended.
-    await resumeContext(context);
+    await resumeContext(context, released.signal);
     throwIfStopped();
     if (supportsAudioWorklet(context)) {
       await loadCaptureWorklet(context);
@@ -242,8 +308,8 @@ export async function startMicCapture(
     }
     const downsample = createDownsampler(context.sampleRate);
     source = context.createMediaStreamSource(stream);
-    node = connectCaptureNode(context, source, (block) => {
-      if (stopped || muted) return;
+    capture = connectCaptureNode(context, source, (block) => {
+      if (stopped() || muted) return;
       framer.push(downsample(block));
     });
   } catch (error) {
@@ -258,8 +324,11 @@ export async function startMicCapture(
         track.enabled = !value;
       });
     },
-    flush: () => {
-      if (!stopped && !muted) framer.flush();
+    drain: async () => {
+      if (stopped() || !capture) return;
+      source?.disconnect();
+      await resolvesWithin(capture.handOver(), CAPTURE_DRAIN_TIMEOUT_MS, released.signal);
+      if (!stopped() && !muted) framer.flush();
     },
     stop,
   };

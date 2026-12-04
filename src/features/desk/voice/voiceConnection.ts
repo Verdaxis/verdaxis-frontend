@@ -43,7 +43,10 @@ export class VoiceConnection {
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
   /** True after the socket opened. The server may then have heard words that a closing socket loses. */
   private socketOpened = false;
+  /** True after the user stopped the dictation. Its last audio can still be on its way. */
   private finishing = false;
+  /** True after `end_turn` was sent: the server now sends the last transcript and ends the session. */
+  private endTurnSent = false;
   private disposed = false;
   /** The user's mute choice. It can change before the microphone opens. */
   private muted = false;
@@ -78,7 +81,7 @@ export class VoiceConnection {
       this.socketOpened = true;
     };
     socket.onmessage = (event: MessageEvent) => this.receive(event.data);
-    socket.onclose = (event: CloseEvent) => this.close(this.socketCloseReason(event.code));
+    socket.onclose = (event: CloseEvent) => this.close(this.socketCloseReason(event));
     this.socket = socket;
   }
 
@@ -94,26 +97,22 @@ export class VoiceConnection {
   }
 
   /**
-   * Ends a dictation. The microphone stops now; the server sends the last
-   * transcript and ends the session. If it does not do so within
-   * `DICTATION_FLUSH_MS`, the client closes the socket and reports that the
-   * last words may be lost.
+   * Ends a dictation. The microphone takes no new sound and sends the sound it
+   * already took, then stops; after it, `end_turn` tells the server to send
+   * the last transcript and end the session. If the server does not do so
+   * within `DICTATION_FLUSH_MS`, the client closes the socket and reports
+   * that the last words may be lost.
    */
   finishDictation(): void {
     if (this.finishing || this.disposed) return;
+    this.finishing = true;
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.finishing = true;
       // Before the socket opens, nothing was heard: the dictation ends now. A
       // socket that opened and is now closing can no longer send the last transcript.
       this.close(this.socketOpened ? 'interrupted' : 'finished');
       return;
     }
-    // The last words can wait in a part frame: send them before the turn ends.
-    this.mic?.flush();
-    this.mic?.stop();
-    this.finishing = true;
-    this.send({ type: 'end_turn' });
-    this.flushTimer = setTimeout(() => this.close('interrupted'), DICTATION_FLUSH_MS);
+    void this.sendLastAudioAndEndTurn();
   }
 
   dispose(): void {
@@ -133,10 +132,26 @@ export class VoiceConnection {
     }
   }
 
-  /** Only a clean close after Stop ends a dictation normally. */
-  private socketCloseReason(code: number): VoiceCloseReason {
+  /** The last words can still be on their way from the worklet, or wait in a part frame. */
+  private async sendLastAudioAndEndTurn(): Promise<void> {
+    await this.mic?.drain();
+    // A hangup, an unmount or a closed socket ended the session during the drain.
+    if (this.disposed) return;
+    this.mic?.stop();
+    this.endTurnSent = true;
+    this.send({ type: 'end_turn' });
+    this.flushTimer = setTimeout(() => this.close('interrupted'), DICTATION_FLUSH_MS);
+  }
+
+  /**
+   * Only a clean, normal close after `end_turn` ends a dictation normally. A
+   * close with code 1000 is not clean when the connection broke during the
+   * closing handshake; the last transcript may then be lost.
+   */
+  private socketCloseReason(event: CloseEvent): VoiceCloseReason {
     if (!this.finishing) return 'lost';
-    return code === NORMAL_CLOSURE ? 'finished' : 'interrupted';
+    const normalClose = event.wasClean !== false && event.code === NORMAL_CLOSURE;
+    return this.endTurnSent && normalClose ? 'finished' : 'interrupted';
   }
 
   private close(reason: VoiceCloseReason): void {
@@ -146,7 +161,8 @@ export class VoiceConnection {
   }
 
   private sendAudio(frame: ArrayBuffer): void {
-    if (this.muted || this.finishing) return;
+    // After Stop, audio still goes out until `end_turn`: it is the end of what the user said.
+    if (this.muted || this.endTurnSent) return;
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN) return;
     if (socket.bufferedAmount > MAX_BUFFERED_AUDIO_BYTES) return;

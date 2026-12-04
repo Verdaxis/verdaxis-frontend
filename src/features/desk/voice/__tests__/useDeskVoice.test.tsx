@@ -47,6 +47,13 @@ async function startOpen(result: ReturnType<typeof renderVoice>['result'], mode:
   return socket;
 }
 
+/** Presses Stop on an open dictation and waits until its last audio and `end_turn` are sent. */
+async function stopDictation(result: ReturnType<typeof renderVoice>['result']) {
+  await act(async () => {
+    result.current.finishDictation();
+  });
+}
+
 /** The context that captures the microphone: the one with a worklet node. */
 const micContext = () => FakeWorkletNode.last().context as FakeAudioContext;
 
@@ -386,7 +393,7 @@ describe('useDeskVoice dictation', () => {
     expect(onDictation).toHaveBeenCalledWith('Buy 500 MT B30');
     expect(result.current.heard).toBe('');
 
-    act(() => result.current.finishDictation());
+    await stopDictation(result);
     expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]);
     expect(fakes.streams[0].track.stop).toHaveBeenCalled();
     expect(result.current.state).toBe('thinking');
@@ -420,7 +427,7 @@ describe('useDeskVoice dictation', () => {
 
     act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
     act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singa', final: false }));
-    act(() => result.current.finishDictation());
+    await stopDictation(result);
     act(() => vi.advanceTimersByTime(DICTATION_FLUSH_MS));
 
     expect(socket.close).toHaveBeenCalled();
@@ -437,7 +444,7 @@ describe('useDeskVoice dictation', () => {
 
     act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
     act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singa', final: false }));
-    act(() => result.current.finishDictation());
+    await stopDictation(result);
     act(() => socket.serverClose(1006));
 
     expect(result.current.state).toBe('error');
@@ -470,18 +477,59 @@ describe('useDeskVoice dictation', () => {
     // 3 000 device samples are 1 000 output samples: one whole frame and 360 samples left over.
     FakeWorkletNode.last().deliver(new Float32Array(3_000).fill(0.25));
 
-    act(() => result.current.finishDictation());
+    await stopDictation(result);
 
     const sent = socket.sent.map((item) => (typeof item === 'string' ? JSON.parse(item) : item.byteLength));
     expect(sent).toEqual([1_280, 720, { type: 'end_turn' }]);
     act(() => socket.serverClose(1000));
   });
 
+  it('sends the speech still on its way from the worklet before end_turn', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    const node = FakeWorkletNode.last();
+    node.deliver(new Float32Array(3_000).fill(0.25));
+    // The last words: posted by the worklet, not yet received when the user taps Stop.
+    node.post(new Float32Array(1_500).fill(0.25));
+
+    await stopDictation(result);
+
+    const sent = socket.sent.map((item) => (typeof item === 'string' ? JSON.parse(item) : item.byteLength));
+    expect(sent).toEqual([1_280, 1_280, 440, { type: 'end_turn' }]);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    act(() => socket.serverClose(1000));
+  });
+
+  it('reports a dictation whose socket closes while its last speech is sent', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    FakeWorkletNode.last().answersDrain = false;
+
+    act(() => result.current.finishDictation());
+    act(() => socket.serverClose(1000));
+
+    expect(socket.jsonFrames()).toEqual([]);
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('reports a finished dictation whose socket closes uncleanly with a normal code', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    await stopDictation(result);
+    act(() => socket.serverClose(1000, false));
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+  });
+
   it('ends normally when the server closes a finished dictation cleanly', async () => {
     const { result, onEnded } = renderVoice();
     const socket = await startOpen(result, 'dictate');
 
-    act(() => result.current.finishDictation());
+    await stopDictation(result);
     act(() => socket.serverClose(1000));
 
     expect(result.current.state).toBe('idle');

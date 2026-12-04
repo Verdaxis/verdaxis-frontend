@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { API_URL } from '../../../services/config';
@@ -9,7 +9,13 @@ import { useDeskThread } from '../hooks/useDeskThread';
 import { useDeskVoice, voiceStartBlock } from '../voice/useDeskVoice';
 import { voiceSocketUrl, type VoiceMode } from '../voice/voiceProtocol';
 import { DeskActionsProvider, actionErrorKey, createExecutionActions, type DeskActions } from './DeskActionsContext';
-import { DeskComposer, MAX_TEXT_LENGTH, type ComposerVoice } from './DeskComposer';
+import {
+  DeskComposer,
+  EMPTY_DRAFT,
+  MAX_TEXT_LENGTH,
+  type ComposerDraft,
+  type ComposerVoice,
+} from './DeskComposer';
 import { DeskFeed } from './DeskFeed';
 import { VoiceCallBar } from './VoiceCallBar';
 import { secondaryButtonClass } from './artifacts/cardParts';
@@ -35,22 +41,13 @@ export const appendDictation = (draft: string, phrase: string): string => {
   return joined.slice(0, MAX_TEXT_LENGTH);
 };
 
-/** The message being written, and whether its words came from dictation. */
-interface Draft {
-  text: string;
-  /** True when dictation filled the draft; its turn is then sent as dictated. An empty draft resets it. */
-  dictated: boolean;
-}
-
-const EMPTY_DRAFT: Draft = { text: '', dictated: false };
-
 /** The Desk conversation: the feed of the open thread, the voice status and the composer below it. */
 export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) => {
   const { t } = useTranslation('desk');
   const thread = useDeskThread(api);
   const { send, sending, ensureThread, refresh } = thread;
   // One state, so that every change applies to the newest text and dictated flag together.
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<ComposerDraft>(EMPTY_DRAFT);
   const callEndRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(callEndRecheck.current), []);
@@ -77,13 +74,6 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
       callEndRecheck.current = setTimeout(() => void refresh(), CALL_END_RECHECK_MS);
     },
   });
-
-  const changeDraft = (change: SetStateAction<string>) => {
-    setDraft((current) => {
-      const text = typeof change === 'function' ? change(current.text) : change;
-      return { text, dictated: current.dictated && text.trim() !== '' };
-    });
-  };
 
   const composerVoice: ComposerVoice | undefined = voiceBlock === 'disabled' ? undefined : {
     blocked: voiceBlock !== null,
@@ -136,9 +126,8 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
         )}
         <VoiceCallBar voice={voice} />
         <DeskComposer
-          text={draft.text}
-          onTextChange={changeDraft}
-          dictated={draft.dictated}
+          draft={draft}
+          onDraftChange={setDraft}
           onSend={send}
           sending={sending}
           disabled={capabilities.paused}

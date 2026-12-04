@@ -19,7 +19,7 @@ export class FakeWebSocket {
   sent: Array<string | ArrayBuffer> = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
+  onclose: ((event: { code: number; wasClean: boolean }) => void) | null = null;
   send = vi.fn((data: string | ArrayBuffer) => {
     this.sent.push(data);
   });
@@ -55,10 +55,14 @@ export class FakeWebSocket {
     this.onmessage?.({ data: bytes });
   }
 
-  /** Closes the socket from the server side. 1006 is an abnormal close, with no close frame. */
-  serverClose(code = 1006) {
+  /**
+   * Closes the socket from the server side. 1006 is an abnormal close, with no
+   * close frame. A close is unclean also when the connection broke after the
+   * close frame, so `wasClean` can be false with any code.
+   */
+  serverClose(code = 1006, wasClean = code !== 1006) {
     this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.({ code });
+    this.onclose?.({ code, wasClean });
   }
 
   jsonFrames(): unknown[] {
@@ -83,7 +87,21 @@ export class FakeMediaStream {
 
 export class FakeWorkletNode {
   static instances: FakeWorkletNode[] = [];
-  port: { onmessage: ((event: { data: Float32Array }) => void) | null } = { onmessage: null };
+  /** Blocks that the worklet posted and the main thread has not received yet. */
+  private inFlight: Float32Array[] = [];
+  /** When false, the worklet does not answer a drain request, like a worklet that has stopped running. */
+  answersDrain = true;
+  port = {
+    onmessage: null as ((event: { data: unknown }) => void) | null,
+    // A drain request: the port keeps order, so the blocks in flight arrive before the answer.
+    postMessage: vi.fn((_message: unknown) => {
+      if (!this.answersDrain) return;
+      queueMicrotask(() => {
+        this.inFlight.splice(0).forEach((samples) => this.deliver(samples));
+        this.port.onmessage?.({ data: 'drained' });
+      });
+    }),
+  };
   connect = vi.fn();
   disconnect = vi.fn();
 
@@ -98,6 +116,11 @@ export class FakeWorkletNode {
   /** Delivers one block of device-rate samples, as the worklet would. */
   deliver(samples: Float32Array) {
     this.port.onmessage?.({ data: samples });
+  }
+
+  /** Posts one block that is still on its way to the main thread. */
+  post(samples: Float32Array) {
+    this.inFlight.push(samples);
   }
 }
 

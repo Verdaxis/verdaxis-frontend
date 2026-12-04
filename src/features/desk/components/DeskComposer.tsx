@@ -10,19 +10,14 @@ export const MAX_FORWARDED_LENGTH = 16000;
 
 type ComposerMode = 'type' | 'forwarded';
 
-/**
- * The draft that remains after `sentText` was sent. Words added after the sent
- * text while the turn was in flight, for example by dictation, stay. A draft
- * that the user changed in another way stays whole, so no edit is lost.
- */
-export function draftAfterSend(currentDraft: string, sentText: string): string {
-  const draft = currentDraft.trimStart();
-  if (!draft.startsWith(sentText)) return currentDraft;
-  const rest = draft.slice(sentText.length);
-  // "Buy 500" was sent but the draft is now "Buy 5000": the user edited the sent words.
-  if (rest !== '' && !/^\s/.test(rest)) return currentDraft;
-  return rest.trimStart();
+/** The message being written, and whether its words came from dictation. */
+export interface ComposerDraft {
+  text: string;
+  /** True when dictation filled the draft; its turn is then sent as dictated. An empty draft resets it. */
+  dictated: boolean;
 }
+
+export const EMPTY_DRAFT: ComposerDraft = { text: '', dictated: false };
 
 /** The voice buttons of the composer. Leave them out when voice is off for the user. */
 export interface ComposerVoice {
@@ -39,14 +34,12 @@ export interface ComposerVoice {
 
 interface DeskComposerProps {
   /** The draft message. Dictation adds its final phrases here for the user to edit. */
-  text: string;
+  draft: ComposerDraft;
   /**
-   * Changes the draft. After a send it gets an updater function, so that it
-   * applies to the newest draft, with any phrase dictated in the same render.
+   * Changes the draft. It gets updater functions, so that each change applies
+   * to the newest draft, with any phrase dictated in the same render.
    */
-  onTextChange: Dispatch<SetStateAction<string>>;
-  /** True when the draft came from dictation; its turn is then sent as dictated. */
-  dictated?: boolean;
+  onDraftChange: Dispatch<SetStateAction<ComposerDraft>>;
   onSend: (request: TurnRequest) => Promise<boolean>;
   sending: boolean;
   disabled?: boolean;
@@ -65,9 +58,8 @@ const fieldClass = 'w-full resize-none rounded-xl border border-slate-300 bg-whi
  * sent as untrusted quoted data, apart from the user's own instruction.
  */
 export const DeskComposer: React.FC<DeskComposerProps> = ({
-  text,
-  onTextChange,
-  dictated = false,
+  draft,
+  onDraftChange,
   onSend,
   sending,
   disabled = false,
@@ -79,7 +71,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const textId = useId();
   const forwardedId = useId();
 
-  const trimmedText = text.trim();
+  const trimmedText = draft.text.trim();
   const trimmedForwarded = forwarded.trim();
   const canSend = !sending && !disabled && (mode === 'type' ? trimmedText !== '' : trimmedForwarded !== '');
 
@@ -87,22 +79,30 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     event?.preventDefault();
     if (!canSend) return;
     const request: TurnRequest = mode === 'type'
-      ? { text: trimmedText, mode: dictated ? 'dictate' : 'type' }
+      ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type' }
       : {
         text: trimmedText || t('composer.forwardedDefaultInstruction'),
         mode: 'forwarded',
         attached_untrusted_text: trimmedForwarded,
       };
+    // The sent words leave the fields at once. Words typed or dictated while
+    // the turn is in flight are a new draft, with their own dictated flag and
+    // the whole length limit. Only a forwarded turn sends the pasted text.
+    const sentDraft = draft;
     const sentForwarded = forwarded;
+    const sendsForwarded = request.mode === 'forwarded';
+    onDraftChange(EMPTY_DRAFT);
+    if (sendsForwarded) setForwarded('');
     const sent = await onSend(request);
-    if (!sent) return;
-    // Updater functions, not values from this render: the draft and the pasted
-    // text can change while the turn is in flight, and up to the moment React applies them.
-    onTextChange((current) => draftAfterSend(current, trimmedText));
-    // Only a forwarded turn sent the pasted text; a typed turn leaves it for later.
-    if (request.mode === 'forwarded') {
-      setForwarded((current) => (current === sentForwarded ? '' : current));
-    }
+    if (sent) return;
+    // Put the failed turn back for a retry, unless the user has already started
+    // a new one. Updater functions apply to the newest fields, not to this render's.
+    onDraftChange((current) => (current.text.trim() === '' ? sentDraft : current));
+    if (sendsForwarded) setForwarded((current) => (current.trim() === '' ? sentForwarded : current));
+  };
+
+  const changeText = (text: string) => {
+    onDraftChange((current) => ({ text, dictated: current.dictated && text.trim() !== '' }));
   };
 
   // Ctrl or Cmd with Enter sends; a plain Enter adds a line, which suits phones.
@@ -165,9 +165,9 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
           id={textId}
           rows={2}
           maxLength={MAX_TEXT_LENGTH}
-          value={text}
+          value={draft.text}
           disabled={disabled}
-          onChange={(event) => onTextChange(event.target.value)}
+          onChange={(event) => changeText(event.target.value)}
           onKeyDown={sendOnShortcut}
           placeholder={mode === 'type' ? t('composer.textPlaceholder') : t('composer.instructionPlaceholder')}
           className={fieldClass}

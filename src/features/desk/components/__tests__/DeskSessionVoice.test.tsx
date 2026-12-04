@@ -42,14 +42,16 @@ const callEvent = (): DeskEvent => ({
   created_at: '2026-12-04T00:00:00Z',
 });
 
+const turnResult = (text: string) => ({
+  user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
+  assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${text}` } },
+  artifacts: [],
+  proposals: [],
+});
+
 function fakeApi() {
   const savedEvents: DeskEvent[] = [];
-  const sendTurn = vi.fn(async (_threadId: string, input: DeskTurnInput) => ({
-    user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
-    assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
-    artifacts: [],
-    proposals: [],
-  }));
+  const sendTurn = vi.fn(async (_threadId: string, input: DeskTurnInput) => turnResult(input.text));
   const api = {
     threads: {
       list: vi.fn(async () => [
@@ -63,6 +65,26 @@ function fakeApi() {
   };
   return { api: api as unknown as DeskApi, raw: api, sendTurn, savedEvents };
 }
+
+/** Makes the next turn wait until the test resolves or rejects it. */
+function holdNextTurn(sendTurn: ReturnType<typeof fakeApi>['sendTurn']) {
+  const turn = { resolve: () => undefined as void, reject: (_error: Error) => undefined as void };
+  sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve, reject) => {
+    turn.resolve = () => resolve(turnResult(input.text));
+    turn.reject = reject;
+  }));
+  return turn;
+}
+
+async function startDictation() {
+  fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+  await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+  const socket = FakeWebSocket.last();
+  socket.open();
+  return socket;
+}
+
+const stopDictation = () => fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
 
 async function startCall() {
   fireEvent.click(await screen.findByRole('button', { name: CALL_BUTTON }));
@@ -196,8 +218,8 @@ describe('DeskSession dictation', () => {
     act(() => socket.serverJson({ type: 'transcript_in', text: 'buy 500 MT B30 in Singapore', final: true }));
     expect(draft.value).toBe('Please buy 500 MT B30 in Singapore');
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
-    expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]);
+    stopDictation();
+    await waitFor(() => expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]));
     act(() => socket.serverJson({ type: 'state', state: 'ended' }));
 
     expect(sendTurn).not.toHaveBeenCalled();
@@ -213,58 +235,33 @@ describe('DeskSession dictation', () => {
     await waitFor(() => expect(draft.value).toBe(''));
   });
 
-  it('keeps words dictated while a send is in flight', async () => {
+  it('clears the draft when a send starts and keeps words dictated while it is in flight', async () => {
     const { api, sendTurn } = fakeApi();
-    let finishSend: () => void = () => undefined;
-    sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve) => {
-      finishSend = () => resolve({
-        user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
-        assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
-        artifacts: [],
-        proposals: [],
-      });
-    }));
+    const turn = holdNextTurn(sendTurn);
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
     const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
-    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
-    const socket = FakeWebSocket.last();
-    socket.open();
+    const socket = await startDictation();
     act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT B30', final: true }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    expect(draft.value).toBe('');
     act(() => socket.serverJson({ type: 'transcript_in', text: 'and 200 MT in Rotterdam', final: true }));
-    expect(draft.value).toBe('Buy 500 MT B30 and 200 MT in Rotterdam');
+    expect(draft.value).toBe('and 200 MT in Rotterdam');
 
-    await act(async () => {
-      finishSend();
-    });
+    await act(async () => turn.resolve());
 
-    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'Buy 500 MT B30' });
-    await waitFor(() => expect(draft.value).toBe('and 200 MT in Rotterdam'));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
+    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'Buy 500 MT B30', mode: 'dictate' });
+    expect(draft.value).toBe('and 200 MT in Rotterdam');
+    stopDictation();
   });
 
   it('keeps a phrase dictated in the same render batch as the end of a send', async () => {
     const { api, sendTurn } = fakeApi();
-    let finishSend: () => void = () => undefined;
-    sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve) => {
-      finishSend = () => resolve({
-        user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
-        assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
-        artifacts: [],
-        proposals: [],
-      });
-    }));
+    const turn = holdNextTurn(sendTurn);
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
     const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
-    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
-    const socket = FakeWebSocket.last();
-    socket.open();
+    const socket = await startDictation();
     act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT B30', final: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
@@ -272,14 +269,146 @@ describe('DeskSession dictation', () => {
     // The phrase is queued and the send resolves before React renders or runs effects.
     await act(async () => {
       socket.serverJson({ type: 'transcript_in', text: 'and 200 MT in Rotterdam', final: true });
-      finishSend();
+      turn.resolve();
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    await waitFor(() => expect(draft.value).toBe('and 200 MT in Rotterdam'));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
+    expect(draft.value).toBe('and 200 MT in Rotterdam');
+    stopDictation();
+  });
+
+  it('keeps in full a new draft that starts with the words just sent', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    fireEvent.change(draft, { target: { value: 'Buy 500' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    fireEvent.change(draft, { target: { value: 'Buy 500 MT in Rotterdam' } });
+    await act(async () => turn.resolve());
+
+    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'Buy 500', mode: 'type' });
+    expect(draft.value).toBe('Buy 500 MT in Rotterdam');
+  });
+
+  it('keeps a draft that the user edited while a send was in flight', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    fireEvent.change(draft, { target: { value: 'Buy 500' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    fireEvent.change(draft, { target: { value: 'Buy 5000' } });
+    await act(async () => turn.resolve());
+
+    expect(draft.value).toBe('Buy 5000');
+  });
+
+  it('gives a phrase dictated after a full draft was sent the whole draft limit', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    const fullDraft = 'a'.repeat(MAX_TEXT_LENGTH);
+    fireEvent.change(draft, { target: { value: fullDraft } });
+    const socket = await startDictation();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT in Rotterdam', final: true }));
+    await act(async () => turn.resolve());
+
+    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: fullDraft, mode: 'type' });
+    expect(draft.value).toBe('Buy 500 MT in Rotterdam');
+    stopDictation();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+    expect(sendTurn.mock.calls[1][1]).toMatchObject({ text: 'Buy 500 MT in Rotterdam', mode: 'dictate' });
+  });
+
+  it('sends a follow-up typed while a dictated draft was sending as typed', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    const socket = await startDictation();
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT B30', final: true }));
+    stopDictation();
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    fireEvent.change(draft, { target: { value: 'What about Rotterdam?' } });
+    await act(async () => turn.resolve());
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'Buy 500 MT B30', mode: 'dictate' });
+    expect(sendTurn.mock.calls[1][1]).toMatchObject({ text: 'What about Rotterdam?', mode: 'type' });
+  });
+
+  it('puts a dictated draft back after a failed send, so the retry is still dictated', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    const socket = await startDictation();
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT B30', final: true }));
+    stopDictation();
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    expect(draft.value).toBe('');
+    await act(async () => turn.reject(new Error('network down')));
+
+    expect(draft.value).toBe('Buy 500 MT B30');
+    expect(screen.getByText('Something went wrong. Try again.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+    expect(sendTurn.mock.calls[1][1]).toMatchObject({
+      text: 'Buy 500 MT B30',
+      mode: 'dictate',
+      client_turn_id: sendTurn.mock.calls[0][1].client_turn_id,
+    });
+  });
+
+  it('keeps a new draft written during a failed send and shows the error', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    fireEvent.change(draft, { target: { value: 'Buy 500' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    fireEvent.change(draft, { target: { value: 'Also check Rotterdam' } });
+    await act(async () => turn.reject(new Error('network down')));
+
+    expect(draft.value).toBe('Also check Rotterdam');
+    expect(screen.getByText('Something went wrong. Try again.')).toBeTruthy();
+  });
+
+  it('puts pasted text back after a failed forwarded send', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    const pasted = screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement;
+    fireEvent.change(pasted, { target: { value: 'Offer: 500 MT B30 at 748' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    expect(pasted.value).toBe('');
+    await act(async () => turn.reject(new Error('network down')));
+
+    expect(pasted.value).toBe('Offer: 500 MT B30 at 748');
   });
 
   it('keeps pasted text that a typed message did not send', async () => {
@@ -301,31 +430,6 @@ describe('DeskSession dictation', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Forwarded email or WhatsApp' }));
     expect((screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement).value)
       .toBe('Offer: 500 MT B30 at 748');
-  });
-
-  it('keeps a draft that the user edited while a send was in flight', async () => {
-    const { api, sendTurn } = fakeApi();
-    let finishSend: () => void = () => undefined;
-    sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve) => {
-      finishSend = () => resolve({
-        user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
-        assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
-        artifacts: [],
-        proposals: [],
-      });
-    }));
-    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
-    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
-    fireEvent.change(draft, { target: { value: 'Buy 500' } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
-    fireEvent.change(draft, { target: { value: 'Buy 5000' } });
-    await act(async () => {
-      finishSend();
-    });
-
-    expect(draft.value).toBe('Buy 5000');
   });
 
   it('joins dictated phrases with one space', () => {

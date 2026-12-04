@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUDIO_RESUME_TIMEOUT_MS,
   AudioCaptureBlockedError,
+  CAPTURE_DRAIN_TIMEOUT_MS,
   CAPTURE_FRAME_SAMPLES,
   OUTPUT_SAMPLE_RATE,
   createDownsampler,
@@ -26,6 +28,7 @@ beforeEach(() => {
 
 afterEach(() => {
   restoreVoiceFakes();
+  vi.useRealTimers();
 });
 
 const readInt16 = (bytes: ArrayBuffer) => {
@@ -176,19 +179,70 @@ describe('startMicCapture', () => {
     capture.stop();
   });
 
-  it('sends the last part frame on flush, once', async () => {
+  it('on drain, sends the blocks still on their way, then the last part frame', async () => {
     const frames: ArrayBuffer[] = [];
     const capture = await startMicCapture((frame) => frames.push(frame));
+    const node = FakeWorkletNode.last();
+    const context = FakeAudioContext.instances[0];
     // 3 000 device samples are 1 000 output samples: one whole frame and 360 samples left over.
-    FakeWorkletNode.last().deliver(new Float32Array(3_000).fill(0.5));
+    node.deliver(new Float32Array(3_000).fill(0.5));
+    // 1 500 more are 500 output samples, which the main thread has not received yet.
+    node.post(new Float32Array(1_500).fill(0.5));
     expect(frames).toHaveLength(1);
 
-    capture.flush();
-    capture.flush();
+    await capture.drain();
 
-    expect(frames).toHaveLength(2);
-    expect(frames[1].byteLength).toBe((1_000 - CAPTURE_FRAME_SAMPLES) * 2);
+    // 860 samples: one more whole frame and a last part frame of 220 samples.
+    expect(frames.map((frame) => frame.byteLength)).toEqual([1_280, 1_280, 440]);
+    // No new sound is taken after Stop, but the microphone stays open until `stop`.
+    expect(context.mediaSource.disconnect).toHaveBeenCalled();
+    expect(fakes.streams[0].track.stop).not.toHaveBeenCalled();
     capture.stop();
+  });
+
+  it('on drain, does not wait long for a worklet that does not answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    const node = FakeWorkletNode.last();
+    node.answersDrain = false;
+    node.deliver(new Float32Array(3_000).fill(0.5));
+
+    let drained = false;
+    const drain = capture.drain().then(() => {
+      drained = true;
+    });
+    await vi.advanceTimersByTimeAsync(CAPTURE_DRAIN_TIMEOUT_MS - 1);
+    expect(drained).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await drain;
+
+    expect(frames.map((frame) => frame.byteLength)).toEqual([1_280, 720]);
+    capture.stop();
+  });
+
+  it('on drain, sends the last part frame of a script processor at once', async () => {
+    vi.stubGlobal('AudioWorkletNode', undefined);
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    FakeAudioContext.instances[0].scriptProcessors[0].deliver(new Float32Array(3_000).fill(0.5));
+
+    await capture.drain();
+    await capture.drain();
+
+    expect(frames.map((frame) => frame.byteLength)).toEqual([1_280, 720]);
+    capture.stop();
+  });
+
+  it('sends nothing on drain after stop', async () => {
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    FakeWorkletNode.last().deliver(new Float32Array(3_000).fill(0.5));
+    capture.stop();
+
+    await capture.drain();
+
+    expect(frames).toHaveLength(1);
   });
 
   it('stops the microphone at once on abort while the worklet still loads', async () => {
@@ -251,6 +305,40 @@ describe('startMicCapture', () => {
     await expect(startMicCapture(() => undefined)).rejects.toBeInstanceOf(AudioCaptureBlockedError);
     expect(fakes.streams[0].track.stop).toHaveBeenCalled();
     expect(FakeAudioContext.instances[0].close).toHaveBeenCalled();
+    expect(FakeWorkletNode.instances).toHaveLength(0);
+  });
+
+  it('reports and releases everything when the audio context never finishes resuming', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    class StuckContext extends FakeAudioContext {
+      resume = vi.fn(() => new Promise<undefined>(() => undefined));
+    }
+    vi.stubGlobal('AudioContext', StuckContext);
+
+    const capture = startMicCapture(() => undefined);
+    const outcome = expect(capture).rejects.toBeInstanceOf(AudioCaptureBlockedError);
+    await vi.waitFor(() => expect(FakeAudioContext.instances[0]?.resume).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(AUDIO_RESUME_TIMEOUT_MS);
+
+    await outcome;
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
+    expect(FakeWorkletNode.instances).toHaveLength(0);
+  });
+
+  it('stops at once on abort while the audio context is still resuming', async () => {
+    class StuckContext extends FakeAudioContext {
+      resume = vi.fn(() => new Promise<undefined>(() => undefined));
+    }
+    vi.stubGlobal('AudioContext', StuckContext);
+    const controller = new AbortController();
+    const capture = startMicCapture(() => undefined, controller.signal);
+    await vi.waitFor(() => expect(FakeAudioContext.instances[0]?.resume).toHaveBeenCalled());
+
+    controller.abort();
+
+    await expect(capture).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
     expect(FakeWorkletNode.instances).toHaveLength(0);
   });
 
