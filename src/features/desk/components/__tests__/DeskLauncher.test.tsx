@@ -17,6 +17,11 @@ vi.mock('../../api/deskApi', async (importOriginal) => ({
   deskApi: deskApiMock,
 }));
 
+// The launcher checks the capabilities through its own small module.
+vi.mock('../../api/capabilities', () => ({
+  fetchDeskCapabilities: () => deskApiMock.capabilities(),
+}));
+
 beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');

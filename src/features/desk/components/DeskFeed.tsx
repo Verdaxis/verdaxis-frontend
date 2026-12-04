@@ -114,7 +114,8 @@ export const matchesDeepLink = (event: DeskEvent, linkedId: string | null): bool
   && (event.id === linkedId || event.artifacts.some((artifact) => artifact.artifact_id === linkedId))
 );
 
-const HIGHLIGHT_CLASS = 'rounded-2xl ring-2 ring-sky-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-950';
+// Existing utilities only: a new Tailwind class adds bytes to the global CSS that every page loads.
+const HIGHLIGHT_CLASS = 'rounded-2xl ring-2 ring-emerald-500';
 
 interface DeskFeedProps {
   events: DeskEvent[];

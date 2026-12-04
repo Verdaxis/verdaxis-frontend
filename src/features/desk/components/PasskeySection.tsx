@@ -6,7 +6,7 @@ import type { DeskCapabilities, DeskPasskeyCredential } from '../api/deskTypes';
 import { createPasskey, isPasskeySupported } from '../api/webauthn';
 import { formatDateTime } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
-import { actionErrorKey } from './DeskActionsContext';
+import { actionErrorKey, signStepUp } from './DeskActionsContext';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, secondaryButtonClass } from './artifacts/cardParts';
 import { fieldLabelClass, inputClass, sectionClass } from './formParts';
@@ -55,8 +55,13 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
     setLabel('');
   });
 
+  // A removal lowers the protection of every confirmation, so a user with a
+  // passkey signs it with one; a stolen session alone cannot remove a passkey.
   const revoke = (credential: DeskPasskeyCredential) => run(async () => {
-    await api.webauthn.revokeCredential(credential.id);
+    const assertion = capabilities.has_passkey
+      ? await signStepUp(api, 'revoke_credential', credential.id)
+      : undefined;
+    await api.webauthn.revokeCredential(credential.id, assertion);
     setRemoving(null);
   });
 
@@ -104,7 +109,7 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
       {!supported && <p className="text-xs text-amber-700 dark:text-amber-300">{t('errors.passkey.unsupported')}</p>}
       {supported && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className={`${fieldLabelClass} min-w-40 flex-1`}>
+          <label className={`${fieldLabelClass} flex-1`}>
             {t('passkey.labelField')}
             <input
               className={inputClass}

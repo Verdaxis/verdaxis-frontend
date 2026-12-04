@@ -552,7 +552,9 @@ export type WebAuthnPurpose =
   | 'confirm_proposal'
   | 'confirm_ladder'
   | 'activate_mandate'
-  | 'withdraw_order';
+  | 'withdraw_order'
+  /** Removing a passkey: the step-up is bound to the credential ID. */
+  | 'revoke_credential';
 
 /** The server's challenge plus the browser options in their JSON form. */
 export interface WebAuthnRegistrationStart {

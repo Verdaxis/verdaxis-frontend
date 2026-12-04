@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BellRing, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlarmClock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskTrigger, DeskTriggerInput, TriggerKind } from '../api/deskTypes';
@@ -360,7 +360,7 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
   return (
     <section aria-labelledby="desk-triggers" className={sectionClass}>
       <h2 id="desk-triggers" className="flex items-center gap-1.5 text-sm font-semibold">
-        <BellRing aria-hidden="true" className="h-4 w-4" />
+        <AlarmClock aria-hidden="true" className="h-4 w-4" />
         {t('triggers.title')}
       </h2>
       <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.description')}</p>

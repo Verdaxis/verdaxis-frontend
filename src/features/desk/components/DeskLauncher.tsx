@@ -2,7 +2,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
-import { deskApi } from '../api/deskApi';
+import { fetchDeskCapabilities } from '../api/capabilities';
 import { useDeskResource } from '../hooks/useDeskResource';
 
 // The drawer and every artifact card load only when the user opens the Desk.
@@ -20,7 +20,7 @@ const DesktopSideDesk = lazyWithRetry(loadDesktopSideDesk);
  */
 export const DeskLauncher: React.FC = () => {
   const { t, ready } = useNamespace('desk');
-  const capabilities = useDeskResource(deskApi.capabilities);
+  const capabilities = useDeskResource(fetchDeskCapabilities);
   const { reload } = capabilities;
   const [open, setOpen] = useState(false);
 

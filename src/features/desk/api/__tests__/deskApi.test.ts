@@ -431,5 +431,18 @@ describe('deskApi request contract', () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await api.webauthn.revokeCredential('cred-1');
     expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/webauthn/credentials/cred-1']);
+    expect(lastCall().body).toBeUndefined();
+
+    const signed = {
+      challenge_id: 'c-1',
+      credential_id: 'k',
+      client_data_json: 'd',
+      authenticator_data: 'a',
+      signature: 's',
+      user_handle: null,
+    };
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.webauthn.revokeCredential('cred-1', signed);
+    expect(lastCall().body).toEqual({ webauthn_assertion: signed });
   });
 });

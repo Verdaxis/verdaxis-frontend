@@ -404,7 +404,7 @@ describe('deep link to a proactive card', () => {
 
     const linked = container.querySelector('[data-linked="true"]') as HTMLElement;
     expect(linked.getAttribute('data-desk-event-id')).toBe('proactive-1');
-    expect(linked.className).toContain('ring-sky-500');
+    expect(linked.className).toContain('ring-emerald-500');
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView.mock.contexts[0]).toBe(linked);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });

@@ -5,6 +5,7 @@
 // iPhone and iPad deliver Web Push only to a Desk added to the Home Screen
 // (iOS 16.4 or later), so a Safari tab there has no `PushManager`.
 
+import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
 import type { DeskPushSubscriptionInput } from './api/deskTypes';
 import { base64UrlDecode, base64UrlEncode } from './api/webauthn';
 import { DESK_SERVICE_WORKER_SCOPE, registerDeskServiceWorker } from './pwa';
@@ -118,5 +119,29 @@ export function writeStoredSubscription(subscription: StoredSubscription | null)
     else localStorage.removeItem(STORED_SUBSCRIPTION_KEY);
   } catch {
     // Without storage, turning notifications off removes only the browser subscription.
+  }
+}
+
+/**
+ * Removes this browser's subscription when the user signs out or the identity
+ * changes, so the next person on this device does not get the earlier user's
+ * notifications. The session is already gone at that point, so only the
+ * browser subscription is removed: its endpoint stops working, and the server
+ * drops its copy at the next send. The user turns notifications on again
+ * after signing in.
+ */
+export async function dropDeviceSubscription(): Promise<void> {
+  writeStoredSubscription(null);
+  try {
+    const subscription = await currentDeskSubscription();
+    await subscription?.unsubscribe();
+  } catch {
+    // A browser without push, or without the worker, has no subscription to remove.
+  }
+}
+
+if (typeof window !== 'undefined') {
+  for (const event of [AUTH_IDENTITY_CHANGED_EVENT, 'verdaxis:auth-logout']) {
+    window.addEventListener(event, () => void dropDeviceSubscription());
   }
 }

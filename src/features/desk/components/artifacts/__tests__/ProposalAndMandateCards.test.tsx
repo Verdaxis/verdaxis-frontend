@@ -74,12 +74,12 @@ describe('OrderProposalCard and accepts_orders', () => {
     renderArtifact(orderProposal());
 
     act(() => {
-      deskLiveStore.applyProposal({ ...proposalRow('proposal-1'), status: 'auto_executed', order_id: 'order-7' });
+      deskLiveStore.applyProposal({ ...proposalRow('proposal-1'), status: 'auto_executed', order_id: 'live-order-7' });
     });
 
     const card = screen.getByTestId('artifact-order-proposal');
     expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe('auto_executed');
-    expect(within(card).getByText('Order ID: order-7')).toBeTruthy();
+    expect(within(card).getByText('Order ID: live-order-7')).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Review and confirm' })).toBeNull();
   });
 });

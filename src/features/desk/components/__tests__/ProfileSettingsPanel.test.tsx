@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskProfile, DeskPushSubscriptionInput, DeskTrigger, DeskTriggerInput } from '../../api/deskTypes';
-import { createPasskey } from '../../api/webauthn';
+import { PasskeyError, createPasskey, getPasskeyAssertion } from '../../api/webauthn';
 import { capabilities } from '../../__tests__/fixtures';
 import { readStoredSubscription, writeStoredSubscription } from '../../push';
 import { ProfileSettingsPanel } from '../ProfileSettingsPanel';
@@ -12,6 +12,7 @@ import { ProfileSettingsPanel } from '../ProfileSettingsPanel';
 vi.mock('../../api/webauthn', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/webauthn')>()),
   createPasskey: vi.fn(),
+  getPasskeyAssertion: vi.fn(),
   isPasskeySupported: vi.fn(() => true),
 }));
 
@@ -73,6 +74,7 @@ function fakeApi(triggers: DeskTrigger[] = [trigger()]) {
       revokeCredential: vi.fn(async () => undefined),
       registerStart: vi.fn(async () => ({ challenge_id: 'register-1', options: {} })),
       registerFinish: vi.fn(async () => undefined),
+      stepUpStart: vi.fn(async () => ({ challenge_id: 'challenge-1', options: {} })),
     },
   };
   return api;
@@ -294,6 +296,20 @@ describe('ProfileSettingsPanel', () => {
       expect(await screen.findByText('Notifications are off for this device.')).toBeTruthy();
     });
 
+    it('removes the browser subscription when the user signs out', async () => {
+      const existing = {
+        endpoint: 'https://push.example/1',
+        unsubscribe: vi.fn(async () => true),
+      } as unknown as PushSubscription;
+      fakePushBrowser(existing);
+      writeStoredSubscription({ endpoint: 'https://push.example/1', id: 'sub-1' });
+
+      window.dispatchEvent(new CustomEvent('verdaxis:auth-logout'));
+
+      await waitFor(() => expect(existing.unsubscribe).toHaveBeenCalled());
+      expect(readStoredSubscription()).toBeNull();
+    });
+
     it('tells an iPhone Safari user to add the Desk to the Home Screen first', async () => {
       setBrowser(navigator, 'userAgent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Safari/604.1');
       const api = fakeApi();
@@ -330,7 +346,9 @@ describe('ProfileSettingsPanel', () => {
   });
 
   describe('passkeys', () => {
-    it('lists passkeys and removes one after confirmation', async () => {
+    it('lists passkeys and removes one after a confirmation signed with a passkey', async () => {
+      const signed = { challenge_id: 'challenge-1' } as Awaited<ReturnType<typeof getPasskeyAssertion>>;
+      vi.mocked(getPasskeyAssertion).mockResolvedValue(signed);
       const api = fakeApi();
       const onCapabilitiesChanged = renderPanel(api, { has_passkey: true });
 
@@ -340,9 +358,24 @@ describe('ProfileSettingsPanel', () => {
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove passkey' }));
 
-      await waitFor(() => expect(api.webauthn.revokeCredential).toHaveBeenCalledWith('cred-1'));
+      await waitFor(() => expect(api.webauthn.revokeCredential).toHaveBeenCalledWith('cred-1', signed));
+      expect(api.webauthn.stepUpStart).toHaveBeenCalledWith('revoke_credential', 'cred-1');
       expect(onCapabilitiesChanged).toHaveBeenCalled();
       expect(api.webauthn.credentials).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the passkey when the passkey prompt for its removal is closed', async () => {
+      vi.mocked(getPasskeyAssertion).mockRejectedValue(new PasskeyError('cancelled', 'closed'));
+      const api = fakeApi();
+      renderPanel(api, { has_passkey: true });
+
+      const credential = await screen.findByTestId('desk-passkey-credential');
+      fireEvent.click(within(credential).getByRole('button', { name: 'Remove Work laptop' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Remove passkey' }));
+
+      expect(await within(dialog).findByText('The passkey prompt was closed.')).toBeTruthy();
+      expect(api.webauthn.revokeCredential).not.toHaveBeenCalled();
     });
 
     it('registers a passkey with the name the user typed', async () => {
