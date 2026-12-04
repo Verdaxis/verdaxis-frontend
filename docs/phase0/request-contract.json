@@ -1,6 +1,7 @@
 {
   "routes": {
     "DELETE /api/alerts/{id}": "shared: retained canonical route",
+    "DELETE /api/desk/push/subscriptions/{id}": "Desk v2 sign-out cleanup (src/services/deskPushSignOut.ts): a user sign-out deletes this browser's stored Desk push subscription while the access token is still valid; best effort, no response is read.",
     "DELETE /api/inventory/{id}": "union: eight distinct products; scalar B30/B100 and typed UCOME/LNG; retain IDs and saved filters",
     "DELETE /api/watchlists/{id}": "union: eight distinct products; scalar B30/B100 and typed UCOME/LNG; retain IDs and saved filters",
     "DELETE /api/watchlists/{id}/entries/{id}": "union: eight distinct products; scalar B30/B100 and typed UCOME/LNG; retain IDs and saved filters",
@@ -160,7 +161,8 @@
     "src/services/api.ts:fetch:url": "Transport adapter; method/path are classified at its callers.",
     "src/services/api.ts:fetchWithTimeout:url": "Transport adapter; method/path are classified at its callers.",
     "src/services/api.ts:fetchApi:path": "Transport adapter; method/path are classified at its callers.",
-    "src/features/desk/api/deskApi.ts:fetch:url": "Desk v2 transport adapter; the typed client in the same file names each /api/desk/* route and method.",
+    "src/features/desk/api/deskTransport.ts:fetch:url": "Desk v2 transport adapter; the typed client in deskApi.ts and the launcher's capabilities.ts name each /api/desk/* route and method.",
+    "src/features/desk/hooks/useDeskFeedStream.ts:EventSource:url": "Desk v2 live feed adapter: GET /api/desk/feed/stream?stream_token=..., built by feedStreamUrl from DESK_FEED_STREAM_PATH with the shared /api/auth/stream-token.",
     "src/data/secaZones.ts:fetch:ECA_ZONES_ASSET_URL": "Static same-origin asset: the hashed ECA zone geometry under /assets/ (immutable cache), fetched once after the map style loads. Not an API request.",
     "src/services/api.ts:fetchApi:`${path}?limit=${limit}&offset=${offset}`": "Transport adapter; method/path are classified at its callers."
   }

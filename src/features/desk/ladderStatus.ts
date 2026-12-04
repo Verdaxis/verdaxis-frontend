@@ -6,11 +6,30 @@
 // terms of every row again. The store keeps the reconciled rows and the
 // "status unknown" guard of each ladder until a successful status read
 // replaces them. It also marks a confirm-all that is still running, so a card
-// mounted again cannot start a second one. It holds one signed-in user's data,
-// so it forgets every ladder on sign-out and on an identity change.
+// mounted again cannot start a second one. A card also tracks its ladder when
+// it mounts, so a status change that the live feed reports, for example a row
+// confirmed on another device, reaches a card whose ladder was never confirmed
+// here. A change that arrives before any card shows its ladder is kept and
+// applied when one does. The store holds one signed-in user's data, so it
+// forgets every ladder on sign-out and on an identity change.
 
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
+import type { DeskApi } from './api/deskApi';
 import type { DeskProposal, LadderProposalRow } from './api/deskTypes';
+
+/** The largest page of proposals that the server returns. */
+export const PROPOSAL_PAGE_LIMIT = 200;
+
+/**
+ * Reads the stored proposals of one ladder. The ladder filter returns its rows
+ * even when the ladder is older than the newest page. A server without the
+ * filter answers with the newest page, so only this ladder's rows are kept; a
+ * caller treats a missing row as unknown. The request starts synchronously.
+ */
+export async function readLadderProposals(api: Pick<DeskApi, 'proposals'>, ladderGroupId: string): Promise<DeskProposal[]> {
+  const proposals = await api.proposals.list({ ladder_group_id: ladderGroupId, limit: PROPOSAL_PAGE_LIMIT });
+  return proposals.filter((proposal) => proposal.ladder_group_id === ladderGroupId);
+}
 
 export interface LadderStatus {
   rows: LadderProposalRow[];
@@ -38,7 +57,10 @@ export type LadderOutcome = Pick<LadderStatus, 'rows' | 'statusUnknown'>;
 export interface LadderConfirmClaim {
   /** Records the outcome and ends the confirm-all. */
   finish: (outcome: LadderOutcome) => void;
-  /** Ends a confirm-all whose request was not sent; the rows stay as they were. */
+  /**
+   * Ends a confirm-all whose request was not sent. Nothing changed locally, so
+   * the ladder takes the row updates that reads brought while it ran.
+   */
   release: () => void;
 }
 
@@ -63,50 +85,43 @@ export interface LadderStatusStore {
    */
   beginConfirm: (ladderGroupId: string, rows: LadderProposalRow[]) => LadderConfirmClaim | null;
   /**
+   * Records a ladder that a card shows, with the rows of its artifact, so
+   * later reads update it. Status changes that the store already received
+   * for its rows are applied at once. A ladder that the store holds stays as
+   * it is.
+   */
+  track: (ladderGroupId: string, rows: LadderProposalRow[]) => void;
+  /** The ladders that the store holds: each one that a card has shown or confirmed. */
+  ladderIds: () => string[];
+  /**
    * Starts a read of the proposals. Call it immediately before the request
    * starts, and give the result to `applyProposals` with the response.
    */
   beginRead: () => LadderRead;
   /**
    * Applies fetched proposals to the ladders that the store holds. A ladder
-   * stays as it is when its confirm-all is running, when it changed locally
-   * after the read started, or when it shows a read that started later: in
-   * each case the proposals are older than what the store knows. Proposals
-   * that miss a row of a ladder update the rows that they include, but do not
-   * settle an unknown status.
+   * stays as it is when its confirm-all is running or when it changed locally
+   * after the read started. A row stays as it is when a read that started
+   * later already updated it. In each case the proposals are older than what
+   * the store knows. Proposals that miss a row of a ladder update the rows
+   * that they include, but do not settle an unknown status.
    */
   applyProposals: (proposals: DeskProposal[], read: LadderRead) => void;
   subscribe: (listener: () => void) => () => void;
   clear: () => void;
 }
 
-/** The rows after a read, and how many of them the read included. */
-interface StoredStatusMerge {
-  rows: LadderProposalRow[];
-  includedRowCount: number;
-  missingRowCount: number;
-}
-
 /**
- * Copies the status that the server stores now onto each row that the
- * proposals include. Terms do not change after a proposal is made, so only
- * the status and the order move. A row that the proposals miss stays as it is.
+ * The row with the status that the server stores now. Terms do not change
+ * after a proposal is made, so only the status and the order move.
  */
-function mergeStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[]): StoredStatusMerge {
-  const stored = new Map(proposals.map((proposal) => [proposal.id, proposal]));
-  let includedRowCount = 0;
-  const mergedRows = rows.map((row) => {
-    const proposal = stored.get(row.proposal_id);
-    if (!proposal) return row;
-    includedRowCount += 1;
-    return {
-      ...row,
-      status: proposal.status,
-      order_id: proposal.order_id ?? row.order_id ?? null,
-      error_message: proposal.status === 'pending' ? row.error_message : null,
-    };
-  });
-  return { rows: mergedRows, includedRowCount, missingRowCount: rows.length - includedRowCount };
+function withStoredStatus(row: LadderProposalRow, proposal: DeskProposal): LadderProposalRow {
+  return {
+    ...row,
+    status: proposal.status,
+    order_id: proposal.order_id ?? row.order_id ?? null,
+    error_message: proposal.status === 'pending' ? row.error_message : null,
+  };
 }
 
 /**
@@ -114,22 +129,42 @@ function mergeStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[])
  * proposals do not include every row: the status of that row is unknown.
  */
 export function applyStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[]): LadderProposalRow[] | null {
-  const merge = mergeStoredStatus(rows, proposals);
-  return merge.missingRowCount === 0 ? merge.rows : null;
+  const stored = new Map(proposals.map((proposal) => [proposal.id, proposal]));
+  if (!rows.every((row) => stored.has(row.proposal_id))) return null;
+  return rows.map((row) => withStoredStatus(row, stored.get(row.proposal_id) as DeskProposal));
 }
 
 interface LadderEntry {
   status: LadderStatus;
   /** The local change number of the last confirm-all start or end of this ladder. */
   lastLocalMutationSeq: number;
-  /** The read number of the last read applied to this ladder, or 0 when none was. */
-  lastAppliedReadSeq: number;
+  /**
+   * The value of `lastLocalMutationSeq` before the running confirm-all
+   * started. A confirm-all that was not sent changed nothing, so its release
+   * goes back to it.
+   */
+  localMutationSeqBeforeConfirm: number;
+  /**
+   * The read number of the last read applied to each row, by proposal ID. A
+   * row without one has taken no read. Per row, so that a newer read of one
+   * row does not hide an older read of another row.
+   */
+  rowReadSeqs: ReadonlyMap<string, number>;
   /** Identifies the running confirm-all, or null when none runs. */
   confirmToken: symbol | null;
 }
 
+/** The newest stored state of a ladder row, and the read that brought it. */
+interface ReadProposal {
+  proposal: DeskProposal;
+  read: LadderRead;
+}
+
 export function createLadderStatusStore(): LadderStatusStore {
   const entries = new Map<string, LadderEntry>();
+  // The newest state of every ladder row that a read included, also of a
+  // ladder that no card shows yet, by proposal ID.
+  const readRows = new Map<string, ReadProposal>();
   const listeners = new Set<() => void>();
   // Two separate counters. A local change, such as the start or end of a
   // confirm-all, increases `localMutationSeq`, so a response can tell whether
@@ -143,30 +178,77 @@ export function createLadderStatusStore(): LadderStatusStore {
     for (const listener of listeners) listener();
   };
 
-  /** Writes a local change to a ladder. A new status object lets React see it. */
-  const writeLocal = (ladderGroupId: string, status: LadderStatus, confirmToken: symbol | null) => {
-    localMutationSeq += 1;
-    entries.set(ladderGroupId, {
-      status,
-      lastLocalMutationSeq: localMutationSeq,
-      lastAppliedReadSeq: entries.get(ladderGroupId)?.lastAppliedReadSeq ?? 0,
-      confirmToken,
-    });
-  };
-
-  /** True when the read is older than what the store knows about the ladder. */
+  /** True when the read started before a local change of the ladder, or while its confirm-all runs. */
   const isStale = (entry: LadderEntry, read: LadderRead) => (
-    entry.confirmToken !== null
-    || entry.lastLocalMutationSeq > read.localMutationSeq
-    || entry.lastAppliedReadSeq > read.readSeq
+    entry.confirmToken !== null || entry.lastLocalMutationSeq > read.localMutationSeq
   );
 
-  /** Ends the confirm-all that `token` identifies, unless the store forgot it. */
-  const endConfirm = (ladderGroupId: string, token: symbol, outcome?: LadderOutcome) => {
+  /** Keeps the ladder rows of a read, unless a later read already brought a row. */
+  const recordReadRows = (proposals: DeskProposal[], read: LadderRead) => {
+    for (const proposal of proposals) {
+      if (!proposal.ladder_group_id) continue;
+      const known = readRows.get(proposal.id);
+      if (known && known.read.readSeq > read.readSeq) continue;
+      readRows.set(proposal.id, { proposal, read });
+    }
+  };
+
+  /**
+   * The ladder rows with each newest kept read that `accepts` allows and that
+   * is newer than the read the row took last. A new map lets the entry change
+   * without a write to the old one.
+   */
+  const withKeptReads = (
+    rows: LadderProposalRow[],
+    rowReadSeqs: ReadonlyMap<string, number>,
+    accepts: (row: LadderProposalRow, kept: ReadProposal) => boolean,
+  ) => {
+    const nextReadSeqs = new Map(rowReadSeqs);
+    const nextRows = rows.map((row) => {
+      const kept = readRows.get(row.proposal_id);
+      if (!kept || !accepts(row, kept) || kept.read.readSeq <= (rowReadSeqs.get(row.proposal_id) ?? 0)) return row;
+      nextReadSeqs.set(row.proposal_id, kept.read.readSeq);
+      return withStoredStatus(row, kept.proposal);
+    });
+    return { rows: nextRows, rowReadSeqs: nextReadSeqs };
+  };
+
+  /** Records the outcome of the confirm-all that `token` identifies, unless the store forgot it. */
+  const finishConfirm = (ladderGroupId: string, token: symbol, outcome: LadderOutcome) => {
     const entry = entries.get(ladderGroupId);
     if (entry?.confirmToken !== token) return;
-    const { rows, statusUnknown } = outcome ?? entry.status;
-    writeLocal(ladderGroupId, { rows, statusUnknown, inFlight: false }, null);
+    localMutationSeq += 1;
+    entries.set(ladderGroupId, {
+      status: { rows: outcome.rows, statusUnknown: outcome.statusUnknown, inFlight: false },
+      lastLocalMutationSeq: localMutationSeq,
+      localMutationSeqBeforeConfirm: localMutationSeq,
+      rowReadSeqs: entry.rowReadSeqs,
+      confirmToken: null,
+    });
+    notify();
+  };
+
+  /**
+   * Ends the confirm-all that `token` identifies without an outcome, unless
+   * the store forgot it. Its request was not sent, so the ladder goes back to
+   * its local state before the confirm-all, and a read that started after
+   * that state applies: both the reads that arrived while the confirm-all ran
+   * and the reads that arrive later.
+   */
+  const releaseConfirm = (ladderGroupId: string, token: symbol) => {
+    const entry = entries.get(ladderGroupId);
+    if (entry?.confirmToken !== token) return;
+    const localSeq = entry.localMutationSeqBeforeConfirm;
+    const merged = withKeptReads(entry.status.rows, entry.rowReadSeqs, (_row, kept) => (
+      kept.read.localMutationSeq >= localSeq
+    ));
+    entries.set(ladderGroupId, {
+      status: { rows: merged.rows, statusUnknown: entry.status.statusUnknown, inFlight: false },
+      lastLocalMutationSeq: localSeq,
+      localMutationSeqBeforeConfirm: localSeq,
+      rowReadSeqs: merged.rowReadSeqs,
+      confirmToken: null,
+    });
     notify();
   };
 
@@ -177,39 +259,83 @@ export function createLadderStatusStore(): LadderStatusStore {
       if (entry?.confirmToken) return null;
       const token = Symbol(ladderGroupId);
       const known = entry?.status ?? { rows, statusUnknown: false };
-      writeLocal(ladderGroupId, { ...known, inFlight: true }, token);
+      const localSeqBefore = entry?.lastLocalMutationSeq ?? 0;
+      localMutationSeq += 1;
+      entries.set(ladderGroupId, {
+        status: { ...known, inFlight: true },
+        lastLocalMutationSeq: localMutationSeq,
+        localMutationSeqBeforeConfirm: localSeqBefore,
+        rowReadSeqs: entry?.rowReadSeqs ?? new Map(),
+        confirmToken: token,
+      });
       notify();
       return {
-        finish: (outcome) => endConfirm(ladderGroupId, token, outcome),
-        release: () => endConfirm(ladderGroupId, token),
+        finish: (outcome) => finishConfirm(ladderGroupId, token, outcome),
+        release: () => releaseConfirm(ladderGroupId, token),
       };
     },
+    track: (ladderGroupId, rows) => {
+      if (entries.has(ladderGroupId)) return;
+      // A row that is no longer pending is final, so only a pending row takes a status from a read.
+      const merged = withKeptReads(rows, new Map(), (row) => row.status === 'pending');
+      // A final row of the artifact counts as a read that started after every
+      // read that is on its way now, so none of them can put it back to
+      // pending. A read that starts later still applies.
+      nextReadSeq += 1;
+      const rowReadSeqs = new Map(merged.rowReadSeqs);
+      for (const row of merged.rows) {
+        if (row.status !== 'pending') rowReadSeqs.set(row.proposal_id, nextReadSeq);
+      }
+      entries.set(ladderGroupId, {
+        status: { rows: merged.rows, statusUnknown: false, inFlight: false },
+        // Tracking is not a local change: a read that started earlier still applies to the pending rows.
+        lastLocalMutationSeq: 0,
+        localMutationSeqBeforeConfirm: 0,
+        rowReadSeqs,
+        confirmToken: null,
+      });
+      notify();
+    },
+    ladderIds: () => [...entries.keys()],
     beginRead: () => {
       nextReadSeq += 1;
       return { readSeq: nextReadSeq, localMutationSeq };
     },
     applyProposals: (proposals, read) => {
+      recordReadRows(proposals, read);
+      const listed = new Map(proposals.map((proposal) => [proposal.id, proposal]));
       let changed = false;
       for (const [ladderGroupId, entry] of entries) {
         if (isStale(entry, read)) continue;
-        const merge = mergeStoredStatus(entry.status.rows, proposals);
-        // A list without a row of the ladder tells nothing about it.
-        if (merge.includedRowCount === 0) continue;
-        // A list that misses a row still shows the rows that it includes, and
-        // it is newer than every read that started before it. It cannot settle
-        // an unknown status, because the status of the missing row is still
-        // unknown. Recording its read number makes the store refuse an older
-        // complete list, which would otherwise settle the status with stale rows.
-        const settlesStatus = merge.missingRowCount === 0;
+        const rowReadSeqs = new Map(entry.rowReadSeqs);
+        let appliedRowCount = 0;
+        let missingRowCount = 0;
+        const rows = entry.status.rows.map((row) => {
+          // A read that started later already brought this row: its state is newer.
+          if ((rowReadSeqs.get(row.proposal_id) ?? 0) > read.readSeq) return row;
+          const proposal = listed.get(row.proposal_id);
+          if (!proposal) {
+            missingRowCount += 1;
+            return row;
+          }
+          appliedRowCount += 1;
+          rowReadSeqs.set(row.proposal_id, read.readSeq);
+          return withStoredStatus(row, proposal);
+        });
+        // A list without a new row state of the ladder tells nothing about it.
+        if (appliedRowCount === 0) continue;
+        // A list that misses a row still shows the rows that it includes. It
+        // cannot settle an unknown status, because the status of the missing
+        // row is still unknown. A row that a later read brought is known: that
+        // read also started after the last local change.
         entries.set(ladderGroupId, {
+          ...entry,
           status: {
-            rows: merge.rows,
-            statusUnknown: settlesStatus ? false : entry.status.statusUnknown,
+            rows,
+            statusUnknown: missingRowCount === 0 ? false : entry.status.statusUnknown,
             inFlight: false,
           },
-          lastLocalMutationSeq: entry.lastLocalMutationSeq,
-          lastAppliedReadSeq: read.readSeq,
-          confirmToken: null,
+          rowReadSeqs,
         });
         changed = true;
       }
@@ -220,6 +346,7 @@ export function createLadderStatusStore(): LadderStatusStore {
       return () => listeners.delete(listener);
     },
     clear: () => {
+      readRows.clear();
       if (entries.size === 0) return;
       entries.clear();
       notify();

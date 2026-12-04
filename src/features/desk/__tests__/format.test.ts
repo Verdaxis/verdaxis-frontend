@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../format';
+import { compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../format';
 
 describe('Desk decimal formatting', () => {
   it('groups the integer digits and keeps every fraction digit as sent', () => {
@@ -43,5 +43,20 @@ describe('Desk decimal formatting', () => {
   it('gives no sum when a value is not a plain decimal', () => {
     expect(sumDecimals(['1.5', 'n/a'])).toBeNull();
     expect(sumDecimals(['1e3'])).toBeNull();
+  });
+
+  it('compares decimal strings exactly, beyond floating-point precision', () => {
+    expect(compareDecimals('100000.000000000001', '100000')).toBe(1);
+    expect(compareDecimals('100000.000', '100000')).toBe(0);
+    expect(compareDecimals('99999.999999999999999', '100000')).toBe(-1);
+    expect(compareDecimals('9007199254740993', '9007199254740992')).toBe(1);
+    expect(compareDecimals('-2.50', '-2.5')).toBe(0);
+    expect(compareDecimals('-3', '2')).toBe(-1);
+    expect(compareDecimals('+0', '-0')).toBe(0);
+  });
+
+  it('gives no comparison when a value is not a plain decimal', () => {
+    expect(compareDecimals('1e3', '1000')).toBeNull();
+    expect(compareDecimals('1000', '')).toBeNull();
   });
 });

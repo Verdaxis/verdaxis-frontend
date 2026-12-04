@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import { DeskLauncher } from '../DeskLauncher';
@@ -15,6 +15,11 @@ const { deskApiMock } = vi.hoisted(() => ({
 vi.mock('../../api/deskApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/deskApi')>()),
   deskApi: deskApiMock,
+}));
+
+// The launcher checks the capabilities through its own small module.
+vi.mock('../../api/capabilities', () => ({
+  fetchDeskCapabilities: () => deskApiMock.capabilities(),
 }));
 
 beforeAll(async () => {
@@ -57,5 +62,49 @@ describe('DeskLauncher', () => {
 
     await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
     expect(screen.getByTestId('desk-launcher')).toBeTruthy();
+  });
+
+  it('keeps the drawer open while the capabilities load again', async () => {
+    deskApiMock.capabilities.mockResolvedValue(capabilities());
+    render(<DeskLauncher />);
+    fireEvent.click(await screen.findByTestId('desk-launcher'));
+    expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
+
+    deskApiMock.capabilities.mockReturnValue(new Promise(() => undefined));
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await waitFor(() => expect(deskApiMock.capabilities).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('desktop-side-desk')).toBeTruthy();
+  });
+
+  it('hides the open drawer when a check after a tab switch finds the Desk turned off', async () => {
+    deskApiMock.capabilities.mockResolvedValue(capabilities());
+    render(<DeskLauncher />);
+    fireEvent.click(await screen.findByTestId('desk-launcher'));
+    expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
+
+    deskApiMock.capabilities.mockResolvedValue(capabilities({ enabled: false }));
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
+    expect(screen.queryByTestId('desk-launcher')).toBeNull();
+  });
+
+  it('shows the launcher when a later check finds the Desk turned on', async () => {
+    deskApiMock.capabilities.mockResolvedValue(capabilities({ enabled: false }));
+    render(<DeskLauncher />);
+    await waitFor(() => expect(deskApiMock.capabilities).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('desk-launcher')).toBeNull();
+
+    deskApiMock.capabilities.mockResolvedValue(capabilities());
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(await screen.findByTestId('desk-launcher')).toBeTruthy();
   });
 });

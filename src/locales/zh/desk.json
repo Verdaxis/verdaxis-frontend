@@ -188,7 +188,9 @@
     "orderId": "订单编号：{{id}}",
     "notExecutable": "该市场当前不接受订单，因此无法确认此提议。",
     "confirmTitle": "这将下一笔实盘订单",
-    "confirmDescription": "Verdaxis 会将此订单发送到实盘订单簿。如有匹配订单，可能立即成交。"
+    "confirmDescription": "Verdaxis 会将此订单发送到实盘订单簿。如有匹配订单，可能立即成交。",
+    "restingBadge": "暂无实时流动性——挂单。",
+    "restingNote": "订单簿上目前没有可与此订单成交的订单。它会留在订单簿上，直到出现匹配订单或到期。"
   },
   "ladder": {
     "titleBid": "买入阶梯（BID）",
@@ -225,7 +227,14 @@
     "maxDaily": "每日上限",
     "maxPrice": "最高价格",
     "spreadOverIndex": "相对指数的价差",
-    "activationNote": "此授权尚未生效。启用前需要您的签名确认。"
+    "activationNote": "此授权尚未生效。启用前需要您的签名确认。",
+    "anyProduct": "任何产品",
+    "anyHub": "任何港口",
+    "lastLook": "超过此数量时最后确认",
+    "activate": "启用授权",
+    "activateTitleBuyer": "这将允许 Desk 代您买入",
+    "activateTitleSupplier": "这将允许 Desk 代您报价和卖出",
+    "activateDescription": "在到期之前，Desk 可以在这些限额内下实盘订单，无需每次询问您。您可以随时在“订单与授权”中暂停或撤销。"
   },
   "opportunity": {
     "subtitle": "机会",
@@ -299,7 +308,14 @@
     "notRegistered": "添加通行密钥，为您在交易助手中确认的订单签名。",
     "add": "添加通行密钥",
     "addAnother": "再添加一个通行密钥",
-    "defaultLabel": "设备通行密钥"
+    "defaultLabel": "设备通行密钥",
+    "labelField": "通行密钥名称",
+    "lastUsed": "上次使用：{{time}}",
+    "added": "添加于 {{time}}",
+    "remove": "移除{{label}}",
+    "removeTitle": "移除此通行密钥？",
+    "removeDescription": "此设备将无法再为您的 Desk 确认签名。如果这是您最后一个通行密钥，Desk 将不再要求通行密钥。",
+    "removeConfirm": "移除通行密钥"
   },
   "supply": {
     "title": "供应合规档案",
@@ -376,6 +392,117 @@
       "dictationInterrupted": "听写在最后几句话送达前已中断。请检查消息，然后听写或输入其余内容。",
       "assisted": "协助工作区中不提供语音功能。",
       "generic": "语音会话失败。请重试。"
+    }
+  },
+  "mandates": {
+    "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",
+    "supplierIntro": "供应商报价规则允许 Desk 在您的限额内报价和卖出，无需每次询问。",
+    "passkeyNote": "每次启用、恢复和撤销都需要用您的通行密钥签名。",
+    "newBuyer": "新建买方授权",
+    "newSupplier": "新建供应商报价规则",
+    "chooseProduct": "选择产品",
+    "review": "检查并启用",
+    "buyerHint": "Desk 绝不会以高于最高价格买入，且每个 UTC 日的买入量不超过每日限额。",
+    "supplierHint": "Desk 按指数加上您的价差报价。超过最后确认数量的订单会等待您确认。",
+    "pause": "暂停",
+    "resume": "恢复",
+    "revoke": "撤销",
+    "revokeTitle": "撤销此授权？",
+    "revokeDescription": "Desk 将停止依据此授权下单。撤销后无法恢复。",
+    "fields": {
+      "label": "名称",
+      "product": "产品",
+      "hub": "交付地点",
+      "maxOrder": "单笔最大订单（公吨）",
+      "maxDaily": "每日限额（公吨）",
+      "maxPrice": "最高价格（美元/公吨）",
+      "spread": "相对指数价差（美元/公吨）",
+      "lastLook": "最后确认数量（公吨，可选）",
+      "expiresOn": "到期日（UTC，当日结束）"
+    },
+    "errors": {
+      "label": "请输入 1 到 120 个字符的名称。",
+      "product": "请选择产品。",
+      "hub": "请输入交付地点。",
+      "maxOrder": "请输入大于 0 且不超过 100,000 公吨的单笔最大订单。",
+      "maxDaily": "请输入大于 0 且不超过 500,000 公吨的每日限额。",
+      "orderAboveDaily": "单笔最大订单不能超过每日限额。",
+      "maxPrice": "请输入大于 0 且不超过 100,000 美元/公吨的最高价格。",
+      "spread": "请以数字输入价差，例如 4.50 或 -2.00。",
+      "lastLook": "请输入大于 0 且不超过 100,000 公吨的最后确认数量，或留空。",
+      "expiry": "请选择今天之后的到期日。"
+    }
+  },
+  "triggers": {
+    "title": "提醒",
+    "description": "Desk 为您关注的内容。每条提醒在冷却时间过后才能再次提醒。",
+    "unavailable": "提醒和通知暂不可用。",
+    "empty": "您没有提醒。",
+    "add": "添加提醒",
+    "newTitle": "新建提醒",
+    "editTitle": "修改提醒",
+    "save": "保存提醒",
+    "on": "开",
+    "off": "关",
+    "toggle": "开启或关闭{{kind}}",
+    "edit": "修改{{kind}}",
+    "remove": "删除{{kind}}",
+    "lastFired": "上次提醒：{{time}}",
+    "cooldownMinutes": "{{minutes}} 分钟",
+    "cooldownSummary": "两次提醒之间至少间隔 {{minutes}} 分钟",
+    "morningBriefHint": "简报使用您在上方“晨间简报”中设置的时间。",
+    "matchApprovalHint": "当有撮合等待您批准时，Desk 会提醒您。",
+    "kinds": {
+      "price_below": "价格低于",
+      "price_above": "价格高于",
+      "compliant_savings": "合规成本节省",
+      "bid_demand": "新的买方需求",
+      "match_approval": "撮合待批准",
+      "morning_brief": "晨间简报"
+    },
+    "fields": {
+      "kind": "提醒类型",
+      "product": "产品",
+      "hub": "交付地点",
+      "cooldown": "提醒冷却时间"
+    },
+    "thresholds": {
+      "threshold_usd_per_mt": "价格（美元/公吨）",
+      "min_savings_usd_per_mt": "最小节省（美元/公吨）",
+      "min_quantity_mt": "最小数量（公吨）"
+    },
+    "summaries": {
+      "threshold_usd_per_mt": "{{value}} 美元/公吨",
+      "min_savings_usd_per_mt": "至少节省 {{value}} 美元/公吨",
+      "min_quantity_mt": "至少 {{value}} 公吨"
+    },
+    "errors": {
+      "product": "请选择产品。",
+      "hub": "请输入交付地点。",
+      "threshold": "请输入大于 0 且不超过 100,000 的数值。"
+    }
+  },
+  "push": {
+    "title": "通知",
+    "description": "在此设备上接收提醒、晨间简报和授权下单的通知，即使 Desk 已关闭。",
+    "onHere": "此设备的通知已开启。",
+    "offHere": "此设备的通知已关闭。",
+    "turnOn": "开启通知",
+    "turnOff": "关闭通知",
+    "otherDevices": "您至少有一台设备会接收 Desk 通知。",
+    "iosRequired": "在 iPhone 和 iPad 上，只有将 Desk 添加到主屏幕后才能接收通知。",
+    "unsupported": "此浏览器无法接收 Desk 通知。",
+    "blocked": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后返回此处。",
+    "phoneHelp": "如何在手机上接收通知",
+    "iosTitle": "iPhone 和 iPad（iOS 16.4 或更高版本）",
+    "iosStep1": "在 Safari 中，轻点“共享”。",
+    "iosStep2": "轻点“添加到主屏幕”，然后轻点“添加”。",
+    "iosStep3": "从主屏幕图标打开 Desk，然后在此处开启通知。",
+    "androidTitle": "Android",
+    "androidBody": "请使用 Chrome。轻点“开启通知”，并在 Chrome 询问时允许。要安装 Desk，请打开 Chrome 菜单并轻点“安装应用”或“添加到主屏幕”。",
+    "errors": {
+      "denied": "未允许通知。请在浏览器设置中允许通知后再开启。",
+      "noWorker": "Desk 应用无法在此设备上启动。请打开 /m 的 Desk 后重试。"
     }
   }
 }

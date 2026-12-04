@@ -24,6 +24,35 @@ export function formatDecimal(value: string | null | undefined): string {
   return `${sign}${grouped}${fraction}`;
 }
 
+interface ParsedDecimal {
+  negative: boolean;
+  integerDigits: string;
+  fractionDigits: string;
+}
+
+/** The sign and digits of a plain decimal string, or null when it is not one. */
+function parseDecimal(value: string): ParsedDecimal | null {
+  const match = DECIMAL_PATTERN.exec(value.trim());
+  if (!match) return null;
+  const [, sign, integerDigits, fractionDigits = ''] = match;
+  return { negative: sign === '-', integerDigits, fractionDigits };
+}
+
+/**
+ * The value as a signed integer count of units at `scale` fraction digits:
+ * "12.5" at scale 2 is 1250. `scale` must be at least the fraction length of
+ * the value, so no digit is lost.
+ */
+function toScaledUnits(value: ParsedDecimal, scale: number): bigint {
+  const units = BigInt(value.integerDigits + value.fractionDigits.padEnd(scale, '0'));
+  return value.negative ? -units : units;
+}
+
+/** The widest fraction length of the values. */
+const widestScale = (values: readonly ParsedDecimal[]) => (
+  Math.max(0, ...values.map((value) => value.fractionDigits.length))
+);
+
 /**
  * Adds exact decimal strings: "0.1" and "0.2" give "0.3". Each value becomes
  * an integer count of units at the widest fraction length, the counts are
@@ -32,20 +61,16 @@ export function formatDecimal(value: string | null | undefined): string {
  * decimal gives `null`, because its sum is unknown.
  */
 export function sumDecimals(values: readonly string[]): string | null {
-  const parsed: Array<{ negative: boolean; integerDigits: string; fractionDigits: string }> = [];
+  const parsed: ParsedDecimal[] = [];
   for (const value of values) {
-    const match = DECIMAL_PATTERN.exec(value.trim());
-    if (!match) return null;
-    const [, sign, integerDigits, fractionDigits = ''] = match;
-    parsed.push({ negative: sign === '-', integerDigits, fractionDigits });
+    const decimal = parseDecimal(value);
+    if (!decimal) return null;
+    parsed.push(decimal);
   }
 
-  const scale = Math.max(0, ...parsed.map((value) => value.fractionDigits.length));
+  const scale = widestScale(parsed);
   let totalUnits = 0n;
-  for (const value of parsed) {
-    const units = BigInt(value.integerDigits + value.fractionDigits.padEnd(scale, '0'));
-    totalUnits += value.negative ? -units : units;
-  }
+  for (const value of parsed) totalUnits += toScaledUnits(value, scale);
 
   const negative = totalUnits < 0n;
   const absoluteUnits = negative ? -totalUnits : totalUnits;
@@ -54,6 +79,23 @@ export function sumDecimals(values: readonly string[]): string | null {
   const integerPart = digits.slice(0, digits.length - scale);
   const fractionPart = scale > 0 ? `.${digits.slice(digits.length - scale)}` : '';
   return `${negative ? '-' : ''}${integerPart}${fractionPart}`;
+}
+
+/**
+ * Compares two exact decimal strings: -1 when `left` is smaller, 0 when they
+ * are equal and 1 when `left` is larger. Both become integer counts of units
+ * at their widest fraction length, so "100000.000000000001" is larger than
+ * "100000", which a floating-point number cannot tell. A value that is not a
+ * plain decimal gives `null`.
+ */
+export function compareDecimals(left: string, right: string): -1 | 0 | 1 | null {
+  const leftValue = parseDecimal(left);
+  const rightValue = parseDecimal(right);
+  if (!leftValue || !rightValue) return null;
+  const scale = widestScale([leftValue, rightValue]);
+  const difference = toScaledUnits(leftValue, scale) - toScaledUnits(rightValue, scale);
+  if (difference < 0n) return -1;
+  return difference > 0n ? 1 : 0;
 }
 
 /** A US dollar amount: "748.00" becomes "$748.00" and "-12.5" becomes "-$12.5". */

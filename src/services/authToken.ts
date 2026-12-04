@@ -86,6 +86,16 @@ export function getAuthGeneration(): number {
   return authGeneration;
 }
 
+/**
+ * The signed-in identity: the subject of the access token, which a token
+ * refresh keeps. A token without a subject counts as its own session. Null
+ * when no one is signed in.
+ */
+export function getAuthIdentity(): string | null {
+  if (!accessToken) return null;
+  return getTokenSubject(accessToken) ?? `session:${authGeneration}`;
+}
+
 export function setAccessToken(token: string | null): void {
   if (token === accessToken) return;
   accessToken = token;

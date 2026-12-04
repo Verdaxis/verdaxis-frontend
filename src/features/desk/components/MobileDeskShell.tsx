@@ -3,6 +3,7 @@ import { ClipboardList, Loader2, MessageSquare, UserCog } from 'lucide-react';
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { deskApi } from '../api/deskApi';
+import { feedStreamAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { installDeskManifest, registerDeskServiceWorker } from '../pwa';
 import { DeskPausedBanner } from './DeskPausedBanner';
@@ -28,13 +29,15 @@ const CenteredMessage: React.FC<{ children: React.ReactNode }> = ({ children }) 
 export const MobileDeskShell: React.FC = () => {
   const { t, ready } = useNamespace('desk');
   const capabilities = useDeskResource(deskApi.capabilities);
+  useDeskFeedStream({ api: deskApi, enabled: feedStreamAllowed(capabilities.data) });
 
   useEffect(() => {
     installDeskManifest();
     void registerDeskServiceWorker();
   }, []);
 
-  if (!ready || capabilities.state === 'loading') {
+  // A reload, for example after a passkey is added, keeps the tabs open on the last known capabilities.
+  if (!ready || (capabilities.state === 'loading' && capabilities.data === null)) {
     return (
       <CenteredMessage>
         <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-sky-500" />
@@ -43,7 +46,7 @@ export const MobileDeskShell: React.FC = () => {
   }
 
   const current = capabilities.data;
-  if (capabilities.state === 'error' || !current?.enabled) {
+  if (!current?.enabled) {
     return (
       <CenteredMessage>
         <p className="font-semibold">{t('shell.unavailableTitle')}</p>

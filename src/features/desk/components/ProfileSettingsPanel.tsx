@@ -1,23 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMemoryItem, DeskProfile, DeskProfileUpdate } from '../api/deskTypes';
-import { createPasskey, isPasskeySupported } from '../api/webauthn';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey } from './DeskActionsContext';
+import { PasskeySection } from './PasskeySection';
+import { PushSection } from './PushSection';
+import { TriggersSection } from './TriggersSection';
 import { ErrorText, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
+import { UNSIGNED_DECIMAL, inputClass, sectionClass, twoDigits } from './formParts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const MINUTES = [0, 10, 20, 30, 40, 50];
-const POSITIVE_DECIMAL = /^\d+(\.\d+)?$/;
-
-const inputClass = 'mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm '
-  + 'dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100';
-
-const sectionClass = 'flex flex-col gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700';
-
-const twoDigits = (value: number) => String(value).padStart(2, '0');
 
 const splitList = (value: string) => value.split(',').map((item) => item.trim()).filter((item) => item !== '');
 
@@ -89,7 +84,7 @@ const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, pr
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const quantity = draft.defaultQuantity.trim();
-    if (quantity !== '' && !POSITIVE_DECIMAL.test(quantity)) {
+    if (quantity !== '' && !UNSIGNED_DECIMAL.test(quantity)) {
       setErrorKey('profile.errors.quantity');
       return;
     }
@@ -258,66 +253,17 @@ const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
   );
 };
 
-interface PasskeySectionProps {
-  api: DeskApi;
-  capabilities: DeskCapabilities;
-  onCapabilitiesChanged: () => void;
-}
-
-const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilities, onCapabilitiesChanged }) => {
-  const { t } = useTranslation('desk');
-  const [busy, setBusy] = useState(false);
-  const [errorKey, setErrorKey] = useState<string | null>(null);
-  const supported = isPasskeySupported();
-
-  const register = async () => {
-    setBusy(true);
-    setErrorKey(null);
-    try {
-      const start = await api.webauthn.registerStart();
-      const credential = await createPasskey(start.options);
-      await api.webauthn.registerFinish({
-        challenge_id: start.challenge_id,
-        label: t('passkey.defaultLabel'),
-        credential,
-      });
-      onCapabilitiesChanged();
-    } catch (error) {
-      setErrorKey(actionErrorKey(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section aria-labelledby="desk-passkey" className={sectionClass}>
-      <h2 id="desk-passkey" className="flex items-center gap-1.5 text-sm font-semibold">
-        <KeyRound aria-hidden="true" className="h-4 w-4" />
-        {t('passkey.title')}
-      </h2>
-      <p className="text-xs text-slate-600 dark:text-slate-300">
-        {capabilities.has_passkey ? t('passkey.registered') : t('passkey.notRegistered')}
-      </p>
-      {!supported && <p className="text-xs text-amber-700 dark:text-amber-300">{t('errors.passkey.unsupported')}</p>}
-      {supported && (
-        <div>
-          <button type="button" className={secondaryButtonClass} onClick={() => void register()} disabled={busy}>
-            {capabilities.has_passkey ? t('passkey.addAnother') : t('passkey.add')}
-          </button>
-        </div>
-      )}
-      <ErrorText message={errorKey ? t(errorKey) : null} />
-    </section>
-  );
-};
-
 interface ProfileSettingsPanelProps {
   api: DeskApi;
   capabilities: DeskCapabilities;
   onCapabilitiesChanged: () => void;
 }
 
-/** The trader's Desk settings: defaults, markets, quiet hours, brief, memory and passkey. */
+/**
+ * The trader's Desk settings: defaults, markets, quiet hours and morning brief
+ * (saved with the profile), proactive triggers and notifications when the
+ * server offers proactive features, memory and passkeys.
+ */
 export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
   api,
   capabilities,
@@ -341,6 +287,14 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
         )}
         {profile.data && <ProfileForm api={api} profile={profile.data} />}
       </section>
+      {capabilities.proactive_enabled ? (
+        <>
+          <TriggersSection api={api} />
+          <PushSection api={api} capabilities={capabilities} onCapabilitiesChanged={onCapabilitiesChanged} />
+        </>
+      ) : (
+        <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.unavailable')}</p>
+      )}
       <MemorySection api={api} />
       <PasskeySection api={api} capabilities={capabilities} onCapabilitiesChanged={onCapabilitiesChanged} />
     </div>

@@ -92,6 +92,47 @@ describe('ladder status store', () => {
     expect(store.beginConfirm('ladder-1', ladderRows())).not.toBeNull();
   });
 
+  describe('a confirm-all that was not sent', () => {
+    it('keeps a row update that arrived while the passkey prompt was open', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      const claim = store.beginConfirm('ladder-1', ladderRows());
+
+      // The stream reports row 2 confirmed on another device during the prompt.
+      store.applyProposals([storedRow('ladder-row-2', 'confirmed')], store.beginRead());
+      expect(store.get('ladder-1')?.rows[1].status).toBe('pending');
+      claim?.release();
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'confirmed', 'pending']);
+      expect(store.get('ladder-1')?.inFlight).toBe(false);
+    });
+
+    it('applies a read that started during the prompt and arrives after it closed', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      const claim = store.beginConfirm('ladder-1', ladderRows());
+      const read = store.beginRead();
+      claim?.release();
+
+      store.applyProposals([storedRow('ladder-row-3', 'confirmed')], read);
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'confirmed']);
+    });
+
+    it('does not bring back a read that started before an earlier confirm-all ended', () => {
+      const store = createLadderStatusStore();
+      const staleRead = store.beginRead();
+      const rows = ladderRows();
+      recordConfirm(store, { rows: [{ ...rows[0], status: 'confirmed' }, rows[1], rows[2]], statusUnknown: false });
+      const claim = store.beginConfirm('ladder-1', ladderRows());
+
+      store.applyProposals(allPendingRows(), staleRead);
+      claim?.release();
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    });
+  });
+
   it('ignores a claim that ends after the store was cleared', () => {
     const store = createLadderStatusStore();
     const claim = store.beginConfirm('ladder-1', ladderRows());
@@ -190,7 +231,7 @@ describe('ladder status store', () => {
       expect(store.get('ladder-1')?.statusUnknown).toBe(false);
     });
 
-    it('does not let an older complete list clear a needed refresh after a newer partial list', () => {
+    it('takes from an older complete list only the rows that a newer partial list missed', () => {
       const store = createLadderStatusStore();
       recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
       const olderRead = store.beginRead();
@@ -198,16 +239,121 @@ describe('ladder status store', () => {
 
       // The newer list arrives first. It shows row 1 confirmed but misses row 3.
       store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], newerRead);
-      // The older list arrives last. It includes every row, with stale statuses.
+      expect(store.get('ladder-1')?.statusUnknown).toBe(true);
+      // The older list arrives last. Both lists started after the failure, so
+      // the older one still tells the status of row 3; its row 1 is older.
       store.applyProposals(allPendingRows(), olderRead);
 
-      expect(store.get('ladder-1')?.statusUnknown).toBe(true);
-      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
-
-      // A complete list that starts after the newer one settles the status.
-      store.applyProposals(partlyConfirmedRows(), store.beginRead());
       expect(store.get('ladder-1')?.statusUnknown).toBe(false);
       expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    });
+
+    it('does not let a newer update of one row hide an older read of another row', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      // A gap recovery starts; while it is on its way, the stream reports row 2.
+      const recovery = store.beginRead();
+      store.applyProposals([storedRow('ladder-row-2', 'confirmed')], store.beginRead());
+
+      store.applyProposals([
+        storedRow('ladder-row-1', 'confirmed'),
+        storedRow('ladder-row-2'),
+        storedRow('ladder-row-3'),
+      ], recovery);
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'pending']);
+    });
+  });
+
+  describe('a ladder that no confirm-all touched', () => {
+    it('records a status change of a shown ladder that was never confirmed here', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      expect(store.get('ladder-1')).toEqual({ rows: ladderRows(), statusUnknown: false, inFlight: false });
+
+      store.applyProposals([storedRow('ladder-row-2', 'confirmed')], store.beginRead());
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'confirmed', 'pending']);
+      expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+      expect(store.get('ladder-1')?.inFlight).toBe(false);
+    });
+
+    it('applies a status change that arrived before the ladder was shown', () => {
+      const store = createLadderStatusStore();
+      store.applyProposals([storedRow('ladder-row-3', 'confirmed')], store.beginRead());
+      expect(store.get('ladder-1')).toBeUndefined();
+
+      store.track('ladder-1', ladderRows());
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'confirmed']);
+    });
+
+    it('does not let an older read undo a newer status of a ladder tracked later', () => {
+      const store = createLadderStatusStore();
+      const olderRead = store.beginRead();
+      store.applyProposals([storedRow('ladder-row-1', 'confirmed')], store.beginRead());
+      store.applyProposals([storedRow('ladder-row-1')], olderRead);
+
+      store.track('ladder-1', ladderRows());
+      expect(store.get('ladder-1')?.rows[0].status).toBe('confirmed');
+
+      store.applyProposals(allPendingRows(), olderRead);
+      expect(store.get('ladder-1')?.rows[0].status).toBe('confirmed');
+    });
+
+    it('keeps a final row of the artifact when an earlier read saw it pending', () => {
+      const store = createLadderStatusStore();
+      store.applyProposals(allPendingRows(), store.beginRead());
+
+      store.track('ladder-1', confirmedRows());
+
+      expect(store.get('ladder-1')?.rows).toEqual(confirmedRows());
+    });
+
+    it('keeps a final row of the artifact when a read that started before the card arrives after it', () => {
+      const store = createLadderStatusStore();
+      const earlierRead = store.beginRead();
+      const rows = ladderRows().map((row, index) => (index === 0 ? { ...row, status: 'confirmed' as const } : row));
+
+      store.track('ladder-1', rows);
+      store.applyProposals(allPendingRows(), earlierRead);
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    });
+
+    it('still applies a read that started after the card showed the ladder', () => {
+      const store = createLadderStatusStore();
+      const rows = ladderRows().map((row, index) => (index === 0 ? { ...row, status: 'confirmed' as const } : row));
+      store.track('ladder-1', rows);
+
+      store.applyProposals(
+        [storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2', 'confirmed'), storedRow('ladder-row-3')],
+        store.beginRead(),
+      );
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'pending']);
+    });
+
+    it('keeps what it knows when a card shows the ladder again', () => {
+      const store = createLadderStatusStore();
+      recordConfirm(store, { rows: confirmedRows(), statusUnknown: false });
+
+      store.track('ladder-1', ladderRows());
+
+      expect(store.get('ladder-1')?.rows).toEqual(confirmedRows());
+    });
+
+    it('notifies the cards that show a tracked ladder', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      let notified = 0;
+      store.subscribe(() => {
+        notified += 1;
+      });
+
+      store.applyProposals([storedRow('ladder-row-1', 'confirmed')], store.beginRead());
+
+      expect(notified).toBe(1);
     });
   });
 
@@ -221,5 +367,15 @@ describe('ladder status store', () => {
     expect(deskLadderStatus.get('ladder-2')).toBeUndefined();
     claim?.finish({ rows: ladderRows(), statusUnknown: false });
     expect(deskLadderStatus.get('ladder-2')).toBeUndefined();
+  });
+
+  it('forgets the status changes of ladders it has not shown on sign-out', () => {
+    deskLadderStatus.applyProposals([storedRow('ladder-row-1', 'confirmed')], deskLadderStatus.beginRead());
+
+    window.dispatchEvent(new CustomEvent('verdaxis:auth-logout'));
+    deskLadderStatus.track('ladder-1', ladderRows());
+
+    expect(deskLadderStatus.get('ladder-1')?.rows[0].status).toBe('pending');
+    deskLadderStatus.clear();
   });
 });

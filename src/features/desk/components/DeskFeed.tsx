@@ -84,9 +84,15 @@ const FeedEvent: React.FC<{ event: DeskEvent }> = ({ event }) => {
     case 'proactive_card':
       return <ProactiveCard event={event} />;
     case 'system_event':
-      return event.content.text
-        ? <p className="text-center text-xs text-slate-500 dark:text-slate-400">{event.content.text}</p>
-        : null;
+      // A receipt of an order that a mandate placed arrives as a system event with its artifact.
+      return (
+        <div className="flex flex-col items-center">
+          {event.content.text && (
+            <p className="text-center text-xs text-slate-500 dark:text-slate-400">{event.content.text}</p>
+          )}
+          <ArtifactList event={event} />
+        </div>
+      );
     default:
       return null;
   }
@@ -102,20 +108,43 @@ export function unsavedArtifacts(events: DeskEvent[], live: DeskArtifact[]): Des
   return live.filter((artifact) => !saved.has(artifact.artifact_id));
 }
 
+/** True when a deep link names this event, or one of its artifacts. */
+export const matchesDeepLink = (event: DeskEvent, linkedId: string | null): boolean => (
+  linkedId !== null
+  && (event.id === linkedId || event.artifacts.some((artifact) => artifact.artifact_id === linkedId))
+);
+
+// Existing utilities only: a new Tailwind class adds bytes to the global CSS that every page loads.
+const HIGHLIGHT_CLASS = 'rounded-2xl ring-2 ring-emerald-500';
+
 interface DeskFeedProps {
   events: DeskEvent[];
   sending: boolean;
   /** Artifacts that a voice session sent before the thread saved them. */
   liveArtifacts?: DeskArtifact[];
+  /**
+   * The event or artifact ID of a deep link, such as `/m/desk?event=<id>` from
+   * a push notification. The feed scrolls to it once and highlights it.
+   */
+  linkedId?: string | null;
 }
 
 /** The thread in time order: the user's messages, the Desk's answers and its typed artifacts. */
-export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending, liveArtifacts = [] }) => {
+export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending, liveArtifacts = [], linkedId = null }) => {
   const { t } = useTranslation('desk');
   const endRef = useRef<HTMLDivElement>(null);
+  const linkedRef = useRef<HTMLDivElement>(null);
+  const linkHandled = useRef(false);
   const live = useMemo(() => unsavedArtifacts(events, liveArtifacts), [events, liveArtifacts]);
 
+  // The linked event wins the first scroll after it appears; after that, new
+  // messages scroll the feed to its end as usual.
   useEffect(() => {
+    if (!linkHandled.current && linkedRef.current) {
+      linkHandled.current = true;
+      linkedRef.current.scrollIntoView?.({ block: 'center' });
+      return;
+    }
     endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [events.length, live.length, sending]);
 
@@ -131,7 +160,20 @@ export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending, liveArtifac
 
   return (
     <div role="log" aria-live="polite" aria-label={t('feed.label')} className="flex flex-col gap-3 p-3">
-      {events.map((event) => <FeedEvent key={event.id} event={event} />)}
+      {events.map((event) => {
+        const linked = matchesDeepLink(event, linkedId);
+        return (
+          <div
+            key={event.id}
+            ref={linked ? linkedRef : undefined}
+            data-desk-event-id={event.id}
+            data-linked={linked ? 'true' : undefined}
+            className={linked ? HIGHLIGHT_CLASS : undefined}
+          >
+            <FeedEvent event={event} />
+          </div>
+        );
+      })}
       {live.length > 0 && (
         <div data-testid="desk-live-artifacts" className="flex flex-col items-start gap-2">
           <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { Info, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DiscardProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
+import { useLiveProposal, useWatchedProposal } from '../../hooks/useDeskLive';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -21,20 +22,65 @@ interface ProposalState {
   orderId: string | null;
 }
 
+/**
+ * True when the market takes a real order now. An empty book still takes one
+ * (it rests); a demo-only market does not. An older server sends only
+ * `executable_market`, which then decides.
+ */
+export const proposalAcceptsOrders = (artifact: OrderProposalArtifact): boolean => (
+  artifact.accepts_orders ?? artifact.executable_market
+);
+
+/** True when the order will rest on the book because nothing can trade against it now. */
+export const proposalRestsOnBook = (artifact: OrderProposalArtifact): boolean => (
+  proposalAcceptsOrders(artifact) && !artifact.executable_market
+);
+
+const RestingOrderNote: React.FC = () => {
+  const { t } = useTranslation('desk');
+  return (
+    <p
+      data-testid="proposal-resting-note"
+      className="mt-2 flex items-start gap-1.5 rounded-md bg-slate-100 px-2 py-1.5 text-xs text-slate-700
+        dark:bg-slate-800 dark:text-slate-200"
+    >
+      <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>
+        <span className="font-semibold">{t('proposal.restingBadge')}</span>
+        {' '}
+        {t('proposal.restingNote')}
+      </span>
+    </p>
+  );
+};
+
 /** A single draft order. Nothing is placed until the user confirms it in the dialog. */
 export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = ({ artifact }) => {
   const { t, i18n } = useTranslation('desk');
   const { confirmProposal, discardProposal } = useDeskActions();
-  const [state, setState] = useState<ProposalState>({
+  const [localState, setState] = useState<ProposalState>({
     status: artifact.status,
     orderId: artifact.order_id ?? null,
   });
+  // A status change that the live feed reported, for example a confirm on
+  // another device. A change made on this card is newer, so it wins.
+  const liveProposal = useLiveProposal(artifact.proposal_id);
+  const state: ProposalState = localState.status === 'pending' && liveProposal
+    ? { status: liveProposal.status, orderId: liveProposal.order_id ?? null }
+    : localState;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   const product = formatMarketProduct(artifact.market_product);
   const isPending = state.status === 'pending';
+  // A proposal that settled elsewhere while the dialog was open, for example a
+  // confirm on another device, cannot be placed again, so the dialog closes.
+  const showDialog = dialogOpen && isPending;
+  // While the card shows the proposal as pending, a read after a gap finds it also when it is old.
+  useWatchedProposal(artifact.proposal_id, isPending);
+  const acceptsOrders = proposalAcceptsOrders(artifact);
+  const restsOnBook = proposalRestsOnBook(artifact);
   const limitPrice = artifact.limit_price_usd
     ? t('proposal.perMt', { price: formatUsdDecimal(artifact.limit_price_usd) })
     : t('proposal.marketPrice');
@@ -97,7 +143,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
           {t('proposal.orderId', { id: state.orderId })}
         </p>
       )}
-      {isPending && !artifact.executable_market && (
+      {isPending && restsOnBook && <RestingOrderNote />}
+      {isPending && !acceptsOrders && (
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t('proposal.notExecutable')}</p>
       )}
       {isPending && (
@@ -113,7 +160,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={busy || !artifact.executable_market}
+            disabled={busy || !acceptsOrders}
             onClick={() => {
               setErrorKey(null);
               setDialogOpen(true);
@@ -123,8 +170,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
           </button>
         </div>
       )}
-      {!dialogOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
-      {dialogOpen && (
+      {!showDialog && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {showDialog && (
         <ConfirmDialog
           title={t('proposal.confirmTitle')}
           description={t('proposal.confirmDescription')}
@@ -138,6 +185,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
             {title}
           </p>
           <TermList terms={terms} />
+          {restsOnBook && <RestingOrderNote />}
           <ErrorText message={errorKey ? t(errorKey) : null} />
         </ConfirmDialog>
       )}
