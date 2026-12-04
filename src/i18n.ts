@@ -54,6 +54,7 @@ i18n.on('languageChanged', applyDocumentLanguage);
 const lazyNamespaces: Record<string, Record<string, () => Promise<any>>> = {
   en: {
     agent: () => import('./locales/en/agent.json'),
+    desk: () => import('./locales/en/desk.json'),
     public: () => import('./locales/en/public.json'),
     auth: () => import('./locales/en/auth.json'),
     trading: () => import('./locales/en/trading.json'),
@@ -68,6 +69,7 @@ const lazyNamespaces: Record<string, Record<string, () => Promise<any>>> = {
   },
   zh: {
     agent: () => import('./locales/zh/agent.json'),
+    desk: () => import('./locales/zh/desk.json'),
     public: () => import('./locales/zh/public.json'),
     auth: () => import('./locales/zh/auth.json'),
     trading: () => import('./locales/zh/trading.json'),

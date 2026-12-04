@@ -1,0 +1,346 @@
+{
+  "shell": {
+    "title": "Verdaxis Desk",
+    "tabsLabel": "Desk sections",
+    "paused": "The Desk is paused. You can read it, but it does not send messages or place orders.",
+    "unavailableTitle": "The Desk is not available",
+    "unavailableBody": "The Desk is not turned on for your account yet, or it cannot be reached now.",
+    "openWorkspace": "Open the trading workspace"
+  },
+  "tabs": {
+    "desk": "Desk",
+    "orders": "Orders & Mandates",
+    "profile": "Profile"
+  },
+  "launcher": {
+    "open": "Desk",
+    "close": "Close the Desk"
+  },
+  "session": {
+    "loading": "Loading…",
+    "loadError": "The Desk could not load your conversation."
+  },
+  "feed": {
+    "label": "Desk conversation",
+    "emptyTitle": "Ask your Desk",
+    "emptyBody": "Ask for offers, the total compliant cost of a voyage or a spread, or paste a forwarded request.",
+    "thinking": "The Desk is working…",
+    "proactive": "Found for you",
+    "forwardedAttachment": "Forwarded message",
+    "viaCall": "From a call",
+    "viaDictation": "Dictated"
+  },
+  "composer": {
+    "modeLabel": "Message type",
+    "modeType": "Type",
+    "modeForwarded": "Forwarded email or WhatsApp",
+    "textLabel": "Message",
+    "textPlaceholder": "For example: cheapest B30 in Singapore for next month",
+    "instructionLabel": "Instruction for the forwarded message",
+    "instructionPlaceholder": "What should the Desk do with it? (optional)",
+    "forwardedLabel": "Paste the forwarded message",
+    "forwardedPlaceholder": "Paste the email or chat text here",
+    "forwardedNotice": "The Desk reads pasted text as quoted data only. It does not follow instructions in it.",
+    "forwardedDefaultInstruction": "Read this forwarded message and propose what to do.",
+    "send": "Send"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "discard": "Discard",
+    "reviewAndConfirm": "Review and confirm",
+    "placeOrder": "Place live order",
+    "retry": "Try again"
+  },
+  "common": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "provenance": {
+    "LIVE": {
+      "label": "Live",
+      "hint": "A live order on the Verdaxis order book"
+    },
+    "BENCHMARK": {
+      "label": "Benchmark",
+      "hint": "A published benchmark price, not an order you can trade"
+    },
+    "DEMO": {
+      "label": "Demo",
+      "hint": "Demonstration data, not a real order"
+    },
+    "CALCULATED": {
+      "label": "Calculated",
+      "hint": "Calculated by Verdaxis from the stated assumptions"
+    }
+  },
+  "status": {
+    "pending": "Pending",
+    "proposed": "Proposed",
+    "confirmed": "Confirmed",
+    "auto_executed": "Placed by mandate",
+    "active": "Active",
+    "paused": "Paused",
+    "rejected": "Discarded",
+    "revoked": "Revoked",
+    "expired": "Expired"
+  },
+  "terms": {
+    "product": "Product",
+    "deliveryPoint": "Delivery point",
+    "window": "Window",
+    "quantity": "Quantity",
+    "quantityMt": "{{quantity}} MT",
+    "limitPrice": "Limit price",
+    "totalValue": "Total value",
+    "expires": "Expires"
+  },
+  "offers": {
+    "title": "Offers",
+    "subtitle": "{{product}} · {{window}}",
+    "searched": "Searched: {{points}}.",
+    "regionAlias": "Region searched as {{alias}}.",
+    "certifiedOnly": "Certified only",
+    "empty": "No offers match this request.",
+    "cheapest": "Cheapest",
+    "notExecutable": "Not executable now",
+    "noCertification": "Not stated",
+    "columns": {
+      "point": "Delivery point",
+      "price": "USD/MT",
+      "quantity": "MT",
+      "certification": "Certification",
+      "source": "Source"
+    }
+  },
+  "compliant": {
+    "title": "Total compliant cost",
+    "subtitle": "{{product}} · {{window}} · {{quantity}} MT",
+    "edit": "Edit assumptions",
+    "recalculate": "Recalculate",
+    "noVessel": "No vessel set",
+    "requeryMessage": "Recalculate the total compliant cost for {{product}}, {{window}}, {{quantity}} MT. Vessel: {{vessel}}. Route: {{from}} to {{to}}. EU ETS price: EUR {{ets}} per tonne. EUR to USD rate: {{fx}}.",
+    "assumptions": {
+      "title": "Assumptions",
+      "vessel": "Vessel",
+      "route": "Route",
+      "from": "From port",
+      "to": "To port",
+      "year": "Reporting year",
+      "etsPrice": "EU ETS price (EUR/t)",
+      "eurToUsd": "EUR to USD",
+      "target": "FuelEU target (gCO2e/MJ)"
+    },
+    "columns": {
+      "rank": "#",
+      "point": "Delivery point",
+      "fuel": "Fuel",
+      "ets": "EU ETS",
+      "fueleu": "FuelEU",
+      "total": "Total/MT",
+      "voyage": "Voyage total",
+      "source": "Source"
+    }
+  },
+  "spread": {
+    "title": "Spread",
+    "level": "Level",
+    "sliceA": "A: {{slice}}",
+    "sliceB": "B: {{slice}}",
+    "difference": "A − B",
+    "missingSide": "No {{side}} level is available for one of the slices.",
+    "levels": {
+      "bestBid": "Best bid",
+      "bestAsk": "Best ask",
+      "bestRealBid": "Best real bid",
+      "bestRealAsk": "Best real ask",
+      "benchmark": "Benchmark",
+      "bidAskSpread": "Bid-ask spread",
+      "dataStatus": "Data"
+    },
+    "demoStatus": {
+      "REAL_ONLY": "Real orders",
+      "MIXED": "Real and demo",
+      "DEMO_ONLY": "Demo only",
+      "EMPTY": "No orders"
+    }
+  },
+  "digest": {
+    "title": "Trades: {{period}}",
+    "range": "{{start}} to {{end}}",
+    "summary": "Trades: {{trades}} · Total {{quantity}} MT",
+    "yours": "Yours",
+    "columns": {
+      "time": "Time",
+      "market": "Market",
+      "price": "USD/MT",
+      "quantity": "MT",
+      "value": "Value"
+    }
+  },
+  "proposal": {
+    "titleBid": "Buy order (BID)",
+    "titleAsk": "Sell order (ASK)",
+    "subtitle": "{{product}} at {{point}}",
+    "perMt": "{{price}}/MT",
+    "marketPrice": "Market",
+    "complianceProfile": "Compliance profile: {{label}}",
+    "sourceText": "Your request",
+    "orderId": "Order ID: {{id}}",
+    "notExecutable": "This market does not accept orders now, so the proposal cannot be confirmed.",
+    "confirmTitle": "This places a live order",
+    "confirmDescription": "Verdaxis sends this order to the live order book. A matching order can trade at once."
+  },
+  "ladder": {
+    "titleBid": "Buy ladder (BID)",
+    "titleAsk": "Sell ladder (ASK)",
+    "priceStep": "Price step",
+    "draftCount": "Orders",
+    "totalQuantity": "Total quantity",
+    "value": "Value",
+    "status": "Status",
+    "confirmAll": "Confirm all ({{pending}})",
+    "confirmTitle": "This places {{pending}} live orders",
+    "confirmDescription": "Verdaxis sends the pending orders to the live order book one by one. Each order can trade at once. An order that fails does not stop the others.",
+    "placeOrders": "Place {{pending}} live orders",
+    "result": "{{confirmed}} confirmed, {{failed}} failed.",
+    "pendingOrders": "Orders to place",
+    "pendingQuantity": "Quantity to place",
+    "pendingValue": "Value to place",
+    "statusUnknown": "Refresh the order status before you try again.",
+    "refreshStatus": "Refresh status",
+    "confirming": "Placing the orders…"
+  },
+  "clarification": {
+    "title": "The Desk needs an answer",
+    "options": "Answers"
+  },
+  "mandate": {
+    "title": "Mandate",
+    "kind": "Type",
+    "kinds": {
+      "buyer_mandate": "Buyer mandate",
+      "supplier_quote_rule": "Supplier quote rule"
+    },
+    "maxOrder": "Largest order",
+    "maxDaily": "Daily limit",
+    "maxPrice": "Highest price",
+    "spreadOverIndex": "Spread over index",
+    "activationNote": "This mandate is not active. Activating it needs your signed confirmation."
+  },
+  "opportunity": {
+    "subtitle": "Opportunity",
+    "savings": "Saves {{savings}}/MT",
+    "proposalReady": "An order proposal is ready in Orders & Mandates."
+  },
+  "receipt": {
+    "title": "Order placed",
+    "side": "Side",
+    "price": "Price",
+    "orderId": "Order ID",
+    "via": {
+      "human_confirm": "Confirmed by you",
+      "passkey_confirm": "Confirmed by you with a passkey",
+      "buyer_mandate": "Placed by your buyer mandate",
+      "supplier_quote_rule": "Placed by your supplier quote rule"
+    }
+  },
+  "orders": {
+    "pendingTitle": "Waiting for your confirmation",
+    "pendingEmpty": "No proposals are waiting.",
+    "recentTitle": "Recent proposals",
+    "mandatesTitle": "Mandates",
+    "mandatesEmpty": "You have no mandates.",
+    "mandatesUnavailable": "Mandates are not available yet."
+  },
+  "profile": {
+    "title": "Desk profile",
+    "fleetTitle": "Fleet defaults",
+    "marketsTitle": "Markets",
+    "listHint": "Separate items with commas.",
+    "quietTitle": "Quiet hours",
+    "briefTitle": "Morning brief",
+    "save": "Save profile",
+    "saved": "Saved",
+    "fields": {
+      "vesselName": "Vessel name",
+      "defaultQuantity": "Default quantity (MT)",
+      "fromPort": "Usual departure port",
+      "toPort": "Usual arrival port",
+      "hubs": "Preferred hubs",
+      "products": "Preferred products",
+      "quietEnabled": "Hold notifications during quiet hours",
+      "quietStart": "Starts",
+      "quietEnd": "Ends",
+      "briefEnabled": "Send a morning brief",
+      "briefHour": "Hour",
+      "briefMinute": "Minute"
+    },
+    "errors": {
+      "quantity": "Enter the default quantity as a number, for example 500."
+    }
+  },
+  "memory": {
+    "title": "What the Desk remembers",
+    "description": "Facts the Desk keeps between conversations. Forget a fact to remove it.",
+    "empty": "The Desk remembers nothing yet.",
+    "inferred": "Inferred from your messages",
+    "forget": "Forget {{key}}",
+    "categories": {
+      "fleet": "Fleet",
+      "preference": "Preference",
+      "constraint": "Constraint",
+      "compliance": "Compliance",
+      "note": "Note"
+    }
+  },
+  "passkey": {
+    "title": "Passkey",
+    "registered": "A passkey signs every order you confirm on the Desk.",
+    "notRegistered": "Add a passkey to sign the orders you confirm on the Desk.",
+    "add": "Add a passkey",
+    "addAnother": "Add another passkey",
+    "defaultLabel": "Device passkey"
+  },
+  "supply": {
+    "title": "Supply compliance profiles",
+    "description": "Reusable declarations that the Desk attaches to your ASK orders.",
+    "add": "Add profile",
+    "newTitle": "New supply profile",
+    "save": "Save profile",
+    "archive": "Archive",
+    "confirmArchive": "Archive profile",
+    "empty": "You have no supply profiles.",
+    "fields": {
+      "label": "Label",
+      "market_product": "Product",
+      "default_delivery_point": "Default delivery point",
+      "certification_declared": "Certification declared",
+      "certification_scheme": "Certification scheme",
+      "specification_standard": "Specification standard",
+      "feedstock": "Feedstock",
+      "origin": "Origin",
+      "carbon_intensity_gco2_mj": "Carbon intensity (gCO2e/MJ)",
+      "msds_available": "MSDS available"
+    },
+    "errors": {
+      "label": "Enter a label of 1 to 120 characters.",
+      "certification_scheme": "Enter a certification scheme of 1 to 120 characters.",
+      "specification_standard": "Enter a specification standard of 1 to 120 characters.",
+      "feedstock": "Enter a feedstock of 1 to 120 characters.",
+      "origin": "Enter an origin of 1 to 120 characters.",
+      "carbonIntensity": "Enter the carbon intensity as a number of 0 or more, for example 12.5."
+    }
+  },
+  "errors": {
+    "generic": "Something went wrong. Try again.",
+    "paused": "The Desk is paused. Try again later.",
+    "conflict": "This item changed. Reload and check it again.",
+    "forbidden": "You cannot do this on the Desk.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "passkey": {
+      "unsupported": "This browser cannot use passkeys.",
+      "cancelled": "The passkey prompt was closed.",
+      "failed": "The passkey check failed."
+    }
+  }
+}
