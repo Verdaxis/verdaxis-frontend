@@ -32,7 +32,7 @@ describe('ladder status store', () => {
       storedRow('ladder-row-1', 'confirmed'),
       storedRow('ladder-row-2'),
       storedRow('ladder-row-3', 'confirmed'),
-    ], store.currentSeq());
+    ], store.beginRead());
 
     const status = store.get('ladder-1');
     expect(status?.statusUnknown).toBe(false);
@@ -44,7 +44,7 @@ describe('ladder status store', () => {
     recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
     const unknown = store.get('ladder-1');
 
-    store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], store.currentSeq());
+    store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], store.beginRead());
 
     expect(store.get('ladder-1')).toBe(unknown);
   });
@@ -52,7 +52,7 @@ describe('ladder status store', () => {
   it('does not add a ladder that no card has recorded', () => {
     const store = createLadderStatusStore();
 
-    store.applyProposals([storedRow('ladder-row-1')], store.currentSeq());
+    store.applyProposals([storedRow('ladder-row-1')], store.beginRead());
 
     expect(store.get('ladder-1')).toBeUndefined();
   });
@@ -98,7 +98,7 @@ describe('ladder status store', () => {
 
     store.applyProposals(
       [storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2'), storedRow('ladder-row-3')],
-      store.currentSeq(),
+      store.beginRead(),
     );
 
     expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'pending']);
@@ -108,11 +108,11 @@ describe('ladder status store', () => {
   it('does not put confirmed rows back to pending from a list that started before the confirm-all', () => {
     const store = createLadderStatusStore();
     // The list request starts; then a confirm-all places every row.
-    const snapshotSeq = store.currentSeq();
+    const read = store.beginRead();
     recordConfirm(store, { rows: confirmedRows(), statusUnknown: false });
 
     // The older list arrives last, with the rows still pending.
-    store.applyProposals(allPendingRows(), snapshotSeq);
+    store.applyProposals(allPendingRows(), read);
 
     expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'confirmed']);
   });
@@ -120,31 +120,65 @@ describe('ladder status store', () => {
   it('does not clear a needed refresh from a list that started before the status became unknown', () => {
     const store = createLadderStatusStore();
     recordConfirm(store, { rows: ladderRows(), statusUnknown: false });
-    const snapshotSeq = store.currentSeq();
+    const read = store.beginRead();
     // A second confirm-all fails after it was sent, and its status cannot be read.
     recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
 
-    store.applyProposals(allPendingRows(), snapshotSeq);
+    store.applyProposals(allPendingRows(), read);
     expect(store.get('ladder-1')?.statusUnknown).toBe(true);
 
     // A list that starts after the failure settles the status.
-    store.applyProposals(allPendingRows(), store.currentSeq());
+    store.applyProposals(allPendingRows(), store.beginRead());
     expect(store.get('ladder-1')?.statusUnknown).toBe(false);
   });
 
   it('does not let an older list overwrite a newer one', () => {
     const store = createLadderStatusStore();
     recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
-    const olderSeq = store.currentSeq();
-    const newerSeq = store.currentSeq();
+    const olderRead = store.beginRead();
+    const newerRead = store.beginRead();
 
     store.applyProposals(
       [storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2'), storedRow('ladder-row-3')],
-      newerSeq,
+      newerRead,
     );
-    store.applyProposals(allPendingRows(), olderSeq);
+    store.applyProposals(allPendingRows(), olderRead);
 
     expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+  });
+
+  describe('two lists that start without a local change between them', () => {
+    const partlyConfirmedRows = () => [
+      storedRow('ladder-row-1', 'confirmed'),
+      storedRow('ladder-row-2'),
+      storedRow('ladder-row-3'),
+    ];
+
+    it('applies the newer list when it arrives after the older one', () => {
+      const store = createLadderStatusStore();
+      recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+      const olderRead = store.beginRead();
+      const newerRead = store.beginRead();
+
+      store.applyProposals(allPendingRows(), olderRead);
+      store.applyProposals(partlyConfirmedRows(), newerRead);
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+      expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+    });
+
+    it('ignores the older list when it arrives after the newer one', () => {
+      const store = createLadderStatusStore();
+      recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+      const olderRead = store.beginRead();
+      const newerRead = store.beginRead();
+
+      store.applyProposals(partlyConfirmedRows(), newerRead);
+      store.applyProposals(allPendingRows(), olderRead);
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+      expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+    });
   });
 
   it.each(['verdaxis:auth-logout', AUTH_IDENTITY_CHANGED_EVENT])('forgets every ladder on %s', (event) => {

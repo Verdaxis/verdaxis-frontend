@@ -97,11 +97,12 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
   const loadProposals = useCallback(async () => {
     // The stored proposals also settle the status of a ladder that the Desk
     // thread shows, for example one whose confirm-all outcome is unknown. The
-    // number is read before the request starts, so the store ignores this
-    // list for a ladder that changed while the list was on its way.
-    const snapshotSeq = deskLadderStatus.currentSeq();
+    // read starts immediately before the request, so the store ignores this
+    // list for a ladder that changed, or got a newer list, while this list
+    // was on its way.
+    const read = deskLadderStatus.beginRead();
     const proposals = await api.proposals.list();
-    deskLadderStatus.applyProposals(proposals, snapshotSeq);
+    deskLadderStatus.applyProposals(proposals, read);
     return proposals;
   }, [api]);
   const proposals = useDeskResource(loadProposals);

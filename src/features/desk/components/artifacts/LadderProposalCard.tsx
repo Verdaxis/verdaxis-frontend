@@ -144,11 +144,12 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
   const retryRefresh = async () => {
     setBusy(true);
     setErrorKey(null);
-    // Read before the request starts: the store ignores the response if the
-    // ladder changed while it was on its way.
-    const snapshotSeq = ladderStatus.currentSeq();
+    // Start the read immediately before the request: the store ignores the
+    // response if the ladder changed, or got a newer list, while it was on
+    // its way.
+    const read = ladderStatus.beginRead();
     const proposals = await readStoredProposals();
-    if (proposals) ladderStatus.applyProposals(proposals, snapshotSeq);
+    if (proposals) ladderStatus.applyProposals(proposals, read);
     setBusy(false);
   };
 

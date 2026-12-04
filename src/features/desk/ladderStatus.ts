@@ -42,6 +42,18 @@ export interface LadderConfirmClaim {
   release: () => void;
 }
 
+/**
+ * Taken by `beginRead` immediately before a request for proposals starts.
+ * It lets `applyProposals` find out what happened while the request was on
+ * its way.
+ */
+export interface LadderRead {
+  /** Orders the reads: a later read has a larger number. */
+  readSeq: number;
+  /** The number of the latest local change when the read started. */
+  localMutationSeq: number;
+}
+
 export interface LadderStatusStore {
   get: (ladderGroupId: string) => LadderStatus | undefined;
   /**
@@ -51,16 +63,17 @@ export interface LadderStatusStore {
    */
   beginConfirm: (ladderGroupId: string, rows: LadderProposalRow[]) => LadderConfirmClaim | null;
   /**
-   * The number of the latest change. Read it immediately before a request for
-   * proposals starts, and give it to `applyProposals` with the response.
+   * Starts a read of the proposals. Call it immediately before the request
+   * starts, and give the result to `applyProposals` with the response.
    */
-  currentSeq: () => number;
+  beginRead: () => LadderRead;
   /**
    * Applies fetched proposals to the ladders that the store holds. A ladder
-   * that changed after `snapshotSeq`, or whose confirm-all is running, stays
-   * as it is: the proposals are older than what the store knows.
+   * stays as it is when its confirm-all is running, when it changed locally
+   * after the read started, or when it shows a read that started later: in
+   * each case the proposals are older than what the store knows.
    */
-  applyProposals: (proposals: DeskProposal[], snapshotSeq: number) => void;
+  applyProposals: (proposals: DeskProposal[], read: LadderRead) => void;
   subscribe: (listener: () => void) => () => void;
   clear: () => void;
 }
@@ -89,8 +102,10 @@ export function applyStoredStatus(rows: LadderProposalRow[], proposals: DeskProp
 
 interface LadderEntry {
   status: LadderStatus;
-  /** The `currentSeq` value of the last change to this ladder. */
-  lastChangeSeq: number;
+  /** The local change number of the last confirm-all start or end of this ladder. */
+  lastLocalMutationSeq: number;
+  /** The read number of the last read applied to this ladder, or 0 when none was. */
+  lastAppliedReadSeq: number;
   /** Identifies the running confirm-all, or null when none runs. */
   confirmToken: symbol | null;
 }
@@ -98,25 +113,42 @@ interface LadderEntry {
 export function createLadderStatusStore(): LadderStatusStore {
   const entries = new Map<string, LadderEntry>();
   const listeners = new Set<() => void>();
-  // Increases with each change, so a response can tell whether a ladder
-  // changed after its request started.
-  let seq = 0;
+  // Two separate counters. A local change, such as the start or end of a
+  // confirm-all, increases `localMutationSeq`, so a response can tell whether
+  // a ladder changed after its request started. Each read increases
+  // `nextReadSeq`, so of two reads that started without a local change between
+  // them, the later one wins. Applying a read is not a local change: it must
+  // not make a later read look older than the ladder.
+  let localMutationSeq = 0;
+  let nextReadSeq = 0;
   const notify = () => {
     for (const listener of listeners) listener();
   };
 
-  /** Writes a ladder and records the change. A new status object lets React see it. */
-  const write = (ladderGroupId: string, status: LadderStatus, confirmToken: symbol | null) => {
-    seq += 1;
-    entries.set(ladderGroupId, { status, lastChangeSeq: seq, confirmToken });
+  /** Writes a local change to a ladder. A new status object lets React see it. */
+  const writeLocal = (ladderGroupId: string, status: LadderStatus, confirmToken: symbol | null) => {
+    localMutationSeq += 1;
+    entries.set(ladderGroupId, {
+      status,
+      lastLocalMutationSeq: localMutationSeq,
+      lastAppliedReadSeq: entries.get(ladderGroupId)?.lastAppliedReadSeq ?? 0,
+      confirmToken,
+    });
   };
+
+  /** True when the read is older than what the store knows about the ladder. */
+  const isStale = (entry: LadderEntry, read: LadderRead) => (
+    entry.confirmToken !== null
+    || entry.lastLocalMutationSeq > read.localMutationSeq
+    || entry.lastAppliedReadSeq > read.readSeq
+  );
 
   /** Ends the confirm-all that `token` identifies, unless the store forgot it. */
   const endConfirm = (ladderGroupId: string, token: symbol, outcome?: LadderOutcome) => {
     const entry = entries.get(ladderGroupId);
     if (entry?.confirmToken !== token) return;
     const { rows, statusUnknown } = outcome ?? entry.status;
-    write(ladderGroupId, { rows, statusUnknown, inFlight: false }, null);
+    writeLocal(ladderGroupId, { rows, statusUnknown, inFlight: false }, null);
     notify();
   };
 
@@ -127,22 +159,30 @@ export function createLadderStatusStore(): LadderStatusStore {
       if (entry?.confirmToken) return null;
       const token = Symbol(ladderGroupId);
       const known = entry?.status ?? { rows, statusUnknown: false };
-      write(ladderGroupId, { ...known, inFlight: true }, token);
+      writeLocal(ladderGroupId, { ...known, inFlight: true }, token);
       notify();
       return {
         finish: (outcome) => endConfirm(ladderGroupId, token, outcome),
         release: () => endConfirm(ladderGroupId, token),
       };
     },
-    currentSeq: () => seq,
-    applyProposals: (proposals, snapshotSeq) => {
+    beginRead: () => {
+      nextReadSeq += 1;
+      return { readSeq: nextReadSeq, localMutationSeq };
+    },
+    applyProposals: (proposals, read) => {
       let changed = false;
       for (const [ladderGroupId, entry] of entries) {
-        if (entry.confirmToken || entry.lastChangeSeq > snapshotSeq) continue;
+        if (isStale(entry, read)) continue;
         const refreshedRows = applyStoredStatus(entry.status.rows, proposals);
         // A partial list leaves the ladder as it is: a missing row's status is unknown.
         if (!refreshedRows) continue;
-        write(ladderGroupId, { rows: refreshedRows, statusUnknown: false, inFlight: false }, null);
+        entries.set(ladderGroupId, {
+          status: { rows: refreshedRows, statusUnknown: false, inFlight: false },
+          lastLocalMutationSeq: entry.lastLocalMutationSeq,
+          lastAppliedReadSeq: read.readSeq,
+          confirmToken: null,
+        });
         changed = true;
       }
       if (changed) notify();

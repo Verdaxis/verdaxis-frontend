@@ -17,7 +17,12 @@ export interface DeskActions {
   confirmProposal: (proposalId: string) => Promise<ConfirmProposalResult>;
   discardProposal: (proposalId: string) => Promise<DiscardProposalResult>;
   confirmLadder: (ladderGroupId: string) => Promise<LadderConfirmResult>;
-  /** Reads the stored proposals of a ladder, for their current status. */
+  /**
+   * Reads the stored proposals of a ladder, for their current status. Its
+   * request starts synchronously, so a caller that gives the response to
+   * `ladderStatus.applyProposals` calls `ladderStatus.beginRead()` immediately
+   * before it.
+   */
   refreshLadder: (ladderGroupId: string) => Promise<DeskProposal[]>;
   /** The last known status of each ladder; it outlives the cards that show it. */
   ladderStatus: LadderStatusStore;
