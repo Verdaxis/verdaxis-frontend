@@ -39,12 +39,22 @@ describe('ladder status store', () => {
     expect(status?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'confirmed']);
   });
 
-  it('keeps the status unknown when fetched proposals miss a row', () => {
+  it('keeps the status unknown when fetched proposals miss a row, but shows the rows they include', () => {
+    const store = createLadderStatusStore();
+    recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+
+    store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], store.beginRead());
+
+    expect(store.get('ladder-1')?.statusUnknown).toBe(true);
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+  });
+
+  it('leaves a ladder as it is when fetched proposals include none of its rows', () => {
     const store = createLadderStatusStore();
     recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
     const unknown = store.get('ladder-1');
 
-    store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], store.beginRead());
+    store.applyProposals([storedRow('other-row')], store.beginRead());
 
     expect(store.get('ladder-1')).toBe(unknown);
   });
@@ -178,6 +188,26 @@ describe('ladder status store', () => {
 
       expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
       expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+    });
+
+    it('does not let an older complete list clear a needed refresh after a newer partial list', () => {
+      const store = createLadderStatusStore();
+      recordConfirm(store, { rows: ladderRows(), statusUnknown: true });
+      const olderRead = store.beginRead();
+      const newerRead = store.beginRead();
+
+      // The newer list arrives first. It shows row 1 confirmed but misses row 3.
+      store.applyProposals([storedRow('ladder-row-1', 'confirmed'), storedRow('ladder-row-2')], newerRead);
+      // The older list arrives last. It includes every row, with stale statuses.
+      store.applyProposals(allPendingRows(), olderRead);
+
+      expect(store.get('ladder-1')?.statusUnknown).toBe(true);
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+
+      // A complete list that starts after the newer one settles the status.
+      store.applyProposals(partlyConfirmedRows(), store.beginRead());
+      expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
     });
   });
 

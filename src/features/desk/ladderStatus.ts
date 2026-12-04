@@ -71,33 +71,51 @@ export interface LadderStatusStore {
    * Applies fetched proposals to the ladders that the store holds. A ladder
    * stays as it is when its confirm-all is running, when it changed locally
    * after the read started, or when it shows a read that started later: in
-   * each case the proposals are older than what the store knows.
+   * each case the proposals are older than what the store knows. Proposals
+   * that miss a row of a ladder update the rows that they include, but do not
+   * settle an unknown status.
    */
   applyProposals: (proposals: DeskProposal[], read: LadderRead) => void;
   subscribe: (listener: () => void) => () => void;
   clear: () => void;
 }
 
+/** The rows after a read, and how many of them the read included. */
+interface StoredStatusMerge {
+  rows: LadderProposalRow[];
+  includedRowCount: number;
+  missingRowCount: number;
+}
+
 /**
- * The rows with the status that the server stores now. Terms do not change
- * after a proposal is made, so only the status and the order move. Returns
- * null when the proposals do not include every row: the status of that row is
- * unknown.
+ * Copies the status that the server stores now onto each row that the
+ * proposals include. Terms do not change after a proposal is made, so only
+ * the status and the order move. A row that the proposals miss stays as it is.
  */
-export function applyStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[]): LadderProposalRow[] | null {
+function mergeStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[]): StoredStatusMerge {
   const stored = new Map(proposals.map((proposal) => [proposal.id, proposal]));
-  const refreshedRows: LadderProposalRow[] = [];
-  for (const row of rows) {
+  let includedRowCount = 0;
+  const mergedRows = rows.map((row) => {
     const proposal = stored.get(row.proposal_id);
-    if (!proposal) return null;
-    refreshedRows.push({
+    if (!proposal) return row;
+    includedRowCount += 1;
+    return {
       ...row,
       status: proposal.status,
       order_id: proposal.order_id ?? row.order_id ?? null,
       error_message: proposal.status === 'pending' ? row.error_message : null,
-    });
-  }
-  return refreshedRows;
+    };
+  });
+  return { rows: mergedRows, includedRowCount, missingRowCount: rows.length - includedRowCount };
+}
+
+/**
+ * The rows with the status that the server stores now. Returns null when the
+ * proposals do not include every row: the status of that row is unknown.
+ */
+export function applyStoredStatus(rows: LadderProposalRow[], proposals: DeskProposal[]): LadderProposalRow[] | null {
+  const merge = mergeStoredStatus(rows, proposals);
+  return merge.missingRowCount === 0 ? merge.rows : null;
 }
 
 interface LadderEntry {
@@ -174,11 +192,21 @@ export function createLadderStatusStore(): LadderStatusStore {
       let changed = false;
       for (const [ladderGroupId, entry] of entries) {
         if (isStale(entry, read)) continue;
-        const refreshedRows = applyStoredStatus(entry.status.rows, proposals);
-        // A partial list leaves the ladder as it is: a missing row's status is unknown.
-        if (!refreshedRows) continue;
+        const merge = mergeStoredStatus(entry.status.rows, proposals);
+        // A list without a row of the ladder tells nothing about it.
+        if (merge.includedRowCount === 0) continue;
+        // A list that misses a row still shows the rows that it includes, and
+        // it is newer than every read that started before it. It cannot settle
+        // an unknown status, because the status of the missing row is still
+        // unknown. Recording its read number makes the store refuse an older
+        // complete list, which would otherwise settle the status with stale rows.
+        const settlesStatus = merge.missingRowCount === 0;
         entries.set(ladderGroupId, {
-          status: { rows: refreshedRows, statusUnknown: false, inFlight: false },
+          status: {
+            rows: merge.rows,
+            statusUnknown: settlesStatus ? false : entry.status.statusUnknown,
+            inFlight: false,
+          },
           lastLocalMutationSeq: entry.lastLocalMutationSeq,
           lastAppliedReadSeq: read.readSeq,
           confirmToken: null,
