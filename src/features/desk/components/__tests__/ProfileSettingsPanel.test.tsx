@@ -105,7 +105,20 @@ const restoreBrowser = () => {
   while (restores.length > 0) restores.pop()?.();
 };
 
-function fakePushBrowser(current: PushSubscription | null = null) {
+/** A service worker that is still installing; the test moves it to `activated` by hand. */
+class FakeInstallingWorker extends EventTarget {
+  state: ServiceWorkerState = 'installing';
+
+  moveTo(state: ServiceWorkerState) {
+    this.state = state;
+    this.dispatchEvent(new Event('statechange'));
+  }
+}
+
+function fakePushBrowser(
+  current: PushSubscription | null = null,
+  { installing }: { installing?: FakeInstallingWorker } = {},
+) {
   const subscription = {
     endpoint: 'https://push.example/1',
     getKey: (name: string) => new Uint8Array(name === 'auth' ? [9, 9] : [1, 2, 3]).buffer,
@@ -115,7 +128,18 @@ function fakePushBrowser(current: PushSubscription | null = null) {
     getSubscription: vi.fn(async () => current),
     subscribe: vi.fn(async (_options: PushSubscriptionOptionsInit) => subscription),
   };
-  const registration = { pushManager };
+  const registration = {
+    pushManager,
+    installing: installing ?? null,
+    waiting: null,
+    active: installing ? null : { state: 'activated' },
+  };
+  installing?.addEventListener('statechange', () => {
+    if (installing.state === 'activated') {
+      registration.installing = null;
+      registration.active = { state: 'activated' };
+    }
+  });
   const requestPermission = vi.fn(async () => 'granted');
   setBrowser(window, 'PushManager', function PushManager() {});
   setBrowser(window, 'Notification', { permission: 'default', requestPermission });
@@ -254,6 +278,63 @@ describe('ProfileSettingsPanel', () => {
       expect(onCapabilitiesChanged).toHaveBeenCalled();
     });
 
+    it('rolls the browser subscription back and offers a retry when the server does not save it', async () => {
+      const { subscription } = fakePushBrowser();
+      const api = fakeApi();
+      api.push.subscribe.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const onCapabilitiesChanged = renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+
+      const section = await screen.findByRole('region', { name: 'Notifications' });
+      expect(await within(section).findByRole('alert')).toBeTruthy();
+      expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(readStoredSubscription()).toBeNull();
+      expect(within(section).getByText('Notifications are off for this device.')).toBeTruthy();
+      expect(within(section).queryByText('Notifications are on for this device.')).toBeNull();
+      expect(onCapabilitiesChanged).not.toHaveBeenCalled();
+
+      fireEvent.click(within(section).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(api.push.subscribe).toHaveBeenCalledTimes(2));
+      expect(await within(section).findByText('Notifications are on for this device.')).toBeTruthy();
+      expect(readStoredSubscription()).toEqual({ endpoint: 'https://push.example/1', id: 'sub-1' });
+    });
+
+    it('waits for the Desk service worker to become active before it subscribes', async () => {
+      const installing = new FakeInstallingWorker();
+      const { pushManager } = fakePushBrowser(null, { installing });
+      const api = fakeApi();
+      renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(pushManager.subscribe).not.toHaveBeenCalled();
+
+      installing.moveTo('installed');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(pushManager.subscribe).not.toHaveBeenCalled();
+
+      installing.moveTo('activated');
+      await waitFor(() => expect(pushManager.subscribe).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText('Notifications are on for this device.')).toBeTruthy();
+    });
+
+    it('subscribes nothing when the Desk service worker fails to install', async () => {
+      const installing = new FakeInstallingWorker();
+      const { pushManager } = fakePushBrowser(null, { installing });
+      const api = fakeApi();
+      renderPanel(api, { vapid_public_key: 'BCapabilityKey' });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notifications' }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      installing.moveTo('redundant');
+
+      const section = await screen.findByRole('region', { name: 'Notifications' });
+      expect(await within(section).findByRole('alert')).toBeTruthy();
+      expect(pushManager.subscribe).not.toHaveBeenCalled();
+      expect(api.push.subscribe).not.toHaveBeenCalled();
+    });
+
     it('reads the VAPID key from its route when the capabilities lack it', async () => {
       fakePushBrowser();
       const api = fakeApi();
@@ -359,7 +440,8 @@ describe('ProfileSettingsPanel', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove passkey' }));
 
       await waitFor(() => expect(api.webauthn.revokeCredential).toHaveBeenCalledWith('cred-1', signed));
-      expect(api.webauthn.stepUpStart).toHaveBeenCalledWith('revoke_credential', 'cred-1');
+      // The challenge schema has no removal purpose: a removal is a `register` step-up bound to the credential.
+      expect(api.webauthn.stepUpStart).toHaveBeenCalledWith('register', 'revoke-credential:cred-1');
       expect(onCapabilitiesChanged).toHaveBeenCalled();
       expect(api.webauthn.credentials).toHaveBeenCalledTimes(2);
     });

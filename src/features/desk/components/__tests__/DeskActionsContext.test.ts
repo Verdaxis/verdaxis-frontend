@@ -3,7 +3,7 @@ import type { DeskApi } from '../../api/deskApi';
 import { DeskApiError } from '../../api/deskApi';
 import { PasskeyError, getPasskeyAssertion } from '../../api/webauthn';
 import { ConfirmNotSentError, actionErrorKey, createExecutionActions } from '../DeskActionsContext';
-import { MANDATE_STEP_UP_PURPOSE, createMandateActions } from '../mandateActions';
+import { MANDATE_STEP_UP_PURPOSE, createMandateActions, mandateTermsDigest } from '../mandateActions';
 import { mandateProposal, proposalRow } from '../../__tests__/fixtures';
 
 vi.mock('../../api/webauthn', async (importOriginal) => ({
@@ -110,13 +110,15 @@ describe('createMandateActions', () => {
     assertion.mockReset();
   });
 
-  it('signs a create with the passkey, bound to the client request ID', async () => {
+  it('signs a create with the passkey, bound to the digest of its terms and not to the request ID', async () => {
     assertion.mockResolvedValueOnce(signed);
     const { api, actions } = fakeMandateApi(true);
 
     await actions.createMandate(newMandate);
 
-    expect(api.webauthn.stepUpStart).toHaveBeenCalledWith(MANDATE_STEP_UP_PURPOSE, 'request-1');
+    const target = `create-mandate:${await mandateTermsDigest(newMandate)}`;
+    expect(api.webauthn.stepUpStart).toHaveBeenCalledWith(MANDATE_STEP_UP_PURPOSE, target);
+    expect(api.webauthn.stepUpStart).not.toHaveBeenCalledWith(MANDATE_STEP_UP_PURPOSE, 'request-1');
     expect(api.mandates.create).toHaveBeenCalledWith({ ...newMandate, webauthn_assertion: signed });
   });
 
@@ -135,7 +137,10 @@ describe('createMandateActions', () => {
     });
     await actions.revokeMandate('mandate-1');
     expect(api.mandates.revoke).toHaveBeenCalledWith('mandate-1', signed);
-    expect(api.webauthn.stepUpStart).toHaveBeenCalledTimes(2);
+    expect(api.webauthn.stepUpStart.mock.calls).toEqual([
+      [MANDATE_STEP_UP_PURPOSE, 'resume-mandate:mandate-1'],
+      [MANDATE_STEP_UP_PURPOSE, 'revoke-mandate:mandate-1'],
+    ]);
   });
 
   it('sends no assertion when the user has no passkey', async () => {

@@ -6,8 +6,12 @@
 // terms of every row again. The store keeps the reconciled rows and the
 // "status unknown" guard of each ladder until a successful status read
 // replaces them. It also marks a confirm-all that is still running, so a card
-// mounted again cannot start a second one. It holds one signed-in user's data,
-// so it forgets every ladder on sign-out and on an identity change.
+// mounted again cannot start a second one. A card also tracks its ladder when
+// it mounts, so a status change that the live feed reports, for example a row
+// confirmed on another device, reaches a card whose ladder was never confirmed
+// here. A change that arrives before any card shows its ladder is kept and
+// applied when one does. The store holds one signed-in user's data, so it
+// forgets every ladder on sign-out and on an identity change.
 
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
 import type { DeskProposal, LadderProposalRow } from './api/deskTypes';
@@ -62,6 +66,13 @@ export interface LadderStatusStore {
    * not hold the ladder yet.
    */
   beginConfirm: (ladderGroupId: string, rows: LadderProposalRow[]) => LadderConfirmClaim | null;
+  /**
+   * Records a ladder that a card shows, with the rows of its artifact, so
+   * later reads update it. Status changes that the store already received
+   * for its rows are applied at once. A ladder that the store holds stays as
+   * it is.
+   */
+  track: (ladderGroupId: string, rows: LadderProposalRow[]) => void;
   /**
    * Starts a read of the proposals. Call it immediately before the request
    * starts, and give the result to `applyProposals` with the response.
@@ -128,8 +139,17 @@ interface LadderEntry {
   confirmToken: symbol | null;
 }
 
+/** The newest stored state of a ladder row, and the read that brought it. */
+interface ReadProposal {
+  proposal: DeskProposal;
+  readSeq: number;
+}
+
 export function createLadderStatusStore(): LadderStatusStore {
   const entries = new Map<string, LadderEntry>();
+  // The newest state of every ladder row that a read included, also of a
+  // ladder that no card shows yet, by proposal ID.
+  const readRows = new Map<string, ReadProposal>();
   const listeners = new Set<() => void>();
   // Two separate counters. A local change, such as the start or end of a
   // confirm-all, increases `localMutationSeq`, so a response can tell whether
@@ -161,6 +181,16 @@ export function createLadderStatusStore(): LadderStatusStore {
     || entry.lastAppliedReadSeq > read.readSeq
   );
 
+  /** Keeps the ladder rows of a read, unless a later read already brought a row. */
+  const recordReadRows = (proposals: DeskProposal[], read: LadderRead) => {
+    for (const proposal of proposals) {
+      if (!proposal.ladder_group_id) continue;
+      const known = readRows.get(proposal.id);
+      if (known && known.readSeq > read.readSeq) continue;
+      readRows.set(proposal.id, { proposal, readSeq: read.readSeq });
+    }
+  };
+
   /** Ends the confirm-all that `token` identifies, unless the store forgot it. */
   const endConfirm = (ladderGroupId: string, token: symbol, outcome?: LadderOutcome) => {
     const entry = entries.get(ladderGroupId);
@@ -184,11 +214,26 @@ export function createLadderStatusStore(): LadderStatusStore {
         release: () => endConfirm(ladderGroupId, token),
       };
     },
+    track: (ladderGroupId, rows) => {
+      if (entries.has(ladderGroupId)) return;
+      // A row that is no longer pending is final, so only a pending row takes a status from a read.
+      const known = rows.flatMap((row) => (row.status === 'pending' ? readRows.get(row.proposal_id) ?? [] : []));
+      const merge = mergeStoredStatus(rows, known.map((entry) => entry.proposal));
+      entries.set(ladderGroupId, {
+        status: { rows: merge.rows, statusUnknown: false, inFlight: false },
+        // Tracking is not a local change: a read that started earlier still applies.
+        lastLocalMutationSeq: 0,
+        lastAppliedReadSeq: Math.max(0, ...known.map((entry) => entry.readSeq)),
+        confirmToken: null,
+      });
+      notify();
+    },
     beginRead: () => {
       nextReadSeq += 1;
       return { readSeq: nextReadSeq, localMutationSeq };
     },
     applyProposals: (proposals, read) => {
+      recordReadRows(proposals, read);
       let changed = false;
       for (const [ladderGroupId, entry] of entries) {
         if (isStale(entry, read)) continue;
@@ -220,6 +265,7 @@ export function createLadderStatusStore(): LadderStatusStore {
       return () => listeners.delete(listener);
     },
     clear: () => {
+      readRows.clear();
       if (entries.size === 0) return;
       entries.clear();
       notify();

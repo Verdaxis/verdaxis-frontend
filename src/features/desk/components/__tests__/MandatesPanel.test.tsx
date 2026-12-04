@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,9 @@ function fakeApi(initial: DeskMandate[] = [mandate()]) {
   const webauthn = { stepUpStart: vi.fn(async () => ({ challenge_id: 'challenge-1', options: {} })) };
   return { api: { mandates, webauthn } as unknown as DeskApi, mandates, webauthn };
 }
+
+/** The SHA-256 hex digest that the step-up of a new mandate binds, computed apart from the code under test. */
+const sha256Hex = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 const fill = (form: HTMLElement, label: string, value: string) => {
   fireEvent.change(within(form).getByLabelText(label), { target: { value } });
@@ -92,7 +96,12 @@ describe('MandatesPanel', () => {
       expires_at: '2099-01-31T23:59:59Z',
       webauthn_assertion: signed,
     });
-    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', input.client_request_id);
+    // The challenge binds the exact terms, not the request ID: keys sorted, no spaces, absent limits as null.
+    const canonicalTerms = '{"expires_at":"2099-01-31T23:59:59Z","kind":"buyer_mandate","label":"Singapore top-up",'
+      + '"last_look_threshold_mt":null,"max_daily_qty_mt":"1000","max_order_qty_mt":"500","max_price_usd":"760.00",'
+      + '"rules":{"delivery_point":"Singapore","market_product":"B30"},"spread_over_index_usd":null}';
+    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', `create-mandate:${sha256Hex(canonicalTerms)}`);
+    expect(webauthn.stepUpStart).not.toHaveBeenCalledWith('activate_mandate', input.client_request_id);
     expect(await screen.findByTestId('desk-mandate')).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
   });
@@ -156,13 +165,13 @@ describe('MandatesPanel', () => {
       status: 'active',
       webauthn_assertion: signed,
     }));
-    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', 'mandate-1');
+    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', 'resume-mandate:mandate-1');
     expect(await screen.findByRole('button', { name: 'Pause' })).toBeTruthy();
   });
 
   it('revokes from the confirmation dialog, signed with the passkey', async () => {
     assertion.mockResolvedValue(signed);
-    const { api, mandates } = fakeApi();
+    const { api, mandates, webauthn } = fakeApi();
     render(<MandatesPanel api={api} capabilities={capabilities({ proactive_enabled: true, has_passkey: true })} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
@@ -171,6 +180,7 @@ describe('MandatesPanel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
 
     await waitFor(() => expect(mandates.revoke).toHaveBeenCalledWith('mandate-1', signed));
+    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', 'revoke-mandate:mandate-1');
     const item = screen.getByTestId('desk-mandate');
     await waitFor(() => expect(item.querySelector('[data-status]')?.getAttribute('data-status')).toBe('revoked'));
     expect(within(item).queryByRole('button')).toBeNull();
@@ -220,6 +230,12 @@ describe('mandateDraftError', () => {
     [{}, null],
     [{ label: ' ' }, 'mandates.errors.label'],
     [{ maxOrder: '100001' }, 'mandates.errors.maxOrder'],
+    [{ maxOrder: '100000.000000000001', maxDaily: '200000' }, 'mandates.errors.maxOrder'],
+    [{ maxOrder: '100000', maxDaily: '200000' }, null],
+    [{ maxDaily: '500000.000000000001' }, 'mandates.errors.maxDaily'],
+    [{ maxOrder: '1000.000000000000001', maxDaily: '1000' }, 'mandates.errors.orderAboveDaily'],
+    [{ maxOrder: '1000.000', maxDaily: '1000' }, null],
+    [{ maxPrice: '100000.000000000001' }, 'mandates.errors.maxPrice'],
     [{ maxDaily: '0' }, 'mandates.errors.maxDaily'],
     [{ maxPrice: '' }, 'mandates.errors.maxPrice'],
     [{ expiresOn: '2026-12-03' }, 'mandates.errors.expiry'],

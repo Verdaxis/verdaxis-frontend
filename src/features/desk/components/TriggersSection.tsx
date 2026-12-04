@@ -47,8 +47,8 @@ export const TRIGGER_SHAPES: Record<TriggerKind, TriggerShape> = {
   morning_brief: { product: false, hub: false, threshold: null },
 };
 
-/** The largest threshold the form accepts, the same as the largest price or order quantity. */
-const MAX_THRESHOLD = 100_000;
+/** The largest threshold the form accepts, as an exact decimal: the same as the largest price or order quantity. */
+const MAX_THRESHOLD = '100000';
 
 /** Wait times between two alerts of one trigger, in minutes. The server's minimum is 1 minute. */
 const COOLDOWN_MINUTES = [5, 15, 30, 60, 240, 1440];

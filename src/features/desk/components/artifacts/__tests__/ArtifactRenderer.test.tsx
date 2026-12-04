@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import type { DeskArtifact, LadderConfirmResult } from '../../../api/deskTypes';
@@ -7,6 +7,8 @@ import { DeskApiError } from '../../../api/deskApi';
 import { PasskeyError } from '../../../api/webauthn';
 import { ConfirmNotSentError, DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
 import { ArtifactRenderer } from '../ArtifactRenderer';
+import { applyFeedMessage } from '../../../hooks/useDeskFeedStream';
+import { createDeskLiveStore } from '../../../liveUpdates';
 import {
   clarification,
   compliantCost,
@@ -200,6 +202,32 @@ describe('LadderProposalCard', () => {
     expect(terms.queryByText('$3,307,500.00')).toBeNull();
     const windows = terms.getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent);
     expect(windows).toEqual(['2027-02', '2027-03']);
+  });
+
+  it('shows a row confirmed on another device on a ladder card that was never confirmed here', async () => {
+    const actions = deskActions();
+    renderArtifact(ladderProposal(), actions);
+    expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toBeTruthy();
+
+    // The live feed reports that another device confirmed the first row.
+    act(() => applyFeedMessage(
+      {
+        type: 'proposal_updated',
+        proposal: { ...proposalRow('ladder-row-1'), ladder_group_id: 'ladder-1', status: 'confirmed', order_id: 'order-7' },
+      },
+      createDeskLiveStore(),
+      actions.ladderStatus,
+    ));
+
+    const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
+    expect(statuses).toEqual(['confirmed', 'pending', 'pending']);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (2)' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'This places 2 live orders' }));
+    expect(dialog.getByText('Orders to place').nextSibling?.textContent).toBe('2');
+    expect(dialog.getByText('Quantity to place').nextSibling?.textContent).toBe('2,000 MT');
+    expect(dialog.getByText('Value to place').nextSibling?.textContent).toBe('$2,207,500.00');
+    expect(dialog.getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent))
+      .toEqual(['2027-02', '2027-03']);
   });
 
   it('applies the refreshed ladder, so a row confirmed elsewhere is not retried', async () => {

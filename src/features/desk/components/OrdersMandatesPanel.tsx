@@ -14,7 +14,9 @@ import { createMandateActions } from './mandateActions';
 /**
  * A stored proposal shown with the proposal card. The card's text fields come
  * from the thread, so the stored row leaves them empty; the server still
- * checks the market and the terms when the proposal is confirmed.
+ * checks the market and the terms when the proposal is confirmed. The market
+ * flags come from the server. When it omits them, the market counts as not
+ * taking orders, so the card offers no confirmation it cannot back.
  */
 function proposalArtifact(proposal: DeskProposal): OrderProposalArtifact {
   return {
@@ -32,7 +34,8 @@ function proposalArtifact(proposal: DeskProposal): OrderProposalArtifact {
     compliance_profile_label: null,
     status: proposal.status,
     order_id: proposal.order_id ?? null,
-    executable_market: true,
+    executable_market: proposal.executable_market ?? false,
+    accepts_orders: proposal.accepts_orders ?? false,
     source_text: '',
   };
 }

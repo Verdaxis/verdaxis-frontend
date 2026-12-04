@@ -28,8 +28,11 @@ const mandate: DeskMandate = {
   created_at: '2026-12-01T00:00:00Z',
 };
 
+/** A stored proposal for a market that takes orders and has live liquidity now. */
+const liveProposal = (id: string): DeskProposal => ({ ...proposalRow(id), accepts_orders: true, executable_market: true });
+
 /** A Desk API whose stored proposals change when a proposal is confirmed or discarded. */
-function fakeApi(initial: DeskProposal[] = [proposalRow('p-1')]) {
+function fakeApi(initial: DeskProposal[] = [liveProposal('p-1')]) {
   let stored = initial;
   const setStatus = (id: string, status: ProposalStatus) => {
     stored = stored.map((proposal) => (proposal.id === id ? { ...proposal, status } : proposal));
@@ -105,6 +108,45 @@ describe('OrdersMandatesPanel', () => {
     await waitFor(() => expect(within(pendingSection()).getByText('No proposals are waiting.')).toBeTruthy());
     expect(listProposals).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('region', { name: 'Recent proposals' })).toBeTruthy();
+  });
+
+  describe('whether a stored proposal can be confirmed', () => {
+    const renderProposal = async (proposal: DeskProposal) => {
+      const { api } = fakeApi([proposal]);
+      render(<OrdersMandatesPanel api={api} capabilities={capabilities()} />);
+      const card = await within(pendingSection()).findByTestId('artifact-order-proposal');
+      return { card, confirm: within(card).getByRole('button', { name: 'Review and confirm' }) as HTMLButtonElement };
+    };
+
+    it('keeps Confirm disabled for a demo-only market', async () => {
+      const { card, confirm } = await renderProposal({
+        ...proposalRow('p-demo'),
+        accepts_orders: false,
+        executable_market: false,
+      });
+
+      expect(confirm.disabled).toBe(true);
+      expect(within(card).getByText(/does not accept orders now/)).toBeTruthy();
+    });
+
+    it('lets the user confirm an order that will rest on an empty book', async () => {
+      const { card, confirm } = await renderProposal({
+        ...proposalRow('p-empty'),
+        accepts_orders: true,
+        executable_market: false,
+      });
+
+      expect(confirm.disabled).toBe(false);
+      expect(within(card).getByTestId('proposal-resting-note')).toBeTruthy();
+    });
+
+    it('keeps Confirm disabled when the server does not say whether the market takes orders', async () => {
+      const { card, confirm } = await renderProposal(proposalRow('p-unknown'));
+
+      expect(confirm.disabled).toBe(true);
+      expect(within(card).queryByTestId('proposal-resting-note')).toBeNull();
+      expect(within(card).getByText(/does not accept orders now/)).toBeTruthy();
+    });
   });
 
   it('settles an unknown ladder status from the proposals it loads', async () => {

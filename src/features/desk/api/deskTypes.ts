@@ -384,6 +384,14 @@ export interface DeskProposal {
   status: ProposalStatus;
   order_id?: string | null;
   created_at: string;
+  /** True when the market has live liquidity that this order can trade against now. */
+  executable_market?: boolean;
+  /**
+   * True when the market accepts a real order now, also with an empty book
+   * (the order then rests). False for a demo-only market. When the server
+   * omits both flags, the client treats the market as not taking orders.
+   */
+  accepts_orders?: boolean;
 }
 
 export interface DeskTurnResult {
@@ -547,14 +555,16 @@ export interface DeskPasskeyCredential {
   last_used_at?: string | null;
 }
 
+/**
+ * The step-up purposes that `desk_webauthn_challenges.purpose` allows. A
+ * passkey removal uses `register` with the target `revoke-credential:<id>`.
+ */
 export type WebAuthnPurpose =
   | 'register'
   | 'confirm_proposal'
   | 'confirm_ladder'
   | 'activate_mandate'
-  | 'withdraw_order'
-  /** Removing a passkey: the step-up is bound to the credential ID. */
-  | 'revoke_credential';
+  | 'withdraw_order';
 
 /** The server's challenge plus the browser options in their JSON form. */
 export interface WebAuthnRegistrationStart {

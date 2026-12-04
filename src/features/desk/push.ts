@@ -5,7 +5,7 @@
 // iPhone and iPad deliver Web Push only to a Desk added to the Home Screen
 // (iOS 16.4 or later), so a Safari tab there has no `PushManager`.
 
-import { AUTH_IDENTITY_CHANGED_EVENT } from '../../services/authToken';
+import { DESK_PUSH_SUBSCRIPTION_KEY } from '../../services/deskPushSignOut';
 import type { DeskPushSubscriptionInput } from './api/deskTypes';
 import { base64UrlDecode, base64UrlEncode } from './api/webauthn';
 import { DESK_SERVICE_WORKER_SCOPE, registerDeskServiceWorker } from './pwa';
@@ -81,6 +81,40 @@ export async function deskPushRegistration(): Promise<ServiceWorkerRegistration 
   return existing ?? registerDeskServiceWorker();
 }
 
+/** How long a new Desk service worker may take to install and activate. */
+export const WORKER_ACTIVATION_TIMEOUT_MS = 30_000;
+
+/**
+ * The registration once its service worker is active; `pushManager.subscribe`
+ * fails before that. A new registration is still installing, so this waits
+ * for its worker to reach `activated`. `navigator.serviceWorker.ready` cannot
+ * be used: it waits for the worker of the current page, and a desktop page is
+ * outside the `/m/` scope. Rejects when the worker fails to install
+ * (`redundant`) or takes longer than the timeout.
+ */
+export function activeRegistration(
+  registration: ServiceWorkerRegistration,
+  timeoutMs = WORKER_ACTIVATION_TIMEOUT_MS,
+): Promise<ServiceWorkerRegistration> {
+  if (registration.active) return Promise.resolve(registration);
+  const worker = registration.installing ?? registration.waiting;
+  if (!worker) return Promise.reject(new Error('The Desk service worker is missing.'));
+  return new Promise((resolve, reject) => {
+    const finish = (error: Error | null) => {
+      clearTimeout(timer);
+      worker.removeEventListener('statechange', handleStateChange);
+      if (error) reject(error);
+      else resolve(registration);
+    };
+    const handleStateChange = () => {
+      if (worker.state === 'activated') finish(null);
+      else if (worker.state === 'redundant') finish(new Error('The Desk service worker failed to install.'));
+    };
+    const timer = setTimeout(() => finish(new Error('The Desk service worker did not activate.')), timeoutMs);
+    worker.addEventListener('statechange', handleStateChange);
+  });
+}
+
 /** This browser's subscription to Desk notifications, or null when it has none. */
 export async function currentDeskSubscription(): Promise<PushSubscription | null> {
   if (!('serviceWorker' in navigator)) return null;
@@ -91,9 +125,10 @@ export async function currentDeskSubscription(): Promise<PushSubscription | null
 /**
  * The server ID of this browser's subscription. The server needs it to remove
  * the subscription, and only the browser knows which subscription is its own.
- * The ID is not secret: it is useless without the user's session.
+ * The ID is not secret: it is useless without the user's session. The core
+ * auth code reads it too, to remove the subscription on sign-out.
  */
-const STORED_SUBSCRIPTION_KEY = 'verdaxis_desk_push_subscription';
+const STORED_SUBSCRIPTION_KEY = DESK_PUSH_SUBSCRIPTION_KEY;
 
 interface StoredSubscription {
   endpoint: string;
@@ -122,26 +157,5 @@ export function writeStoredSubscription(subscription: StoredSubscription | null)
   }
 }
 
-/**
- * Removes this browser's subscription when the user signs out or the identity
- * changes, so the next person on this device does not get the earlier user's
- * notifications. The session is already gone at that point, so only the
- * browser subscription is removed: its endpoint stops working, and the server
- * drops its copy at the next send. The user turns notifications on again
- * after signing in.
- */
-export async function dropDeviceSubscription(): Promise<void> {
-  writeStoredSubscription(null);
-  try {
-    const subscription = await currentDeskSubscription();
-    await subscription?.unsubscribe();
-  } catch {
-    // A browser without push, or without the worker, has no subscription to remove.
-  }
-}
-
-if (typeof window !== 'undefined') {
-  for (const event of [AUTH_IDENTITY_CHANGED_EVENT, 'verdaxis:auth-logout']) {
-    window.addEventListener(event, () => void dropDeviceSubscription());
-  }
-}
+// Sign-out removes the subscription in `src/services/deskPushSignOut.ts`, which
+// the core auth code loads, so it works also when the Desk was never opened.

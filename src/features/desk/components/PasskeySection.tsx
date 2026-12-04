@@ -57,9 +57,12 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
 
   // A removal lowers the protection of every confirmation, so a user with a
   // passkey signs it with one; a stolen session alone cannot remove a passkey.
+  // The challenge schema has no removal purpose, so the removal uses the
+  // passkey-management purpose `register` with a target that names the
+  // removal of this one credential.
   const revoke = (credential: DeskPasskeyCredential) => run(async () => {
     const assertion = capabilities.has_passkey
-      ? await signStepUp(api, 'revoke_credential', credential.id)
+      ? await signStepUp(api, 'register', `revoke-credential:${credential.id}`)
       : undefined;
     await api.webauthn.revokeCredential(credential.id, assertion);
     setRemoving(null);

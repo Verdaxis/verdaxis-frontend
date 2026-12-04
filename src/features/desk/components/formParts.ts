@@ -1,6 +1,7 @@
 // Shared styles and input checks of the Desk settings forms.
 
 import { MARKET_PRODUCT_LABELS } from '../../../utils/marketProduct';
+import { compareDecimals } from '../format';
 
 /** The market product codes that a mandate or a trigger can name. */
 export const PRODUCT_CODES = Object.keys(MARKET_PRODUCT_LABELS);
@@ -22,12 +23,13 @@ export const SIGNED_DECIMAL = /^-?\d+(\.\d+)?$/;
 
 /**
  * True when `value` is a decimal greater than 0 and not greater than `max`.
- * The number is read only to check the range; the exact string is what is sent.
+ * Both are compared as exact decimal strings, never as floating-point
+ * numbers, so a value just above `max` is refused. The exact string is what
+ * is sent.
  */
-export function isPositiveDecimalUpTo(value: string, max: number): boolean {
+export function isPositiveDecimalUpTo(value: string, max: string): boolean {
   if (!UNSIGNED_DECIMAL.test(value)) return false;
-  const number = Number.parseFloat(value);
-  return number > 0 && number <= max;
+  return compareDecimals(value, '0') === 1 && compareDecimals(value, max) !== 1;
 }
 
 export const twoDigits = (value: number) => String(value).padStart(2, '0');

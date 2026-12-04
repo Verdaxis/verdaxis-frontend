@@ -11,6 +11,17 @@
 // changes identity, while the tab is hidden, and while the Desk is paused or
 // its proactive features are off. A dropped connection opens again after a
 // delay that doubles from 1 s up to 30 s, with a new token each time.
+//
+// The feed snapshot (`GET /api/desk/feed`) is read only after the stream is
+// open. An event that happens while the snapshot is on its way then arrives
+// on the stream, and the store drops the copy that is in both, so no event
+// falls between the snapshot and the stream. After a gap (a dropped stream or
+// a hidden tab), the read goes back page by page to the newest event that the
+// store already holds, and the proposals, the mandates and the shown ladders
+// are read again, because the stream did not report their changes.
+//
+// Each artifact of a streamed or read event must pass the same shape check as
+// a voice artifact; one that fails is dropped before it reaches a store.
 
 import { useEffect, useState } from 'react';
 import { API_URL } from '../../../services/config';
@@ -29,6 +40,7 @@ import type {
   DeskFeedStreamMessage,
   DeskProposal,
 } from '../api/deskTypes';
+import { isValidDeskArtifact } from '../api/artifactValidation';
 import { deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
 import { deskLiveStore, type DeskLiveStore } from '../liveUpdates';
 
@@ -38,8 +50,15 @@ export const FEED_RECONNECT_BASE_MS = 1_000;
 /** The longest delay before a dropped stream opens again. */
 export const FEED_RECONNECT_MAX_MS = 30_000;
 
-/** How many of the newest feed events a resynchronization reads. */
+/** How many feed events one page of a resynchronization reads. */
 export const FEED_SYNC_PAGE_SIZE = 50;
+
+/**
+ * The most pages that one resynchronization reads. A gap longer than this
+ * many events leaves its oldest events out of the live feed; the Desk thread
+ * still has them.
+ */
+export const FEED_SYNC_MAX_PAGES = 10;
 
 const STREAM_EVENT_TYPES = ['proactive_card', 'execution_receipt', 'proposal_updated'] as const;
 
@@ -73,9 +92,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> => (
   value !== null && typeof value === 'object' && !Array.isArray(value)
 );
 
-/** True for an event with every field that the feed reads. */
-function isDeskEvent(value: unknown): value is DeskEvent {
-  return isRecord(value)
+/**
+ * The event with only its artifacts that a card can render, or null when the
+ * event lacks a field that the feed reads.
+ */
+export function readDeskEvent(value: unknown): DeskEvent | null {
+  const valid = isRecord(value)
     && typeof value.id === 'string'
     && typeof value.thread_id === 'string'
     && typeof value.seq === 'number'
@@ -83,7 +105,17 @@ function isDeskEvent(value: unknown): value is DeskEvent {
     && typeof value.created_at === 'string'
     && isRecord(value.content)
     && Array.isArray(value.artifacts);
+  if (!valid) return null;
+  const event = value as unknown as DeskEvent;
+  const artifacts: unknown[] = event.artifacts;
+  const renderable = artifacts.filter(isValidDeskArtifact);
+  return renderable.length === artifacts.length ? event : { ...event, artifacts: renderable };
 }
+
+/** The events of a feed page that pass `readDeskEvent`. */
+const readDeskEvents = (values: readonly unknown[]): DeskEvent[] => (
+  values.flatMap((value) => readDeskEvent(value) ?? [])
+);
 
 function isDeskProposal(value: unknown): value is DeskProposal {
   return isRecord(value) && typeof value.id === 'string' && typeof value.status === 'string';
@@ -101,7 +133,8 @@ export function parseFeedMessage(type: StreamEventType, data: string): DeskFeedS
   if (type === 'proposal_updated') {
     return isDeskProposal(body.proposal) ? { type, proposal: body.proposal } : null;
   }
-  return isDeskEvent(body.event) ? { type, event: body.event } : null;
+  const event = readDeskEvent(body.event);
+  return event ? { type, event } : null;
 }
 
 const PROPOSAL_ARTIFACTS: ReadonlySet<DeskArtifact['artifact_type']> = new Set(['order_proposal', 'ladder_proposal']);
@@ -165,8 +198,9 @@ interface DeskFeedStreamOptions {
 
 /**
  * Keeps the live feed stream open while `enabled` and the tab is visible, and
- * applies its messages to the shared Desk stores. It also reads the newest
- * feed page when it starts and after each gap in the stream.
+ * applies its messages to the shared Desk stores. Each time the stream opens,
+ * it reads the feed; after a gap, it also asks for the proposals, the
+ * mandates and the shown ladders again.
  */
 export function useDeskFeedStream({
   api,
@@ -191,20 +225,60 @@ export function useDeskFeedStream({
     // Increases on each new attempt and on each stop, so an attempt that was
     // waiting for its token knows that it is no longer the current one.
     let attemptSeq = 0;
-    // True after a gap in the stream, so the next open reads what the gap missed.
-    let syncOnOpen = false;
+    // True after a gap in an open stream, so the next open also reads what
+    // the gap may have changed: the proposals, the mandates and the ladders.
+    let refreshOnOpen = false;
+    // True after the first feed read started, so a stream that cannot open
+    // still shows the feed once.
+    let feedReadStarted = false;
 
-    const sync = async () => {
+    /**
+     * Reads the newest feed page. When the store already holds events, it
+     * reads older pages too, until it reaches one of them: the events between
+     * are the ones that a gap missed.
+     */
+    const syncFeed = async () => {
+      feedReadStarted = true;
+      const known = new Set(live.getSnapshot().feedEvents.map((event) => event.id));
+      let before: string | undefined;
       try {
-        const page = await api.feed({ limit: FEED_SYNC_PAGE_SIZE });
-        if (!disposed) live.addFeedEvents(page.items);
+        for (let pageCount = 0; pageCount < FEED_SYNC_MAX_PAGES; pageCount += 1) {
+          const page = await api.feed({ limit: FEED_SYNC_PAGE_SIZE, before });
+          if (disposed) return;
+          live.addFeedEvents(readDeskEvents(page.items));
+          const reachedKnownEvent = page.items.some((event) => known.has(event.id));
+          if (known.size === 0 || reachedKnownEvent || !page.next_cursor) return;
+          before = page.next_cursor;
+        }
       } catch {
         // The stream and the next resynchronization add what this read missed.
       }
     };
 
+    /**
+     * Reads the stored proposals again for the ladders that cards show. The
+     * read starts immediately before the request, so the ladder store ignores
+     * this list for a ladder that changed while it was on its way.
+     */
+    const refreshLadders = async () => {
+      const read = ladderStatus.beginRead();
+      try {
+        const proposals = await api.proposals.list();
+        if (!disposed) ladderStatus.applyProposals(proposals, read);
+      } catch {
+        // The next gap, receipt or card refresh reads them again.
+      }
+    };
+
+    /** Asks every view of the proposals and the mandates to read them again. */
+    const refreshAfterGap = () => {
+      live.invalidate('proposals');
+      live.invalidate('mandates');
+      void refreshLadders();
+    };
+
     const closeSource = () => {
-      if (source && sourceOpened) syncOnOpen = true;
+      if (source && sourceOpened) refreshOnOpen = true;
       source?.close();
       source = null;
       sourceOpened = false;
@@ -220,6 +294,8 @@ export function useDeskFeedStream({
       stop();
       if (disposed) return;
       setStatus('retrying');
+      // Until the stream opens, the feed still shows what the server has.
+      if (!feedReadStarted) void syncFeed();
       const delay = reconnectDelay(attempt);
       attempt += 1;
       retryTimer = setTimeout(() => void connect(), delay);
@@ -228,13 +304,21 @@ export function useDeskFeedStream({
     const handleMessage = (stream: EventSource, type: StreamEventType, event: MessageEvent<string>) => {
       if (source !== stream) return;
       const message = parseFeedMessage(type, event.data);
-      if (message) applyFeedMessage(message, live, ladderStatus);
+      if (!message) return;
+      applyFeedMessage(message, live, ladderStatus);
+      // A receipt does not name the ladder row that it placed; read the shown ladders again.
+      if (message.type === 'execution_receipt') void refreshLadders();
     };
 
     const connect = async () => {
       stop();
       const thisAttempt = attemptSeq;
-      if (disposed || !openSource || document.visibilityState === 'hidden') return;
+      if (disposed || document.visibilityState === 'hidden') return;
+      if (!openSource) {
+        // Without a stream, the feed shows what the server has now.
+        if (!feedReadStarted) void syncFeed();
+        return;
+      }
       setStatus('connecting');
       let token: string;
       try {
@@ -251,19 +335,8 @@ export function useDeskFeedStream({
       if (disposed || thisAttempt !== attemptSeq) return;
       const stream = openSource(feedStreamUrl(API_URL, window.location.href, token));
       source = stream;
-      stream.onopen = () => {
-        if (source !== stream) return;
-        sourceOpened = true;
-        attempt = 0;
-        setStatus('open');
-        if (syncOnOpen) {
-          syncOnOpen = false;
-          void sync();
-        }
-      };
-      stream.onerror = () => {
-        if (source === stream) scheduleRetry();
-      };
+      // The listeners are added before the stream can open, so the first
+      // event after the snapshot read starts is never missed.
       for (const type of STREAM_EVENT_TYPES) {
         stream.addEventListener(type, (event) => handleMessage(stream, type, event as MessageEvent<string>));
       }
@@ -272,6 +345,20 @@ export function useDeskFeedStream({
           if (source === stream) scheduleRetry();
         });
       }
+      stream.onopen = () => {
+        if (source !== stream) return;
+        sourceOpened = true;
+        attempt = 0;
+        setStatus('open');
+        void syncFeed();
+        if (refreshOnOpen) {
+          refreshOnOpen = false;
+          refreshAfterGap();
+        }
+      };
+      stream.onerror = () => {
+        if (source === stream) scheduleRetry();
+      };
     };
 
     const handleVisibility = () => {
@@ -292,7 +379,6 @@ export function useDeskFeedStream({
       setStatus('off');
     };
 
-    void sync();
     void connect();
     document.addEventListener('visibilitychange', handleVisibility);
     for (const type of SIGN_OUT_EVENTS) window.addEventListener(type, handleSignOut);

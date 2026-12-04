@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
@@ -76,6 +76,11 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
   // the shared store, so a card mounted again after a tab switch keeps them.
   const readStatus = useCallback(() => ladderStatus.get(ladderGroupId), [ladderStatus, ladderGroupId]);
   const storedStatus = useSyncExternalStore(ladderStatus.subscribe, readStatus);
+  // Tracked, the ladder also takes the status changes that the live feed
+  // reports before anyone confirms it here, such as a row confirmed elsewhere.
+  useEffect(() => {
+    ladderStatus.track(ladderGroupId, artifactRows);
+  }, [ladderStatus, ladderGroupId, artifactRows]);
   const rows = storedStatus?.rows ?? artifactRows;
   const statusUnknown = storedStatus?.statusUnknown ?? false;
   // True also when an earlier mount of this card started the confirm-all.

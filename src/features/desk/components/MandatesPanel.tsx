@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMandate, MandateKind } from '../api/deskTypes';
 import { MARKET_PRODUCT_LABELS } from '../../../utils/marketProduct';
+import { compareDecimals } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { useLiveReload } from '../hooks/useDeskLive';
 import { actionErrorKey } from './DeskActionsContext';
@@ -28,10 +29,10 @@ import {
 } from './formParts';
 import { createMandateActions, type MandateActions, type NewMandate } from './mandateActions';
 
-// The limits of the `desk_mandates` columns.
-const MAX_ORDER_QTY_MT = 100_000;
-const MAX_DAILY_QTY_MT = 500_000;
-const MAX_PRICE_USD = 100_000;
+// The limits of the `desk_mandates` columns, as exact decimal strings.
+const MAX_ORDER_QTY_MT = '100000';
+const MAX_DAILY_QTY_MT = '500000';
+const MAX_PRICE_USD = '100000';
 const MAX_LABEL_LENGTH = 120;
 /** A new mandate expires after this many days unless the user picks another date. */
 const DEFAULT_EXPIRY_DAYS = 30;
@@ -82,7 +83,7 @@ export function mandateDraftError(draft: MandateDraft, kind: MandateKind, now: D
   const maxDaily = draft.maxDaily.trim();
   if (!isPositiveDecimalUpTo(maxOrder, MAX_ORDER_QTY_MT)) return 'mandates.errors.maxOrder';
   if (!isPositiveDecimalUpTo(maxDaily, MAX_DAILY_QTY_MT)) return 'mandates.errors.maxDaily';
-  if (Number.parseFloat(maxOrder) > Number.parseFloat(maxDaily)) return 'mandates.errors.orderAboveDaily';
+  if (compareDecimals(maxOrder, maxDaily) === 1) return 'mandates.errors.orderAboveDaily';
   if (kind === 'buyer_mandate' && !isPositiveDecimalUpTo(draft.maxPrice.trim(), MAX_PRICE_USD)) {
     return 'mandates.errors.maxPrice';
   }

@@ -211,6 +211,74 @@ describe('ladder status store', () => {
     });
   });
 
+  describe('a ladder that no confirm-all touched', () => {
+    it('records a status change of a shown ladder that was never confirmed here', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      expect(store.get('ladder-1')).toEqual({ rows: ladderRows(), statusUnknown: false, inFlight: false });
+
+      store.applyProposals([storedRow('ladder-row-2', 'confirmed')], store.beginRead());
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'confirmed', 'pending']);
+      expect(store.get('ladder-1')?.statusUnknown).toBe(false);
+      expect(store.get('ladder-1')?.inFlight).toBe(false);
+    });
+
+    it('applies a status change that arrived before the ladder was shown', () => {
+      const store = createLadderStatusStore();
+      store.applyProposals([storedRow('ladder-row-3', 'confirmed')], store.beginRead());
+      expect(store.get('ladder-1')).toBeUndefined();
+
+      store.track('ladder-1', ladderRows());
+
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['pending', 'pending', 'confirmed']);
+    });
+
+    it('does not let an older read undo a newer status of a ladder tracked later', () => {
+      const store = createLadderStatusStore();
+      const olderRead = store.beginRead();
+      store.applyProposals([storedRow('ladder-row-1', 'confirmed')], store.beginRead());
+      store.applyProposals([storedRow('ladder-row-1')], olderRead);
+
+      store.track('ladder-1', ladderRows());
+      expect(store.get('ladder-1')?.rows[0].status).toBe('confirmed');
+
+      store.applyProposals(allPendingRows(), olderRead);
+      expect(store.get('ladder-1')?.rows[0].status).toBe('confirmed');
+    });
+
+    it('keeps a final row of the artifact when an earlier read saw it pending', () => {
+      const store = createLadderStatusStore();
+      store.applyProposals(allPendingRows(), store.beginRead());
+
+      store.track('ladder-1', confirmedRows());
+
+      expect(store.get('ladder-1')?.rows).toEqual(confirmedRows());
+    });
+
+    it('keeps what it knows when a card shows the ladder again', () => {
+      const store = createLadderStatusStore();
+      recordConfirm(store, { rows: confirmedRows(), statusUnknown: false });
+
+      store.track('ladder-1', ladderRows());
+
+      expect(store.get('ladder-1')?.rows).toEqual(confirmedRows());
+    });
+
+    it('notifies the cards that show a tracked ladder', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      let notified = 0;
+      store.subscribe(() => {
+        notified += 1;
+      });
+
+      store.applyProposals([storedRow('ladder-row-1', 'confirmed')], store.beginRead());
+
+      expect(notified).toBe(1);
+    });
+  });
+
   it.each(['verdaxis:auth-logout', AUTH_IDENTITY_CHANGED_EVENT])('forgets every ladder on %s', (event) => {
     recordConfirm(deskLadderStatus, { rows: ladderRows(), statusUnknown: true });
     const claim = deskLadderStatus.beginConfirm('ladder-2', ladderRows());
@@ -221,5 +289,15 @@ describe('ladder status store', () => {
     expect(deskLadderStatus.get('ladder-2')).toBeUndefined();
     claim?.finish({ rows: ladderRows(), statusUnknown: false });
     expect(deskLadderStatus.get('ladder-2')).toBeUndefined();
+  });
+
+  it('forgets the status changes of ladders it has not shown on sign-out', () => {
+    deskLadderStatus.applyProposals([storedRow('ladder-row-1', 'confirmed')], deskLadderStatus.beginRead());
+
+    window.dispatchEvent(new CustomEvent('verdaxis:auth-logout'));
+    deskLadderStatus.track('ladder-1', ladderRows());
+
+    expect(deskLadderStatus.get('ladder-1')?.rows[0].status).toBe('pending');
+    deskLadderStatus.clear();
   });
 });

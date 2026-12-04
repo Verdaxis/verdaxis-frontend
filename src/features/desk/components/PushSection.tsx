@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
 import {
+  activeRegistration,
   applicationServerKey,
   currentDeskSubscription,
   deskPushRegistration,
@@ -116,11 +117,23 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
     const vapidKey = capabilities.vapid_public_key || await api.push.vapidKey();
     const registration = await deskPushRegistration();
     if (!registration) throw new PushStepError('push.errors.noWorker');
-    const subscription = await registration.pushManager.subscribe({
+    // A worker registered just now is still installing; subscribe once it is active.
+    const ready = await activeRegistration(registration).catch(() => {
+      throw new PushStepError('push.errors.noWorker');
+    });
+    const subscription = await ready.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: applicationServerKey(vapidKey),
     });
-    const saved = await api.push.subscribe(subscriptionInput(subscription, navigator.userAgent || null));
+    // Notifications are on only when the server holds the subscription too.
+    // Without it, the browser subscription receives nothing, so remove it:
+    // the section then says Off and offers a retry.
+    const saved = await api.push.subscribe(subscriptionInput(subscription, navigator.userAgent || null))
+      .catch(async (error: unknown) => {
+        await subscription.unsubscribe().catch(() => false);
+        setSubscribed(false);
+        throw error;
+      });
     writeStoredSubscription({ endpoint: subscription.endpoint, id: saved.id });
     setSubscribed(true);
     onCapabilitiesChanged();
@@ -168,7 +181,7 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
           ) : (
             <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => void turnOn()}>
               <Bell aria-hidden="true" className="h-4 w-4" />
-              {t('push.turnOn')}
+              {errorKey ? t('actions.retry') : t('push.turnOn')}
             </button>
           )}
         </div>

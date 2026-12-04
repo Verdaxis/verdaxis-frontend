@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeskMandate, MandateProposalArtifact, MandateStatus } from '../../api/deskTypes';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
@@ -30,8 +30,10 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
   const [dialogOpen, setDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
-  // One ID for every attempt of this activation, so the server can drop a repeated create.
-  const clientRequestId = useRef(crypto.randomUUID());
+  // One ID for every attempt of this activation, also from a card mounted
+  // again after a tab switch, so the server can drop a repeated create whose
+  // response was lost. The artifact ID names this one proposal.
+  const clientRequestId = artifact.mandate_id ?? artifact.artifact_id;
 
   const isProposed = status === 'proposed' && !dismissed;
 
@@ -50,7 +52,7 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
     }
   };
 
-  const activate = () => run(() => activateMandateProposal(artifact, clientRequestId.current));
+  const activate = () => run(() => activateMandateProposal(artifact, clientRequestId));
   const discard = () => run(() => discardMandateProposal(artifact));
   const titleKey = artifact.kind === 'buyer_mandate' ? 'mandate.activateTitleBuyer' : 'mandate.activateTitleSupplier';
   const title = t(titleKey);
