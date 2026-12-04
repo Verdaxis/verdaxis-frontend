@@ -47,7 +47,11 @@ export class VoiceConnection {
   private finishing = false;
   /** True after `end_turn` was sent: the server now sends the last transcript and ends the session. */
   private endTurnSent = false;
-  /** True when the last audio may not all have reached the server: then no end of the dictation is normal. */
+  /**
+   * True when some dictated audio may not have reached the server: the worklet
+   * did not hand over its last words, or a full socket dropped a frame. Then no
+   * end of the dictation is normal.
+   */
   private lastAudioIncomplete = false;
   private disposed = false;
   /** The user's mute choice. It can change before the microphone opens. */
@@ -150,7 +154,8 @@ export class VoiceConnection {
       this.close('interrupted');
       return;
     }
-    this.lastAudioIncomplete = !allAudioSent;
+    // Keep a mark from a frame that a full socket dropped before or during the drain.
+    if (!allAudioSent) this.lastAudioIncomplete = true;
     this.endTurnSent = true;
     this.send({ type: 'end_turn' });
     this.flushTimer = setTimeout(() => this.close('interrupted'), DICTATION_FLUSH_MS);
@@ -167,6 +172,14 @@ export class VoiceConnection {
     return this.endTurnSent && !this.lastAudioIncomplete && normalClose ? 'finished' : 'interrupted';
   }
 
+  /**
+   * True when the server ends a dictation without all of its words: the user
+   * pressed Stop but `end_turn` has not gone out yet, or some audio was lost.
+   */
+  private dictationEndsIncomplete(): boolean {
+    return this.lastAudioIncomplete || (this.finishing && !this.endTurnSent);
+  }
+
   private close(reason: VoiceCloseReason): void {
     if (this.disposed) return;
     this.dispose();
@@ -178,7 +191,11 @@ export class VoiceConnection {
     if (this.muted || this.endTurnSent) return;
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN) return;
-    if (socket.bufferedAmount > MAX_BUFFERED_AUDIO_BYTES) return;
+    if (socket.bufferedAmount > MAX_BUFFERED_AUDIO_BYTES) {
+      // A dropped frame is speech that the dictation transcript will not have.
+      if (this.mode === 'dictate') this.lastAudioIncomplete = true;
+      return;
+    }
     socket.send(frame);
   }
 
@@ -197,8 +214,7 @@ export class VoiceConnection {
     if (!frame) return;
     // The user talked over the model: drop its queued speech at once.
     if (frame.type === 'barge_in') this.player?.flush();
-    if (frame.type === 'state' && frame.state === 'ended' && this.lastAudioIncomplete) {
-      // The server ended the dictation normally, but it did not hear its last words.
+    if (frame.type === 'state' && frame.state === 'ended' && this.dictationEndsIncomplete()) {
       this.close('interrupted');
       return;
     }

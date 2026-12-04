@@ -557,6 +557,43 @@ describe('useDeskVoice dictation', () => {
     expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
   });
 
+  it('reports a dictation that the server ends while its last speech is still on its way', async () => {
+    const { result, onEnded } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    FakeWorkletNode.last().answersDrain = false;
+
+    act(() => result.current.finishDictation());
+    // The server ends the session before the drain sends the last speech and `end_turn`.
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    expect(socket.jsonFrames()).toEqual([]);
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an ended state', (socket: FakeWebSocket) => socket.serverJson({ type: 'state', state: 'ended' })],
+    ['a clean close', (socket: FakeWebSocket) => socket.serverClose(1000)],
+  ])('reports a dictation that dropped its last speech on a full socket, after %s', async (_name, endSession) => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    const node = FakeWorkletNode.last();
+    node.deliver(new Float32Array(1_920).fill(0.25));
+    // The last words are still on their way from the worklet when the uplink falls behind.
+    node.post(new Float32Array(1_920).fill(0.25));
+    socket.bufferedAmount = MAX_BUFFERED_AUDIO_BYTES + 1;
+
+    await stopDictation(result);
+    expect(socket.audioFrames()).toHaveLength(1);
+    expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]);
+    act(() => endSession(socket));
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+  });
+
   it('reports a finished dictation whose socket closes uncleanly with a normal code', async () => {
     const { result } = renderVoice();
     const socket = await startOpen(result, 'dictate');

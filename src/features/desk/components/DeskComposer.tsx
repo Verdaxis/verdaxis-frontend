@@ -1,4 +1,4 @@
-import React, { useId, useState, type Dispatch, type SetStateAction } from 'react';
+import React, { useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Forward, Loader2, Mic, Phone, Send, Square, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TurnRequest } from '../hooks/useDeskThread';
@@ -61,10 +61,19 @@ const fieldClass = 'w-full resize-none rounded-xl border border-slate-300 bg-whi
 
 /**
  * The draft after a failed send. The sent fields come back only while every
- * field that the send cleared is still empty. A forwarded turn comes back as a
- * whole: its instruction must never return beside a message pasted later.
+ * field that the send cleared is still empty and the composer is still in the
+ * mode of the send: a mode change during the send starts a new draft. A
+ * forwarded turn comes back as a whole: its instruction must never return
+ * beside a message pasted later, or alone in Type mode, where its pasted
+ * message is hidden.
  */
-function restoreFailedDraft(current: ComposerDraft, sent: ComposerDraft, sentAttachedText: boolean): ComposerDraft {
+function restoreFailedDraft(
+  current: ComposerDraft,
+  sent: ComposerDraft,
+  sentAttachedText: boolean,
+  modeUnchanged: boolean,
+): ComposerDraft {
+  if (!modeUnchanged) return current;
   const textUntouched = current.text.trim() === '';
   if (!sentAttachedText) {
     // A typed turn did not send or clear the pasted text, so keep its newest value.
@@ -88,6 +97,12 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
 }) => {
   const { t } = useTranslation('desk');
   const [mode, setMode] = useState<ComposerMode>('type');
+  // The newest mode, for a send that ends after the user changed it.
+  const modeRef = useRef<ComposerMode>(mode);
+  const changeMode = (value: ComposerMode) => {
+    modeRef.current = value;
+    setMode(value);
+  };
   const textId = useId();
   const forwardedId = useId();
 
@@ -109,6 +124,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     // the turn is in flight are a new draft, with their own dictated flag and
     // the whole length limit. Only a forwarded turn sends the pasted text.
     const sentDraft = draft;
+    const sentMode = mode;
     const sendsAttachedText = request.mode === 'forwarded';
     onDraftChange((current) => ({
       ...EMPTY_DRAFT,
@@ -118,7 +134,8 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     if (sent) return;
     // Put the failed turn back for a retry, unless the user has already started
     // a new one. Updater functions apply to the newest fields, not to this render's.
-    onDraftChange((current) => restoreFailedDraft(current, sentDraft, sendsAttachedText));
+    const modeUnchanged = modeRef.current === sentMode;
+    onDraftChange((current) => restoreFailedDraft(current, sentDraft, sendsAttachedText, modeUnchanged));
   };
 
   const changeAttachedText = (attachedText: string) => {
@@ -141,7 +158,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       type="button"
       role="radio"
       aria-checked={mode === value}
-      onClick={() => setMode(value)}
+      onClick={() => changeMode(value)}
       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${mode === value
         ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
         : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}

@@ -432,6 +432,29 @@ describe('DeskSession dictation', () => {
     expect(pasted.value).toBe('Quote B: 300 MT B24 at 690');
   });
 
+  it('does not put a failed forwarded instruction back after the user switches to Type during the send', async () => {
+    const { api, sendTurn } = fakeApi();
+    const turn = holdNextTurn(sendTurn);
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    const instruction = screen.getByLabelText('Instruction for the forwarded message') as HTMLTextAreaElement;
+    fireEvent.change(instruction, { target: { value: 'Accept this quote' } });
+    fireEvent.change(screen.getByLabelText('Paste the forwarded message'), {
+      target: { value: 'Quote A: 500 MT B30 at 748' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    // While quote A is in flight, the user starts a typed message.
+    fireEvent.click(screen.getByRole('radio', { name: 'Type' }));
+    await act(async () => turn.reject(new Error('network down')));
+
+    // In Type mode quote A is hidden, so "Accept this quote" must not come back alone.
+    const message = screen.getByLabelText('Message') as HTMLTextAreaElement;
+    expect(message.value).toBe('');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true);
+  });
+
   it('keeps pasted text that a typed message did not send', async () => {
     const { api, sendTurn } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
