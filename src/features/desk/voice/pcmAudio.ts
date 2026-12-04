@@ -103,37 +103,65 @@ function int16ToBytes(samples: Int16Array): ArrayBuffer {
 export interface MicCapture {
   /** While muted, the tracks are off and no frames are sent. */
   setMuted: (muted: boolean) => void;
+  /** Sends the samples that wait for a whole frame now, as one shorter frame. */
+  flush: () => void;
   stop: () => void;
+}
+
+/**
+ * The browser did not start the audio context, so the microphone would give
+ * no samples. Mobile browsers can keep a context suspended outside a click.
+ */
+export class AudioCaptureBlockedError extends Error {
+  constructor() {
+    super('The browser did not start audio capture.');
+    this.name = 'AudioCaptureBlockedError';
+  }
 }
 
 /** Collects 16 kHz samples and gives them out in frames of `CAPTURE_FRAME_SAMPLES`. */
 function createFramer(onFrame: (frame: ArrayBuffer) => void) {
   let pending = new Int16Array(0);
-  return (samples: Int16Array) => {
-    const joined = new Int16Array(pending.length + samples.length);
-    joined.set(pending);
-    joined.set(samples, pending.length);
-    let offset = 0;
-    while (joined.length - offset >= CAPTURE_FRAME_SAMPLES) {
-      onFrame(int16ToBytes(joined.subarray(offset, offset + CAPTURE_FRAME_SAMPLES)));
-      offset += CAPTURE_FRAME_SAMPLES;
-    }
-    pending = joined.slice(offset);
+  return {
+    push: (samples: Int16Array) => {
+      const joined = new Int16Array(pending.length + samples.length);
+      joined.set(pending);
+      joined.set(samples, pending.length);
+      let offset = 0;
+      while (joined.length - offset >= CAPTURE_FRAME_SAMPLES) {
+        onFrame(int16ToBytes(joined.subarray(offset, offset + CAPTURE_FRAME_SAMPLES)));
+        offset += CAPTURE_FRAME_SAMPLES;
+      }
+      pending = joined.slice(offset);
+    },
+    flush: () => {
+      if (pending.length === 0) return;
+      onFrame(int16ToBytes(pending));
+      pending = new Int16Array(0);
+    },
   };
 }
 
-async function connectCaptureNode(
+const supportsAudioWorklet = (context: AudioContext) => (
+  Boolean(context.audioWorklet) && typeof AudioWorkletNode !== 'undefined'
+);
+
+async function loadCaptureWorklet(context: AudioContext): Promise<void> {
+  const moduleUrl = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
+  try {
+    await context.audioWorklet.addModule(moduleUrl);
+  } finally {
+    URL.revokeObjectURL(moduleUrl);
+  }
+}
+
+/** Connects `source` to a node that gives its samples to `onBlock`. The worklet must be loaded first. */
+function connectCaptureNode(
   context: AudioContext,
   source: MediaStreamAudioSourceNode,
   onBlock: (block: Float32Array) => void,
-): Promise<AudioNode> {
-  if (context.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
-    const moduleUrl = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
-    try {
-      await context.audioWorklet.addModule(moduleUrl);
-    } finally {
-      URL.revokeObjectURL(moduleUrl);
-    }
+): AudioNode {
+  if (supportsAudioWorklet(context)) {
     // A node with no outputs still runs while its input is connected, and plays nothing.
     const node = new AudioWorkletNode(context, WORKLET_NAME, { numberOfInputs: 1, numberOfOutputs: 0 });
     node.port.onmessage = (event: MessageEvent<Float32Array>) => onBlock(event.data);
@@ -148,8 +176,27 @@ async function connectCaptureNode(
   return node;
 }
 
-/** Opens the microphone and sends 16 kHz PCM frames to `onFrame` until `stop`. */
-export async function startMicCapture(onFrame: (frame: ArrayBuffer) => void): Promise<MicCapture> {
+/** Starts a context that the browser may have made suspended, or reports that it stays suspended. */
+async function resumeContext(context: AudioContext): Promise<void> {
+  try {
+    await context.resume();
+  } catch {
+    throw new AudioCaptureBlockedError();
+  }
+  if (context.state !== 'running') throw new AudioCaptureBlockedError();
+}
+
+/**
+ * Opens the microphone and sends 16 kHz PCM frames to `onFrame` until `stop`.
+ *
+ * An abort of `signal` stops the capture at any time. During setup it releases
+ * the microphone at once, while a later step is still loading, and the
+ * returned promise then rejects with an `AbortError`.
+ */
+export async function startMicCapture(
+  onFrame: (frame: ArrayBuffer) => void,
+  signal?: AbortSignal,
+): Promise<MicCapture> {
   // Browsers give no microphone API outside a secure (HTTPS) page.
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new DOMException('This browser cannot open the microphone.', 'NotSupportedError');
@@ -162,27 +209,42 @@ export async function startMicCapture(onFrame: (frame: ArrayBuffer) => void): Pr
   let context: AudioContext | null = null;
   let node: AudioNode | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
+  const framer = createFramer(onFrame);
 
-  // Releases whatever was made so far: setup can fail at any step after the microphone opens.
+  // Releases whatever was made so far: setup can fail or be aborted at any step after the microphone opens.
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    signal?.removeEventListener('abort', stop);
     stream.getTracks().forEach((track) => track.stop());
     source?.disconnect();
     node?.disconnect();
     void context?.close().catch(() => undefined);
   };
 
+  /** Ends setup after an `await` if `stop` ran while it waited. */
+  const throwIfStopped = () => {
+    if (stopped) throw new DOMException('The microphone was released while it opened.', 'AbortError');
+  };
+
+  if (signal?.aborted) stop();
+  else signal?.addEventListener('abort', stop);
+
   try {
+    throwIfStopped();
     context = new AudioContext();
     // Some mobile browsers create a context outside a click as suspended.
-    void context.resume().catch(() => undefined);
+    await resumeContext(context);
+    throwIfStopped();
+    if (supportsAudioWorklet(context)) {
+      await loadCaptureWorklet(context);
+      throwIfStopped();
+    }
     const downsample = createDownsampler(context.sampleRate);
-    const toFrames = createFramer(onFrame);
     source = context.createMediaStreamSource(stream);
-    node = await connectCaptureNode(context, source, (block) => {
+    node = connectCaptureNode(context, source, (block) => {
       if (stopped || muted) return;
-      toFrames(downsample(block));
+      framer.push(downsample(block));
     });
   } catch (error) {
     stop();
@@ -195,6 +257,9 @@ export async function startMicCapture(onFrame: (frame: ArrayBuffer) => void): Pr
       stream.getAudioTracks().forEach((track) => {
         track.enabled = !value;
       });
+    },
+    flush: () => {
+      if (!stopped && !muted) framer.flush();
     },
     stop,
   };

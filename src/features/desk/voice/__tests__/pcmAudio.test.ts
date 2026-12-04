@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AudioCaptureBlockedError,
   CAPTURE_FRAME_SAMPLES,
   OUTPUT_SAMPLE_RATE,
   createDownsampler,
@@ -173,6 +174,95 @@ describe('startMicCapture', () => {
     processor.deliver(new Float32Array(1_920));
     expect(frames).toHaveLength(1);
     capture.stop();
+  });
+
+  it('sends the last part frame on flush, once', async () => {
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    // 3 000 device samples are 1 000 output samples: one whole frame and 360 samples left over.
+    FakeWorkletNode.last().deliver(new Float32Array(3_000).fill(0.5));
+    expect(frames).toHaveLength(1);
+
+    capture.flush();
+    capture.flush();
+
+    expect(frames).toHaveLength(2);
+    expect(frames[1].byteLength).toBe((1_000 - CAPTURE_FRAME_SAMPLES) * 2);
+    capture.stop();
+  });
+
+  it('stops the microphone at once on abort while the worklet still loads', async () => {
+    let finishLoad: () => void = () => undefined;
+    FakeAudioContext.workletLoad = new Promise((resolve) => {
+      finishLoad = () => resolve(undefined);
+    });
+    const controller = new AbortController();
+    const capture = startMicCapture(() => undefined, controller.signal);
+    await vi.waitFor(() => expect(FakeAudioContext.instances[0]?.audioWorklet?.addModule).toHaveBeenCalled());
+
+    controller.abort();
+
+    // Released before the worklet load settles.
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
+
+    finishLoad();
+    await expect(capture).rejects.toMatchObject({ name: 'AbortError' });
+    expect(FakeWorkletNode.instances).toHaveLength(0);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases a microphone that opens after an abort', async () => {
+    let grant: (stream: unknown) => void = () => undefined;
+    fakes.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => {
+      grant = resolve;
+    }));
+    const controller = new AbortController();
+    const capture = startMicCapture(() => undefined, controller.signal);
+
+    controller.abort();
+    const track = { stop: vi.fn(), enabled: true };
+    grant({ getTracks: () => [track], getAudioTracks: () => [track] });
+
+    await expect(capture).rejects.toMatchObject({ name: 'AbortError' });
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeAudioContext.instances).toHaveLength(0);
+  });
+
+  it('stops a running capture on abort', async () => {
+    const controller = new AbortController();
+    await startMicCapture(() => undefined, controller.signal);
+
+    controller.abort();
+
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports and releases everything when the audio context does not resume', async () => {
+    const failure = new DOMException('not allowed to start', 'NotAllowedError');
+    class RefusedContext extends FakeAudioContext {
+      resume = vi.fn(async () => {
+        throw failure;
+      });
+    }
+    vi.stubGlobal('AudioContext', RefusedContext);
+
+    await expect(startMicCapture(() => undefined)).rejects.toBeInstanceOf(AudioCaptureBlockedError);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalled();
+    expect(FakeWorkletNode.instances).toHaveLength(0);
+  });
+
+  it('reports and releases everything when the audio context stays suspended', async () => {
+    class SuspendedContext extends FakeAudioContext {
+      state: AudioContextState = 'suspended';
+    }
+    vi.stubGlobal('AudioContext', SuspendedContext);
+
+    await expect(startMicCapture(() => undefined)).rejects.toBeInstanceOf(AudioCaptureBlockedError);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalled();
   });
 
   it('reports a browser without a microphone API', async () => {

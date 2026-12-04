@@ -7,6 +7,7 @@ import { VOICE_ERROR, type DeskVoice } from '../voice/useDeskVoice';
 const ERROR_KEYS: Record<string, string> = {
   [VOICE_ERROR.micDenied]: 'voice.errors.micDenied',
   [VOICE_ERROR.micUnavailable]: 'voice.errors.micUnavailable',
+  [VOICE_ERROR.audioBlocked]: 'voice.errors.audioBlocked',
   [VOICE_ERROR.connectionFailed]: 'voice.errors.connectionFailed',
   [VOICE_ERROR.connectionLost]: 'voice.errors.connectionLost',
   [VOICE_ERROR.dictationInterrupted]: 'voice.errors.dictationInterrupted',

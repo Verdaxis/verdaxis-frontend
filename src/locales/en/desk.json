@@ -370,6 +370,7 @@
     "errors": {
       "micDenied": "The Desk cannot use the microphone. Allow microphone access in the browser settings.",
       "micUnavailable": "No microphone is available in this browser.",
+      "audioBlocked": "The browser did not start the microphone audio. Try again.",
       "connectionFailed": "The voice session did not start. Try again.",
       "connectionLost": "The voice session stopped unexpectedly. Try again.",
       "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",

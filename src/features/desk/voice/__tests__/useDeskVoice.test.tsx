@@ -159,6 +159,56 @@ describe('useDeskVoice call', () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
   });
 
+  it('stops the microphone at once on hangup while the capture worklet still loads', async () => {
+    let finishLoad: () => void = () => undefined;
+    FakeAudioContext.workletLoad = new Promise((resolve) => {
+      finishLoad = () => resolve(undefined);
+    });
+    const { result, resolveUrl } = renderVoice();
+
+    // A dictation has no player, so its only audio context is the microphone's.
+    act(() => {
+      void result.current.start('dictate');
+    });
+    const micContext = await waitFor(() => {
+      const context = FakeAudioContext.instances[0];
+      expect(context?.audioWorklet?.addModule).toHaveBeenCalled();
+      return context;
+    });
+    act(() => result.current.hangup());
+
+    // Released before the worklet load settles.
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+    expect(micContext.close).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toBe('idle');
+
+    await act(async () => {
+      finishLoad();
+    });
+    expect(FakeWorkletNode.instances).toHaveLength(0);
+    expect(resolveUrl).not.toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(result.current.state).toBe('idle');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('reports an audio context that the browser does not start', async () => {
+    class SuspendedContext extends FakeAudioContext {
+      state: AudioContextState = 'suspended';
+    }
+    vi.stubGlobal('AudioContext', SuspendedContext);
+    const { result } = renderVoice();
+
+    await act(async () => {
+      await result.current.start('dictate');
+    });
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.audioBlocked);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
   it('ends with an error and releases everything on a server error frame', async () => {
     const { result } = renderVoice();
     const socket = await startOpen(result);
@@ -395,6 +445,36 @@ describe('useDeskVoice dictation', () => {
     expect(result.current.heard).toBe('');
     expect(onDictation).toHaveBeenCalledTimes(1);
     expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('reports a dictation stopped while its opened socket is already closing', async () => {
+    const { result, onDictation } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.25));
+    expect(socket.audioFrames()).toHaveLength(1);
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singa', final: false }));
+
+    socket.startClosing();
+    act(() => result.current.finishDictation());
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(onDictation).toHaveBeenCalledTimes(1);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('sends the last part frame of speech before end_turn', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+    // 3 000 device samples are 1 000 output samples: one whole frame and 360 samples left over.
+    FakeWorkletNode.last().deliver(new Float32Array(3_000).fill(0.25));
+
+    act(() => result.current.finishDictation());
+
+    const sent = socket.sent.map((item) => (typeof item === 'string' ? JSON.parse(item) : item.byteLength));
+    expect(sent).toEqual([1_280, 720, { type: 'end_turn' }]);
+    act(() => socket.serverClose(1000));
   });
 
   it('ends normally when the server closes a finished dictation cleanly', async () => {

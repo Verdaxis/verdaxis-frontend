@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { Forward, Loader2, Mic, Phone, Send, Square, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TurnRequest } from '../hooks/useDeskThread';
@@ -40,7 +40,11 @@ export interface ComposerVoice {
 interface DeskComposerProps {
   /** The draft message. Dictation adds its final phrases here for the user to edit. */
   text: string;
-  onTextChange: (text: string) => void;
+  /**
+   * Changes the draft. After a send it gets an updater function, so that it
+   * applies to the newest draft, with any phrase dictated in the same render.
+   */
+  onTextChange: Dispatch<SetStateAction<string>>;
   /** True when the draft came from dictation; its turn is then sent as dictated. */
   dictated?: boolean;
   onSend: (request: TurnRequest) => Promise<boolean>;
@@ -74,11 +78,6 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const [forwarded, setForwarded] = useState('');
   const textId = useId();
   const forwardedId = useId();
-  // The draft and pasted text now, read after an await, when the render's values are old.
-  const latest = useRef({ text, forwarded });
-  useEffect(() => {
-    latest.current = { text, forwarded };
-  });
 
   const trimmedText = text.trim();
   const trimmedForwarded = forwarded.trim();
@@ -97,8 +96,13 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     const sentForwarded = forwarded;
     const sent = await onSend(request);
     if (!sent) return;
-    onTextChange(draftAfterSend(latest.current.text, trimmedText));
-    if (latest.current.forwarded === sentForwarded) setForwarded('');
+    // Updater functions, not values from this render: the draft and the pasted
+    // text can change while the turn is in flight, and up to the moment React applies them.
+    onTextChange((current) => draftAfterSend(current, trimmedText));
+    // Only a forwarded turn sent the pasted text; a typed turn leaves it for later.
+    if (request.mode === 'forwarded') {
+      setForwarded((current) => (current === sentForwarded ? '' : current));
+    }
   };
 
   // Ctrl or Cmd with Enter sends; a plain Enter adds a line, which suits phones.

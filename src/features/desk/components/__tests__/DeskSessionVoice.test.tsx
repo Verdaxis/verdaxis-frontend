@@ -247,6 +247,62 @@ describe('DeskSession dictation', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
   });
 
+  it('keeps a phrase dictated in the same render batch as the end of a send', async () => {
+    const { api, sendTurn } = fakeApi();
+    let finishSend: () => void = () => undefined;
+    sendTurn.mockImplementationOnce((_threadId, input) => new Promise((resolve) => {
+      finishSend = () => resolve({
+        user_event: { ...callEvent(), id: 'user-1', seq: 10, kind: 'user_text' as const, artifacts: [] },
+        assistant_event: { ...callEvent(), id: 'answer-1', seq: 11, content: { text: `Answer: ${input.text}` } },
+        artifacts: [],
+        proposals: [],
+      });
+    }));
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    const socket = FakeWebSocket.last();
+    socket.open();
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT B30', final: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+
+    // The phrase is queued and the send resolves before React renders or runs effects.
+    await act(async () => {
+      socket.serverJson({ type: 'transcript_in', text: 'and 200 MT in Rotterdam', final: true });
+      finishSend();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(draft.value).toBe('and 200 MT in Rotterdam'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Stop dictation' })[0]);
+  });
+
+  it('keeps pasted text that a typed message did not send', async () => {
+    const { api, sendTurn } = fakeApi();
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    const pasted = screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement;
+    fireEvent.change(pasted, { target: { value: 'Offer: 500 MT B30 at 748' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Type' }));
+    fireEvent.change(draft, { target: { value: 'What is the cheapest B30?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'What is the cheapest B30?', mode: 'type' });
+    expect(sendTurn.mock.calls[0][1]).not.toHaveProperty('attached_untrusted_text');
+    await waitFor(() => expect(draft.value).toBe(''));
+    fireEvent.click(screen.getByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    expect((screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement).value)
+      .toBe('Offer: 500 MT B30 at 748');
+  });
+
   it('keeps a draft that the user edited while a send was in flight', async () => {
     const { api, sendTurn } = fakeApi();
     let finishSend: () => void = () => undefined;

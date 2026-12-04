@@ -30,15 +30,19 @@ export interface VoiceConnectionEvents {
 
 /**
  * One voice session: the microphone, the playback queue and the socket. It
- * owns these resources and `dispose` releases all of them. A resource that is
- * acquired after `dispose`, for example a microphone whose permission prompt
- * was still open, is released at once.
+ * owns these resources and `dispose` releases all of them. A microphone that
+ * is still opening, for example behind a permission prompt or while its
+ * capture worklet loads, is released at once.
  */
 export class VoiceConnection {
   private socket: WebSocket | null = null;
   private mic: MicCapture | null = null;
   private readonly player: PcmPlayer | null;
+  /** Aborts a microphone that is still opening when the session is disposed. */
+  private readonly micSetup = new AbortController();
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
+  /** True after the socket opened. The server may then have heard words that a closing socket loses. */
+  private socketOpened = false;
   private finishing = false;
   private disposed = false;
   /** The user's mute choice. It can change before the microphone opens. */
@@ -51,7 +55,14 @@ export class VoiceConnection {
 
   /** Opens the microphone, then the socket at the URL that `resolveUrl` gives. */
   async open(resolveUrl: () => Promise<string>): Promise<void> {
-    const mic = await startMicCapture((frame) => this.sendAudio(frame));
+    let mic: MicCapture;
+    try {
+      mic = await startMicCapture((frame) => this.sendAudio(frame), this.micSetup.signal);
+    } catch (error) {
+      // `dispose` aborted the setup: the microphone is already released and nothing failed.
+      if (this.disposed) return;
+      throw error;
+    }
     if (this.disposed) {
       mic.stop();
       return;
@@ -63,6 +74,9 @@ export class VoiceConnection {
     if (this.disposed) return;
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+      this.socketOpened = true;
+    };
     socket.onmessage = (event: MessageEvent) => this.receive(event.data);
     socket.onclose = (event: CloseEvent) => this.close(this.socketCloseReason(event.code));
     this.socket = socket;
@@ -87,13 +101,17 @@ export class VoiceConnection {
    */
   finishDictation(): void {
     if (this.finishing || this.disposed) return;
-    this.finishing = true;
-    // Before the socket opens, nothing was heard: the dictation ends now.
     if (this.socket?.readyState !== WebSocket.OPEN) {
-      this.close('finished');
+      this.finishing = true;
+      // Before the socket opens, nothing was heard: the dictation ends now. A
+      // socket that opened and is now closing can no longer send the last transcript.
+      this.close(this.socketOpened ? 'interrupted' : 'finished');
       return;
     }
+    // The last words can wait in a part frame: send them before the turn ends.
+    this.mic?.flush();
     this.mic?.stop();
+    this.finishing = true;
     this.send({ type: 'end_turn' });
     this.flushTimer = setTimeout(() => this.close('interrupted'), DICTATION_FLUSH_MS);
   }
@@ -102,10 +120,12 @@ export class VoiceConnection {
     if (this.disposed) return;
     this.disposed = true;
     clearTimeout(this.flushTimer);
+    this.micSetup.abort();
     this.mic?.stop();
     this.player?.close();
     const socket = this.socket;
     if (!socket) return;
+    socket.onopen = null;
     socket.onmessage = null;
     socket.onclose = null;
     if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN) {

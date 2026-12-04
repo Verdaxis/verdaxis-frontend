@@ -17,6 +17,7 @@ export class FakeWebSocket {
   /** Bytes queued by `send` that the socket has not yet put on the network. */
   bufferedAmount = 0;
   sent: Array<string | ArrayBuffer> = [];
+  onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
   send = vi.fn((data: string | ArrayBuffer) => {
@@ -38,6 +39,12 @@ export class FakeWebSocket {
 
   open() {
     this.readyState = FakeWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  /** The closing handshake has started, but the close event has not arrived yet. */
+  startClosing() {
+    this.readyState = FakeWebSocket.CLOSING;
   }
 
   serverJson(frame: unknown) {
@@ -134,6 +141,9 @@ export class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
   /** When set, the worklet module of the next context fails to load with this error. */
   static workletFailure: Error | null = null;
+  /** When set, the worklet module of the next context loads only when this promise settles. */
+  static workletLoad: Promise<undefined> | null = null;
+  state: AudioContextState = 'running';
   sampleRate = DEVICE_RATE;
   currentTime = 0;
   destination = { kind: 'destination' };
@@ -164,6 +174,10 @@ export class FakeAudioContext {
       this.audioWorklet?.addModule.mockRejectedValueOnce(FakeAudioContext.workletFailure);
       FakeAudioContext.workletFailure = null;
     }
+    if (FakeAudioContext.workletLoad) {
+      this.audioWorklet?.addModule.mockReturnValueOnce(FakeAudioContext.workletLoad);
+      FakeAudioContext.workletLoad = null;
+    }
   }
 }
 
@@ -178,6 +192,7 @@ export function installVoiceFakes(): VoiceFakes {
   FakeWorkletNode.instances = [];
   FakeAudioContext.instances = [];
   FakeAudioContext.workletFailure = null;
+  FakeAudioContext.workletLoad = null;
   const streams: FakeMediaStream[] = [];
   const getUserMedia = vi.fn(async () => {
     const stream = new FakeMediaStream();

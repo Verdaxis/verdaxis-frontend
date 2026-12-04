@@ -370,6 +370,7 @@
     "errors": {
       "micDenied": "交易助手无法使用麦克风。请在浏览器设置中允许麦克风访问。",
       "micUnavailable": "此浏览器中没有可用的麦克风。",
+      "audioBlocked": "浏览器未能启动麦克风音频。请重试。",
       "connectionFailed": "语音会话未能开始。请重试。",
       "connectionLost": "语音会话意外中断。请重试。",
       "dictationInterrupted": "听写在最后几句话送达前已中断。请检查消息，然后听写或输入其余内容。",

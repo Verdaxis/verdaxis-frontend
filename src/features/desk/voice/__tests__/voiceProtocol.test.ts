@@ -102,6 +102,53 @@ describe('parseServerFrame artifacts', () => {
     malformed.forEach((artifact) => expect(artifactFrame(artifact)).toBeNull());
   });
 
+  it('rejects a list artifact with an entry that its card cannot read', () => {
+    const offerRow = { delivery_point: 'Rotterdam', price_usd_per_mt: '748.00', quantity_mt: '1500' };
+    const costOption = {
+      delivery_point: 'Singapore',
+      fuel_price_usd_per_mt: '748.00',
+      ets_cost_usd_per_mt: '12.40',
+      fueleu_delta_usd_per_mt: '-5.10',
+      total_compliant_usd_per_mt: '755.30',
+      total_voyage_compliant_usd: '1510600.00',
+    };
+    const trade = { delivery_point: 'Rotterdam', price_usd_per_mt: '748.00', quantity_mt: '500', value_usd: '374000.00' };
+    const ladderRow = {
+      proposal_id: 'r1',
+      availability_window: '2027-01',
+      quantity_mt: '1000',
+      limit_price_usd: '1100.00',
+      value_usd: '1100000.00',
+      status: 'pending',
+    };
+    const offerTable = (rows: unknown[]) => ({ artifact_type: 'offer_table', rows, searched_points: ['SINGAPORE'] });
+    const ranking = (options: unknown[]) => (
+      { artifact_type: 'compliant_cost_ranking', options, assumptions: { from_port: 'SG' } }
+    );
+    const digest = (trades: unknown[]) => ({ artifact_type: 'trade_digest', trades });
+    const ladder = (rows: unknown[]) => ({ artifact_type: 'ladder_proposal', ladder_group_id: 'g1', rows });
+
+    // The complete entries pass, so each rejection below is caused by the one bad entry.
+    [offerTable([offerRow]), ranking([costOption]), digest([trade]), ladder([ladderRow])]
+      .forEach((artifact) => expect(artifactFrame(artifact)).not.toBeNull());
+
+    const malformed: Array<Record<string, unknown>> = [
+      offerTable([null]),
+      offerTable([offerRow, { ...offerRow, price_usd_per_mt: 748 }]),
+      offerTable([{ ...offerRow, delivery_point: undefined }]),
+      { artifact_type: 'offer_table', rows: [], searched_points: [null] },
+      ranking([null]),
+      ranking([{ ...costOption, total_compliant_usd_per_mt: null }]),
+      digest([null]),
+      digest([{ ...trade, quantity_mt: 500 }]),
+      ladder([null]),
+      ladder([{ ...ladderRow, proposal_id: 1 }]),
+      ladder([{ ...ladderRow, value_usd: undefined }]),
+      { artifact_type: 'clarification', question: 'Which port?', options: [null] },
+    ];
+    malformed.forEach((artifact) => expect(artifactFrame(artifact)).toBeNull());
+  });
+
   it('accepts an artifact type that this client does not know, which renders nothing', () => {
     expect(artifactFrame({ artifact_type: 'future_card' })).not.toBeNull();
   });

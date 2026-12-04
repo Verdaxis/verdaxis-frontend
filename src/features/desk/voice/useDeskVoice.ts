@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DeskApiError } from '../api/deskApi';
 import type { DeskArtifact, DeskCapabilities } from '../api/deskTypes';
+import { AudioCaptureBlockedError } from './pcmAudio';
 import { VoiceConnection, type VoiceCloseReason } from './voiceConnection';
 import type { ServerVoiceFrame, VoiceMode } from './voiceProtocol';
 
@@ -13,6 +14,8 @@ export const MAX_SESSION_SECONDS = 15 * 60;
 export const VOICE_ERROR = {
   micDenied: 'VOICE_MIC_DENIED',
   micUnavailable: 'VOICE_MIC_UNAVAILABLE',
+  /** The browser kept the audio context suspended, so the microphone gave no sound. */
+  audioBlocked: 'VOICE_AUDIO_BLOCKED',
   connectionFailed: 'VOICE_CONNECTION_FAILED',
   connectionLost: 'VOICE_CONNECTION_LOST',
   /** A dictation was stopped, but its last transcript did not arrive. */
@@ -42,6 +45,7 @@ export function voiceStartBlock(capabilities: DeskCapabilities, marketSupportAct
 }
 
 function startErrorCode(cause: unknown): string {
+  if (cause instanceof AudioCaptureBlockedError) return VOICE_ERROR.audioBlocked;
   if (cause instanceof DOMException && (cause.name === 'NotAllowedError' || cause.name === 'SecurityError')) {
     return VOICE_ERROR.micDenied;
   }
