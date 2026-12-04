@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
-import { Forward, Mic, Phone, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Forward, Mic, Phone, Radio, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { DeskEvent } from '../api/deskTypes';
+import type { DeskArtifact, DeskEvent } from '../api/deskTypes';
 import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
 
 const UserMessage: React.FC<{ event: DeskEvent }> = ({ event }) => {
@@ -92,21 +92,34 @@ const FeedEvent: React.FC<{ event: DeskEvent }> = ({ event }) => {
   }
 };
 
+/**
+ * The artifacts of a voice session that the thread does not show yet. When the
+ * thread reloads with the saved events, their copies of an artifact replace the live one.
+ */
+export function unsavedArtifacts(events: DeskEvent[], live: DeskArtifact[]): DeskArtifact[] {
+  if (live.length === 0) return live;
+  const saved = new Set(events.flatMap((event) => event.artifacts.map((artifact) => artifact.artifact_id)));
+  return live.filter((artifact) => !saved.has(artifact.artifact_id));
+}
+
 interface DeskFeedProps {
   events: DeskEvent[];
   sending: boolean;
+  /** Artifacts that a voice session sent before the thread saved them. */
+  liveArtifacts?: DeskArtifact[];
 }
 
 /** The thread in time order: the user's messages, the Desk's answers and its typed artifacts. */
-export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending }) => {
+export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending, liveArtifacts = [] }) => {
   const { t } = useTranslation('desk');
   const endRef = useRef<HTMLDivElement>(null);
+  const live = useMemo(() => unsavedArtifacts(events, liveArtifacts), [events, liveArtifacts]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [events.length, sending]);
+  }, [events.length, live.length, sending]);
 
-  if (events.length === 0 && !sending) {
+  if (events.length === 0 && live.length === 0 && !sending) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
         <Sparkles aria-hidden="true" className="mb-2 h-6 w-6 text-sky-500" />
@@ -119,6 +132,15 @@ export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending }) => {
   return (
     <div role="log" aria-live="polite" aria-label={t('feed.label')} className="flex flex-col gap-3 p-3">
       {events.map((event) => <FeedEvent key={event.id} event={event} />)}
+      {live.length > 0 && (
+        <div data-testid="desk-live-artifacts" className="flex flex-col items-start gap-2">
+          <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <Radio aria-hidden="true" className="h-3 w-3" />
+            {t('voice.liveArtifacts')}
+          </p>
+          {live.map((artifact) => <ArtifactRenderer key={artifact.artifact_id} artifact={artifact} />)}
+        </div>
+      )}
       {sending && (
         <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{t('feed.thinking')}</p>
       )}

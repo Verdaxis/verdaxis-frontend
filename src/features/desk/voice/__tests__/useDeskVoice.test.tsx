@@ -1,0 +1,332 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { capabilities, clarification, offerTable } from '../../__tests__/fixtures';
+import { DICTATION_FLUSH_MS } from '../voiceConnection';
+import { MAX_SESSION_SECONDS, VOICE_ERROR, useDeskVoice, voiceStartBlock } from '../useDeskVoice';
+import type { VoiceMode } from '../voiceProtocol';
+import {
+  FakeAudioContext,
+  FakeWebSocket,
+  FakeWorkletNode,
+  installVoiceFakes,
+  pcmBytes,
+  restoreVoiceFakes,
+  type VoiceFakes,
+} from './voiceFakes';
+
+let fakes: VoiceFakes;
+
+beforeEach(() => {
+  fakes = installVoiceFakes();
+});
+
+afterEach(() => {
+  restoreVoiceFakes();
+  vi.useRealTimers();
+});
+
+function renderVoice(initialAllowed = true) {
+  const resolveUrl = vi.fn(async (mode: VoiceMode) => `wss://api.test/api/desk/voice/ws?mode=${mode}`);
+  const onDictation = vi.fn();
+  const onEnded = vi.fn();
+  const hook = renderHook(
+    ({ allowed }) => useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }),
+    { initialProps: { allowed: initialAllowed } },
+  );
+  return { ...hook, resolveUrl, onDictation, onEnded };
+}
+
+/** Starts a session and opens its socket. */
+async function startOpen(result: ReturnType<typeof renderVoice>['result'], mode: VoiceMode = 'call') {
+  await act(async () => {
+    await result.current.start(mode);
+  });
+  const socket = FakeWebSocket.last();
+  socket.open();
+  return socket;
+}
+
+/** The context that captures the microphone: the one with a worklet node. */
+const micContext = () => FakeWorkletNode.last().context as FakeAudioContext;
+
+describe('voiceStartBlock', () => {
+  it('blocks voice when it is off, paused or in an assisted workspace', () => {
+    expect(voiceStartBlock(capabilities({ voice_enabled: false }), false)).toBe('disabled');
+    expect(voiceStartBlock(capabilities({ voice_enabled: true, paused: true }), false)).toBe('paused');
+    expect(voiceStartBlock(capabilities({ voice_enabled: true }), true)).toBe('assisted');
+    expect(voiceStartBlock(capabilities({ voice_enabled: true }), false)).toBeNull();
+  });
+});
+
+describe('useDeskVoice call', () => {
+  it('sends 16 kHz PCM, plays 24 kHz PCM and releases everything on hangup', async () => {
+    const { result, onEnded } = renderVoice();
+    const socket = await startOpen(result);
+
+    expect(socket.url).toBe('wss://api.test/api/desk/voice/ws?mode=call');
+    expect(socket.binaryType).toBe('arraybuffer');
+    expect(result.current.state).toBe('connecting');
+
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    expect(result.current.state).toBe('listening');
+
+    FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.25));
+    expect(socket.audioFrames()).toHaveLength(1);
+    expect(socket.audioFrames()[0].byteLength).toBe(1_280);
+
+    const player = FakeAudioContext.instances.find((context) => context !== micContext())!;
+    act(() => socket.serverAudio(pcmBytes(new Array(480).fill(2000))));
+    expect(player.bufferSources).toHaveLength(1);
+    expect(player.bufferSources[0].buffer?.sampleRate).toBe(24_000);
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Cheapest B30', final: false }));
+    act(() => socket.serverJson({ type: 'transcript_out', text: 'Rotterdam is cheapest', final: false }));
+    expect(result.current.heard).toBe('Cheapest B30');
+    expect(result.current.said).toBe('Rotterdam is cheapest');
+
+    act(() => result.current.hangup());
+    expect(socket.jsonFrames()).toContainEqual({ type: 'hangup' });
+    expect(socket.close).toHaveBeenCalledWith(1000);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    FakeAudioContext.instances.forEach((context) => expect(context.close).toHaveBeenCalledTimes(1));
+    expect(result.current.state).toBe('idle');
+    expect(onEnded).toHaveBeenCalledWith('call');
+  });
+
+  it('flushes queued speech at once on barge_in', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+    const player = FakeAudioContext.instances.find((context) => context !== micContext())!;
+
+    act(() => {
+      socket.serverAudio(pcmBytes(new Array(24_000).fill(1000)));
+      socket.serverAudio(pcmBytes(new Array(24_000).fill(1000)));
+    });
+    act(() => socket.serverJson({ type: 'barge_in' }));
+
+    expect(player.bufferSources).toHaveLength(2);
+    player.bufferSources.forEach((source) => expect(source.stop).toHaveBeenCalledTimes(1));
+    expect(result.current.state).not.toBe('error');
+    act(() => result.current.hangup());
+  });
+
+  it('collects artifacts live and replaces a resent artifact', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+    const updated = { ...offerTable(), certified_only: false };
+
+    act(() => socket.serverJson({ type: 'artifact', artifact: offerTable() }));
+    act(() => socket.serverJson({ type: 'artifact', artifact: clarification() }));
+    act(() => socket.serverJson({ type: 'artifact', artifact: updated }));
+
+    expect(result.current.liveArtifacts.map((artifact) => artifact.artifact_id)).toEqual(['offer-1', 'clarify-1']);
+    expect(result.current.liveArtifacts[0]).toEqual(updated);
+    act(() => result.current.hangup());
+  });
+
+  it('releases the microphone, audio and socket on unmount without reporting an end', async () => {
+    const { result, unmount, onEnded } = renderVoice();
+    const socket = await startOpen(result);
+
+    unmount();
+
+    expect(socket.jsonFrames()).toContainEqual({ type: 'hangup' });
+    expect(socket.close).toHaveBeenCalled();
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    FakeAudioContext.instances.forEach((context) => expect(context.close).toHaveBeenCalled());
+    expect(onEnded).not.toHaveBeenCalled();
+  });
+
+  it('releases a microphone that opens after unmount and opens no socket', async () => {
+    let grant: (stream: unknown) => void = () => undefined;
+    fakes.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => {
+      grant = resolve;
+    }));
+    const { result, unmount, resolveUrl } = renderVoice();
+
+    act(() => {
+      void result.current.start('call');
+    });
+    unmount();
+    const lateStream = { track: { stop: vi.fn() } };
+    await act(async () => {
+      grant({ getTracks: () => [lateStream.track], getAudioTracks: () => [lateStream.track] });
+    });
+
+    expect(lateStream.track.stop).toHaveBeenCalled();
+    expect(resolveUrl).not.toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it('ends with an error and releases everything on a server error frame', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+
+    act(() => socket.serverJson({ type: 'error', code: 'DESK_PAUSED', message: 'Paused' }));
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe('DESK_PAUSED');
+    expect(socket.close).toHaveBeenCalled();
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('reports a socket that closes unexpectedly', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+
+    act(() => socket.serverClose());
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.connectionLost);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('ends normally when the server ends the session', async () => {
+    const { result, onEnded } = renderVoice();
+    const socket = await startOpen(result);
+
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    expect(result.current.state).toBe('idle');
+    expect(onEnded).toHaveBeenCalledWith('call');
+    expect(socket.close).toHaveBeenCalled();
+  });
+
+  it('reports a refused microphone and opens no socket', async () => {
+    fakes.getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'));
+    const { result } = renderVoice();
+
+    await act(async () => {
+      await result.current.start('call');
+    });
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.micDenied);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    FakeAudioContext.instances.forEach((context) => expect(context.close).toHaveBeenCalled());
+  });
+
+  it('mutes the microphone', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+
+    act(() => result.current.toggleMute());
+    FakeWorkletNode.last().deliver(new Float32Array(1_920));
+
+    expect(result.current.muted).toBe(true);
+    expect(socket.audioFrames()).toHaveLength(0);
+    act(() => result.current.hangup());
+  });
+
+  it('hangs up at the session limit', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(result.current.elapsedSeconds).toBe(60);
+    act(() => vi.advanceTimersByTime((MAX_SESSION_SECONDS - 60) * 1000));
+
+    expect(socket.jsonFrames()).toContainEqual({ type: 'hangup' });
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('hangs up when the tab is hidden', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(socket.jsonFrames()).toContainEqual({ type: 'hangup' });
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    visibility.mockRestore();
+  });
+});
+
+describe('useDeskVoice access', () => {
+  it('does not start while voice is not allowed', async () => {
+    const { result } = renderVoice(false);
+
+    await act(async () => {
+      await result.current.start('call');
+    });
+
+    expect(fakes.getUserMedia).not.toHaveBeenCalled();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('hangs up when voice stops being allowed', async () => {
+    const { result, rerender } = renderVoice();
+    const socket = await startOpen(result);
+
+    rerender({ allowed: false });
+
+    expect(socket.jsonFrames()).toContainEqual({ type: 'hangup' });
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+  });
+});
+
+describe('useDeskVoice dictation', () => {
+  it('gives final phrases to the draft and never plays audio', async () => {
+    const { result, onDictation, onEnded } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    expect(socket.url).toContain('mode=dictate');
+    // Only the microphone context exists: dictation has no player.
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    act(() => socket.serverAudio(pcmBytes([1, 2, 3])));
+    expect(FakeAudioContext.instances[0].bufferSources).toHaveLength(0);
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy five hundred', final: false }));
+    expect(result.current.heard).toBe('Buy five hundred');
+    expect(onDictation).not.toHaveBeenCalled();
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: ' Buy 500 MT B30 ', final: true }));
+    expect(onDictation).toHaveBeenCalledWith('Buy 500 MT B30');
+    expect(result.current.heard).toBe('');
+
+    act(() => result.current.finishDictation());
+    expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(result.current.state).toBe('thinking');
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singapore', final: true }));
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    expect(onDictation).toHaveBeenLastCalledWith('in Singapore');
+    expect(result.current.state).toBe('idle');
+    expect(onEnded).toHaveBeenCalledWith('dictate');
+  });
+
+  it('ends a dictation that is stopped before its socket opens', async () => {
+    const { result, onEnded } = renderVoice();
+    await act(async () => {
+      await result.current.start('dictate');
+    });
+
+    act(() => result.current.finishDictation());
+
+    expect(FakeWebSocket.last().close).toHaveBeenCalled();
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+    expect(onEnded).toHaveBeenCalledWith('dictate');
+  });
+
+  it('closes a finished dictation that the server does not end', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    act(() => result.current.finishDictation());
+    act(() => vi.advanceTimersByTime(DICTATION_FLUSH_MS));
+
+    expect(socket.close).toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+    expect(result.current.error).toBeNull();
+  });
+});

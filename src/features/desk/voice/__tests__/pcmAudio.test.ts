@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CAPTURE_FRAME_SAMPLES,
+  OUTPUT_SAMPLE_RATE,
+  createDownsampler,
+  createPcmPlayer,
+  int16BytesToFloat,
+  startMicCapture,
+} from '../pcmAudio';
+import {
+  DEVICE_RATE,
+  FakeAudioContext,
+  FakeWorkletNode,
+  installVoiceFakes,
+  pcmBytes,
+  restoreVoiceFakes,
+  type VoiceFakes,
+} from './voiceFakes';
+
+let fakes: VoiceFakes;
+
+beforeEach(() => {
+  fakes = installVoiceFakes();
+});
+
+afterEach(() => {
+  restoreVoiceFakes();
+});
+
+const readInt16 = (bytes: ArrayBuffer) => {
+  const view = new DataView(bytes);
+  return Array.from({ length: bytes.byteLength / 2 }, (_, index) => view.getInt16(index * 2, true));
+};
+
+describe('createDownsampler', () => {
+  it('averages three 48 kHz samples into one 16 kHz sample', () => {
+    const downsample = createDownsampler(48_000);
+    const output = downsample(new Float32Array([0.3, 0.3, 0.3, -1, -1, -1]));
+    expect(Array.from(output)).toEqual([Math.round(0.3 * 0x7fff), -0x8000]);
+  });
+
+  it('keeps the samples of a partial output sample for the next block', () => {
+    const downsample = createDownsampler(44_100);
+    let total = 0;
+    for (let block = 0; block < 100; block += 1) {
+      total += downsample(new Float32Array(441)).length;
+    }
+    // 44 100 input samples are one second, which is 16 000 output samples.
+    expect(total).toBeGreaterThanOrEqual(15_999);
+    expect(total).toBeLessThanOrEqual(16_000);
+  });
+
+  it('clamps samples outside the float range', () => {
+    const downsample = createDownsampler(16_000);
+    expect(Array.from(downsample(new Float32Array([2, -2])))).toEqual([0x7fff, -0x8000]);
+  });
+});
+
+describe('int16BytesToFloat', () => {
+  it('reads little-endian samples and ignores an odd last byte', () => {
+    const bytes = new Uint8Array([0x00, 0x40, 0x00, 0xc0, 0x7f]).buffer;
+    expect(Array.from(int16BytesToFloat(bytes))).toEqual([0.5, -0.5]);
+  });
+});
+
+describe('startMicCapture', () => {
+  it('sends 16 kHz little-endian frames of 40 ms from the worklet', async () => {
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+
+    expect(fakes.getUserMedia).toHaveBeenCalledWith({ audio: expect.objectContaining({ echoCancellation: true }) });
+    const node = FakeWorkletNode.last();
+    expect(node.name).toBe('verdaxis-desk-pcm-capture');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:desk-pcm-capture');
+
+    // 1 920 device samples at 48 kHz are 640 samples at 16 kHz: exactly one frame.
+    node.deliver(new Float32Array(1_000).fill(0.5));
+    expect(frames).toHaveLength(0);
+    node.deliver(new Float32Array(920).fill(0.5));
+    expect(frames).toHaveLength(1);
+    expect(frames[0].byteLength).toBe(CAPTURE_FRAME_SAMPLES * 2);
+    expect(readInt16(frames[0]).every((sample) => sample === Math.round(0.5 * 0x7fff))).toBe(true);
+
+    capture.stop();
+  });
+
+  it('sends nothing while muted and turns the track off', async () => {
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    capture.setMuted(true);
+    FakeWorkletNode.last().deliver(new Float32Array(DEVICE_RATE / 10));
+    expect(frames).toHaveLength(0);
+    expect(fakes.streams[0].track.enabled).toBe(false);
+
+    capture.setMuted(false);
+    FakeWorkletNode.last().deliver(new Float32Array(DEVICE_RATE / 10));
+    expect(frames.length).toBeGreaterThan(0);
+    capture.stop();
+  });
+
+  it('releases the microphone and the audio context once on stop', async () => {
+    const capture = await startMicCapture(() => undefined);
+    capture.stop();
+    capture.stop();
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the microphone when the worklet does not load', async () => {
+    const failure = new Error('worklet failed');
+    FakeAudioContext.workletFailure = failure;
+
+    await expect(startMicCapture(() => undefined)).rejects.toBe(failure);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalled();
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalled();
+  });
+
+  it('falls back to a script processor without AudioWorklet', async () => {
+    vi.stubGlobal('AudioWorkletNode', undefined);
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    const processor = FakeAudioContext.instances[0].scriptProcessors[0];
+    expect(processor.connect).toHaveBeenCalledWith(FakeAudioContext.instances[0].destination);
+
+    processor.deliver(new Float32Array(1_920));
+    expect(frames).toHaveLength(1);
+    capture.stop();
+  });
+
+  it('reports a browser without a microphone API', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
+    await expect(startMicCapture(() => undefined)).rejects.toMatchObject({ name: 'NotSupportedError' });
+  });
+});
+
+describe('createPcmPlayer', () => {
+  it('queues 24 kHz chunks one after the other', () => {
+    const player = createPcmPlayer();
+    const context = FakeAudioContext.instances[0];
+    player.play(pcmBytes(new Array(2_400).fill(1000)));
+    player.play(pcmBytes(new Array(1_200).fill(1000)));
+
+    const [first, second] = context.bufferSources;
+    expect(first.buffer?.sampleRate).toBe(OUTPUT_SAMPLE_RATE);
+    expect(first.start).toHaveBeenCalledWith(0);
+    expect(second.start).toHaveBeenCalledWith(0.1);
+    player.close();
+  });
+
+  it('stops all queued speech at once on flush and starts the next chunk now', () => {
+    const player = createPcmPlayer();
+    const context = FakeAudioContext.instances[0];
+    player.play(pcmBytes(new Array(24_000).fill(1000)));
+    player.play(pcmBytes(new Array(24_000).fill(1000)));
+    context.currentTime = 0.25;
+
+    player.flush();
+    context.bufferSources.forEach((source) => expect(source.stop).toHaveBeenCalledTimes(1));
+
+    player.play(pcmBytes([1, 2]));
+    expect(context.bufferSources[2].start).toHaveBeenCalledWith(0.25);
+    player.close();
+  });
+
+  it('closes its audio context once and ignores later audio', () => {
+    const player = createPcmPlayer();
+    const context = FakeAudioContext.instances[0];
+    player.close();
+    player.close();
+    player.play(pcmBytes([1, 2]));
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(context.bufferSources).toHaveLength(0);
+  });
+});

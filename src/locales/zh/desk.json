@@ -342,5 +342,38 @@
       "cancelled": "通行密钥提示已关闭。",
       "failed": "通行密钥验证失败。"
     }
+  },
+  "voice": {
+    "call": "通话",
+    "startCall": "与交易助手开始语音通话",
+    "dictate": "听写",
+    "finishDictation": "停止听写",
+    "hangup": "结束通话",
+    "mute": "将麦克风静音",
+    "unmute": "取消麦克风静音",
+    "dismiss": "关闭此消息",
+    "callTitle": "语音通话",
+    "dictationTitle": "听写",
+    "elapsed": "时长：{{time}}",
+    "hearing": "听到：{{text}}",
+    "you": "您",
+    "desk": "助手",
+    "liveArtifacts": "来自通话",
+    "callNotice": "语音无法下单或确认订单。请在每张提案卡片上确认。",
+    "dictationNotice": "交易助手会将您的话加入消息。请检查消息，然后点按发送。",
+    "states": {
+      "connecting": "正在连接…",
+      "listening": "正在聆听",
+      "thinking": "交易助手正在处理…",
+      "speaking": "交易助手正在说话。开口即可打断。"
+    },
+    "errors": {
+      "micDenied": "交易助手无法使用麦克风。请在浏览器设置中允许麦克风访问。",
+      "micUnavailable": "此浏览器中没有可用的麦克风。",
+      "connectionFailed": "语音会话未能开始。请重试。",
+      "connectionLost": "语音会话意外中断。请重试。",
+      "assisted": "协助工作区中不提供语音功能。",
+      "generic": "语音会话失败。请重试。"
+    }
   }
 }

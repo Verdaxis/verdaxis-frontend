@@ -351,6 +351,19 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
       get<DeskFeedPage>(withQuery('/feed', { before: query.before, limit: query.limit }))
     ),
 
+    voice: {
+      /**
+       * A short-lived token for the voice socket, which cannot send an
+       * `Authorization` header. The route is the shared stream-token route.
+       */
+      streamToken: async (): Promise<string> => {
+        const path = '/auth/stream-token';
+        const body = await transport<unknown>(path);
+        if (!isRecord(body) || typeof body.stream_token !== 'string') throw unexpectedResponse(path);
+        return body.stream_token;
+      },
+    },
+
     webauthn: {
       registerStart: () => send<WebAuthnRegistrationStart>('POST', '/webauthn/register/start', {}),
       registerFinish: (input: WebAuthnRegistrationFinish) => send<void>('POST', '/webauthn/register/finish', input),
