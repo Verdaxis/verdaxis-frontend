@@ -594,6 +594,69 @@ describe('useDeskVoice dictation', () => {
     expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
   });
 
+  it.each([
+    ['an ended state', (socket: FakeWebSocket) => socket.serverJson({ type: 'state', state: 'ended' })],
+    ['a clean close', (socket: FakeWebSocket) => socket.serverClose(1000)],
+  ])('reports a dictation whose last interim phrase never becomes final, after %s', async (_name, endSession) => {
+    const { result, onDictation } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singapore', final: false }));
+    await stopDictation(result);
+    expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]);
+    act(() => endSession(socket));
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(result.current.heard).toBe('');
+    // The interim phrase is not promoted into the draft.
+    expect(onDictation).toHaveBeenCalledTimes(1);
+    expect(onDictation).toHaveBeenCalledWith('Buy 500 MT');
+  });
+
+  it.each([
+    ['an ended state', (socket: FakeWebSocket) => socket.serverJson({ type: 'state', state: 'ended' })],
+    ['a clean close', (socket: FakeWebSocket) => socket.serverClose(1000)],
+  ])('ends normally when the last interim phrase becomes final, after %s', async (_name, endSession) => {
+    const { result, onDictation, onEnded } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Buy 500 MT', final: true }));
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singapore', final: false }));
+    await stopDictation(result);
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singapore', final: true }));
+    act(() => endSession(socket));
+
+    expect(result.current.state).toBe('idle');
+    expect(result.current.error).toBeNull();
+    expect(onDictation.mock.calls).toEqual([['Buy 500 MT'], ['in Singapore']]);
+    expect(onEnded).toHaveBeenCalledWith('dictate');
+  });
+
+  it('reports a dictation that the server ends before Stop while an interim phrase is not final', async () => {
+    const { result, onDictation } = renderVoice();
+    const socket = await startOpen(result, 'dictate');
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'in Singapore', final: false }));
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    expect(result.current.state).toBe('error');
+    expect(result.current.error).toBe(VOICE_ERROR.dictationInterrupted);
+    expect(onDictation).not.toHaveBeenCalled();
+  });
+
+  it('ends a call normally while an interim phrase is not final', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result, 'call');
+
+    act(() => socket.serverJson({ type: 'transcript_in', text: 'Cheapest B30', final: false }));
+    act(() => socket.serverJson({ type: 'state', state: 'ended' }));
+
+    expect(result.current.state).toBe('idle');
+    expect(result.current.error).toBeNull();
+  });
+
   it('reports a finished dictation whose socket closes uncleanly with a normal code', async () => {
     const { result } = renderVoice();
     const socket = await startOpen(result, 'dictate');

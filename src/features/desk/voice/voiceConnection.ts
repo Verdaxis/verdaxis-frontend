@@ -53,6 +53,11 @@ export class VoiceConnection {
    * end of the dictation is normal.
    */
   private lastAudioIncomplete = false;
+  /**
+   * True while a dictation has an interim phrase with words that the server
+   * has not made final. An end of the session now loses those words.
+   */
+  private hasUnfinalizedInterim = false;
   private disposed = false;
   /** The user's mute choice. It can change before the microphone opens. */
   private muted = false;
@@ -169,15 +174,16 @@ export class VoiceConnection {
   private socketCloseReason(event: CloseEvent): VoiceCloseReason {
     if (!this.finishing) return 'lost';
     const normalClose = event.wasClean !== false && event.code === NORMAL_CLOSURE;
-    return this.endTurnSent && !this.lastAudioIncomplete && normalClose ? 'finished' : 'interrupted';
+    return normalClose && !this.dictationEndsIncomplete() ? 'finished' : 'interrupted';
   }
 
   /**
    * True when the server ends a dictation without all of its words: the user
-   * pressed Stop but `end_turn` has not gone out yet, or some audio was lost.
+   * pressed Stop but `end_turn` has not gone out yet, some audio was lost, or
+   * an interim phrase did not become final.
    */
   private dictationEndsIncomplete(): boolean {
-    return this.lastAudioIncomplete || (this.finishing && !this.endTurnSent);
+    return this.lastAudioIncomplete || this.hasUnfinalizedInterim || (this.finishing && !this.endTurnSent);
   }
 
   private close(reason: VoiceCloseReason): void {
@@ -214,6 +220,10 @@ export class VoiceConnection {
     if (!frame) return;
     // The user talked over the model: drop its queued speech at once.
     if (frame.type === 'barge_in') this.player?.flush();
+    if (frame.type === 'transcript_in' && this.mode === 'dictate') {
+      // A final frame replaces the interim phrase. An empty interim phrase has no words to lose.
+      this.hasUnfinalizedInterim = !frame.final && frame.text.trim().length > 0;
+    }
     if (frame.type === 'state' && frame.state === 'ended' && this.dictationEndsIncomplete()) {
       this.close('interrupted');
       return;
