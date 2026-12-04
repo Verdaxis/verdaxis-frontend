@@ -1,6 +1,7 @@
 {
   "routes": {
     "DELETE /api/alerts/{id}": "shared: retained canonical route",
+    "DELETE /api/desk/push/subscriptions/{id}": "Desk v2 sign-out cleanup (src/services/deskPushSignOut.ts): a user sign-out deletes this browser's stored Desk push subscription while the access token is still valid; best effort, no response is read.",
     "DELETE /api/inventory/{id}": "union: eight distinct products; scalar B30/B100 and typed UCOME/LNG; retain IDs and saved filters",
     "DELETE /api/watchlists/{id}": "union: eight distinct products; scalar B30/B100 and typed UCOME/LNG; retain IDs and saved filters",
     "DELETE /api/watchlists/{id}/entries/{id}": "union: eight distinct products; scalar B30/B100 and typed UCOME/LNG; retain IDs and saved filters",
