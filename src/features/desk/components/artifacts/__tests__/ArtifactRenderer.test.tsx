@@ -1,0 +1,227 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import i18n, { loadNamespace } from '../../../../../i18n';
+import type { DeskArtifact } from '../../../api/deskTypes';
+import { DeskApiError } from '../../../api/deskApi';
+import { DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
+import { ArtifactRenderer } from '../ArtifactRenderer';
+import {
+  clarification,
+  compliantCost,
+  deskActions,
+  ladderProposal,
+  offerTable,
+  orderProposal,
+  spreadSnapshot,
+} from '../../../__tests__/fixtures';
+
+beforeAll(async () => {
+  await i18n.changeLanguage('en');
+  await loadNamespace('desk');
+});
+
+function renderArtifact(artifact: DeskArtifact, actions: DeskActions = deskActions()) {
+  render(
+    <DeskActionsProvider value={actions}>
+      <ArtifactRenderer artifact={artifact} />
+    </DeskActionsProvider>,
+  );
+  return actions;
+}
+
+describe('OfferTableCard', () => {
+  it('labels every row with its provenance and highlights the cheapest offer', () => {
+    renderArtifact(offerTable());
+
+    const card = screen.getByTestId('artifact-offer-table');
+    const provenance = Array.from(card.querySelectorAll('[data-provenance]')).map((badge) => badge.textContent);
+    expect(provenance).toEqual(['Live', 'Benchmark', 'Demo']);
+
+    const cheapest = card.querySelector('tr[data-cheapest="true"]') as HTMLElement;
+    expect(within(cheapest).getByText('Rotterdam')).toBeTruthy();
+    expect(within(cheapest).getByText('Cheapest')).toBeTruthy();
+    expect(card.querySelectorAll('tr[data-cheapest="true"]')).toHaveLength(1);
+  });
+
+  it('shows the exact decimal strings, grouped but not rounded', () => {
+    renderArtifact(offerTable());
+
+    expect(screen.getByText('$748.00')).toBeTruthy();
+    expect(screen.getByText('12,000.5')).toBeTruthy();
+    expect(screen.getByText('Certified only')).toBeTruthy();
+    expect(screen.getByText(/Region searched as ARA/)).toBeTruthy();
+  });
+});
+
+describe('OrderProposalCard', () => {
+  it.each([
+    ['BID', 'Buy order (BID)'],
+    ['ASK', 'Sell order (ASK)'],
+  ] as const)('titles a %s proposal "%s"', (side, title) => {
+    renderArtifact(orderProposal({ side }));
+
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+  });
+
+  it('places the order only after the live-order dialog is confirmed', async () => {
+    const actions = renderArtifact(orderProposal({ compliance_profile_label: 'ISCC Malaysia' }));
+
+    expect(screen.getByText('Compliance profile: ISCC Malaysia')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Review and confirm' }));
+    const dialog = screen.getByRole('dialog', { name: 'This places a live order' });
+    expect(actions.confirmProposal).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Place live order' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(actions.confirmProposal).toHaveBeenCalledWith('proposal-1');
+    expect(screen.getByText('Confirmed')).toBeTruthy();
+    expect(screen.getByText('Order ID: order-9')).toBeTruthy();
+  });
+
+  it('cancels the dialog without placing anything', () => {
+    const actions = renderArtifact(orderProposal());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review and confirm' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(actions.confirmProposal).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dialog open with the reason when the server refuses', async () => {
+    const actions = deskActions({
+      confirmProposal: vi.fn(async () => {
+        throw new DeskApiError('Desk paused', 423, 'DESK_PAUSED');
+      }),
+    });
+    renderArtifact(orderProposal(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review and confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place live order' }));
+
+    expect(await screen.findByText('The Desk is paused. Try again later.')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('Pending')).toBeTruthy();
+  });
+
+  it('discards a proposal', async () => {
+    const actions = renderArtifact(orderProposal());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+
+    expect(await screen.findByText('Discarded')).toBeTruthy();
+    expect(actions.discardProposal).toHaveBeenCalledWith('proposal-1');
+    expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
+  });
+
+  it('does not offer confirmation when the market cannot take orders', () => {
+    renderArtifact(orderProposal({ executable_market: false }));
+
+    expect(screen.getByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('LadderProposalCard', () => {
+  it('confirms all rows and shows each row\'s partial success or failure', async () => {
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => ({
+        ladder_group_id: 'ladder-1',
+        confirmed_count: 2,
+        failed_count: 1,
+        rows: [
+          { proposal_id: 'ladder-row-1', status: 'confirmed' as const, order_id: 'order-1' },
+          { proposal_id: 'ladder-row-2', status: 'pending' as const, error_message: 'Price outside the market band' },
+          { proposal_id: 'ladder-row-3', status: 'confirmed' as const, order_id: 'order-3' },
+        ],
+      })),
+    });
+    renderArtifact(ladderProposal(), actions);
+
+    expect(screen.getByRole('heading', { name: 'Sell ladder (ASK)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    const dialog = screen.getByRole('dialog', { name: 'This places 3 live orders' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Place 3 live orders' }));
+
+    expect(await screen.findByText('2 confirmed, 1 failed.')).toBeTruthy();
+    expect(actions.confirmLadder).toHaveBeenCalledWith('ladder-1');
+    const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
+    expect(statuses).toEqual(['confirmed', 'pending', 'confirmed']);
+    expect(screen.getByText('Price outside the market band')).toBeTruthy();
+    // The failed row can be retried.
+    expect(screen.getByRole('button', { name: 'Confirm all (1)' })).toBeTruthy();
+  });
+
+  it('never shows more than 24 rows', () => {
+    const ladder = ladderProposal();
+    ladder.rows = Array.from({ length: 30 }, (_, index) => ({ ...ladder.rows[0], proposal_id: `row-${index}` }));
+    renderArtifact(ladder);
+
+    expect(screen.getAllByTestId('ladder-row')).toHaveLength(24);
+  });
+});
+
+describe('ClarificationCard', () => {
+  it('sends the chosen option into the thread and locks the other options', async () => {
+    const actions = renderArtifact(clarification());
+
+    fireEvent.click(screen.getByRole('button', { name: 'February 2027' }));
+
+    await waitFor(() => expect(actions.sendText).toHaveBeenCalledWith('February 2027'));
+    expect(screen.getByRole('button', { name: 'February 2027' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'January 2027' })).toHaveProperty('disabled', true);
+  });
+
+  it('lets the user choose again when sending fails', async () => {
+    const actions = deskActions({ sendText: vi.fn(async () => false) });
+    renderArtifact(clarification(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'January 2027' }));
+
+    const otherOption = screen.getByRole('button', { name: 'February 2027' });
+    await waitFor(() => expect(otherOption).toHaveProperty('disabled', false));
+  });
+});
+
+describe('SpreadCard', () => {
+  it('shows both slices with the server\'s exact differences', () => {
+    renderArtifact(spreadSnapshot());
+
+    const bestBid = document.querySelector('tr[data-level="best_bid_usd_per_mt"]') as HTMLElement;
+    expect(within(bestBid).getByText('$740.00')).toBeTruthy();
+    expect(within(bestBid).getByText('$731.50')).toBeTruthy();
+    expect(within(bestBid).getByText('+$8.50')).toBeTruthy();
+    const benchmark = document.querySelector('tr[data-level="benchmark_usd_per_mt"]') as HTMLElement;
+    expect(within(benchmark).getByText('+$3.10')).toBeTruthy();
+    expect(screen.getByText('No ask level is available for one of the slices.')).toBeTruthy();
+  });
+});
+
+describe('CompliantCostCard', () => {
+  it('shows the cost breakdown and asks the Desk to recalculate with edited assumptions', async () => {
+    const actions = renderArtifact(compliantCost());
+
+    expect(screen.getByText('-$5.10')).toBeTruthy();
+    expect(screen.getByText('$755.30')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit assumptions' }));
+    fireEvent.change(screen.getByLabelText('EU ETS price (EUR/t)'), { target: { value: '85.50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Recalculate' }));
+
+    await waitFor(() => expect(actions.sendText).toHaveBeenCalledTimes(1));
+    const message = vi.mocked(actions.sendText).mock.calls[0][0];
+    expect(message).toContain('EUR 85.50 per tonne');
+    expect(message).toContain('Singapore to Rotterdam');
+    expect(message).toContain('MV Example');
+  });
+});
+
+it('renders nothing for an artifact type it does not know', () => {
+  const { container } = render(
+    <DeskActionsProvider value={deskActions()}>
+      <ArtifactRenderer artifact={{ artifact_type: 'future_card', artifact_id: 'x' } as unknown as DeskArtifact} />
+    </DeskActionsProvider>,
+  );
+
+  expect(container.innerHTML).toBe('');
+});
