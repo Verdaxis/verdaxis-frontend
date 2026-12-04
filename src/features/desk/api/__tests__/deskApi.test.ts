@@ -11,6 +11,7 @@ import {
   createDeskApi,
   deskFetch,
 } from '../deskApi';
+import { compliantCost, offerTable } from '../../__tests__/fixtures';
 
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -150,6 +151,38 @@ describe('deskApi request contract', () => {
       '/api/desk/threads/thread-1/events?limit=200',
       '/api/desk/threads/thread-1/events?after_seq=200&limit=200',
     ]);
+  });
+
+  it('drops thread-history artifacts that a card cannot render', async () => {
+    const valid = offerTable();
+    const events = [
+      { id: 'e-1', seq: 1, artifacts: [valid, { ...compliantCost(), assumptions: {} }] },
+      { id: 'e-2', seq: 2, artifacts: [{ ...offerTable(), certified_only: 'false' }] },
+    ];
+    fetchMock.mockResolvedValue(jsonResponse({ thread: { id: 'thread-1' }, events }));
+
+    const read = await createDeskApi().threads.events('thread-1');
+
+    expect(read.map((event) => event.artifacts)).toEqual([[valid], []]);
+  });
+
+  it('drops turn artifacts that a card cannot render, also inside the turn events', async () => {
+    const valid = offerTable();
+    const badCost = { ...compliantCost(), assumptions: {} };
+    const badOffers = { ...offerTable(), certified_only: 'false' };
+    fetchMock.mockResolvedValue(jsonResponse({
+      user_event: { id: 'e-1', seq: 1, artifacts: [] },
+      assistant_event: { id: 'e-2', seq: 2, artifacts: [valid, badCost, badOffers] },
+      artifacts: [badCost, valid, badOffers],
+      proposals: [],
+      replayed: false,
+    }));
+
+    const result = await createDeskApi().threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' });
+
+    expect(result.artifacts).toEqual([valid]);
+    expect(result.assistant_event.artifacts).toEqual([valid]);
+    expect(result.user_event.artifacts).toEqual([]);
   });
 
   it('refuses thread events without the thread', async () => {

@@ -186,11 +186,27 @@ const isKnownArtifactType = (type: string): type is DeskArtifactType => (
 
 /**
  * True when `value` is an artifact that a Desk card can render without a
- * crash. Every path that brings artifacts into the app (the voice socket and
- * the live feed) checks each one with this.
+ * crash. Every path that brings artifacts into the app (the voice socket, the
+ * live feed, the thread history and the turn answer) checks each one with this.
  */
 export const isValidDeskArtifact = (value: unknown): value is DeskArtifact => {
   if (!isRecord(value) || !isString(value.artifact_type) || !isString(value.artifact_id)) return false;
   if (!isKnownArtifactType(value.artifact_type)) return true;
   return ARTIFACT_SHAPE_CHECKS[value.artifact_type](value);
 };
+
+/** The artifacts of `artifacts` that pass `isValidDeskArtifact`. */
+export const validDeskArtifacts = (artifacts: readonly unknown[]): DeskArtifact[] => (
+  artifacts.filter(isValidDeskArtifact)
+);
+
+/**
+ * The event with only the artifacts that pass `isValidDeskArtifact`. An event
+ * without an artifact list, or whose artifacts all pass, is returned as it is.
+ */
+export function withValidArtifacts<T>(event: T): T {
+  if (!isRecord(event) || !Array.isArray(event.artifacts)) return event;
+  const artifacts: unknown[] = event.artifacts;
+  const valid = validDeskArtifacts(artifacts);
+  return valid.length === artifacts.length ? event : { ...event, artifacts: valid };
+}

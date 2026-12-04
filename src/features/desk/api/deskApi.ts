@@ -11,6 +11,7 @@ import {
   deskFetch,
   type DeskTransport,
 } from './deskTransport';
+import { validDeskArtifacts, withValidArtifacts } from './artifactValidation';
 import type {
   ConfirmProposalInput,
   ConfirmProposalResult,
@@ -133,6 +134,22 @@ function readFeedPage(body: unknown, path: string): DeskFeedPage {
   return { items: items as DeskEvent[], next_cursor: nextCursor };
 }
 
+/**
+ * The turn answer with only the artifacts that a card can render, in its
+ * artifact list and in both of its events. A stored artifact of an older
+ * shape is dropped as the live feed and the voice socket drop it.
+ */
+function readTurnResult(result: DeskTurnResult): DeskTurnResult {
+  const artifacts = validDeskArtifacts(result.artifacts);
+  const userEvent = withValidArtifacts(result.user_event);
+  const assistantEvent = withValidArtifacts(result.assistant_event);
+  const unchanged = artifacts.length === result.artifacts.length
+    && userEvent === result.user_event
+    && assistantEvent === result.assistant_event;
+  if (unchanged) return result;
+  return { ...result, artifacts, user_event: userEvent, assistant_event: assistantEvent };
+}
+
 export function createDeskApi(transport: DeskTransport = deskFetch) {
   const get = <T>(path: string) => transport<T>(`${DESK_BASE_PATH}${path}`);
   const send = <T>(method: string, path: string, body?: unknown) => transport<T>(`${DESK_BASE_PATH}${path}`, {
@@ -178,7 +195,7 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
         objects: ['thread'],
         arrays: ['events'],
       }).events;
-      events.push(...page);
+      events.push(...page.map(withValidArtifacts));
       if (page.length < EVENT_PAGE_SIZE) return events;
       const lastSeq = page[page.length - 1].seq;
       // A page that does not move forward would repeat forever.
@@ -210,11 +227,13 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
       list: () => getList<DeskThread>('/threads', 'threads'),
       create: (title?: string) => send<DeskThread>('POST', '/threads', title ? { title } : {}),
       events: threadEvents,
-      sendTurn: (threadId: string, input: DeskTurnInput) => sendFor<DeskTurnResult>(
-        'POST',
-        `/threads/${encodeId(threadId)}/turns`,
-        input,
-        { objects: ['user_event', 'assistant_event'], arrays: ['artifacts', 'proposals'] },
+      sendTurn: async (threadId: string, input: DeskTurnInput): Promise<DeskTurnResult> => (
+        readTurnResult(await sendFor<DeskTurnResult>(
+          'POST',
+          `/threads/${encodeId(threadId)}/turns`,
+          input,
+          { objects: ['user_event', 'assistant_event'], arrays: ['artifacts', 'proposals'] },
+        ))
       ),
     },
 

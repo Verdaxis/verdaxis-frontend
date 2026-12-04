@@ -25,6 +25,9 @@
 // past the pages that this one added. A read that stops at the page limit
 // before the checkpoint keeps the cursor where it stopped and continues from
 // it after a short delay; the checkpoint moves only when the whole gap is read.
+// Before the first complete read (the first snapshot failed), the store holds
+// only the events that the stream delivered; a read then goes back to the
+// oldest of them, so a gap after them is not cut to the newest page.
 // A read that fails while the stream stays open runs again after a short delay.
 //
 // Each time the stream opens, also the first time (the Desk was closed, so the
@@ -33,7 +36,10 @@
 // cards and the ladders, a shown ladder whose pending rows that page misses is
 // read by its group, and a single order that a card shows as pending and that
 // page misses is read by its ID. A card that mounts after that read, and that
-// the page missed, is read by its ID at once. A read by ID that is on its way
+// the page missed, is read by its ID at once. A card that mounts while the
+// newest read of the page is on its way is read when that read ends, also when
+// it fails. At most PROPOSAL_LOOKUP_LIMIT reads by ID are on their way at one
+// time; the others wait. A read by ID that is on its way
 // when a receipt arrives can hold the state from before the receipt, so a
 // pending answer to it is not used and the order is read again.
 //
@@ -57,7 +63,7 @@ import type {
   DeskFeedStreamMessage,
   DeskProposal,
 } from '../api/deskTypes';
-import { isValidDeskArtifact } from '../api/artifactValidation';
+import { withValidArtifacts } from '../api/artifactValidation';
 import { PROPOSAL_PAGE_LIMIT, deskLadderStatus, readLadderProposals, type LadderStatusStore } from '../ladderStatus';
 import { compareEvents, deskLiveStore, type DeskLiveStore } from '../liveUpdates';
 
@@ -88,9 +94,11 @@ export const FEED_SYNC_RETRY_MS = 2_000;
 export const FEED_SYNC_MAX_RETRIES = 5;
 
 /**
- * The most single orders that one refresh reads by their ID. A card shows
- * each, so more than this would mean a very long thread; the next refresh
- * reads first the ones that this one left out.
+ * The most single orders that one refresh reads by their ID, and the most
+ * reads by ID that are on their way at one time. A card shows each, so more
+ * than this would mean a very long thread; the next refresh reads first the
+ * ones that this one left out, and a card that mounts when the limit is
+ * reached waits until a read ends.
  */
 export const PROPOSAL_LOOKUP_LIMIT = 20;
 
@@ -139,11 +147,7 @@ export function readDeskEvent(value: unknown): DeskEvent | null {
     && typeof value.created_at === 'string'
     && isRecord(value.content)
     && Array.isArray(value.artifacts);
-  if (!valid) return null;
-  const event = value as unknown as DeskEvent;
-  const artifacts: unknown[] = event.artifacts;
-  const renderable = artifacts.filter(isValidDeskArtifact);
-  return renderable.length === artifacts.length ? event : { ...event, artifacts: renderable };
+  return valid ? withValidArtifacts(value as unknown as DeskEvent) : null;
 }
 
 /** The events of a feed page that pass `readDeskEvent`. */
@@ -299,6 +303,9 @@ export function useDeskFeedStream({
     let syncRetryCount = 0;
     // The single orders whose read by ID is on its way, so a second refresh does not ask again.
     const proposalLookups = new Set<string>();
+    // The single orders that wait for a read by ID because PROPOSAL_LOOKUP_LIMIT
+    // reads are on their way. Each starts when one of those reads ends.
+    const waitingLookups = new Set<string>();
     // The reads by ID that were on their way when a refresh started. The server
     // can have answered them before the change that the refresh is for, so a
     // pending answer is not used and the order is read again.
@@ -307,23 +314,36 @@ export function useDeskFeedStream({
     // reads first the ones that are not in it, so each shown order is read
     // also when there are more than PROPOSAL_LOOKUP_LIMIT.
     const lookupRound = new Set<string>();
-    // The IDs on the newest page of proposals of the last refresh, or null before one ended.
+    // The IDs on the newest page of proposals of the newest refresh, or null
+    // before one ended. Empty when that refresh failed, so a card that mounts
+    // is then read by its ID.
     let lastListedIds: ReadonlySet<string> | null = null;
-    // The refreshes whose read of the newest page of proposals is on its way.
-    let proposalListsRunning = 0;
+    // The number of the newest refresh. Only that refresh sets `lastListedIds`,
+    // so the answer of an older refresh cannot replace the newer page.
+    let proposalListSeq = 0;
+    // True while the newest refresh reads the newest page of proposals.
+    let newestListRunning = false;
+    // The proposals that a card started to show while the newest refresh read
+    // the page. That refresh reads them when it ends, also when it fails.
+    const deferredWatches = new Set<string>();
 
     /**
      * Reads one pass of at most FEED_SYNC_MAX_PAGES pages: a new pass from the
      * newest page, or the next pass of a recovery from its cursor. The pass is
-     * complete when it reaches the checkpoint or the last page; before the
-     * first complete read, the newest page is the snapshot and is complete.
-     * Only a complete pass moves the checkpoint, to the newest event of the
-     * pass that started the recovery. A pass that stops at the page limit
-     * records where it stopped.
+     * complete when it reaches the checkpoint or the last page. Before the
+     * first complete read, the store holds only the events that the stream
+     * delivered: the pass then goes back to the oldest of them, so a gap after
+     * them is not skipped. When the store holds none, the newest page is the
+     * snapshot and is complete. Only a complete pass moves the checkpoint, to
+     * the newest event of the pass that started the recovery. A pass that
+     * stops at the page limit records where it stopped.
      */
     const readFeedPass = async (): Promise<FeedPassResult> => {
       const initialized = live.isFeedInitialized();
       const checkpoint = live.getFeedCheckpoint();
+      // The feed events are oldest first. A failed or limited pass adds only
+      // events newer than this one, so the next pass keeps the same anchor.
+      const oldestStreamed = initialized ? undefined : live.getSnapshot().feedEvents[0];
       const continued = feedRecovery;
       let before = continued?.before;
       let newestId = continued?.newestId ?? null;
@@ -334,8 +354,11 @@ export function useDeskFeedStream({
           const events = readDeskEvents(page.items);
           live.addFeedEvents(events);
           if (!continued && pageCount === 0) newestId = newestEventId(events);
-          const reachedCheckpoint = !initialized
-            || (checkpoint !== null && page.items.some((event) => event.id === checkpoint));
+          const reachedCheckpoint = initialized
+            ? checkpoint !== null && page.items.some((event) => event.id === checkpoint)
+            : oldestStreamed === undefined || events.some((event) => (
+              event.id === oldestStreamed.id || compareEvents(event, oldestStreamed) < 0
+            ));
           if (reachedCheckpoint || !page.next_cursor) {
             feedRecovery = null;
             live.setFeedCheckpoint(newestId);
@@ -434,7 +457,8 @@ export function useDeskFeedStream({
      * read of the same order that is on its way is not repeated. When a
      * refresh started while this read was on its way, a pending or failed
      * answer can be older than the change that the refresh is for, so the
-     * order is read again. A settled answer is final and is applied.
+     * order is read again. A settled answer is final and is applied. When the
+     * read ends, a waiting read can start.
      */
     const lookUpProposal = async (proposalId: string): Promise<void> => {
       proposalLookups.add(proposalId);
@@ -449,10 +473,41 @@ export function useDeskFeedStream({
       if (disposed) return;
       const stale = staleLookups.delete(proposalId);
       if (stale && (proposal === null || proposal.status === 'pending')) {
+        // The read again takes the place that this read had, so the limit holds.
         await lookUpProposal(proposalId);
         return;
       }
       if (proposal) live.applyProposals([proposal]);
+      startWaitingLookups();
+    };
+
+    /**
+     * Reads a single order by its ID now, or keeps it waiting while
+     * PROPOSAL_LOOKUP_LIMIT reads are on their way. An order whose read is
+     * on its way is not read twice.
+     */
+    const queueLookup = (proposalId: string) => {
+      if (proposalLookups.has(proposalId)) return;
+      if (proposalLookups.size >= PROPOSAL_LOOKUP_LIMIT) {
+        waitingLookups.add(proposalId);
+        return;
+      }
+      waitingLookups.delete(proposalId);
+      void lookUpProposal(proposalId);
+    };
+
+    /**
+     * Starts the waiting reads by ID, oldest first, while fewer than
+     * PROPOSAL_LOOKUP_LIMIT are on their way. A read is dropped when no card
+     * shows its order as pending now.
+     */
+    const startWaitingLookups = () => {
+      const watched = new Set(live.watchedProposalIds());
+      for (const proposalId of waitingLookups) {
+        if (proposalLookups.size >= PROPOSAL_LOOKUP_LIMIT) return;
+        waitingLookups.delete(proposalId);
+        if (watched.has(proposalId) && isPendingOrUnknown(proposalId)) queueLookup(proposalId);
+      }
     };
 
     /**
@@ -475,43 +530,73 @@ export function useDeskFeedStream({
      * that the page misses, such as a ladder older than the page, is then read
      * by its group. A single order that a card shows as pending and that the
      * page misses is read by its ID.
+     *
+     * Only the newest refresh records its page for the cards that mount later,
+     * and only it reads the cards that mounted while its page was on its way,
+     * also when its read of the page fails.
      */
     const refreshProposalStatus = async () => {
       for (const proposalId of proposalLookups) staleLookups.add(proposalId);
       const read = ladderStatus.beginRead();
-      let proposals: DeskProposal[];
-      proposalListsRunning += 1;
+      proposalListSeq += 1;
+      const listSeq = proposalListSeq;
+      newestListRunning = true;
+      let proposals: DeskProposal[] | null = null;
       try {
         proposals = await api.proposals.list({ limit: PROPOSAL_PAGE_LIMIT });
       } catch {
-        // The next gap, receipt or card refresh reads them again.
-        return;
-      } finally {
-        proposalListsRunning -= 1;
+        // The next gap, receipt or card refresh reads the page again.
       }
       if (disposed) return;
-      ladderStatus.applyProposals(proposals, read);
-      live.applyProposals(proposals);
-      const listed = new Set(proposals.map((proposal) => proposal.id));
-      lastListedIds = listed;
-      const missedLadders = ladderStatus.ladderIds().filter((ladderGroupId) => (
-        ladderStatus.get(ladderGroupId)?.rows.some((row) => row.status === 'pending' && !listed.has(row.proposal_id))
-      ));
-      const missedProposals = live.watchedProposalIds().filter((proposalId) => (
-        !listed.has(proposalId) && !proposalLookups.has(proposalId) && isPendingOrUnknown(proposalId)
-      ));
-      await Promise.all([...missedLadders.map(refreshLadder), ...pickLookups(missedProposals).map(lookUpProposal)]);
+      const listed = new Set((proposals ?? []).map((proposal) => proposal.id));
+      const isNewest = listSeq === proposalListSeq;
+      if (isNewest) {
+        newestListRunning = false;
+        lastListedIds = listed;
+      }
+      let missedLadders: string[] = [];
+      if (proposals) {
+        ladderStatus.applyProposals(proposals, read);
+        live.applyProposals(proposals);
+        missedLadders = ladderStatus.ladderIds().filter((ladderGroupId) => (
+          ladderStatus.get(ladderGroupId)?.rows.some((row) => row.status === 'pending' && !listed.has(row.proposal_id))
+        ));
+        const missedProposals = live.watchedProposalIds().filter((proposalId) => (
+          !listed.has(proposalId)
+          && !proposalLookups.has(proposalId)
+          && !waitingLookups.has(proposalId)
+          && isPendingOrUnknown(proposalId)
+        ));
+        for (const proposalId of pickLookups(missedProposals)) queueLookup(proposalId);
+      }
+      if (isNewest) readDeferredWatches();
+      await Promise.all(missedLadders.map(refreshLadder));
     };
 
     /**
-     * Reads a single order by its ID when a card starts to show it after the
-     * last refresh ended and that refresh's page missed it. A refresh that is
-     * on its way, or the first one when the stream opens, reads it instead.
+     * Reads a single order by its ID when a card starts to show it as pending
+     * and the newest page of proposals missed it. While the newest refresh
+     * reads the page, the card waits for that refresh to end. Before the first
+     * refresh, the one that the stream starts when it opens reads it.
      */
     const handleProposalWatched = (proposalId: string) => {
-      if (disposed || proposalListsRunning > 0 || lastListedIds === null) return;
-      if (lastListedIds.has(proposalId) || proposalLookups.has(proposalId)) return;
-      if (isPendingOrUnknown(proposalId)) void lookUpProposal(proposalId);
+      if (disposed) return;
+      if (newestListRunning) {
+        deferredWatches.add(proposalId);
+        return;
+      }
+      if (lastListedIds === null || lastListedIds.has(proposalId)) return;
+      if (isPendingOrUnknown(proposalId)) queueLookup(proposalId);
+    };
+
+    /** Handles the cards that mounted while the newest refresh read the page and still show their order. */
+    const readDeferredWatches = () => {
+      const watched = new Set(live.watchedProposalIds());
+      const deferred = [...deferredWatches];
+      deferredWatches.clear();
+      for (const proposalId of deferred) {
+        if (watched.has(proposalId)) handleProposalWatched(proposalId);
+      }
     };
 
     /**

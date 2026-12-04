@@ -255,6 +255,38 @@ describe('useDeskFeedStream', () => {
     expect(live.getSnapshot().feedEvents).toHaveLength(111);
   });
 
+  it('reads back to the streamed events after a failed first snapshot, so a gap longer than a page is kept', async () => {
+    const streamed = feedEvents('streamed', 1, 200);
+    const newestPage: DeskFeedPage = { items: feedEvents('a', 50, 0), next_cursor: 'cursor-1' };
+    const olderPage: DeskFeedPage = { items: [...feedEvents('b', 20, 50), ...streamed], next_cursor: 'cursor-2' };
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) throw new TypeError('offline');
+        return query?.before === 'cursor-1' ? olderPage : newestPage;
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.isFeedInitialized()).toBe(false);
+
+    // The stream delivers an event and drops before the snapshot runs again;
+    // 70 events then happen before it opens again.
+    act(() => FakeEventSource.latest().emit('proactive_card', { event: streamed[0] }));
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents).toHaveLength(71);
+    expect(live.getFeedCheckpoint()).toBe('a-0');
+  });
+
   it('stops reading pages at the last page of the feed', async () => {
     const { feed, live } = renderStream(true, (mocks) => {
       mocks.feed
@@ -718,6 +750,101 @@ describe('useDeskFeedStream', () => {
 
     expect(getProposal).toHaveBeenCalledWith(`old-${PROPOSAL_LOOKUP_LIMIT}`);
     expect(getProposal).toHaveBeenCalledTimes(PROPOSAL_LOOKUP_LIMIT * 2);
+  });
+
+  it('uses the page of the newest refresh for a card that mounts later, also when an older refresh answers last', async () => {
+    const firstList = deferred<DeskProposal[]>();
+    const secondList = deferred<DeskProposal[]>();
+    const { live, getProposal } = renderStream(true, (mocks) => {
+      mocks.listProposals
+        .mockImplementationOnce(() => firstList.promise)
+        .mockImplementationOnce(() => secondList.promise);
+    });
+    await advance(0);
+    const source = FakeEventSource.latest();
+    act(() => source.open());
+    act(() => source.emit('execution_receipt', { event: deskEvent({ id: 'receipt-1', kind: 'system_event' }) }));
+    // The newest page no longer lists the order; the older page still does.
+    await act(async () => {
+      secondList.resolve([]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      firstList.resolve([proposalRow('proposal-old')]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    act(() => {
+      live.watchProposal('proposal-old');
+    });
+    await advance(0);
+
+    expect(getProposal.mock.calls).toEqual([['proposal-old']]);
+  });
+
+  it('reads by ID the cards that mount while the read of the proposals fails, and the cards after it', async () => {
+    let failList: (error: Error) => void = () => {};
+    const { live, getProposal } = renderStream(true, (mocks) => {
+      mocks.listProposals.mockImplementationOnce(() => new Promise<DeskProposal[]>((_, reject) => {
+        failList = reject;
+      }));
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    act(() => {
+      live.watchProposal('proposal-during');
+    });
+    await advance(0);
+    expect(getProposal).not.toHaveBeenCalled();
+
+    await act(async () => {
+      failList(new TypeError('offline'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getProposal.mock.calls).toEqual([['proposal-during']]);
+
+    // The newest page is not known, so a card that mounts later is read by its ID too.
+    act(() => {
+      live.watchProposal('proposal-after');
+    });
+    await advance(0);
+    expect(getProposal.mock.calls).toEqual([['proposal-during'], ['proposal-after']]);
+  });
+
+  it('keeps at most the lookup limit of reads by ID on their way when many cards mount at once', async () => {
+    const settle = new Map<string, (proposal: DeskProposal) => void>();
+    const { live, getProposal } = renderStream(true, (mocks) => {
+      mocks.getProposal.mockImplementation((id: string) => new Promise<DeskProposal>((resolve) => {
+        settle.set(id, resolve);
+      }));
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    const shown = Array.from({ length: PROPOSAL_LOOKUP_LIMIT + 5 }, (_, index) => `old-${index}`);
+    act(() => {
+      for (const proposalId of shown) live.watchProposal(proposalId);
+    });
+    await advance(0);
+    expect(getProposal).toHaveBeenCalledTimes(PROPOSAL_LOOKUP_LIMIT);
+
+    // Each read that ends lets one waiting read start.
+    await act(async () => {
+      settle.get('old-0')?.({ ...proposalRow('old-0'), status: 'confirmed' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(getProposal).toHaveBeenCalledTimes(PROPOSAL_LOOKUP_LIMIT + 1);
+    expect(getProposal).toHaveBeenLastCalledWith(`old-${PROPOSAL_LOOKUP_LIMIT}`);
+
+    for (let round = 0; round < 2; round += 1) {
+      await act(async () => {
+        for (const [proposalId, resolve] of settle) resolve({ ...proposalRow(proposalId), status: 'confirmed' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    }
+    expect(getProposal.mock.calls.map(([proposalId]) => proposalId).sort()).toEqual([...shown].sort());
   });
 
   it('reads a single order again when a receipt arrives while its read by ID is on its way', async () => {
