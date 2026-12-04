@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMandate, DeskProposal, OrderProposalArtifact } from '../api/deskTypes';
@@ -116,11 +116,19 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
       discardProposal: thenReload(execution.discardProposal),
       confirmLadder: thenReload(execution.confirmLadder),
       refreshLadder: execution.refreshLadder,
+      ladderStatus: execution.ladderStatus,
       // This tab has no thread to send a message into.
       sendText: async () => false,
       sending: false,
     };
   }, [api, capabilities.has_passkey, reloadProposals]);
+
+  // The stored proposals also settle the status of a ladder that the Desk
+  // thread shows, for example one whose confirm-all outcome is unknown.
+  const { ladderStatus } = actions;
+  useEffect(() => {
+    if (proposals.data) ladderStatus.applyProposals(proposals.data);
+  }, [ladderStatus, proposals.data]);
 
   const pending = (proposals.data ?? []).filter((proposal) => proposal.status === 'pending');
   const recent = (proposals.data ?? []).filter((proposal) => proposal.status !== 'pending');

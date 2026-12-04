@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { DeskActions } from '../components/DeskActionsContext';
+import { createLadderStatusStore } from '../ladderStatus';
 import type {
   ClarificationArtifact,
   CompliantCostArtifact,
@@ -196,6 +197,8 @@ export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions =
     ladder_group_id: ladderGroupId,
     status: row.status,
   }))),
+  // A new store for each test, so no ladder status leaks between tests.
+  ladderStatus: createLadderStatusStore(),
   sending: false,
   ...overrides,
 });

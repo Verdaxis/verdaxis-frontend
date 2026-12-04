@@ -8,6 +8,7 @@ import type {
   LadderConfirmResult,
 } from '../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
+import { deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
 
 /** What an artifact card may ask the Desk to do. */
 export interface DeskActions {
@@ -18,6 +19,8 @@ export interface DeskActions {
   confirmLadder: (ladderGroupId: string) => Promise<LadderConfirmResult>;
   /** Reads the stored proposals of a ladder, for their current status. */
   refreshLadder: (ladderGroupId: string) => Promise<DeskProposal[]>;
+  /** The last known status of each ladder; it outlives the cards that show it. */
+  ladderStatus: LadderStatusStore;
   /** True while a message is being sent. */
   sending: boolean;
 }
@@ -40,39 +43,66 @@ export function useDeskActions(): DeskActions {
 /** The largest page of proposals that the server returns. */
 const PROPOSAL_PAGE_LIMIT = 200;
 
+/**
+ * A confirmation that failed before its request was sent, for example
+ * because the user closed the passkey prompt. Nothing can have been placed,
+ * so its outcome is known. `cause` holds the original error.
+ */
+export class ConfirmNotSentError extends Error {
+  constructor(cause: unknown) {
+    super('The confirmation was not sent.', { cause });
+    this.name = 'ConfirmNotSentError';
+  }
+}
+
 interface ExecutionActionOptions {
   api: DeskApi;
   /** A user with a registered passkey signs every order placement with it. */
   hasPasskey: boolean;
+  /** Defaults to the store that the Desk tabs share. */
+  ladderStatus?: LadderStatusStore;
 }
 
 /** The order actions: each asks for a passkey first when the user has one. */
-export function createExecutionActions({ api, hasPasskey }: ExecutionActionOptions) {
+export function createExecutionActions({ api, hasPasskey, ladderStatus = deskLadderStatus }: ExecutionActionOptions) {
+  /** Signs a confirmation with the user's passkey. Any failure here comes before the confirmation is sent. */
+  const signConfirmation = async (action: 'confirm_proposal' | 'confirm_ladder', targetId: string) => {
+    try {
+      const challenge = await api.webauthn.stepUpStart(action, targetId);
+      return await getPasskeyAssertion(challenge.challenge_id, challenge.options);
+    } catch (error) {
+      throw new ConfirmNotSentError(error);
+    }
+  };
+
   return {
     confirmProposal: async (proposalId: string) => {
       if (!hasPasskey) return api.proposals.confirm(proposalId);
-      const challenge = await api.webauthn.stepUpStart('confirm_proposal', proposalId);
-      const assertion = await getPasskeyAssertion(challenge.challenge_id, challenge.options);
+      const assertion = await signConfirmation('confirm_proposal', proposalId);
       return api.proposals.confirm(proposalId, { webauthn_assertion: assertion });
     },
     discardProposal: (proposalId: string) => api.proposals.discard(proposalId),
     confirmLadder: async (ladderGroupId: string) => {
       if (!hasPasskey) return api.ladders.confirmAll(ladderGroupId);
-      const challenge = await api.webauthn.stepUpStart('confirm_ladder', ladderGroupId);
-      const assertion = await getPasskeyAssertion(challenge.challenge_id, challenge.options);
+      const assertion = await signConfirmation('confirm_ladder', ladderGroupId);
       return api.ladders.confirmAll(ladderGroupId, assertion);
     },
     refreshLadder: async (ladderGroupId: string) => {
       // The list route has no ladder filter, so read the newest page and keep
       // this ladder's rows. A caller must treat a missing row as unknown.
+      // When the route accepts `ladder_group_id`, pass it here instead.
       const proposals = await api.proposals.list(undefined, PROPOSAL_PAGE_LIMIT);
       return proposals.filter((proposal) => proposal.ladder_group_id === ladderGroupId);
     },
+    ladderStatus,
   };
 }
 
 /** The translation key of a failed Desk action, for messages shown to the user. */
 export function actionErrorKey(error: unknown): string {
+  if (error instanceof ConfirmNotSentError) {
+    return actionErrorKey(error.cause);
+  }
   if (error instanceof PasskeyError) {
     return `errors.passkey.${error.reason}`;
   }

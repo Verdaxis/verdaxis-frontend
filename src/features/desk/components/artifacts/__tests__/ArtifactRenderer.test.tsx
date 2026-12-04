@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import type { DeskArtifact } from '../../../api/deskTypes';
 import { DeskApiError } from '../../../api/deskApi';
-import { DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
+import { PasskeyError } from '../../../api/webauthn';
+import { ConfirmNotSentError, DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
 import { ArtifactRenderer } from '../ArtifactRenderer';
 import {
   clarification,
@@ -315,6 +316,95 @@ describe('LadderProposalCard', () => {
 
     expect(await screen.findByText('Refresh the order status before you try again.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', true);
+  });
+
+  it('keeps a retry blocked after the card is mounted again, until a refresh succeeds', async () => {
+    const refreshLadder = vi.fn<DeskActions['refreshLadder']>(async () => {
+      throw new DeskApiError('Bad gateway', 502, null);
+    });
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+      refreshLadder,
+    });
+    const ladder = (
+      <DeskActionsProvider value={actions}>
+        <ArtifactRenderer artifact={ladderProposal()} />
+      </DeskActionsProvider>
+    );
+    const firstMount = render(ladder);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+    expect(await screen.findByText('Refresh the order status before you try again.')).toBeTruthy();
+
+    // A tab switch unmounts the card; the thread then renders it again from the same artifact.
+    firstMount.unmount();
+    render(ladder);
+
+    expect(screen.getByText('Refresh the order status before you try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', true);
+    expect(actions.confirmLadder).toHaveBeenCalledTimes(1);
+
+    refreshLadder.mockResolvedValueOnce([
+      { ...proposalRow('ladder-row-1'), ladder_group_id: 'ladder-1', status: 'confirmed' as const },
+      { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1' },
+      { ...proposalRow('ladder-row-3'), ladder_group_id: 'ladder-1' },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+
+    const retry = await screen.findByRole('button', { name: 'Confirm all (2)' });
+    expect(retry).toHaveProperty('disabled', false);
+    expect(screen.queryByText('Refresh the order status before you try again.')).toBeNull();
+  });
+
+  it('keeps the reconciled row status after the card is mounted again', async () => {
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => {
+        throw new DeskApiError('Gateway timeout', 504, null);
+      }),
+      refreshLadder: vi.fn(async () => [
+        { ...proposalRow('ladder-row-1'), ladder_group_id: 'ladder-1', status: 'confirmed' as const, order_id: 'order-1' },
+        { ...proposalRow('ladder-row-2'), ladder_group_id: 'ladder-1' },
+        { ...proposalRow('ladder-row-3'), ladder_group_id: 'ladder-1' },
+      ]),
+    });
+    const ladder = (
+      <DeskActionsProvider value={actions}>
+        <ArtifactRenderer artifact={ladderProposal()} />
+      </DeskActionsProvider>
+    );
+    const firstMount = render(ladder);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+    await screen.findByRole('button', { name: 'Confirm all (2)' });
+
+    firstMount.unmount();
+    render(ladder);
+
+    const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
+    expect(statuses).toEqual(['confirmed', 'pending', 'pending']);
+    expect(screen.getByRole('button', { name: 'Confirm all (2)' })).toHaveProperty('disabled', false);
+  });
+
+  it('does not ask for a status refresh when the passkey prompt is closed before the request is sent', async () => {
+    const actions = deskActions({
+      confirmLadder: vi.fn(async () => {
+        throw new ConfirmNotSentError(new PasskeyError('cancelled', 'The passkey prompt was dismissed.'));
+      }),
+    });
+    renderArtifact(ladderProposal(), actions);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
+
+    expect(await screen.findByText('The passkey prompt was closed.')).toBeTruthy();
+    expect(actions.refreshLadder).not.toHaveBeenCalled();
+    expect(screen.queryByText('Refresh the order status before you try again.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refresh status' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm all (3)' })).toHaveProperty('disabled', false);
   });
 
   it('never shows more than 24 rows', () => {

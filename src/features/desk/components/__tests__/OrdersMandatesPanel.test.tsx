@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskMandate, DeskProposal, ProposalStatus } from '../../api/deskTypes';
-import { capabilities, proposalRow } from '../../__tests__/fixtures';
+import { capabilities, ladderProposal, proposalRow } from '../../__tests__/fixtures';
+import { deskLadderStatus } from '../../ladderStatus';
 import { OrdersMandatesPanel } from '../OrdersMandatesPanel';
 
 beforeAll(async () => {
@@ -97,5 +98,25 @@ describe('OrdersMandatesPanel', () => {
     await waitFor(() => expect(within(pendingSection()).getByText('No proposals are waiting.')).toBeTruthy());
     expect(listProposals).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('region', { name: 'Recent proposals' })).toBeTruthy();
+  });
+
+  it('settles an unknown ladder status from the proposals it loads', async () => {
+    deskLadderStatus.set('ladder-1', { rows: ladderProposal().rows, statusUnknown: true });
+    const ladderRow = (id: string, status: ProposalStatus) => ({
+      ...proposalRow(id),
+      ladder_group_id: 'ladder-1',
+      status,
+    });
+    const { api, listProposals } = fakeApi([
+      ladderRow('ladder-row-1', 'confirmed'),
+      ladderRow('ladder-row-2', 'pending'),
+      ladderRow('ladder-row-3', 'pending'),
+    ]);
+    render(<OrdersMandatesPanel api={api} capabilities={capabilities({ proactive_enabled: false })} />);
+
+    await waitFor(() => expect(deskLadderStatus.get('ladder-1')?.statusUnknown).toBe(false));
+    expect(listProposals).toHaveBeenCalledTimes(1);
+    expect(deskLadderStatus.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    deskLadderStatus.clear();
   });
 });
