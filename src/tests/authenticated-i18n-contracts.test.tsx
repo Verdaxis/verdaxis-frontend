@@ -95,7 +95,7 @@ describe('authenticated Chinese i18n contracts', () => {
 
     const postBid = await screen.findByRole('button', { name: /发布买盘.*按您的价格采购绿色燃料/ });
     fireEvent.click(postBid);
-    expect(screen.getByRole('dialog', { name: 'order-BID' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'order-BID' })).toBeTruthy();
 
     cleanup();
     const navigateSupplier = vi.fn();

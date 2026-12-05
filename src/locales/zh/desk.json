@@ -1,0 +1,509 @@
+{
+  "shell": {
+    "title": "Verdaxis 交易助手",
+    "tabsLabel": "交易助手分区",
+    "paused": "交易助手已暂停。您可以查看内容，但它不会发送消息或下单。",
+    "unavailableTitle": "交易助手不可用",
+    "unavailableBody": "您的账户尚未开通交易助手，或当前无法连接。",
+    "openWorkspace": "打开交易工作台"
+  },
+  "tabs": {
+    "desk": "助手",
+    "orders": "订单与授权",
+    "profile": "资料"
+  },
+  "launcher": {
+    "open": "交易助手",
+    "close": "关闭交易助手"
+  },
+  "session": {
+    "loading": "正在加载…",
+    "loadError": "无法加载您的对话。"
+  },
+  "feed": {
+    "label": "交易助手对话",
+    "emptyTitle": "向交易助手提问",
+    "emptyBody": "可查询报价、航次的合规总成本或价差，也可粘贴转发的询盘。",
+    "thinking": "交易助手正在处理…",
+    "proactive": "为您发现",
+    "forwardedAttachment": "转发的消息",
+    "viaCall": "来自通话",
+    "viaDictation": "语音输入"
+  },
+  "composer": {
+    "modeLabel": "消息类型",
+    "modeType": "输入",
+    "modeForwarded": "转发的邮件或 WhatsApp",
+    "textLabel": "消息",
+    "textPlaceholder": "例如：下个月新加坡最便宜的 B30",
+    "instructionLabel": "对转发消息的指示",
+    "instructionPlaceholder": "希望交易助手如何处理？（可选）",
+    "forwardedLabel": "粘贴转发的消息",
+    "forwardedPlaceholder": "在此粘贴邮件或聊天内容",
+    "forwardedNotice": "交易助手仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
+    "forwardedDefaultInstruction": "请阅读这条转发的消息并提出处理建议。",
+    "send": "发送"
+  },
+  "actions": {
+    "cancel": "取消",
+    "discard": "放弃",
+    "reviewAndConfirm": "检查并确认",
+    "placeOrder": "下实盘订单",
+    "retry": "重试"
+  },
+  "common": {
+    "yes": "是",
+    "no": "否"
+  },
+  "provenance": {
+    "LIVE": {
+      "label": "实盘",
+      "hint": "Verdaxis 订单簿中的实盘订单"
+    },
+    "BENCHMARK": {
+      "label": "基准",
+      "hint": "公开的基准价格，不是可交易的订单"
+    },
+    "DEMO": {
+      "label": "演示",
+      "hint": "演示数据，不是真实订单"
+    },
+    "CALCULATED": {
+      "label": "计算值",
+      "hint": "由 Verdaxis 根据所列假设计算"
+    }
+  },
+  "status": {
+    "pending": "待确认",
+    "proposed": "已提议",
+    "confirmed": "已确认",
+    "auto_executed": "按授权下单",
+    "active": "生效中",
+    "paused": "已暂停",
+    "rejected": "已放弃",
+    "revoked": "已撤销",
+    "expired": "已过期"
+  },
+  "terms": {
+    "product": "产品",
+    "deliveryPoint": "交付地点",
+    "window": "交付期",
+    "quantity": "数量",
+    "quantityMt": "{{quantity}} 公吨",
+    "limitPrice": "限价",
+    "totalValue": "总价值",
+    "expires": "到期时间"
+  },
+  "offers": {
+    "title": "报价",
+    "subtitle": "{{product}} · {{window}}",
+    "searched": "已搜索：{{points}}。",
+    "regionAlias": "按区域 {{alias}} 搜索。",
+    "certifiedOnly": "仅限认证",
+    "empty": "没有符合条件的报价。",
+    "cheapest": "最低价",
+    "notExecutable": "当前不可成交",
+    "noCertification": "未说明",
+    "columns": {
+      "point": "交付地点",
+      "price": "美元/公吨",
+      "quantity": "公吨",
+      "certification": "认证",
+      "source": "来源"
+    }
+  },
+  "compliant": {
+    "title": "合规总成本",
+    "subtitle": "{{product}} · {{window}} · {{quantity}} 公吨",
+    "edit": "修改假设",
+    "recalculate": "重新计算",
+    "noVessel": "未设置船舶",
+    "requeryMessage": "请重新计算 {{product}}、{{window}}、{{quantity}} 公吨的合规总成本。船舶：{{vessel}}。航线：{{from}} 至 {{to}}。欧盟碳排放交易价格：每吨 {{ets}} 欧元。欧元兑美元汇率：{{fx}}。",
+    "assumptions": {
+      "title": "假设",
+      "vessel": "船舶",
+      "route": "航线",
+      "from": "出发港",
+      "to": "到达港",
+      "year": "报告年度",
+      "etsPrice": "欧盟碳排放交易价格（欧元/吨）",
+      "eurToUsd": "欧元兑美元",
+      "target": "FuelEU 目标（gCO2e/MJ）"
+    },
+    "columns": {
+      "rank": "#",
+      "point": "交付地点",
+      "fuel": "燃料",
+      "ets": "欧盟碳排放交易",
+      "fueleu": "FuelEU",
+      "total": "每公吨合计",
+      "voyage": "航次合计",
+      "source": "来源"
+    }
+  },
+  "spread": {
+    "title": "价差",
+    "level": "价位",
+    "sliceA": "A：{{slice}}",
+    "sliceB": "B：{{slice}}",
+    "difference": "A − B",
+    "missingSide": "其中一个市场没有 {{side}} 价位。",
+    "levels": {
+      "bestBid": "最佳买价",
+      "bestAsk": "最佳卖价",
+      "bestRealBid": "最佳真实买价",
+      "bestRealAsk": "最佳真实卖价",
+      "benchmark": "基准价",
+      "bidAskSpread": "买卖价差",
+      "dataStatus": "数据"
+    },
+    "demoStatus": {
+      "REAL_ONLY": "真实订单",
+      "MIXED": "真实与演示",
+      "DEMO_ONLY": "仅演示",
+      "EMPTY": "无订单"
+    }
+  },
+  "digest": {
+    "title": "成交：{{period}}",
+    "range": "{{start}} 至 {{end}}",
+    "summary": "成交笔数：{{trades}} · 合计 {{quantity}} 公吨",
+    "yours": "您的成交",
+    "columns": {
+      "time": "时间",
+      "market": "市场",
+      "price": "美元/公吨",
+      "quantity": "公吨",
+      "value": "价值"
+    }
+  },
+  "proposal": {
+    "titleBid": "买入订单（BID）",
+    "titleAsk": "卖出订单（ASK）",
+    "subtitle": "{{product}}，交付地点 {{point}}",
+    "perMt": "{{price}}/公吨",
+    "marketPrice": "市价",
+    "complianceProfile": "合规档案：{{label}}",
+    "sourceText": "您的请求",
+    "orderId": "订单编号：{{id}}",
+    "notExecutable": "该市场当前不接受订单，因此无法确认此提议。",
+    "confirmTitle": "这将下一笔实盘订单",
+    "confirmDescription": "Verdaxis 会将此订单发送到实盘订单簿。如有匹配订单，可能立即成交。",
+    "restingBadge": "暂无实时流动性——挂单。",
+    "restingNote": "订单簿上目前没有可与此订单成交的订单。它会留在订单簿上，直到出现匹配订单或到期。"
+  },
+  "ladder": {
+    "titleBid": "买入阶梯（BID）",
+    "titleAsk": "卖出阶梯（ASK）",
+    "priceStep": "价格步长",
+    "draftCount": "订单数",
+    "totalQuantity": "总数量",
+    "value": "价值",
+    "status": "状态",
+    "confirmAll": "全部确认（{{pending}}）",
+    "confirmTitle": "这将下 {{pending}} 笔实盘订单",
+    "confirmDescription": "Verdaxis 会逐笔将待确认订单发送到实盘订单簿。每笔订单都可能立即成交。某笔订单失败不会影响其他订单。",
+    "placeOrders": "下 {{pending}} 笔实盘订单",
+    "result": "已确认 {{confirmed}} 笔，失败 {{failed}} 笔。",
+    "pendingOrders": "待下订单数",
+    "pendingQuantity": "待下数量",
+    "pendingValue": "待下价值",
+    "statusUnknown": "请先刷新订单状态，再重试。",
+    "refreshStatus": "刷新状态",
+    "confirming": "正在下单…"
+  },
+  "clarification": {
+    "title": "交易助手需要您的回答",
+    "options": "回答选项"
+  },
+  "mandate": {
+    "title": "授权",
+    "kind": "类型",
+    "kinds": {
+      "buyer_mandate": "买方授权",
+      "supplier_quote_rule": "供应商报价规则"
+    },
+    "maxOrder": "单笔上限",
+    "maxDaily": "每日上限",
+    "maxPrice": "最高价格",
+    "spreadOverIndex": "相对指数的价差",
+    "activationNote": "此授权尚未生效。启用前需要您的签名确认。",
+    "anyProduct": "任何产品",
+    "anyHub": "任何港口",
+    "lastLook": "超过此数量时最后确认",
+    "activate": "启用授权",
+    "activateTitleBuyer": "这将允许 Desk 代您买入",
+    "activateTitleSupplier": "这将允许 Desk 代您报价和卖出",
+    "activateDescription": "在到期之前，Desk 可以在这些限额内下实盘订单，无需每次询问您。您可以随时在“订单与授权”中暂停或撤销。"
+  },
+  "opportunity": {
+    "subtitle": "机会",
+    "savings": "每公吨节省 {{savings}}",
+    "proposalReady": "订单提议已在“订单与授权”中准备好。"
+  },
+  "receipt": {
+    "title": "订单已提交",
+    "side": "方向",
+    "price": "价格",
+    "orderId": "订单编号",
+    "via": {
+      "human_confirm": "由您确认",
+      "passkey_confirm": "由您通过通行密钥确认",
+      "buyer_mandate": "按您的买方授权下单",
+      "supplier_quote_rule": "按您的供应商报价规则下单"
+    }
+  },
+  "orders": {
+    "pendingTitle": "等待您确认",
+    "pendingEmpty": "没有待确认的提议。",
+    "recentTitle": "近期提议",
+    "mandatesTitle": "授权",
+    "mandatesEmpty": "您没有授权。",
+    "mandatesUnavailable": "授权功能尚未开放。"
+  },
+  "profile": {
+    "title": "交易助手资料",
+    "fleetTitle": "船队默认值",
+    "marketsTitle": "市场",
+    "listHint": "多个项目请用逗号分隔。",
+    "quietTitle": "免打扰时段",
+    "briefTitle": "晨间简报",
+    "save": "保存资料",
+    "saved": "已保存",
+    "fields": {
+      "vesselName": "船名",
+      "defaultQuantity": "默认数量（公吨）",
+      "fromPort": "常用出发港",
+      "toPort": "常用到达港",
+      "hubs": "首选枢纽",
+      "products": "首选产品",
+      "quietEnabled": "免打扰时段内暂停通知",
+      "quietStart": "开始",
+      "quietEnd": "结束",
+      "briefEnabled": "发送晨间简报",
+      "briefHour": "小时",
+      "briefMinute": "分钟"
+    },
+    "errors": {
+      "quantity": "请以数字输入默认数量，例如 500。"
+    }
+  },
+  "memory": {
+    "title": "交易助手记住的信息",
+    "description": "交易助手在不同对话之间保留的信息。删除某条信息即可让它忘记。",
+    "empty": "交易助手尚未记住任何信息。",
+    "inferred": "根据您的消息推断",
+    "forget": "忘记 {{key}}",
+    "categories": {
+      "fleet": "船队",
+      "preference": "偏好",
+      "constraint": "限制",
+      "compliance": "合规",
+      "note": "备注"
+    }
+  },
+  "passkey": {
+    "title": "通行密钥",
+    "registered": "您在交易助手中确认的每笔订单都由通行密钥签名。",
+    "notRegistered": "添加通行密钥，为您在交易助手中确认的订单签名。",
+    "add": "添加通行密钥",
+    "addAnother": "再添加一个通行密钥",
+    "defaultLabel": "设备通行密钥",
+    "labelField": "通行密钥名称",
+    "lastUsed": "上次使用：{{time}}",
+    "added": "添加于 {{time}}",
+    "remove": "移除{{label}}",
+    "removeTitle": "移除此通行密钥？",
+    "removeDescription": "此设备将无法再为您的 Desk 确认签名。如果这是您最后一个通行密钥，Desk 将不再要求通行密钥。",
+    "removeConfirm": "移除通行密钥"
+  },
+  "supply": {
+    "title": "供应合规档案",
+    "description": "可重复使用的声明，交易助手会将其附加到您的 ASK 订单。",
+    "add": "添加档案",
+    "newTitle": "新建供应档案",
+    "save": "保存档案",
+    "archive": "归档",
+    "confirmArchive": "归档此档案",
+    "empty": "您没有供应档案。",
+    "fields": {
+      "label": "名称",
+      "market_product": "产品",
+      "default_delivery_point": "默认交付地点",
+      "certification_declared": "已声明认证",
+      "certification_scheme": "认证体系",
+      "specification_standard": "规格标准",
+      "feedstock": "原料",
+      "origin": "原产地",
+      "carbon_intensity_gco2_mj": "碳强度（gCO2e/MJ）",
+      "msds_available": "可提供 MSDS"
+    },
+    "errors": {
+      "label": "请输入 1 至 120 个字符的名称。",
+      "certification_scheme": "请输入 1 至 120 个字符的认证体系。",
+      "specification_standard": "请输入 1 至 120 个字符的规格标准。",
+      "feedstock": "请输入 1 至 120 个字符的原料。",
+      "origin": "请输入 1 至 120 个字符的原产地。",
+      "carbonIntensity": "请以不小于 0 的数字输入碳强度，例如 12.5。"
+    }
+  },
+  "errors": {
+    "generic": "出现问题，请重试。",
+    "paused": "交易助手已暂停，请稍后再试。",
+    "conflict": "此项内容已变更。请刷新后重新检查。",
+    "forbidden": "您无法在交易助手中执行此操作。",
+    "rateLimited": "请求过多，请稍候再试。",
+    "passkey": {
+      "unsupported": "此浏览器无法使用通行密钥。",
+      "cancelled": "通行密钥提示已关闭。",
+      "failed": "通行密钥验证失败。"
+    }
+  },
+  "voice": {
+    "call": "通话",
+    "startCall": "与交易助手开始语音通话",
+    "dictate": "听写",
+    "finishDictation": "停止听写",
+    "hangup": "结束通话",
+    "mute": "将麦克风静音",
+    "unmute": "取消麦克风静音",
+    "dismiss": "关闭此消息",
+    "callTitle": "语音通话",
+    "dictationTitle": "听写",
+    "elapsed": "时长：{{time}}",
+    "hearing": "听到：{{text}}",
+    "you": "您",
+    "desk": "助手",
+    "liveArtifacts": "来自通话",
+    "callNotice": "语音无法下单或确认订单。请在每张提案卡片上确认。",
+    "dictationNotice": "交易助手会将您的话加入消息。请检查消息，然后点按发送。",
+    "states": {
+      "connecting": "正在连接…",
+      "listening": "正在聆听",
+      "thinking": "交易助手正在处理…",
+      "speaking": "交易助手正在说话。开口即可打断。"
+    },
+    "errors": {
+      "micDenied": "交易助手无法使用麦克风。请在浏览器设置中允许麦克风访问。",
+      "micUnavailable": "此浏览器中没有可用的麦克风。",
+      "audioBlocked": "浏览器未能启动麦克风音频。请重试。",
+      "connectionFailed": "语音会话未能开始。请重试。",
+      "connectionLost": "语音会话意外中断。请重试。",
+      "unavailable": "语音功能暂时不可用。请稍后重试。",
+      "dictationInterrupted": "听写在最后几句话送达前已中断。请检查消息，然后听写或输入其余内容。",
+      "assisted": "协助工作区中不提供语音功能。",
+      "generic": "语音会话失败。请重试。"
+    }
+  },
+  "mandates": {
+    "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",
+    "supplierIntro": "供应商报价规则允许 Desk 在您的限额内报价和卖出，无需每次询问。",
+    "passkeyNote": "每次启用、恢复和撤销都需要用您的通行密钥签名。",
+    "newBuyer": "新建买方授权",
+    "newSupplier": "新建供应商报价规则",
+    "chooseProduct": "选择产品",
+    "review": "检查并启用",
+    "buyerHint": "Desk 绝不会以高于最高价格买入，且每个 UTC 日的买入量不超过每日限额。",
+    "supplierHint": "Desk 按指数加上您的价差报价。超过最后确认数量的订单会等待您确认。",
+    "pause": "暂停",
+    "resume": "恢复",
+    "revoke": "撤销",
+    "revokeTitle": "撤销此授权？",
+    "revokeDescription": "Desk 将停止依据此授权下单。撤销后无法恢复。",
+    "fields": {
+      "label": "名称",
+      "product": "产品",
+      "hub": "交付地点",
+      "maxOrder": "单笔最大订单（公吨）",
+      "maxDaily": "每日限额（公吨）",
+      "maxPrice": "最高价格（美元/公吨）",
+      "spread": "相对指数价差（美元/公吨）",
+      "lastLook": "最后确认数量（公吨，可选）",
+      "expiresOn": "到期日（UTC，当日结束）"
+    },
+    "errors": {
+      "label": "请输入 1 到 120 个字符的名称。",
+      "product": "请选择产品。",
+      "hub": "请输入交付地点。",
+      "maxOrder": "请输入大于 0 且不超过 100,000 公吨的单笔最大订单。",
+      "maxDaily": "请输入大于 0 且不超过 500,000 公吨的每日限额。",
+      "orderAboveDaily": "单笔最大订单不能超过每日限额。",
+      "maxPrice": "请输入大于 0 且不超过 100,000 美元/公吨的最高价格。",
+      "spread": "请以数字输入价差，例如 4.50 或 -2.00。",
+      "lastLook": "请输入大于 0 且不超过 100,000 公吨的最后确认数量，或留空。",
+      "expiry": "请选择今天之后的到期日。"
+    }
+  },
+  "triggers": {
+    "title": "提醒",
+    "description": "Desk 为您关注的内容。每条提醒在冷却时间过后才能再次提醒。",
+    "unavailable": "提醒和通知暂不可用。",
+    "empty": "您没有提醒。",
+    "add": "添加提醒",
+    "newTitle": "新建提醒",
+    "editTitle": "修改提醒",
+    "save": "保存提醒",
+    "on": "开",
+    "off": "关",
+    "toggle": "开启或关闭{{kind}}",
+    "edit": "修改{{kind}}",
+    "remove": "删除{{kind}}",
+    "lastFired": "上次提醒：{{time}}",
+    "cooldownMinutes": "{{minutes}} 分钟",
+    "cooldownSummary": "两次提醒之间至少间隔 {{minutes}} 分钟",
+    "morningBriefHint": "简报使用您在上方“晨间简报”中设置的时间。",
+    "matchApprovalHint": "当有撮合等待您批准时，Desk 会提醒您。",
+    "kinds": {
+      "price_below": "价格低于",
+      "price_above": "价格高于",
+      "compliant_savings": "合规成本节省",
+      "bid_demand": "新的买方需求",
+      "match_approval": "撮合待批准",
+      "morning_brief": "晨间简报"
+    },
+    "fields": {
+      "kind": "提醒类型",
+      "product": "产品",
+      "hub": "交付地点",
+      "cooldown": "提醒冷却时间"
+    },
+    "thresholds": {
+      "threshold_usd_per_mt": "价格（美元/公吨）",
+      "min_savings_usd_per_mt": "最小节省（美元/公吨）",
+      "min_quantity_mt": "最小数量（公吨）"
+    },
+    "summaries": {
+      "threshold_usd_per_mt": "{{value}} 美元/公吨",
+      "min_savings_usd_per_mt": "至少节省 {{value}} 美元/公吨",
+      "min_quantity_mt": "至少 {{value}} 公吨"
+    },
+    "errors": {
+      "product": "请选择产品。",
+      "hub": "请输入交付地点。",
+      "threshold": "请输入大于 0 且不超过 100,000 的数值。"
+    }
+  },
+  "push": {
+    "title": "通知",
+    "description": "在此设备上接收提醒、晨间简报和授权下单的通知，即使 Desk 已关闭。",
+    "onHere": "此设备的通知已开启。",
+    "offHere": "此设备的通知已关闭。",
+    "turnOn": "开启通知",
+    "turnOff": "关闭通知",
+    "otherDevices": "您至少有一台设备会接收 Desk 通知。",
+    "iosRequired": "在 iPhone 和 iPad 上，只有将 Desk 添加到主屏幕后才能接收通知。",
+    "unsupported": "此浏览器无法接收 Desk 通知。",
+    "blocked": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后返回此处。",
+    "phoneHelp": "如何在手机上接收通知",
+    "iosTitle": "iPhone 和 iPad（iOS 16.4 或更高版本）",
+    "iosStep1": "在 Safari 中，轻点“共享”。",
+    "iosStep2": "轻点“添加到主屏幕”，然后轻点“添加”。",
+    "iosStep3": "从主屏幕图标打开 Desk，然后在此处开启通知。",
+    "androidTitle": "Android",
+    "androidBody": "请使用 Chrome。轻点“开启通知”，并在 Chrome 询问时允许。要安装 Desk，请打开 Chrome 菜单并轻点“安装应用”或“添加到主屏幕”。",
+    "errors": {
+      "denied": "未允许通知。请在浏览器设置中允许通知后再开启。",
+      "noWorker": "Desk 应用无法在此设备上启动。请打开 /m 的 Desk 后重试。"
+    }
+  }
+}

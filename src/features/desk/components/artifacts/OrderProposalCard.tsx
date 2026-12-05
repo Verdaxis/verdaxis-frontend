@@ -1,0 +1,194 @@
+import React, { useState } from 'react';
+import { Info, ShieldCheck } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { DiscardProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
+import { formatMarketProduct } from '../../../../utils/marketProduct';
+import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
+import { useLiveProposal, useWatchedProposal } from '../../hooks/useDeskLive';
+import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  ArtifactFrame,
+  ErrorText,
+  SideBadge,
+  StatusBadge,
+  TermList,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from './cardParts';
+
+interface ProposalState {
+  status: ProposalStatus;
+  orderId: string | null;
+}
+
+/**
+ * True when the market takes a real order now. An empty book still takes one
+ * (it rests); a demo-only market does not. An older server sends only
+ * `executable_market`, which then decides.
+ */
+export const proposalAcceptsOrders = (artifact: OrderProposalArtifact): boolean => (
+  artifact.accepts_orders ?? artifact.executable_market
+);
+
+/** True when the order will rest on the book because nothing can trade against it now. */
+export const proposalRestsOnBook = (artifact: OrderProposalArtifact): boolean => (
+  proposalAcceptsOrders(artifact) && !artifact.executable_market
+);
+
+const RestingOrderNote: React.FC = () => {
+  const { t } = useTranslation('desk');
+  return (
+    <p
+      data-testid="proposal-resting-note"
+      className="mt-2 flex items-start gap-1.5 rounded-md bg-slate-100 px-2 py-1.5 text-xs text-slate-700
+        dark:bg-slate-800 dark:text-slate-200"
+    >
+      <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>
+        <span className="font-semibold">{t('proposal.restingBadge')}</span>
+        {' '}
+        {t('proposal.restingNote')}
+      </span>
+    </p>
+  );
+};
+
+/** A single draft order. Nothing is placed until the user confirms it in the dialog. */
+export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = ({ artifact }) => {
+  const { t, i18n } = useTranslation('desk');
+  const { confirmProposal, discardProposal } = useDeskActions();
+  const [localState, setState] = useState<ProposalState>({
+    status: artifact.status,
+    orderId: artifact.order_id ?? null,
+  });
+  // A status change that the live feed reported, for example a confirm on
+  // another device. A change made on this card is newer, so it wins.
+  const liveProposal = useLiveProposal(artifact.proposal_id);
+  const state: ProposalState = localState.status === 'pending' && liveProposal
+    ? { status: liveProposal.status, orderId: liveProposal.order_id ?? null }
+    : localState;
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  const product = formatMarketProduct(artifact.market_product);
+  const isPending = state.status === 'pending';
+  // A proposal that settled elsewhere while the dialog was open, for example a
+  // confirm on another device, cannot be placed again, so the dialog closes.
+  const showDialog = dialogOpen && isPending;
+  // While the card shows the proposal as pending, a read after a gap finds it also when it is old.
+  useWatchedProposal(artifact.proposal_id, isPending);
+  const acceptsOrders = proposalAcceptsOrders(artifact);
+  const restsOnBook = proposalRestsOnBook(artifact);
+  const limitPrice = artifact.limit_price_usd
+    ? t('proposal.perMt', { price: formatUsdDecimal(artifact.limit_price_usd) })
+    : t('proposal.marketPrice');
+
+  const terms = [
+    { label: t('terms.product'), value: product },
+    { label: t('terms.deliveryPoint'), value: artifact.delivery_point },
+    { label: t('terms.window'), value: artifact.availability_window },
+    { label: t('terms.quantity'), value: t('terms.quantityMt', { quantity: formatDecimal(artifact.quantity_mt) }) },
+    { label: t('terms.limitPrice'), value: limitPrice },
+    { label: t('terms.totalValue'), value: formatUsdDecimal(artifact.total_value_usd) },
+    { label: t('terms.expires'), value: formatDateTime(artifact.expires_at, i18n.language) },
+  ];
+
+  // A discard answers with the proposal only; a confirm adds its order and receipt.
+  const runAction = async (action: () => Promise<DiscardProposalResult>) => {
+    setBusy(true);
+    setErrorKey(null);
+    try {
+      const result = await action();
+      setState({ status: result.proposal.status, orderId: result.proposal.order_id ?? null });
+      setDialogOpen(false);
+    } catch (error) {
+      setErrorKey(actionErrorKey(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = artifact.side === 'BID' ? t('proposal.titleBid') : t('proposal.titleAsk');
+
+  return (
+    <ArtifactFrame
+      testId="artifact-order-proposal"
+      title={title}
+      subtitle={t('proposal.subtitle', { product, point: artifact.delivery_point })}
+      badge={(
+        <div className="flex items-center gap-1">
+          <SideBadge side={artifact.side} />
+          <StatusBadge status={state.status} />
+        </div>
+      )}
+    >
+      <TermList terms={terms} />
+      {artifact.compliance_profile_label && (
+        <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-900
+          dark:bg-emerald-950/60 dark:text-emerald-100">
+          <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+          {t('proposal.complianceProfile', { label: artifact.compliance_profile_label })}
+        </p>
+      )}
+      {artifact.source_text && (
+        <details className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+          <summary className="cursor-pointer">{t('proposal.sourceText')}</summary>
+          <p className="mt-1 whitespace-pre-wrap">{artifact.source_text}</p>
+        </details>
+      )}
+      {state.orderId && (
+        <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+          {t('proposal.orderId', { id: state.orderId })}
+        </p>
+      )}
+      {isPending && restsOnBook && <RestingOrderNote />}
+      {isPending && !acceptsOrders && (
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t('proposal.notExecutable')}</p>
+      )}
+      {isPending && (
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={busy}
+            onClick={() => void runAction(() => discardProposal(artifact.proposal_id))}
+          >
+            {t('actions.discard')}
+          </button>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            disabled={busy || !acceptsOrders}
+            onClick={() => {
+              setErrorKey(null);
+              setDialogOpen(true);
+            }}
+          >
+            {t('actions.reviewAndConfirm')}
+          </button>
+        </div>
+      )}
+      {!showDialog && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {showDialog && (
+        <ConfirmDialog
+          title={t('proposal.confirmTitle')}
+          description={t('proposal.confirmDescription')}
+          confirmLabel={t('actions.placeOrder')}
+          busy={busy}
+          onCancel={() => setDialogOpen(false)}
+          onConfirm={() => void runAction(() => confirmProposal(artifact.proposal_id))}
+        >
+          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
+            <SideBadge side={artifact.side} />
+            {title}
+          </p>
+          <TermList terms={terms} />
+          {restsOnBook && <RestingOrderNote />}
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
+      )}
+    </ArtifactFrame>
+  );
+};
