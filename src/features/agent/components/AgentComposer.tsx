@@ -1,6 +1,12 @@
-import { useState, type SyntheticEvent } from 'react';
+import { Suspense, useRef, useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAbility } from '../../../context/AbilitiesContext';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import type { AgentMessageInput } from '../api/agentTypes';
+
+// The voice code loads only for users with the voice ability, after the panel has loaded.
+const DictateButton = lazyWithRetry(() => import('./DictateButton')
+    .then(module => ({ default: module.DictateButton })));
 
 // Long or multiline pasted text comes from another source. Send it as untrusted content.
 const MAX_INLINE_PASTE_CHARACTERS = 200;
@@ -33,6 +39,9 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
     const [text, setText] = useState('');
     const [forwarded, setForwarded] = useState('');
     const [expanded, setExpanded] = useState(false);
+    const [dictating, setDictating] = useState(false);
+    const messageField = useRef<HTMLTextAreaElement>(null);
+    const voiceAllowed = useAbility('use_agent_voice')?.allowed === true;
 
     function handleTransfer(event: SyntheticEvent, value: string) {
         if (!requiresForwardedField(value)) return;
@@ -43,7 +52,7 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
     }
 
     async function submit() {
-        if (disabled || !text.trim()) return;
+        if (disabled || dictating || !text.trim()) return;
         const untrusted = forwarded ? [{ label: 'Forwarded requirement', text: forwarded }] : [];
         if (await send({ text, untrusted })) {
             setText('');
@@ -63,10 +72,11 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
             <label className="block">
                 {t('message')}
                 <textarea
+                    ref={messageField}
                     autoFocus
                     rows={2}
                     className={fieldStyle}
-                    readOnly={pending}
+                    readOnly={pending || dictating}
                     value={text}
                     onChange={event => setText(event.target.value)}
                     onPaste={event => handleTransfer(event, event.clipboardData.getData('text/plain'))}
@@ -98,9 +108,21 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
                     />
                 </label>
             )}
-            <button type="submit" disabled={disabled || !text.trim()} className={primaryButtonStyle}>
-                {t('send')}
-            </button>
+            <div className="flex items-center gap-3">
+                <button type="submit" disabled={disabled || dictating || !text.trim()} className={primaryButtonStyle}>
+                    {t('send')}
+                </button>
+                {voiceAllowed && (
+                    <Suspense fallback={null}>
+                        <DictateButton
+                            field={messageField}
+                            disabled={disabled}
+                            onText={setText}
+                            onActiveChange={setDictating}
+                        />
+                    </Suspense>
+                )}
+            </div>
         </form>
     );
 }

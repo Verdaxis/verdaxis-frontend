@@ -1,6 +1,6 @@
 import React from 'react';
 import { act } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from './test-utils';
 import { TradeHistoryPage } from '../components/TradeHistoryPage';
@@ -26,6 +26,32 @@ const alert = (overrides: Record<string, unknown>) => ({
 });
 
 describe('trade history price alerts', () => {
+  beforeEach(() => vi.resetAllMocks());
+  it('preserves the last alert on refresh failure and shows a retry', async () => {
+    apiMock.products.mockResolvedValue([]);
+    apiMock.deliveryPoints.mockResolvedValue([]);
+    apiMock.alertsList.mockResolvedValueOnce([alert({ delivery_point_id: 'port-a' })])
+      .mockRejectedValueOnce(new Error('Service unavailable')).mockResolvedValueOnce([]);
+
+    renderWithProviders(<TradeHistoryPage />, { route: '/app/trades?tab=alerts', path: '/app/trades' });
+    await screen.findByText('Bio-Methanol');
+    expect(screen.getByText('port-a')).toBeTruthy();
+    act(() => announcePriceAlertTriggered());
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Bio-Methanol')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(await screen.findByText('No Alerts Set')).toBeTruthy();
+  });
+
+  it('shows the alert list when a catalog request fails', async () => {
+    apiMock.products.mockRejectedValueOnce(new Error('Catalog unavailable'));
+    apiMock.deliveryPoints.mockResolvedValue([]);
+    apiMock.alertsList.mockResolvedValueOnce([alert({})]);
+    renderWithProviders(<TradeHistoryPage />, { route: '/app/trades?tab=alerts', path: '/app/trades' });
+    expect(await screen.findByText('Bio-Methanol')).toBeTruthy();
+    expect(screen.queryByText('No Alerts Set')).toBeNull();
+  });
+
   it('reloads the alert list when an alert fires while the tab is open', async () => {
     apiMock.products.mockResolvedValue([]);
     apiMock.deliveryPoints.mockResolvedValue([]);

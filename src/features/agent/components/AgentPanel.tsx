@@ -1,10 +1,15 @@
+import type { QueryScope } from '../../../lib/query/keys';
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useAbility } from '../../../context/AbilitiesContext';
 import type { AgentError } from '../api/agentTypes';
 import { useAgentConversation } from '../hooks/useAgentConversation';
+import { useVoiceCall } from '../hooks/useVoiceCall';
 import { AgentComposer } from './AgentComposer';
 import { AgentMessageList } from './AgentMessageList';
+import { CallControl } from './CallControl';
+import { LiveCallTurn } from './CallRows';
 
 function ErrorLine({ error, retryLoad }: { error: AgentError; retryLoad?: () => void }) {
     const { t } = useTranslation('agent');
@@ -23,11 +28,21 @@ function ErrorLine({ error, retryLoad }: { error: AgentError; retryLoad?: () => 
     );
 }
 
-function Conversation() {
-    const { rows, pending, error, ready, send, retryLoad } = useAgentConversation();
+function Conversation({ scope }: { scope: QueryScope }) {
+    const { rows, pending, error, ready, send, retryLoad, ensureConversation, addCallTurn } = useAgentConversation();
+    const voiceAllowed = useAbility('use_agent_voice')?.allowed === true;
+    const call = useVoiceCall({ ensureConversation, onTurnEnded: addCallTurn });
+    const endCall = call.end;
+    // The voice ability went away (voice switched off, or the account changed): end the call.
+    useEffect(() => {
+        if (!voiceAllowed) endCall();
+    }, [voiceAllowed, endCall]);
     return (
         <>
-            <AgentMessageList rows={rows} pending={pending} retry={send} />
+            {voiceAllowed && <CallControl call={call} disabled={!ready || error?.kind === 'paused'} />}
+            <AgentMessageList scope={scope} rows={rows} pending={pending} retry={send}>
+                <LiveCallTurn turn={call.turn} scope={scope} />
+            </AgentMessageList>
             {error && <ErrorLine error={error} retryLoad={ready ? undefined : retryLoad} />}
             <AgentComposer send={send} pending={pending} disabled={!ready || pending || error?.kind === 'paused'} />
         </>
@@ -40,11 +55,17 @@ const panelStyle = [
     'dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100',
 ].join(' ');
 
-export function AgentPanel({ paused, onClose }: { paused: boolean; onClose: () => void }) {
+interface PanelProps {
+    paused: boolean;
+    onClose: () => void;
+    scope: QueryScope;
+}
+
+export function AgentPanel({ paused, onClose, scope }: PanelProps) {
     const { t } = useTranslation('agent');
     useEffect(() => {
         function closeOnEscape(event: KeyboardEvent) {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return;
             event.preventDefault();
             onClose();
         }
@@ -67,7 +88,7 @@ export function AgentPanel({ paused, onClose }: { paused: boolean; onClose: () =
                 </div>
                 <p className="mt-1 text-slate-600 dark:text-slate-300">{t('notice')}</p>
             </div>
-            {paused ? <p role="status" className="p-4">{t('error.paused')}</p> : <Conversation />}
+            {paused ? <p role="status" className="p-4">{t('error.paused')}</p> : <Conversation scope={scope} />}
         </aside>
     );
 }

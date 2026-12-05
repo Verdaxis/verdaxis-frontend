@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AgentPanel } from '../AgentPanel';
@@ -12,10 +13,15 @@ beforeEach(async () => {
     vi.restoreAllMocks();
     await loadNamespace('agent');
     vi.spyOn(api.agent, 'listConversations').mockResolvedValue([]);
+    vi.spyOn(api.agent, 'draft').mockImplementation(() => new Promise(() => {}));
     vi.spyOn(api.agent, 'createConversation').mockResolvedValue(conversation);
     vi.spyOn(api.agent, 'sendMessage').mockResolvedValue(turn);
 });
-const show = (paused = false, close = vi.fn()) => render(<AgentPanel paused={paused} onClose={close} />);
+const show = (paused = false, close = vi.fn()) => render(
+    <QueryClientProvider client={new QueryClient()}>
+        <AgentPanel scope={[1, 'buyer', null, null]} paused={paused} onClose={close} />
+    </QueryClientProvider>
+);
 const message = () => screen.getByRole('textbox', { name: 'Message' });
 const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
 async function typeMessage() {
@@ -130,4 +136,16 @@ it.each(['list', 'history'])('recovers from a %s load failure without creating a
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Recovered')).toBeTruthy();
     await typeMessage(); expect(api.agent.createConversation).not.toHaveBeenCalled();
+});
+
+it('keeps an older question read-only when the last stored message is a user message without text', async () => {
+    vi.mocked(api.agent.listConversations).mockResolvedValue([conversation]);
+    const question = { question: 'Which port?', options: ['Singapore'] };
+    vi.spyOn(api.agent, 'history').mockResolvedValue({ ...conversation, drafts: [], messages: [
+        { role: 'assistant', seq: 2, createdAt: '', content: { ...turn, question, drafts: [] } },
+        { role: 'user', seq: 3, createdAt: '', content: { text: null } },
+    ] });
+    show();
+    const option = await screen.findByRole<HTMLButtonElement>('button', { name: 'Singapore' });
+    expect(option.disabled).toBe(true);
 });

@@ -106,6 +106,7 @@ vi.mock('../components/MobileDesktopGate', () => ({
 }));
 vi.mock('../components/notifications/NotificationBell', () => ({ NotificationBell: () => null }));
 vi.mock('../components/LanguageSelector', () => ({ default: () => null }));
+vi.mock('../features/desk/components/DeskLauncher', () => ({ DeskLauncher: () => null }));
 const orderForm = vi.hoisted(() => ({ loaded: false, mounted: vi.fn() }));
 vi.mock('../components/OrderPlaceModal', () => {
   orderForm.loaded = true;
