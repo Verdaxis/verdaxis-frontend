@@ -129,6 +129,25 @@ const feedEvents = (prefix: string, count: number, minuteOffset = 0) => Array.fr
   })
 ));
 
+/**
+ * The pages of a gap with a late commit, newest first. `anchor` (seq 900) is
+ * the newest event before the gap. During the gap, 19 events (seq 932-950),
+ * then a late event (seq 951) and then 49 events (seq 952-1000) are stored.
+ * The late event's transaction started before the anchor's, so its
+ * `created_at` is older than the anchor's, but it took its `seq` when it
+ * committed. The feed is in `seq` order, so the late event is on the newest
+ * page and the anchor on the page after it.
+ */
+const lateCommitGap = () => {
+  const anchor = feedEvents('anchor', 1, 100)[0];
+  const newer = feedEvents('newer', 49, 0);
+  const late = { ...feedEvents('late', 1, 49)[0], created_at: '2026-12-03T08:00:00.000Z' };
+  const between = feedEvents('between', 19, 50);
+  const newestPage: DeskFeedPage = { items: [...newer, late], next_cursor: 'cursor-1' };
+  const olderPage: DeskFeedPage = { items: [...between, anchor], next_cursor: 'cursor-2' };
+  return { anchor, late, newestPage, olderPage };
+};
+
 function renderStream(
   enabled = true,
   configure?: (mocks: ReturnType<typeof fakeApi>) => void,
@@ -206,9 +225,9 @@ describe('useDeskFeedStream', () => {
     expect(feed).toHaveBeenCalledTimes(1);
 
     // The event happens after the server read the snapshot, but before the snapshot arrives.
-    act(() => source.emit('proactive_card', { event: proactiveEvent({ id: 'live-1', created_at: '2026-12-03T12:05:00Z' }) }));
+    act(() => source.emit('proactive_card', { event: proactiveEvent({ id: 'live-1', seq: 2, created_at: '2026-12-03T12:05:00Z' }) }));
     await act(async () => {
-      snapshot.resolve({ items: [proactiveEvent({ id: 'snapshot-1', created_at: '2026-12-03T12:00:00Z' })], next_cursor: null });
+      snapshot.resolve({ items: [proactiveEvent({ id: 'snapshot-1', seq: 1, created_at: '2026-12-03T12:00:00Z' })], next_cursor: null });
       await vi.advanceTimersByTimeAsync(0);
     });
 
@@ -586,6 +605,79 @@ describe('useDeskFeedStream', () => {
     await advance(0);
 
     expect(live.getFeedCheckpoint()).toBe('new-0');
+  });
+
+  it('records the event with the highest seq as the checkpoint, also when a late commit has an older time', async () => {
+    // The late event committed last, so it has the highest seq, but its transaction started first.
+    const late = { ...feedEvents('late', 1, -1)[0], created_at: '2026-12-03T11:00:00.000Z' };
+    const { live } = renderStream(true, (mocks) => {
+      mocks.feed.mockResolvedValue({ items: [late, ...feedEvents('new', 2)], next_cursor: null });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(live.getFeedCheckpoint()).toBe('late-0');
+  });
+
+  it('reads past a late commit whose time is older than the checkpoint, back to the checkpoint', async () => {
+    const { anchor, newestPage, olderPage } = lateCommitGap();
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) return { items: [anchor], next_cursor: null };
+        return query?.before === 'cursor-1' ? olderPage : newestPage;
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.getFeedCheckpoint()).toBe('anchor-0');
+
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    expect(feed.mock.calls.slice(1).map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    expect(live.getSnapshot().feedEvents).toHaveLength(70);
+    expect(live.getFeedCheckpoint()).toBe('newer-0');
+  });
+
+  it('does not let a late commit with an older time than the streamed event end the read early', async () => {
+    const { anchor, newestPage, olderPage } = lateCommitGap();
+    const { feed, live } = renderStream(true, (mocks) => {
+      mocks.feed.mockImplementation(async (query) => {
+        if (mocks.feed.mock.calls.length === 1) throw new TypeError('offline');
+        return query?.before === 'cursor-1' ? olderPage : newestPage;
+      });
+    });
+    await advance(0);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+    expect(live.isFeedInitialized()).toBe(false);
+
+    // The stream delivers the anchor and drops before the snapshot runs again.
+    act(() => FakeEventSource.latest().emit('proactive_card', { event: anchor }));
+    act(() => FakeEventSource.latest().fail());
+    await advance(1000);
+    act(() => FakeEventSource.latest().open());
+    await advance(0);
+
+    // The late event is newer than the anchor in the feed thread, so the
+    // newest page does not reach the anchor and the 19 events before it are read.
+    expect(feed.mock.calls.map(([query]) => query)).toEqual([
+      { limit: 50 },
+      { limit: 50 },
+      { limit: 50, before: 'cursor-1' },
+    ]);
+    const eventIds = live.getSnapshot().feedEvents.map((event) => event.id);
+    expect(eventIds).toHaveLength(70);
+    // Oldest first in the thread's seq order: the anchor, the 19 events between, then the late event.
+    expect(eventIds.indexOf('late-0')).toBe(20);
+    expect(live.getFeedCheckpoint()).toBe('newer-0');
   });
 
   it('keeps the checkpoint when a recovery fails part way, so the next one reads every missed event', async () => {

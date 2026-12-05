@@ -98,17 +98,19 @@ const timeOf = (event: DeskEvent) => {
 };
 
 /**
- * Puts events in time order. Events of one thread keep their sequence order
- * when two of them have the same time.
+ * Puts events in order, oldest first. Events of one thread are in `seq`
+ * order, which the server gives in commit order while it holds the thread
+ * lock; `created_at` is the start of the writing transaction, so a late
+ * commit can have an older time than an event before it. The feed is one
+ * thread, and `GET /feed` pages it in this order. Events of different
+ * threads are in time order.
  */
 export function compareEvents(left: DeskEvent, right: DeskEvent): number {
-  const byTime = timeOf(left) - timeOf(right);
-  if (byTime !== 0) return byTime;
   if (left.thread_id === right.thread_id) return left.seq - right.seq;
-  return 0;
+  return timeOf(left) - timeOf(right);
 }
 
-/** The events of both lists without repeats, in time order. The first list wins a repeat. */
+/** The events of both lists without repeats, in the order of `compareEvents`. The first list wins a repeat. */
 export function mergeFeedEvents(current: DeskEvent[], incoming: DeskEvent[]): DeskEvent[] {
   const known = new Set(current.map((event) => event.id));
   const added = incoming.filter((event) => {

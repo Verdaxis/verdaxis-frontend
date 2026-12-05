@@ -44,8 +44,14 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
     }
   };
 
+  // A stolen session alone must not add an attacker's passkey, so a user
+  // with a passkey signs the addition with it. The first passkey has nothing
+  // to sign with.
   const register = () => run(async () => {
-    const start = await api.webauthn.registerStart();
+    const assertion = capabilities.has_passkey
+      ? await signStepUp(api, 'register', 'add-credential')
+      : undefined;
+    const start = await api.webauthn.registerStart(assertion);
     const credential = await createPasskey(start.options);
     await api.webauthn.registerFinish({
       challenge_id: start.challenge_id,

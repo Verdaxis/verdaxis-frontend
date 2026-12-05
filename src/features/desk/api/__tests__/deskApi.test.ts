@@ -574,5 +574,19 @@ describe('deskApi request contract', () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await api.webauthn.revokeCredential('cred-1', signed);
     expect(lastCall().body).toEqual({ webauthn_assertion: signed });
+
+    // The first passkey starts without an assertion; another one is signed with an active passkey.
+    const registration = { challenge_id: 'register-1', options: {} };
+    fetchMock.mockResolvedValueOnce(jsonResponse(registration));
+    expect(await api.webauthn.registerStart()).toEqual(registration);
+    expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
+      'POST', '/api/desk/webauthn/register/start', {},
+    ]);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse(registration));
+    await api.webauthn.registerStart(signed);
+    expect([lastCall().url, lastCall().body]).toEqual([
+      '/api/desk/webauthn/register/start', { webauthn_assertion: signed },
+    ]);
   });
 });
