@@ -35,17 +35,27 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
     setErrorKey(null);
     try {
       await action();
-      void credentials.reload();
-      onCapabilitiesChanged();
     } catch (error) {
       setErrorKey(actionErrorKey(error));
     } finally {
+      // Read the passkeys again also after a failure: another device can
+      // have added or removed one while this panel was open. With a stale
+      // `has_passkey`, the server refuses an unsigned addition, and only a
+      // fresh read makes the next attempt sign it.
+      void credentials.reload();
+      onCapabilitiesChanged();
       setBusy(false);
     }
   };
 
+  // A stolen session alone must not add an attacker's passkey, so a user
+  // with a passkey signs the addition with it. The first passkey has nothing
+  // to sign with.
   const register = () => run(async () => {
-    const start = await api.webauthn.registerStart();
+    const assertion = capabilities.has_passkey
+      ? await signStepUp(api, 'register', 'add-credential')
+      : undefined;
+    const start = await api.webauthn.registerStart(assertion);
     const credential = await createPasskey(start.options);
     await api.webauthn.registerFinish({
       challenge_id: start.challenge_id,

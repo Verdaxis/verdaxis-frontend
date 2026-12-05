@@ -337,7 +337,16 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
     },
 
     webauthn: {
-      registerStart: () => send<WebAuthnRegistrationStart>('POST', '/webauthn/register/start', {}),
+      /**
+       * Starts a passkey registration. The first passkey starts without an
+       * assertion; a user who has a passkey signs the addition of another one
+       * (purpose `register`, target `add-credential`).
+       */
+      registerStart: (webauthnAssertion?: WebAuthnAssertion) => send<WebAuthnRegistrationStart>(
+        'POST',
+        '/webauthn/register/start',
+        webauthnAssertion ? { webauthn_assertion: webauthnAssertion } : {},
+      ),
       registerFinish: (input: WebAuthnRegistrationFinish) => send<void>('POST', '/webauthn/register/finish', input),
       stepUpStart: (purpose: WebAuthnPurpose, targetId: string) => (
         send<WebAuthnStepUpStart>('POST', '/webauthn/step-up/start', { purpose, target_id: targetId })

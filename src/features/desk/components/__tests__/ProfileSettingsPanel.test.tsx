@@ -528,6 +528,12 @@ describe('ProfileSettingsPanel', () => {
   });
 
   describe('passkeys', () => {
+    beforeEach(() => {
+      // The passkey prompts are module mocks, so their calls would otherwise carry over between tests.
+      vi.mocked(createPasskey).mockClear();
+      vi.mocked(getPasskeyAssertion).mockClear();
+    });
+
     it('lists passkeys and removes one after a confirmation signed with a passkey', async () => {
       const signed = { challenge_id: 'challenge-1' } as Awaited<ReturnType<typeof getPasskeyAssertion>>;
       vi.mocked(getPasskeyAssertion).mockResolvedValue(signed);
@@ -576,6 +582,60 @@ describe('ProfileSettingsPanel', () => {
         credential: created,
       }));
       expect(onCapabilitiesChanged).toHaveBeenCalled();
+      // The first passkey has nothing to sign with, so it needs no step-up.
+      expect(api.webauthn.registerStart).toHaveBeenCalledTimes(1);
+      expect(api.webauthn.registerStart.mock.calls[0]).toEqual([undefined]);
+      expect(api.webauthn.stepUpStart).not.toHaveBeenCalled();
+      expect(getPasskeyAssertion).not.toHaveBeenCalled();
+    });
+
+    it('signs the addition of another passkey with an active one', async () => {
+      const signed = { challenge_id: 'challenge-1' } as Awaited<ReturnType<typeof getPasskeyAssertion>>;
+      vi.mocked(getPasskeyAssertion).mockResolvedValue(signed);
+      const created = { credential_id: 'id-2', client_data_json: 'c', attestation_object: 'a', transports: [] };
+      vi.mocked(createPasskey).mockResolvedValue(created);
+      const api = fakeApi();
+      renderPanel(api, { has_passkey: true });
+
+      fireEvent.change(await screen.findByLabelText('Passkey name'), { target: { value: 'Second key' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add another passkey' }));
+
+      await waitFor(() => expect(api.webauthn.registerFinish).toHaveBeenCalledWith({
+        challenge_id: 'register-1',
+        label: 'Second key',
+        credential: created,
+      }));
+      // A stolen session alone cannot add an attacker's passkey.
+      expect(api.webauthn.stepUpStart).toHaveBeenCalledWith('register', 'add-credential');
+      expect(api.webauthn.registerStart).toHaveBeenCalledWith(signed);
+      expect(createPasskey).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the capabilities again when the server refuses an addition that a stale state left unsigned', async () => {
+      // Another device added a passkey while this panel was open, so `has_passkey` is still false here.
+      const api = fakeApi();
+      api.webauthn.registerStart.mockRejectedValueOnce(new Error('step-up required'));
+      const onCapabilitiesChanged = renderPanel(api, { has_passkey: false });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+
+      await waitFor(() => expect(onCapabilitiesChanged).toHaveBeenCalled());
+      expect(api.webauthn.registerStart).toHaveBeenCalledWith(undefined);
+      expect(createPasskey).not.toHaveBeenCalled();
+      expect(api.webauthn.registerFinish).not.toHaveBeenCalled();
+      expect(api.webauthn.credentials).toHaveBeenCalledTimes(2);
+    });
+
+    it('adds no passkey when the prompt that signs the addition is closed', async () => {
+      vi.mocked(getPasskeyAssertion).mockRejectedValue(new PasskeyError('cancelled', 'closed'));
+      const api = fakeApi();
+      renderPanel(api, { has_passkey: true });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Add another passkey' }));
+
+      expect(await screen.findByText('The passkey prompt was closed.')).toBeTruthy();
+      expect(api.webauthn.registerStart).not.toHaveBeenCalled();
+      expect(api.webauthn.registerFinish).not.toHaveBeenCalled();
     });
   });
 });

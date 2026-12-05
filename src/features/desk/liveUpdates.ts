@@ -98,17 +98,66 @@ const timeOf = (event: DeskEvent) => {
 };
 
 /**
- * Puts events in time order. Events of one thread keep their sequence order
- * when two of them have the same time.
+ * Puts the events of one thread in order, oldest first, by `seq`. The server
+ * gives `seq` in commit order while it holds the thread lock; `created_at` is
+ * the start of the writing transaction, so a late commit can have an older
+ * time than an event before it. The feed is one thread, and `GET /feed` pages
+ * it in this order.
+ *
+ * Events of different threads are ordered by `thread_id`. That has no meaning
+ * for a reader, but it keeps this a strict weak ordering: comparing by `seq`
+ * within a thread and by time across threads can make a cycle, which breaks
+ * `Array.prototype.sort`. Use `mergeFeedEvents` to show threads together in
+ * time order.
  */
 export function compareEvents(left: DeskEvent, right: DeskEvent): number {
-  const byTime = timeOf(left) - timeOf(right);
-  if (byTime !== 0) return byTime;
-  if (left.thread_id === right.thread_id) return left.seq - right.seq;
-  return 0;
+  if (left.thread_id !== right.thread_id) return left.thread_id < right.thread_id ? -1 : 1;
+  return left.seq - right.seq;
 }
 
-/** The events of both lists without repeats, in time order. The first list wins a repeat. */
+/**
+ * True when the next event of one thread comes before the next event of
+ * another thread: the older time first, and the lower `thread_id` on a tie.
+ */
+const isEarlierHead = (left: DeskEvent, right: DeskEvent): boolean => {
+  const timeDifference = timeOf(left) - timeOf(right);
+  if (timeDifference !== 0) return timeDifference < 0;
+  return left.thread_id < right.thread_id;
+};
+
+/**
+ * Puts events of one or more threads in one timeline, oldest first. Each
+ * thread stays in `seq` order. The threads are interleaved by a merge that
+ * takes, at each step, the earliest next event of all threads (see
+ * `isEarlierHead`). The result does not depend on the order of `events`.
+ */
+function orderTimeline(events: readonly DeskEvent[]): DeskEvent[] {
+  const threads = new Map<string, DeskEvent[]>();
+  for (const event of events) {
+    const thread = threads.get(event.thread_id);
+    if (thread) thread.push(event);
+    else threads.set(event.thread_id, [event]);
+  }
+  const queues = [...threads.values()].map((thread) => thread.sort(compareEvents));
+  if (queues.length === 1) return queues[0];
+
+  // The index of the next event that each thread has not yet put in the timeline.
+  const nextIndexes = queues.map(() => 0);
+  const timeline: DeskEvent[] = [];
+  while (timeline.length < events.length) {
+    let earliest = -1;
+    queues.forEach((queue, queueIndex) => {
+      const head = queue[nextIndexes[queueIndex]];
+      if (head === undefined) return;
+      if (earliest === -1 || isEarlierHead(head, queues[earliest][nextIndexes[earliest]])) earliest = queueIndex;
+    });
+    timeline.push(queues[earliest][nextIndexes[earliest]]);
+    nextIndexes[earliest] += 1;
+  }
+  return timeline;
+}
+
+/** The events of both lists without repeats, in the order of `orderTimeline`. The first list wins a repeat. */
 export function mergeFeedEvents(current: DeskEvent[], incoming: DeskEvent[]): DeskEvent[] {
   const known = new Set(current.map((event) => event.id));
   const added = incoming.filter((event) => {
@@ -117,7 +166,7 @@ export function mergeFeedEvents(current: DeskEvent[], incoming: DeskEvent[]): De
     return true;
   });
   if (added.length === 0) return current;
-  return [...current, ...added].sort(compareEvents);
+  return orderTimeline([...current, ...added]);
 }
 
 const EMPTY_SNAPSHOT: DeskLiveSnapshot = {
