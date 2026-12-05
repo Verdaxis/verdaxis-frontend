@@ -12,15 +12,18 @@ vi.mock('../services/api', () => ({ api: {
 vi.mock('../components/MyTrades', () => ({ MyTrades: () => null }));
 
 describe('trade performance references', () => {
-  it('shows a failed history read and recovers on retry without reporting zero activity', async () => {
-    apiMock.myTrades.mockRejectedValueOnce(new Error('Service unavailable')).mockResolvedValueOnce([]);
+  it('does not report zero activity unless the trade read succeeds', async () => {
+    apiMock.myTrades.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce([]);
     renderWithProviders(<TradeHistoryPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Performance' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Failed to load trades.');
+    await waitFor(() => expect(screen.queryByText('Loading performance data...')).toBeNull());
     expect(screen.queryByText('Total Trades')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toMatch(/unable to load/i);
+
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('Total Trades')).toBeTruthy();
+    expect(screen.getByText('0 MT')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

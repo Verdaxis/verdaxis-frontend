@@ -1,5 +1,5 @@
 import { LazySkeleton } from './skeleton/LazySkeleton';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, FileText, Gavel, HandCoins, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Trade, Page, ViewMode } from '../types';
 import { ApiOutcomeUnknownError, api, isKycRequiredError } from '../services/api';
@@ -10,7 +10,6 @@ import type { TradeSummary } from '../services/api';
 import type { MarketSlice } from '../utils/sliceUrl';
 import { ConfirmModal } from './ui/ConfirmModal';
 import { KycRequiredNotice } from './kyc/KycRequiredNotice';
-import { OrderPlaceModal } from './OrderPlaceModal';
 import { NeedsAttentionFeed } from './NeedsAttentionFeed';
 import { useNamespace } from '../hooks/useNamespace';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
@@ -35,6 +34,11 @@ import {
 import type { DashboardWidgetType } from '../utils/dashboardLayout';
 import { isPrivateOrderEvent } from '../services/orderStreamEvents';
 import { forgetOwnTradeAction, recordOwnTradeAction } from '../services/ownTradeActions';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+// The order form loads when the user first opens it, so it is not part of the Command Center first load.
+const OrderPlaceModal = lazyWithRetry(() => import('./OrderPlaceModal')
+    .then((module) => ({ default: module.OrderPlaceModal })));
 
 // Same breakpoint as the desktop gate: editing is offered from `md` up.
 const DESKTOP_QUERY = '(min-width: 768px)';
@@ -81,6 +85,11 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     const [loadError, setLoadError] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [orderModalOpen, setOrderModalOpen] = useState(false);
+    const [orderModalLoaded, setOrderModalLoaded] = useState(false);
+    const openOrderModal = () => {
+        setOrderModalLoaded(true);
+        setOrderModalOpen(true);
+    };
     const [editingLayout, setEditingLayout] = useState(false);
     const dashboardLayout = useDashboardLayout(viewMode);
     const isDesktop = useMediaQuery(DESKTOP_QUERY);
@@ -324,7 +333,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                         <div className="flex flex-col md:flex-row md:items-stretch gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2">
                             <button
                                 data-tour="command-center-primary-action"
-                                onClick={() => setOrderModalOpen(true)}
+                                onClick={openOrderModal}
                                 title={placeOrderDenial?.message}
                                 aria-describedby={placeOrderDenial ? 'command-center-place-order-denial' : undefined}
                                 className="flex flex-1 items-center gap-3 rounded-md bg-emerald-600 px-4 py-3 text-left text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
@@ -397,7 +406,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                             viewMode={viewMode}
                             onNavigate={onNavigate}
                             onConfirmTrade={isMarketSupportActive ? undefined : handleConfirmTrade}
-                            onPostOrder={() => setOrderModalOpen(true)}
+                            onPostOrder={openOrderModal}
                             loading={loading}
                             error={loadError ? t('commandCenter.metrics.loadError') : undefined}
                             onRetry={() => void loadDashboardData(true)}
@@ -475,11 +484,15 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                 onSave={dashboardLayout.save}
             />
 
-            <OrderPlaceModal
-                isOpen={orderModalOpen}
-                onClose={() => setOrderModalOpen(false)}
-                side={cta.primary.side}
-            />
+            {orderModalLoaded && (
+                <Suspense fallback={null}>
+                    <OrderPlaceModal
+                        isOpen={orderModalOpen}
+                        onClose={() => setOrderModalOpen(false)}
+                        side={cta.primary.side}
+                    />
+                </Suspense>
+            )}
 
             <ConfirmModal
                 isOpen={confirmState.isOpen}

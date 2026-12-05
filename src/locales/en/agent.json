@@ -29,5 +29,120 @@
     "busy": "The assistant is busy. Try again shortly.",
     "unavailable": "The assistant is unavailable. Try again later.",
     "invalid": "Check the length and content of your message and forwarded text."
+  },
+  "draft": {
+    "titleBid": "Draft bid: not on the order book",
+    "titleAsk": "Draft offer: not on the order book",
+    "side": "Side",
+    "BID": "Bid",
+    "ASK": "Ask",
+    "product": "Product",
+    "port": "Delivery point",
+    "window": "Availability window",
+    "quantity": "Quantity (MT)",
+    "price": "Limit price (USD/MT)",
+    "expiry": "Expiry",
+    "noLimit": "No limit stated",
+    "noExpiry": "No expiry",
+    "source": "View source text",
+    "close": "Close",
+    "discard": "Discard",
+    "discardTitle": "Discard this draft?",
+    "discardMessage": "This draft will be marked as discarded.",
+    "discardError": "Could not discard this draft.",
+    "loading": "Loading draft…",
+    "loadError": "Could not load this draft.",
+    "status": {
+      "draft": "Draft",
+      "confirmed": "Confirmed",
+      "rejected": "Discarded",
+      "expired": "Expired"
+    }
+  },
+  "dictate": {
+    "button": "Dictate: hold to speak",
+    "starting": "Starting the microphone…",
+    "listening": "Listening. Release to stop.",
+    "finishing": "Writing the last words…",
+    "denied": "Allow the microphone in the browser to dictate.",
+    "no_microphone": "No microphone was found. Connect one to dictate.",
+    "unsupported": "This browser cannot dictate. Use the keyboard.",
+    "failed": "The microphone did not start. Use the keyboard.",
+    "unavailable": "Dictation is not available now. Use the keyboard.",
+    "rate_limited": "Too many dictations. Try again shortly.",
+    "wait": "Too many dictations. Try again in {{seconds}} seconds.",
+    "closed": "Dictation stopped early. Check the text in the message field."
+  },
+  "confirm": {
+    "button": "Confirm",
+    "needsLimit": "Add a limit price first",
+    "title": "Place this order?",
+    "liveOrder": "This places a live order.",
+    "place": "Place order",
+    "total": "Total value (USD)",
+    "openOrderBID": "You have an open bid here: {{quantity}} MT at {{price}}",
+    "openOrderASK": "You have an open offer here: {{quantity}} MT at {{price}}",
+    "placed": "Order placed",
+    "viewOrder": "View in My orders",
+    "refusal": {
+      "DRAFT_NOT_OPEN": "This draft is no longer open; an order is not possible.",
+      "DRAFT_NO_LIMIT_PRICE": "This draft has no limit price; an order is not possible.",
+      "DRAFT_SIDE_NOT_SUPPORTED": "Only a bid draft can be confirmed in this release.",
+      "DRAFT_CHANGED": "The draft terms have changed. Ask the assistant for a new draft.",
+      "DRAFT_DEMO_MARKET": "This market has demo data only; an order is not possible.",
+      "DRAFT_ORDER_MISMATCH": "An order for this draft exists with different terms. No new order was placed.",
+      "ORDER_REFUSED": "The order was refused: {{message}}",
+      "orderRefusedWithoutMessage": "The order was refused.",
+      "ORDER_UNAVAILABLE": "The order service did not answer. Click Confirm again; this cannot place a second order.",
+      "failed": "Could not confirm this draft. Click Confirm again; this cannot place a second order."
+    }
+  },
+  "call": {
+    "start": "Start a call",
+    "end": "End the call",
+    "connecting": "Connecting the call…",
+    "live": "In a call. Speak freely; the assistant stops when you speak.",
+    "timeLeft": "{{time}} left",
+    "mark": "Spoken in a call",
+    "ended": {
+      "hung_up": "The call ended.",
+      "time_limit": "The call reached its time limit. Start a new call to continue.",
+      "lost": "The call was lost.",
+      "session_ended": "The call session has ended. Start a new call to continue."
+    },
+    "problem": {
+      "denied": "Allow the microphone in the browser to call.",
+      "no_microphone": "No microphone was found. Connect one to call.",
+      "unsupported": "This browser cannot make a call. Use the keyboard.",
+      "failed": "The microphone did not start. Use the keyboard.",
+      "unavailable": "Calls are not available now. Use the keyboard.",
+      "rate_limited": "Too many calls. Try again shortly.",
+      "wait": "Too many calls. Try again in {{seconds}} seconds.",
+      "turn_not_saved": "A call turn was not saved in the conversation history."
+    },
+    "tool": {
+      "ok": "{{tool}}: {{source}}",
+      "refused": "{{tool}}: refused",
+      "unavailable": "{{tool}}: not available",
+      "limit": "{{tool}}: not run, this turn reached its tool limit"
+    },
+    "source": {
+      "LIVE": "live data",
+      "BENCHMARK": "benchmark data",
+      "DEMO": "demo data",
+      "CALCULATED": "calculated from tool data",
+      "USER_DATA": "your data"
+    },
+    "tools": {
+      "list_markets": "Market list",
+      "get_market_slice": "Market data",
+      "find_offers": "Offer search",
+      "compare_slices": "Market comparison",
+      "get_market_trades": "Market trades",
+      "get_my_orders": "Your orders",
+      "get_my_trades": "Your trades",
+      "create_draft": "Draft",
+      "ask_user": "Question"
+    }
   }
 }
