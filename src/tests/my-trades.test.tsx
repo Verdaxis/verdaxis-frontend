@@ -433,10 +433,10 @@ describe('MyTrades lifecycle', () => {
     renderWithProviders(<MyTrades />);
     expect(await screen.findByText('Buy Corp')).toBeTruthy();
 
-    myTradesPagedMock.mockRejectedValueOnce(new Error('Refresh unavailable'));
+    myTradesPagedMock.mockRejectedValueOnce(new Error('404 Not Found'));
     fireEvent.click(screen.getByRole('button', { name: 'myTrades.btn.refresh' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Refresh unavailable');
+    expect((await screen.findByRole('alert')).textContent).toContain('404 Not Found');
     expect(screen.getByText('Buy Corp')).toBeTruthy();
     expect(screen.getByRole('table')).toBeTruthy();
   });

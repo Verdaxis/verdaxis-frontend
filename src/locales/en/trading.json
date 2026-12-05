@@ -762,6 +762,8 @@
   "tradeHistory.col.direction": "Direction",
   "tradeHistory.col.targetPrice": "Target Price",
   "tradeHistory.col.status": "Status",
+  "tradeHistory.alert.readFailed": "Failed to load price alerts.",
+  "tradeHistory.alert.catalogFailed": "Failed to load the fuel and port catalog.",
   "tradeHistory.alert.loading": "Loading alerts...",
   "tradeHistory.alert.description": "Set price triggers to get notified when market prices cross your thresholds.",
   "tradeHistory.alert.create": "Create Alert",

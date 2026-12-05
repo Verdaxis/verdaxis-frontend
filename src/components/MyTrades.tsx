@@ -113,16 +113,10 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
             setTrades(data.items as Trade[]);
             setTotalCount(Number(data.total ?? 0));
             setHasLoaded(true);
-        } catch (err: any) {
+        } catch (err) {
             if (generation !== requestGeneration.current) return;
-            const message = err.message || '';
-            if (message.toLowerCase().includes('not found') || message.includes('404')) {
-                setTrades([]);
-                setTotalCount(0);
-                setHasLoaded(true);
-            } else {
-                setError(i18n.language.startsWith('zh') ? t('myTrades.error.message') : message || t('myTrades.error.message'));
-            }
+            const message = err instanceof Error ? err.message : '';
+            setError(i18n.language.startsWith('zh') ? t('myTrades.error.message') : message || t('myTrades.error.message'));
         } finally {
             if (generation === requestGeneration.current) {
                 setIsLoading(false);
