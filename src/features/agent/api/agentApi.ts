@@ -1,5 +1,8 @@
 import { mapAgentDraft, mapAgentDraftSummary } from '../../../api/mappers';
 import { AgentError, type AgentConversation, type AgentHistory, type AgentMessageInput, type AgentStopReason, type AgentTurn, type WireAgentDraft, type WireAgentDraftSummary } from './agentTypes';
+import type { AgentTranscriptionToken, WireAgentTranscriptionToken } from './agentTypes';
+import type { AgentDraftConfirmation, WireAgentDraftConfirmation } from './agentTypes';
+import type { WireMessageMode } from './voiceCallWire';
 
 interface WireConversation {
     id: string;
@@ -15,7 +18,7 @@ interface WireTurn<Reply, Draft> {
     stopped: AgentStopReason | null;
 }
 type HistoryReference = Pick<WireAgentDraft, 'id' | 'status'>;
-type WireMessage = { seq: number; created_at: string } & (
+type WireMessage = { seq: number; created_at: string } & WireMessageMode & (
     | { role: 'user'; content: { text: string | null } }
     | { role: 'assistant'; content: WireTurn<string | null, HistoryReference> }
 );
@@ -35,9 +38,11 @@ function mapTurn<R extends string | null>(turn: WireTurn<R, { id: string }>) {
     };
 }
 function mapMessage(row: WireMessage): AgentHistory['messages'][number] {
-    const meta = { seq: row.seq, createdAt: row.created_at };
+    // The panel marks call messages only: a typed or dictated message has no mode.
+    const mode = row.mode === 'call' ? 'call' as const : undefined;
+    const meta = { seq: row.seq, createdAt: row.created_at, mode };
     return row.role === 'user'
-        ? { ...meta, role: row.role, content: row.content }
+        ? { ...meta, role: row.role, content: { text: row.content.text } }
         : { ...meta, role: row.role, content: { ...mapTurn(row.content), drafts: row.content.drafts } };
 }
 
@@ -49,11 +54,17 @@ function validText(value: string, max: number): boolean {
 const conversations = '/agent/conversations';
 const conversationPath = (id: string) => `${conversations}/${encodeURIComponent(id)}`;
 const draftPath = (id: string) => `/agent/drafts/${encodeURIComponent(id)}`;
-type Request = <T>(path: string, options?: RequestInit, timeoutMs?: number) => Promise<T>;
+export type AgentRequest = <T>(path: string, options?: RequestInit, timeoutMs?: number) => Promise<T>;
+/** Effects of agent routes outside the assistant. */
+interface AgentApiEffects {
+    /** A confirm placed a live order: refresh the reads that an order placement changes. */
+    orderPlaced: () => void;
+}
 // The turn deadline is 90 s; allow time for backend cleanup and the response.
 const turnTimeoutMs = 120_000;
+const transcriptionTokensPath = '/agent/voice/transcription-tokens';
 
-export function createAgentApi(request: Request) {
+export function createAgentApi(request: AgentRequest, effects: AgentApiEffects) {
     return {
         async createConversation(): Promise<AgentConversation> {
             return mapConversation(await request<WireConversation>(conversations, { method: 'POST', body: '{}' }));
@@ -79,6 +90,19 @@ export function createAgentApi(request: Request) {
         },
         async discardDraft(id: string) {
             return mapAgentDraft(await request<WireAgentDraft>(`${draftPath(id)}/discard`, { method: 'POST' }));
+        },
+        // Dictation: one token for each press of the microphone button.
+        async transcriptionToken(): Promise<AgentTranscriptionToken> {
+            const options = { method: 'POST', body: '{}' };
+            const row = await request<WireAgentTranscriptionToken>(transcriptionTokensPath, options);
+            return { token: row.token, model: row.model, endpoint: row.endpoint, expiresAt: row.expires_at };
+        },
+        // Only the user's click calls this. The backend places one order per draft, also for a second click.
+        async confirmDraft(id: string): Promise<AgentDraftConfirmation> {
+            const path = `${draftPath(id)}/confirm`;
+            const result = await request<WireAgentDraftConfirmation>(path, { method: 'POST' });
+            effects.orderPlaced();
+            return { draft: mapAgentDraft(result.draft), orderId: result.order.id };
         },
     };
 }

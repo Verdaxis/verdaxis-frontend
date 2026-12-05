@@ -608,6 +608,7 @@ export function mapAgentDraftSummary(raw: WireAgentDraftSummary): AgentDraftSumm
         availabilityWindow: raw.availability_window, expiresAt: raw.expires_at,
         quantityMt: requireWireDecimal(raw.quantity_mt), limitPriceUsd: parseWireDecimal(raw.limit_price_usd),
         createdAt: raw.created_at, updatedAt: raw.updated_at,
+        orderId: raw.order_id ?? null,
     };
 }
 
