@@ -29,7 +29,7 @@ index.html
               -> lazy MobileDeskShell (no MobileDesktopGate)
            -> /app guard chain
               -> ProtectedRoute -> RequireOrganization -> RequireProfile
-              -> MobileDesktopGate -> DashboardLayout
+              -> MobileDesktopGate -> DashboardLayout (lazy shell)
                  -> Layout -> Sidebar + Header
                  -> lazy DeskLauncher (desktop Side-Desk drawer when the Desk is enabled)
                  -> retained BuyerMap or nested Outlet workspace
@@ -43,7 +43,7 @@ index.html
 ## Route and workspace rules
 
 - Public pages use `/:lang/*` and `PublicLayout`. Legacy unprefixed public paths redirect to a language route.
-- `/app` is protected and organization/profile gated. The desktop workspace is available at widths of 768 px or more; `MobileDesktopGate` blocks narrower viewports. Platform admins can bypass organization onboarding.
+- `/app` is protected and organization/profile gated. The authenticated shell loads at that boundary. Its sidebar order form loads and mounts only after a BID or ASK action, under a separate Suspense boundary. The desktop workspace is available at widths of 768 px or more; `MobileDesktopGate` blocks narrower viewports. Platform admins can bypass organization onboarding.
 - Bare `/app` restores the last accepted page. Nested routes are the source of truth; the `Page` type remains for sidebar state, session restore, analytics, and smoke selectors.
 - Marketplace slices use `/app/m/:product/:port/:window`. Invalid slices return to `/app/marketplace`.
 - The mobile Desk uses `/m/*` (`/m/desk`, `/m/orders`, `/m/profile`). It has the same sign-in, organization and profile guards as `/app`, but no `MobileDesktopGate`, because it is built for phones. A bare `/m` redirects to `/m/desk` before the guards. Only this route adds the PWA manifest link and registers `public/sw-desk.js` (scope `/m/`, so it never controls `/map/*`; shell files only, never `/api/*`, and never a response that was redirected or whose final URL is off its allowlist). The desktop workspace loads `DeskLauncher` lazily; it shows the Side-Desk drawer button only when `/api/desk/capabilities` reports the Desk enabled, and never in an assisted (Market Support) workspace. It asks again each time the tab becomes visible, so turning the Desk off hides an open drawer; while a check runs, the last answer stays in force. A push notification opens `/m/desk?event=<id>`, and the Desk feed scrolls to and highlights that event or artifact.
@@ -312,6 +312,10 @@ See [README.md](README.md) for the full routine CI sequence and the separation b
 and `prerender/renderPublicRoute.tsx`. Vite emits localized public HTML. The browser
 preloads the matching page and translations before React mounts; this preserves
 the production approach (createRoot replacement, not React hydrateRoot).
+English loads only its own copy. Chinese loads its own copy and the English
+fallback. A language switch waits for requested namespaces before publishing
+the new language. The public shell loads Lenis only after mount and only when
+reduced motion is off.
 Production public wording and the producer dataset notice are retained. Authenticated
 compliance components keep staging's null/unpriced monetary contract.
 
