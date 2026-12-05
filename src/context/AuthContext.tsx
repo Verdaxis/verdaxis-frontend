@@ -15,6 +15,7 @@ import { openAuthTabSync, type AuthTabSync, type AuthTabSyncEvent } from '../ser
 import { analytics, reliability } from '../services/analytics';
 import { setReadCachePrincipal } from '../services/readCache';
 import { submitSavedOnboardingSurvey } from '../services/onboardingSurvey';
+import { deleteServerDeskPushSubscription } from '../services/deskPushSignOut';
 
 /** The auth profile is the backend response, with no client-only fields. */
 export type User = WireUser;
@@ -124,6 +125,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, []);
 
     const logout = useCallback(() => {
+        // The session is still valid here; `clearTokens` then removes the
+        // browser subscription through the logout event.
+        deleteServerDeskPushSubscription();
         void fetch(`${API_URL}/auth/logout`, {
             method: 'POST',
             credentials: 'include',

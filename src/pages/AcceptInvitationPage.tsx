@@ -8,6 +8,7 @@ import {
   Lock,
   Mail,
   UserRoundCheck,
+  XCircle,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -130,7 +131,16 @@ const AcceptInvitationPage: React.FC = () => {
     { label: t('register.passwordRule.uppercase'), passes: /[A-Z]/.test(password) },
     { label: t('register.passwordRule.number'), passes: /\d/.test(password) },
   ], [password, t]);
-  const passwordReady = passwordRules.every((rule) => rule.passes) && password === confirmPassword;
+  const rulesMet = passwordRules.every((rule) => rule.passes);
+  const passwordReady = rulesMet && password === confirmPassword;
+  // The first unmet condition, shown under the disabled button.
+  const blockedReason = !rulesMet
+    ? t('acceptInvite.blocked.password')
+    : password !== confirmPassword
+      ? t('acceptInvite.blocked.mismatch')
+      : !acceptedTerms
+        ? t('acceptInvite.blocked.terms')
+        : null;
   const language = i18n.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 
   const submit = async (event: React.FormEvent) => {
@@ -257,11 +267,18 @@ const AcceptInvitationPage: React.FC = () => {
                 </label>
                 {password && (
                   <ul className="grid gap-1 text-xs sm:grid-cols-3">
-                    {passwordRules.map((rule) => (
-                      <li key={rule.label} className={`flex items-center gap-1.5 ${rule.passes ? 'text-emerald-400' : 'text-slate-500'}`}>
-                        <CheckCircle2 size={13} /> {rule.label}
-                      </li>
-                    ))}
+                    {passwordRules.map((rule) => {
+                      const RuleIcon = rule.passes ? CheckCircle2 : XCircle;
+                      return (
+                        <li
+                          key={rule.label}
+                          data-state={rule.passes ? 'met' : 'unmet'}
+                          className={`flex items-center gap-1.5 ${rule.passes ? 'text-emerald-400' : 'text-red-400'}`}
+                        >
+                          <RuleIcon size={13} aria-hidden="true" /> {rule.label}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
                 <label className="block text-sm font-medium text-slate-300">
@@ -300,11 +317,15 @@ const AcceptInvitationPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting || !passwordReady || !acceptedTerms}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 font-semibold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-describedby={blockedReason ? 'accept-invite-blocked' : undefined}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 font-semibold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 disabled:hover:bg-slate-700"
                 >
                   {submitting && <Loader2 className="animate-spin" size={18} />}
                   {t('acceptInvite.submit')}
                 </button>
+                {blockedReason && (
+                  <p id="accept-invite-blocked" className="text-center text-xs text-slate-400">{blockedReason}</p>
+                )}
               </form>
             </>
           )}

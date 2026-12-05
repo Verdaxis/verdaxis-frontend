@@ -35,6 +35,7 @@ export const ABILITY_IDS = [
   'market_support_access',
   'market_support_assisted_orders',
   'use_agent',
+  'use_agent_voice',
 ] as const;
 
 export type AbilityId = (typeof ABILITY_IDS)[number];
