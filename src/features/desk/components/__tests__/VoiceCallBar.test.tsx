@@ -1,0 +1,90 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import i18n, { loadNamespace } from '../../../../i18n';
+import { VOICE_ERROR, type DeskVoice } from '../../voice/useDeskVoice';
+import { VoiceCallBar, formatElapsed, voiceErrorKey } from '../VoiceCallBar';
+
+beforeAll(async () => {
+  await i18n.changeLanguage('en');
+  await loadNamespace('desk');
+});
+
+const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
+  state: 'listening',
+  mode: 'call',
+  heard: '',
+  said: '',
+  muted: false,
+  error: null,
+  elapsedSeconds: 0,
+  liveArtifacts: [],
+  active: true,
+  start: vi.fn(async () => undefined),
+  hangup: vi.fn(),
+  finishDictation: vi.fn(),
+  toggleMute: vi.fn(),
+  dismissError: vi.fn(),
+  ...overrides,
+});
+
+describe('VoiceCallBar', () => {
+  it('renders nothing while no session is open', () => {
+    const { container } = render(<VoiceCallBar voice={voice({ state: 'idle', active: false })} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('shows the call state, time, transcripts and controls', () => {
+    const current = voice({ elapsedSeconds: 125, heard: 'Spread SG RTM', said: 'The spread is 12 dollars' });
+    render(<VoiceCallBar voice={current} />);
+
+    expect(screen.getByRole('status').textContent).toBe('Listening');
+    expect(screen.getByText('2:05')).toBeTruthy();
+    expect(screen.getByText('Spread SG RTM')).toBeTruthy();
+    expect(screen.getByText('The spread is 12 dollars')).toBeTruthy();
+    expect(screen.getByText(/Voice cannot place or confirm orders/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mute the microphone' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End call' }));
+    expect(current.toggleMute).toHaveBeenCalled();
+    expect(current.hangup).toHaveBeenCalled();
+  });
+
+  it('offers to stop a dictation and has no mute', () => {
+    const current = voice({ mode: 'dictate' });
+    render(<VoiceCallBar voice={current} />);
+
+    expect(screen.queryByRole('button', { name: 'Mute the microphone' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }));
+    expect(current.finishDictation).toHaveBeenCalled();
+  });
+
+  it('explains a refused microphone', () => {
+    render(<VoiceCallBar voice={voice({ state: 'error', active: false, error: VOICE_ERROR.micDenied })} />);
+    expect(screen.getByRole('alert').textContent).toContain('Allow microphone access');
+  });
+
+  it('explains a dictation that stopped before its last words arrived', () => {
+    render(<VoiceCallBar voice={voice({ state: 'error', active: false, error: VOICE_ERROR.dictationInterrupted })} />);
+    expect(screen.getByRole('alert').textContent).toContain('The dictation stopped before its last words arrived.');
+  });
+});
+
+describe('voice helpers', () => {
+  it('formats the elapsed time', () => {
+    expect(formatElapsed(0)).toBe('0:00');
+    expect(formatElapsed(900)).toBe('15:00');
+  });
+
+  it('gives an unknown server error the general message', () => {
+    expect(voiceErrorKey('SOMETHING_NEW')).toBe('voice.errors.generic');
+    expect(voiceErrorKey('DESK_PAUSED')).toBe('errors.paused');
+  });
+
+  it('explains the voice ticket refusals', () => {
+    expect(voiceErrorKey('VOICE_TICKET_INVALID')).toBe('voice.errors.connectionFailed');
+    expect(voiceErrorKey('VOICE_TICKET_USED')).toBe('voice.errors.connectionFailed');
+    expect(voiceErrorKey('VOICE_UNAVAILABLE')).toBe('voice.errors.unavailable');
+    expect(voiceErrorKey('VOICE_BUSY')).toBe('voice.errors.unavailable');
+  });
+});

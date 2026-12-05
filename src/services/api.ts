@@ -1,5 +1,6 @@
-import { createAgentApi } from '../features/agent/api/agentApi';
+import { createAgentApi, type AgentRequest } from '../features/agent/api/agentApi';
 import { AgentError } from '../features/agent/api/agentTypes';
+import { DraftRefusedError, isDraftRefusalCode } from '../features/agent/api/agentTypes';
 import { Port, Vessel, InventoryItem, Notification, PriceDiscoveryResponse, PricingOverlayResponse, Product, DeliveryPoint, MarketProduct } from '../types';
 import type { AggregatedOrderbook, MapCompactMarket, OrderBookOrder, MarketDemoStatus, MarketScope, MarketSourceKind, OrderBookSnapshot, OrderCreateInput, Trade, TradeCreateInput } from '../types';
 import { mapOrderbookTermsResponse, mapTradeTermsResponse } from './orderTerms';
@@ -906,7 +907,17 @@ const mapReassignResult = (raw: any): AdminReassignResult => ({
     reassigned_at: optionalString(raw?.reassigned_at),
 });
 
-const agent = createAgentApi(async (path, options, timeoutMs) => {
+// A refusal of the draft confirm route (409, 422 and 503). ORDER_REFUSED keeps
+// the order command's own message from `detail.order_error`.
+function draftRefusal(cause: ApiError): DraftRefusedError | null {
+    if (!isDraftRefusalCode(cause.code)) return null;
+    const details = cause.details as { order_error?: { message?: unknown } } | null | undefined;
+    const orderMessage = details?.order_error?.message;
+    return new DraftRefusedError(cause.code, typeof orderMessage === 'string' ? orderMessage : null);
+}
+
+/** The transport of the agent routes: known HTTP refusals become `AgentError`s. */
+export const agentRequest: AgentRequest = async (path, options, timeoutMs) => {
     try {
         return await fetchApi(path, { ...options, headers: getHeaders(), cache: 'no-store' }, undefined, timeoutMs);
     } catch (error) {
@@ -914,20 +925,31 @@ const agent = createAgentApi(async (path, options, timeoutMs) => {
         // refusals; preserve unknown outcomes, auth changes and other errors.
         const cause = error instanceof ApiOutcomeUnknownError ? error.cause : error;
         if (cause instanceof ApiError) {
+            const refusal = draftRefusal(cause);
+            if (refusal) throw refusal;
             switch (cause.status) {
                 case 423: throw new AgentError('paused');
                 case 422: throw new AgentError('invalid');
-                case 503: throw new AgentError(cause.code === 'AGENT_BUSY' ? 'busy' : 'unavailable');
+                case 503:
+                    if (cause.code === 'AGENT_BUSY') {
+                        throw new AgentError('busy', cause.retryAfterSeconds ?? undefined, cause.code);
+                    }
+                    throw new AgentError('unavailable');
                 case 429:
                     // The daily budget response has no code or Retry-After on the wire.
                     if (cause.code === 'AGENT_DAILY_BUDGET_EXCEEDED' || (!cause.code && cause.message === 'Daily assistant limit reached.')) {
                         throw new AgentError('daily_budget');
                     }
-                    throw new AgentError('rate_limited', cause.retryAfterSeconds ?? undefined);
+                    throw new AgentError('rate_limited', cause.retryAfterSeconds ?? undefined, cause.code);
             }
         }
         throw error;
     }
+};
+
+const agent = createAgentApi(agentRequest, {
+    // A confirmed draft is an order placement: the same reads as `orderbook.create` become stale.
+    orderPlaced: () => invalidateTradeExecutionReads('mutation-settled'),
 });
 
 export const api = {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAbilitiesRouteMissing, parseAbilitiesResponse } from '../services/abilities';
 import { ApiError } from '../services/api';
+import { ABILITY_IDS } from '../types/abilities';
 import { abilitiesPayload } from './abilities-fixtures';
 
 describe('parseAbilitiesResponse', () => {
@@ -42,7 +43,7 @@ describe('parseAbilitiesResponse', () => {
 
     // The valid cancel_order row from the base payload survives; the bad duplicate is ignored.
     expect(parsed?.get('cancel_order')?.allowed).toBe(true);
-    expect(parsed?.size).toBe(24);
+    expect(parsed?.size).toBe(ABILITY_IDS.length);
   });
 });
 

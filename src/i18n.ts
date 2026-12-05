@@ -25,9 +25,14 @@ function applyDocumentLanguage(lng?: string) {
   }
 }
 
+export function resourceLanguage(instance: typeof i18n = i18n): SupportedLang {
+  return instance.language?.split('-')[0] === 'zh' ? 'zh' : 'en';
+}
+
 const lazyNamespaces: Record<string, Record<string, () => Promise<any>>> = {
   en: {
     agent: () => import('./locales/en/agent.json'),
+    desk: () => import('./locales/en/desk.json'),
     public: () => import('./locales/en/public.json'),
     auth: () => import('./locales/en/auth.json'),
     trading: () => import('./locales/en/trading.json'),
@@ -43,6 +48,7 @@ const lazyNamespaces: Record<string, Record<string, () => Promise<any>>> = {
   zh: {
     agent: () => import('./locales/zh/agent.json'),
     common: () => import('./locales/zh/common.json'),
+    desk: () => import('./locales/zh/desk.json'),
     public: () => import('./locales/zh/public.json'),
     auth: () => import('./locales/zh/auth.json'),
     trading: () => import('./locales/zh/trading.json'),
@@ -80,10 +86,6 @@ i18n
   .then(() => applyDocumentLanguage(i18n.language));
 
 i18n.on('languageChanged', applyDocumentLanguage);
-
-export function resourceLanguage(instance: typeof i18n = i18n): SupportedLang {
-  return instance.language?.split('-')[0] === 'zh' ? 'zh' : 'en';
-}
 
 const requestedNamespaces = new Set(['common']);
 const pendingLoads = new Map<string, Promise<void>>();
