@@ -611,6 +611,21 @@ describe('ProfileSettingsPanel', () => {
       expect(createPasskey).toHaveBeenCalledTimes(1);
     });
 
+    it('reads the capabilities again when the server refuses an addition that a stale state left unsigned', async () => {
+      // Another device added a passkey while this panel was open, so `has_passkey` is still false here.
+      const api = fakeApi();
+      api.webauthn.registerStart.mockRejectedValueOnce(new Error('step-up required'));
+      const onCapabilitiesChanged = renderPanel(api, { has_passkey: false });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+
+      await waitFor(() => expect(onCapabilitiesChanged).toHaveBeenCalled());
+      expect(api.webauthn.registerStart).toHaveBeenCalledWith(undefined);
+      expect(createPasskey).not.toHaveBeenCalled();
+      expect(api.webauthn.registerFinish).not.toHaveBeenCalled();
+      expect(api.webauthn.credentials).toHaveBeenCalledTimes(2);
+    });
+
     it('adds no passkey when the prompt that signs the addition is closed', async () => {
       vi.mocked(getPasskeyAssertion).mockRejectedValue(new PasskeyError('cancelled', 'closed'));
       const api = fakeApi();

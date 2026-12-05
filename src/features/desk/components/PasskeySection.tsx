@@ -35,11 +35,15 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
     setErrorKey(null);
     try {
       await action();
-      void credentials.reload();
-      onCapabilitiesChanged();
     } catch (error) {
       setErrorKey(actionErrorKey(error));
     } finally {
+      // Read the passkeys again also after a failure: another device can
+      // have added or removed one while this panel was open. With a stale
+      // `has_passkey`, the server refuses an unsigned addition, and only a
+      // fresh read makes the next attempt sign it.
+      void credentials.reload();
+      onCapabilitiesChanged();
       setBusy(false);
     }
   };
