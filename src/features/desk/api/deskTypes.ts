@@ -25,6 +25,11 @@ export interface SliceLevelSummary {
   best_real_ask_usd_per_mt?: string | null;
   benchmark_usd_per_mt?: string | null;
   bid_ask_spread_usd_per_mt?: string | null;
+  real_bid_ask_spread_usd_per_mt?: string | null;
+  best_real_bid_quantity_mt?: string | null;
+  best_real_ask_quantity_mt?: string | null;
+  total_real_bid_quantity_mt?: string | null;
+  total_real_ask_quantity_mt?: string | null;
 }
 
 export interface OfferTableRow {
@@ -69,6 +74,8 @@ export interface CompliantCostOption {
   provenance: Provenance;
   executable: boolean;
   reason: string;
+  available_quantity_mt?: string | null;
+  covers_requested_quantity?: boolean | null;
 }
 
 export interface CompliantCostArtifact {
@@ -116,6 +123,7 @@ export interface TradeDigestArtifact {
   period_end: string;
   trade_count: number;
   total_quantity_mt: string;
+  total_value_usd?: string | null;
   trades: TradeDigestTrade[];
 }
 

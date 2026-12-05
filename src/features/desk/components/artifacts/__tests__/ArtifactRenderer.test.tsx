@@ -569,6 +569,49 @@ describe('CompliantCostCard', () => {
     expect(message).toContain('Singapore to Rotterdam');
     expect(message).toContain('MV Example');
   });
+
+  it('shows a partial-coverage badge when an offer has less volume than requested', () => {
+    const base = compliantCost();
+    base.options = [
+      {
+        ...base.options[0],
+        available_quantity_mt: '300',
+        covers_requested_quantity: false,
+      },
+    ];
+    renderArtifact(base);
+
+    expect(screen.getByText('Available 300 MT (below 2,000 MT requested)')).toBeTruthy();
+  });
+});
+
+describe('TradeDigestCard', () => {
+  it('shows total USD value when provided on the digest artifact', () => {
+    renderArtifact({
+      artifact_type: 'trade_digest',
+      artifact_id: 'digest-1',
+      period: 'this_week',
+      period_start: '2026-11-30T00:00:00Z',
+      period_end: '2026-12-05T10:00:00Z',
+      trade_count: 1,
+      total_quantity_mt: '500',
+      total_value_usd: '377750.00',
+      trades: [
+        {
+          market_product: 'B30',
+          delivery_point: 'Singapore',
+          availability_window: '2026-12',
+          price_usd_per_mt: '755.50',
+          quantity_mt: '500',
+          value_usd: '377750.00',
+          traded_at: '2026-12-04T09:00:00Z',
+          is_yours: false,
+        },
+      ],
+    });
+
+    expect(screen.getByText('Trades: 1 · Total 500 MT · Total value $377,750.00')).toBeTruthy();
+  });
 });
 
 it('renders nothing for an artifact type it does not know', () => {

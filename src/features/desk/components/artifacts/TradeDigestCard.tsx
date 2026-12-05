@@ -20,7 +20,16 @@ export const TradeDigestCard: React.FC<{ artifact: TradeDigestArtifact }> = ({ a
       })}
     >
       <p className="mb-2 text-xs">
-        {t('digest.summary', { trades: artifact.trade_count, quantity: formatDecimal(artifact.total_quantity_mt) })}
+        {artifact.total_value_usd
+          ? t('digest.summaryWithValue', {
+              trades: artifact.trade_count,
+              quantity: formatDecimal(artifact.total_quantity_mt),
+              value: formatUsdDecimal(artifact.total_value_usd),
+            })
+          : t('digest.summary', {
+              trades: artifact.trade_count,
+              quantity: formatDecimal(artifact.total_quantity_mt),
+            })}
       </p>
       {artifact.trades.length > 0 && (
         <div className="overflow-x-auto">

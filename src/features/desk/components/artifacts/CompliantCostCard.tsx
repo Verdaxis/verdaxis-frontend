@@ -175,6 +175,15 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
                 <td className={cellClass}>
                   <span className="font-medium">{option.delivery_point}</span>
                   <span className="block text-[10px] text-slate-500 dark:text-slate-400">{option.reason}</span>
+                  {option.covers_requested_quantity === false && option.available_quantity_mt && (
+                    <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium
+                      text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                      {t('compliant.partialCoverage', {
+                        available: formatDecimal(option.available_quantity_mt),
+                        requested: formatDecimal(artifact.quantity_mt),
+                      })}
+                    </span>
+                  )}
                   {!option.executable && (
                     <span className="block text-[10px] text-slate-500 dark:text-slate-400">
                       {t('offers.notExecutable')}
