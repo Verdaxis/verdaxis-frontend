@@ -106,6 +106,7 @@ vi.mock('../components/MobileDesktopGate', () => ({
 }));
 vi.mock('../components/notifications/NotificationBell', () => ({ NotificationBell: () => null }));
 vi.mock('../components/LanguageSelector', () => ({ default: () => null }));
+vi.mock('../features/desk/components/DeskLauncher', () => ({ DeskLauncher: () => null }));
 vi.mock('../components/OrderPlaceModal', () => ({ OrderPlaceModal: ({ isOpen, prefillMarketProduct, side }: { isOpen: boolean; prefillMarketProduct?: string; side: string }) => isOpen ? <div data-testid="order-place-dialog" data-product={prefillMarketProduct} data-side={side} /> : null }));
 vi.mock('../components/public/DataOcean', () => ({ DataOcean: () => null }));
 vi.mock('../components/ui/Pagination', () => ({ Pagination: () => null }));

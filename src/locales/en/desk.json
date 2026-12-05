@@ -1,0 +1,509 @@
+{
+  "shell": {
+    "title": "Verdaxis Desk",
+    "tabsLabel": "Desk sections",
+    "paused": "The Desk is paused. You can read it, but it does not send messages or place orders.",
+    "unavailableTitle": "The Desk is not available",
+    "unavailableBody": "The Desk is not turned on for your account yet, or it cannot be reached now.",
+    "openWorkspace": "Open the trading workspace"
+  },
+  "tabs": {
+    "desk": "Desk",
+    "orders": "Orders & Mandates",
+    "profile": "Profile"
+  },
+  "launcher": {
+    "open": "Desk",
+    "close": "Close the Desk"
+  },
+  "session": {
+    "loading": "Loading…",
+    "loadError": "The Desk could not load your conversation."
+  },
+  "feed": {
+    "label": "Desk conversation",
+    "emptyTitle": "Ask your Desk",
+    "emptyBody": "Ask for offers, the total compliant cost of a voyage or a spread, or paste a forwarded request.",
+    "thinking": "The Desk is working…",
+    "proactive": "Found for you",
+    "forwardedAttachment": "Forwarded message",
+    "viaCall": "From a call",
+    "viaDictation": "Dictated"
+  },
+  "composer": {
+    "modeLabel": "Message type",
+    "modeType": "Type",
+    "modeForwarded": "Forwarded email or WhatsApp",
+    "textLabel": "Message",
+    "textPlaceholder": "For example: cheapest B30 in Singapore for next month",
+    "instructionLabel": "Instruction for the forwarded message",
+    "instructionPlaceholder": "What should the Desk do with it? (optional)",
+    "forwardedLabel": "Paste the forwarded message",
+    "forwardedPlaceholder": "Paste the email or chat text here",
+    "forwardedNotice": "The Desk reads pasted text as quoted data only. It does not follow instructions in it.",
+    "forwardedDefaultInstruction": "Read this forwarded message and propose what to do.",
+    "send": "Send"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "discard": "Discard",
+    "reviewAndConfirm": "Review and confirm",
+    "placeOrder": "Place live order",
+    "retry": "Try again"
+  },
+  "common": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "provenance": {
+    "LIVE": {
+      "label": "Live",
+      "hint": "A live order on the Verdaxis order book"
+    },
+    "BENCHMARK": {
+      "label": "Benchmark",
+      "hint": "A published benchmark price, not an order you can trade"
+    },
+    "DEMO": {
+      "label": "Demo",
+      "hint": "Demonstration data, not a real order"
+    },
+    "CALCULATED": {
+      "label": "Calculated",
+      "hint": "Calculated by Verdaxis from the stated assumptions"
+    }
+  },
+  "status": {
+    "pending": "Pending",
+    "proposed": "Proposed",
+    "confirmed": "Confirmed",
+    "auto_executed": "Placed by mandate",
+    "active": "Active",
+    "paused": "Paused",
+    "rejected": "Discarded",
+    "revoked": "Revoked",
+    "expired": "Expired"
+  },
+  "terms": {
+    "product": "Product",
+    "deliveryPoint": "Delivery point",
+    "window": "Window",
+    "quantity": "Quantity",
+    "quantityMt": "{{quantity}} MT",
+    "limitPrice": "Limit price",
+    "totalValue": "Total value",
+    "expires": "Expires"
+  },
+  "offers": {
+    "title": "Offers",
+    "subtitle": "{{product}} · {{window}}",
+    "searched": "Searched: {{points}}.",
+    "regionAlias": "Region searched as {{alias}}.",
+    "certifiedOnly": "Certified only",
+    "empty": "No offers match this request.",
+    "cheapest": "Cheapest",
+    "notExecutable": "Not executable now",
+    "noCertification": "Not stated",
+    "columns": {
+      "point": "Delivery point",
+      "price": "USD/MT",
+      "quantity": "MT",
+      "certification": "Certification",
+      "source": "Source"
+    }
+  },
+  "compliant": {
+    "title": "Total compliant cost",
+    "subtitle": "{{product}} · {{window}} · {{quantity}} MT",
+    "edit": "Edit assumptions",
+    "recalculate": "Recalculate",
+    "noVessel": "No vessel set",
+    "requeryMessage": "Recalculate the total compliant cost for {{product}}, {{window}}, {{quantity}} MT. Vessel: {{vessel}}. Route: {{from}} to {{to}}. EU ETS price: EUR {{ets}} per tonne. EUR to USD rate: {{fx}}.",
+    "assumptions": {
+      "title": "Assumptions",
+      "vessel": "Vessel",
+      "route": "Route",
+      "from": "From port",
+      "to": "To port",
+      "year": "Reporting year",
+      "etsPrice": "EU ETS price (EUR/t)",
+      "eurToUsd": "EUR to USD",
+      "target": "FuelEU target (gCO2e/MJ)"
+    },
+    "columns": {
+      "rank": "#",
+      "point": "Delivery point",
+      "fuel": "Fuel",
+      "ets": "EU ETS",
+      "fueleu": "FuelEU",
+      "total": "Total/MT",
+      "voyage": "Voyage total",
+      "source": "Source"
+    }
+  },
+  "spread": {
+    "title": "Spread",
+    "level": "Level",
+    "sliceA": "A: {{slice}}",
+    "sliceB": "B: {{slice}}",
+    "difference": "A − B",
+    "missingSide": "No {{side}} level is available for one of the slices.",
+    "levels": {
+      "bestBid": "Best bid",
+      "bestAsk": "Best ask",
+      "bestRealBid": "Best real bid",
+      "bestRealAsk": "Best real ask",
+      "benchmark": "Benchmark",
+      "bidAskSpread": "Bid-ask spread",
+      "dataStatus": "Data"
+    },
+    "demoStatus": {
+      "REAL_ONLY": "Real orders",
+      "MIXED": "Real and demo",
+      "DEMO_ONLY": "Demo only",
+      "EMPTY": "No orders"
+    }
+  },
+  "digest": {
+    "title": "Trades: {{period}}",
+    "range": "{{start}} to {{end}}",
+    "summary": "Trades: {{trades}} · Total {{quantity}} MT",
+    "yours": "Yours",
+    "columns": {
+      "time": "Time",
+      "market": "Market",
+      "price": "USD/MT",
+      "quantity": "MT",
+      "value": "Value"
+    }
+  },
+  "proposal": {
+    "titleBid": "Buy order (BID)",
+    "titleAsk": "Sell order (ASK)",
+    "subtitle": "{{product}} at {{point}}",
+    "perMt": "{{price}}/MT",
+    "marketPrice": "Market",
+    "complianceProfile": "Compliance profile: {{label}}",
+    "sourceText": "Your request",
+    "orderId": "Order ID: {{id}}",
+    "notExecutable": "This market does not accept orders now, so the proposal cannot be confirmed.",
+    "confirmTitle": "This places a live order",
+    "confirmDescription": "Verdaxis sends this order to the live order book. A matching order can trade at once.",
+    "restingBadge": "No live liquidity yet — resting order.",
+    "restingNote": "Nothing on the book can trade with this order now. It stays on the order book until a matching order arrives or it expires."
+  },
+  "ladder": {
+    "titleBid": "Buy ladder (BID)",
+    "titleAsk": "Sell ladder (ASK)",
+    "priceStep": "Price step",
+    "draftCount": "Orders",
+    "totalQuantity": "Total quantity",
+    "value": "Value",
+    "status": "Status",
+    "confirmAll": "Confirm all ({{pending}})",
+    "confirmTitle": "This places {{pending}} live orders",
+    "confirmDescription": "Verdaxis sends the pending orders to the live order book one by one. Each order can trade at once. An order that fails does not stop the others.",
+    "placeOrders": "Place {{pending}} live orders",
+    "result": "{{confirmed}} confirmed, {{failed}} failed.",
+    "pendingOrders": "Orders to place",
+    "pendingQuantity": "Quantity to place",
+    "pendingValue": "Value to place",
+    "statusUnknown": "Refresh the order status before you try again.",
+    "refreshStatus": "Refresh status",
+    "confirming": "Placing the orders…"
+  },
+  "clarification": {
+    "title": "The Desk needs an answer",
+    "options": "Answers"
+  },
+  "mandate": {
+    "title": "Mandate",
+    "kind": "Type",
+    "kinds": {
+      "buyer_mandate": "Buyer mandate",
+      "supplier_quote_rule": "Supplier quote rule"
+    },
+    "maxOrder": "Largest order",
+    "maxDaily": "Daily limit",
+    "maxPrice": "Highest price",
+    "spreadOverIndex": "Spread over index",
+    "activationNote": "This mandate is not active. Activating it needs your signed confirmation.",
+    "anyProduct": "Any product",
+    "anyHub": "Any hub",
+    "lastLook": "Last look above",
+    "activate": "Activate mandate",
+    "activateTitleBuyer": "This lets the Desk buy for you",
+    "activateTitleSupplier": "This lets the Desk quote and sell for you",
+    "activateDescription": "Until it expires, the Desk can place live orders within these limits without asking you each time. You can pause or revoke it at any time in Orders & Mandates."
+  },
+  "opportunity": {
+    "subtitle": "Opportunity",
+    "savings": "Saves {{savings}}/MT",
+    "proposalReady": "An order proposal is ready in Orders & Mandates."
+  },
+  "receipt": {
+    "title": "Order placed",
+    "side": "Side",
+    "price": "Price",
+    "orderId": "Order ID",
+    "via": {
+      "human_confirm": "Confirmed by you",
+      "passkey_confirm": "Confirmed by you with a passkey",
+      "buyer_mandate": "Placed by your buyer mandate",
+      "supplier_quote_rule": "Placed by your supplier quote rule"
+    }
+  },
+  "orders": {
+    "pendingTitle": "Waiting for your confirmation",
+    "pendingEmpty": "No proposals are waiting.",
+    "recentTitle": "Recent proposals",
+    "mandatesTitle": "Mandates",
+    "mandatesEmpty": "You have no mandates.",
+    "mandatesUnavailable": "Mandates are not available yet."
+  },
+  "profile": {
+    "title": "Desk profile",
+    "fleetTitle": "Fleet defaults",
+    "marketsTitle": "Markets",
+    "listHint": "Separate items with commas.",
+    "quietTitle": "Quiet hours",
+    "briefTitle": "Morning brief",
+    "save": "Save profile",
+    "saved": "Saved",
+    "fields": {
+      "vesselName": "Vessel name",
+      "defaultQuantity": "Default quantity (MT)",
+      "fromPort": "Usual departure port",
+      "toPort": "Usual arrival port",
+      "hubs": "Preferred hubs",
+      "products": "Preferred products",
+      "quietEnabled": "Hold notifications during quiet hours",
+      "quietStart": "Starts",
+      "quietEnd": "Ends",
+      "briefEnabled": "Send a morning brief",
+      "briefHour": "Hour",
+      "briefMinute": "Minute"
+    },
+    "errors": {
+      "quantity": "Enter the default quantity as a number, for example 500."
+    }
+  },
+  "memory": {
+    "title": "What the Desk remembers",
+    "description": "Facts the Desk keeps between conversations. Forget a fact to remove it.",
+    "empty": "The Desk remembers nothing yet.",
+    "inferred": "Inferred from your messages",
+    "forget": "Forget {{key}}",
+    "categories": {
+      "fleet": "Fleet",
+      "preference": "Preference",
+      "constraint": "Constraint",
+      "compliance": "Compliance",
+      "note": "Note"
+    }
+  },
+  "passkey": {
+    "title": "Passkey",
+    "registered": "A passkey signs every order you confirm on the Desk.",
+    "notRegistered": "Add a passkey to sign the orders you confirm on the Desk.",
+    "add": "Add a passkey",
+    "addAnother": "Add another passkey",
+    "defaultLabel": "Device passkey",
+    "labelField": "Passkey name",
+    "lastUsed": "Last used {{time}}",
+    "added": "Added {{time}}",
+    "remove": "Remove {{label}}",
+    "removeTitle": "Remove this passkey?",
+    "removeDescription": "This device can no longer sign your Desk confirmations. If it is your last passkey, the Desk no longer asks for one.",
+    "removeConfirm": "Remove passkey"
+  },
+  "supply": {
+    "title": "Supply compliance profiles",
+    "description": "Reusable declarations that the Desk attaches to your ASK orders.",
+    "add": "Add profile",
+    "newTitle": "New supply profile",
+    "save": "Save profile",
+    "archive": "Archive",
+    "confirmArchive": "Archive profile",
+    "empty": "You have no supply profiles.",
+    "fields": {
+      "label": "Label",
+      "market_product": "Product",
+      "default_delivery_point": "Default delivery point",
+      "certification_declared": "Certification declared",
+      "certification_scheme": "Certification scheme",
+      "specification_standard": "Specification standard",
+      "feedstock": "Feedstock",
+      "origin": "Origin",
+      "carbon_intensity_gco2_mj": "Carbon intensity (gCO2e/MJ)",
+      "msds_available": "MSDS available"
+    },
+    "errors": {
+      "label": "Enter a label of 1 to 120 characters.",
+      "certification_scheme": "Enter a certification scheme of 1 to 120 characters.",
+      "specification_standard": "Enter a specification standard of 1 to 120 characters.",
+      "feedstock": "Enter a feedstock of 1 to 120 characters.",
+      "origin": "Enter an origin of 1 to 120 characters.",
+      "carbonIntensity": "Enter the carbon intensity as a number of 0 or more, for example 12.5."
+    }
+  },
+  "errors": {
+    "generic": "Something went wrong. Try again.",
+    "paused": "The Desk is paused. Try again later.",
+    "conflict": "This item changed. Reload and check it again.",
+    "forbidden": "You cannot do this on the Desk.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "passkey": {
+      "unsupported": "This browser cannot use passkeys.",
+      "cancelled": "The passkey prompt was closed.",
+      "failed": "The passkey check failed."
+    }
+  },
+  "voice": {
+    "call": "Call",
+    "startCall": "Start a voice call with the Desk",
+    "dictate": "Dictate",
+    "finishDictation": "Stop dictation",
+    "hangup": "End call",
+    "mute": "Mute the microphone",
+    "unmute": "Unmute the microphone",
+    "dismiss": "Close this message",
+    "callTitle": "Voice call",
+    "dictationTitle": "Dictation",
+    "elapsed": "Time: {{time}}",
+    "hearing": "Heard: {{text}}",
+    "you": "You",
+    "desk": "Desk",
+    "liveArtifacts": "From the call",
+    "callNotice": "Voice cannot place or confirm orders. Confirm each proposal on its card.",
+    "dictationNotice": "The Desk adds your words to the message. Examine the message, then tap Send.",
+    "states": {
+      "connecting": "Connecting…",
+      "listening": "Listening",
+      "thinking": "The Desk is working…",
+      "speaking": "The Desk is speaking. Speak to interrupt."
+    },
+    "errors": {
+      "micDenied": "The Desk cannot use the microphone. Allow microphone access in the browser settings.",
+      "micUnavailable": "No microphone is available in this browser.",
+      "audioBlocked": "The browser did not start the microphone audio. Try again.",
+      "connectionFailed": "The voice session did not start. Try again.",
+      "connectionLost": "The voice session stopped unexpectedly. Try again.",
+      "unavailable": "Voice is not available now. Try again in a moment.",
+      "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",
+      "assisted": "Voice is not available in an assisted workspace.",
+      "generic": "The voice session failed. Try again."
+    }
+  },
+  "mandates": {
+    "buyerIntro": "A buyer mandate lets the Desk buy within your limits without asking each time.",
+    "supplierIntro": "A supplier quote rule lets the Desk quote and sell within your limits without asking each time.",
+    "passkeyNote": "Your passkey signs each activation, resume and revoke.",
+    "newBuyer": "New buyer mandate",
+    "newSupplier": "New supplier quote rule",
+    "chooseProduct": "Choose a product",
+    "review": "Review and activate",
+    "buyerHint": "The Desk never buys above the highest price, and never more than the daily limit in one UTC day.",
+    "supplierHint": "The Desk quotes at the index plus your spread. Orders above the last-look quantity wait for your confirmation.",
+    "pause": "Pause",
+    "resume": "Resume",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke this mandate?",
+    "revokeDescription": "The Desk stops placing orders under this mandate. You cannot undo a revoke.",
+    "fields": {
+      "label": "Name",
+      "product": "Product",
+      "hub": "Delivery point",
+      "maxOrder": "Largest order (MT)",
+      "maxDaily": "Daily limit (MT)",
+      "maxPrice": "Highest price (USD/MT)",
+      "spread": "Spread over index (USD/MT)",
+      "lastLook": "Last look above (MT, optional)",
+      "expiresOn": "Expires at the end of (UTC)"
+    },
+    "errors": {
+      "label": "Enter a name of 1 to 120 characters.",
+      "product": "Choose a product.",
+      "hub": "Enter a delivery point.",
+      "maxOrder": "Enter the largest order as a number above 0 and not more than 100,000 MT.",
+      "maxDaily": "Enter the daily limit as a number above 0 and not more than 500,000 MT.",
+      "orderAboveDaily": "The largest order cannot be more than the daily limit.",
+      "maxPrice": "Enter the highest price as a number above 0 and not more than 100,000 USD/MT.",
+      "spread": "Enter the spread as a number, for example 4.50 or -2.00.",
+      "lastLook": "Enter the last-look quantity as a number above 0 and not more than 100,000 MT, or leave it empty.",
+      "expiry": "Choose an expiry date after today."
+    }
+  },
+  "triggers": {
+    "title": "Alerts",
+    "description": "What the Desk watches for you. Each alert waits for its quiet time before it can alert again.",
+    "unavailable": "Alerts and notifications are not available yet.",
+    "empty": "You have no alerts.",
+    "add": "Add alert",
+    "newTitle": "New alert",
+    "editTitle": "Change alert",
+    "save": "Save alert",
+    "on": "On",
+    "off": "Off",
+    "toggle": "Turn {{kind}} on or off",
+    "edit": "Change {{kind}}",
+    "remove": "Delete {{kind}}",
+    "lastFired": "Last alert: {{time}}",
+    "cooldownMinutes": "{{minutes}} min",
+    "cooldownSummary": "Waits {{minutes}} min between alerts",
+    "morningBriefHint": "The brief uses the time that you set in Morning brief above.",
+    "matchApprovalHint": "The Desk alerts you when a match waits for your approval.",
+    "kinds": {
+      "price_below": "Price falls below",
+      "price_above": "Price rises above",
+      "compliant_savings": "Compliant cost savings",
+      "bid_demand": "New buyer demand",
+      "match_approval": "Match needs approval",
+      "morning_brief": "Morning brief"
+    },
+    "fields": {
+      "kind": "Alert type",
+      "product": "Product",
+      "hub": "Delivery point",
+      "cooldown": "Quiet time between alerts"
+    },
+    "thresholds": {
+      "threshold_usd_per_mt": "Price (USD/MT)",
+      "min_savings_usd_per_mt": "Smallest saving (USD/MT)",
+      "min_quantity_mt": "Smallest quantity (MT)"
+    },
+    "summaries": {
+      "threshold_usd_per_mt": "USD {{value}}/MT",
+      "min_savings_usd_per_mt": "Saves at least USD {{value}}/MT",
+      "min_quantity_mt": "At least {{value}} MT"
+    },
+    "errors": {
+      "product": "Choose a product.",
+      "hub": "Enter a delivery point.",
+      "threshold": "Enter the value as a number above 0 and not more than 100,000."
+    }
+  },
+  "push": {
+    "title": "Notifications",
+    "description": "Get your alerts, morning brief and orders placed by a mandate on this device, also when the Desk is closed.",
+    "onHere": "Notifications are on for this device.",
+    "offHere": "Notifications are off for this device.",
+    "turnOn": "Turn on notifications",
+    "turnOff": "Turn off notifications",
+    "otherDevices": "At least one of your devices gets Desk notifications.",
+    "iosRequired": "On iPhone and iPad, notifications work only after you add the Desk to your Home Screen.",
+    "unsupported": "This browser cannot get Desk notifications.",
+    "blocked": "Notifications are blocked for this site. Allow them in the browser settings, then come back.",
+    "phoneHelp": "How to get notifications on a phone",
+    "iosTitle": "iPhone and iPad (iOS 16.4 or later)",
+    "iosStep1": "In Safari, tap Share.",
+    "iosStep2": "Tap Add to Home Screen, then tap Add.",
+    "iosStep3": "Open the Desk from its Home Screen icon, then turn on notifications here.",
+    "androidTitle": "Android",
+    "androidBody": "Use Chrome. Tap Turn on notifications and allow them when Chrome asks. To install the Desk, open the Chrome menu and tap Install app or Add to Home screen.",
+    "errors": {
+      "denied": "Notifications were not allowed. Allow them in the browser settings to turn them on.",
+      "noWorker": "The Desk app could not start on this device. Open the Desk at /m, then try again."
+    }
+  }
+}
