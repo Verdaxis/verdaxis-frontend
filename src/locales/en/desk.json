@@ -115,6 +115,7 @@
   "compliant": {
     "title": "Total compliant cost",
     "subtitle": "{{product}} · {{window}} · {{quantity}} MT",
+    "partialCoverage": "Available {{available}} MT (below {{requested}} MT requested)",
     "edit": "Edit assumptions",
     "recalculate": "Recalculate",
     "noVessel": "No vessel set",
@@ -168,6 +169,7 @@
     "title": "Trades: {{period}}",
     "range": "{{start}} to {{end}}",
     "summary": "Trades: {{trades}} · Total {{quantity}} MT",
+    "summaryWithValue": "Trades: {{trades}} · Total {{quantity}} MT · Total value {{value}}",
     "yours": "Yours",
     "columns": {
       "time": "Time",

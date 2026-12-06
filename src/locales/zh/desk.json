@@ -115,6 +115,7 @@
   "compliant": {
     "title": "合规总成本",
     "subtitle": "{{product}} · {{window}} · {{quantity}} 公吨",
+    "partialCoverage": "可供 {{available}} 公吨（低于请求的 {{requested}} 公吨）",
     "edit": "修改假设",
     "recalculate": "重新计算",
     "noVessel": "未设置船舶",
@@ -168,6 +169,7 @@
     "title": "成交：{{period}}",
     "range": "{{start}} 至 {{end}}",
     "summary": "成交笔数：{{trades}} · 合计 {{quantity}} 公吨",
+    "summaryWithValue": "成交笔数：{{trades}} · 合计 {{quantity}} 公吨 · 总额 {{value}}",
     "yours": "您的成交",
     "columns": {
       "time": "时间",
