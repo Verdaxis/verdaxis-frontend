@@ -56,7 +56,7 @@ describe('DeskLauncher', () => {
 
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Desk' }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByText('Ask your Desk')).toBeTruthy();
+    expect(await screen.findByText('Ask Vela')).toBeTruthy();
 
     fireEvent.keyDown(window, { key: 'Escape' });
 

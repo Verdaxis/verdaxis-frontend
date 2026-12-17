@@ -16,6 +16,9 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
   heard: '',
   said: '',
   muted: false,
+  micActive: true,
+  playing: false,
+  readPlaybackLevel: vi.fn(() => 0),
   error: null,
   elapsedSeconds: 0,
   liveArtifacts: [],
@@ -29,16 +32,18 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
 });
 
 describe('VoiceCallBar', () => {
-  it('renders nothing while no session is open', () => {
-    const { container } = render(<VoiceCallBar voice={voice({ state: 'idle', active: false })} />);
-    expect(container.innerHTML).toBe('');
+  it('renders a stable neutral voice slot even before a session opens', () => {
+    render(<VoiceCallBar voice={voice({ state: 'idle', active: false, micActive: false })} />);
+    expect(screen.getByRole('status').textContent).toBe('Voice offMic off');
+    expect(screen.getByTestId('voice-call-bar').dataset.presence).toBe('idle');
+    expect(screen.queryByRole('button', { name: 'End call' })).toBeNull();
   });
 
   it('shows the call state, time, transcripts and controls', () => {
     const current = voice({ elapsedSeconds: 125, heard: 'Spread SG RTM', said: 'The spread is 12 dollars' });
     render(<VoiceCallBar voice={current} />);
 
-    expect(screen.getByRole('status').textContent).toBe('Listening');
+    expect(screen.getByRole('status').textContent).toBe('ListeningMic on');
     expect(screen.getByText('2:05')).toBeTruthy();
     expect(screen.getByText('Spread SG RTM')).toBeTruthy();
     expect(screen.getByText('The spread is 12 dollars')).toBeTruthy();

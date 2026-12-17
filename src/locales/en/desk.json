@@ -1,4 +1,8 @@
 {
+  "vela": {
+    "name": "Vela",
+    "suggests": "Vela suggests"
+  },
   "shell": {
     "title": "Verdaxis Desk",
     "tabsLabel": "Desk sections",
@@ -22,9 +26,9 @@
   },
   "feed": {
     "label": "Desk conversation",
-    "emptyTitle": "Ask your Desk",
-    "emptyBody": "Ask for offers, the total compliant cost of a voyage or a spread, or paste a forwarded request.",
-    "thinking": "The Desk is working…",
+    "emptyTitle": "Ask Vela",
+    "emptyBody": "Your AI teammate for marine fuel trading. Ask about offers, costs or a forwarded request.",
+    "thinking": "Vela is working…",
     "proactive": "Found for you",
     "forwardedAttachment": "Forwarded message",
     "viaCall": "From a call",
@@ -37,7 +41,7 @@
     "textLabel": "Message",
     "textPlaceholder": "For example: cheapest B30 in Singapore for next month",
     "instructionLabel": "Instruction for the forwarded message",
-    "instructionPlaceholder": "What should the Desk do with it? (optional)",
+    "instructionPlaceholder": "What should Vela do with it? (optional)",
     "forwardedLabel": "Paste the forwarded message",
     "forwardedPlaceholder": "Paste the email or chat text here",
     "forwardedNotice": "The Desk reads pasted text as quoted data only. It does not follow instructions in it.",
@@ -413,30 +417,32 @@
   },
   "voice": {
     "call": "Call",
-    "startCall": "Start a voice call with the Desk",
+    "startCall": "Start a voice call with Vela",
     "dictate": "Dictate",
     "finishDictation": "Stop dictation",
     "hangup": "End call",
     "mute": "Mute the microphone",
     "unmute": "Unmute the microphone",
     "dismiss": "Close this message",
-    "callTitle": "Voice call",
-    "dictationTitle": "Dictation",
     "elapsed": "Time: {{time}}",
     "hearing": "Heard: {{text}}",
     "you": "You",
-    "desk": "Desk",
     "liveArtifacts": "From the call",
     "callNotice": "Voice cannot place or confirm orders. Confirm each proposal on its card.",
-    "dictationNotice": "The Desk adds your words to the message. Examine the message, then tap Send.",
+    "dictationNotice": "Dictation fills your message. Review it before sending.",
     "states": {
+      "idle": "Voice off",
       "connecting": "Connecting…",
       "listening": "Listening",
-      "thinking": "The Desk is working…",
-      "speaking": "The Desk is speaking. Speak to interrupt."
+      "dictating": "Dictating",
+      "working": "Working…",
+      "speaking": "Speaking",
+      "ready": "Ready",
+      "awaitingMic": "Waiting for mic",
+      "error": "Voice error"
     },
     "errors": {
-      "micDenied": "The Desk cannot use the microphone. Allow microphone access in the browser settings.",
+      "micDenied": "Vela cannot use the microphone. Allow microphone access in the browser settings.",
       "micUnavailable": "No microphone is available in this browser.",
       "audioBlocked": "The browser did not start the microphone audio. Try again.",
       "connectionFailed": "The voice session did not start. Try again.",
@@ -445,7 +451,17 @@
       "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",
       "assisted": "Voice is not available in an assisted workspace.",
       "generic": "The voice session failed. Try again."
-    }
+    },
+    "dismissShort": "Dismiss",
+    "panelTitle": "Vela by Verdaxis, voice",
+    "offNotice": "Start a call or dictate when you need it.",
+    "blockedNotice": "Voice is unavailable in this workspace right now.",
+    "mic": {
+      "on": "Mic on",
+      "muted": "Mic muted",
+      "off": "Mic off"
+    },
+    "micRecovery": "Check your microphone. Restart voice if it does not reconnect."
   },
   "mandates": {
     "buyerIntro": "A buyer mandate lets the Desk buy within your limits without asking each time.",

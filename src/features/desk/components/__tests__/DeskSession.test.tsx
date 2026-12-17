@@ -111,7 +111,7 @@ describe('DeskSession', () => {
     const { api, sendTurn, create } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities()} />);
 
-    expect(await screen.findByText('Ask your Desk')).toBeTruthy();
+    expect(await screen.findByText('Ask Vela')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Cheapest B30 in Singapore' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 

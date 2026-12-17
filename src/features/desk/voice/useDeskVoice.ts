@@ -84,6 +84,8 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
   const [heard, setHeard] = useState('');
   const [said, setSaid] = useState('');
   const [muted, setMuted] = useState(false);
+  const [micActive, setMicActive] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -98,9 +100,11 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
   /** Ends the session of `current`, unless a newer session has replaced it. */
   const end = useCallback((current: VoiceConnection, nextState: 'idle' | 'error', code: string | null = null) => {
     if (connection.current !== current) return;
-    current.dispose();
     connection.current = null;
+    current.dispose();
     setState(nextState);
+    setMicActive(false);
+    setPlaying(false);
     setError(code);
     setMuted(false);
     setHeard('');
@@ -145,6 +149,12 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     try {
       current = new VoiceConnection(nextMode, {
         onFrame: (frame) => handleFrame(current, frame),
+        onMicActive: (active) => {
+          if (connection.current === current) setMicActive(active);
+        },
+        onPlaying: (active) => {
+          if (connection.current === current) setPlaying(active);
+        },
         onClosed: (reason: VoiceCloseReason) => {
           const outcome = closeOutcome(reason);
           end(current, outcome.state, outcome.code);
@@ -229,9 +239,14 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     connection.current = null;
   }, []);
 
+  const readPlaybackLevel = useCallback(() => connection.current?.readPlaybackLevel() ?? 0, []);
+
   return {
     state,
     mode,
+    micActive,
+    playing,
+    readPlaybackLevel,
     heard,
     said,
     muted,

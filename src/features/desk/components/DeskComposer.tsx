@@ -34,6 +34,8 @@ export interface ComposerVoice {
   dictating: boolean;
   /** Words heard in the dictation that are not final yet. */
   interim: string;
+  callButtonRef?: React.Ref<HTMLButtonElement>;
+  dictateButtonRef?: React.Ref<HTMLButtonElement>;
   onStartCall: () => void;
   onToggleDictation: () => void;
 }
@@ -242,6 +244,7 @@ const VoiceButtons: React.FC<{ voice: ComposerVoice }> = ({ voice }) => {
     <div className="flex items-center gap-1">
       <button
         type="button"
+        ref={voice.dictateButtonRef}
         onClick={voice.onToggleDictation}
         disabled={voice.dictating ? false : voice.blocked || voice.active}
         className={`${voiceButtonClass} ${voice.dictating
@@ -255,11 +258,12 @@ const VoiceButtons: React.FC<{ voice: ComposerVoice }> = ({ voice }) => {
       </button>
       <button
         type="button"
+        ref={voice.callButtonRef}
         onClick={voice.onStartCall}
         disabled={voice.blocked || voice.active}
         aria-label={t('voice.startCall')}
-        className={`${voiceButtonClass} border-emerald-600 text-emerald-700 hover:bg-emerald-50
-          dark:border-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-950/40`}
+        className={`${voiceButtonClass} border-[#4248A6] text-[#4248A6] hover:bg-[#EEF0FF]
+          dark:border-[#b4b9ff] dark:text-[#b4b9ff] dark:hover:bg-[#202345]`}
       >
         <Phone aria-hidden="true" className="h-3.5 w-3.5" />
         {t('voice.call')}

@@ -3,6 +3,7 @@ import { Forward, Mic, Phone, Radio, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DeskArtifact, DeskEvent } from '../api/deskTypes';
 import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
+import { VelaFold } from './VelaFold';
 
 const UserMessage: React.FC<{ event: DeskEvent }> = ({ event }) => {
   const { t } = useTranslation('desk');
@@ -151,8 +152,8 @@ export const DeskFeed: React.FC<DeskFeedProps> = ({ events, sending, liveArtifac
   if (events.length === 0 && live.length === 0 && !sending) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-        <Sparkles aria-hidden="true" className="mb-2 h-6 w-6 text-sky-500" />
-        <p className="font-semibold">{t('feed.emptyTitle')}</p>
+        <VelaFold className="mb-2 h-6 w-6 text-[#4248A6] dark:text-[#b4b9ff] dark:[--vela-fold-main:#b4b9ff] dark:[--vela-fold-secondary:#91dcc9]" />
+        <p className="font-serif text-lg font-semibold">{t('feed.emptyTitle')}</p>
         <p className="mt-1 max-w-xs text-sm text-slate-600 dark:text-slate-300">{t('feed.emptyBody')}</p>
       </div>
     );

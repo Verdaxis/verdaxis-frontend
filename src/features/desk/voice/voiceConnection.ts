@@ -24,6 +24,8 @@ export type VoiceCloseReason = 'finished' | 'interrupted' | 'lost';
 
 export interface VoiceConnectionEvents {
   onFrame: (frame: ServerVoiceFrame) => void;
+  onMicActive: (active: boolean) => void;
+  onPlaying: (playing: boolean) => void;
   /** The socket closed without a hangup or `dispose`. */
   onClosed: (reason: VoiceCloseReason) => void;
 }
@@ -64,14 +66,18 @@ export class VoiceConnection {
 
   constructor(readonly mode: VoiceMode, private readonly events: VoiceConnectionEvents) {
     // Only a call plays speech. The player is made now, inside the user's click.
-    this.player = mode === 'call' ? createPcmPlayer() : null;
+    this.player = mode === 'call' ? createPcmPlayer(events.onPlaying) : null;
+  }
+
+  readPlaybackLevel(): number {
+    return this.player?.readLevel() ?? 0;
   }
 
   /** Opens the microphone, then the socket at the URL that `resolveUrl` gives. */
   async open(resolveUrl: () => Promise<string>): Promise<void> {
     let mic: MicCapture;
     try {
-      mic = await startMicCapture((frame) => this.sendAudio(frame), this.micSetup.signal);
+      mic = await startMicCapture((frame) => this.sendAudio(frame), this.micSetup.signal, this.events.onMicActive);
     } catch (error) {
       // `dispose` aborted the setup: the microphone is already released and nothing failed.
       if (this.disposed) return;

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { CompliantCostArtifact, ProcurementPlan } from '../../api/deskTypes';
 import { formatDecimal, formatUsdDecimal, formatUsdDifference } from '../../format';
 import { useDeskActions } from '../DeskActionsContext';
+import { VelaFold } from '../VelaFold';
 import { primaryButtonClass, secondaryButtonClass } from './cardParts';
 
 const usd = (amount: string | null) => (amount === null ? '—' : formatUsdDecimal(amount));
@@ -43,6 +44,13 @@ export const ProcurementPlanPanel: React.FC<{
   return (
     <section className="mb-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60"
       aria-label={t('procurement.label')} data-testid="desk-procurement-plan">
+      {!stale && (
+        <p className="flex items-center gap-1 text-[11px] font-semibold text-[#4248A6]
+          dark:text-[#b4b9ff] dark:[--vela-fold-main:#b4b9ff] dark:[--vela-fold-secondary:#91dcc9]">
+          <VelaFold className="h-3.5 w-3.5 shrink-0" />
+          {t('vela.suggests')}
+        </p>
+      )}
       <h4 className="text-sm font-semibold">{t(stale ? 'procurement.stale' : 'procurement.actions.' + plan.action)}</h4>
       <p className="text-xs">
         {t('procurement.reasons.' + plan.reason, {

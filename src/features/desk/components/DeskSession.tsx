@@ -62,8 +62,26 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
   // One state, so that every change applies to the newest text and dictated flag together.
   const [draft, setDraft] = useState<ComposerDraft>(EMPTY_DRAFT);
   const callEndRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const voicePanel = useRef<HTMLElement>(null);
+  const callButton = useRef<HTMLButtonElement>(null);
+  const dictateButton = useRef<HTMLButtonElement>(null);
+  const focusFrame = useRef<number | undefined>(undefined);
+  useEffect(() => () => {
+    clearTimeout(callEndRecheck.current);
+    if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
+  }, []);
 
-  useEffect(() => () => clearTimeout(callEndRecheck.current), []);
+  const restoreVoiceFocus = (mode: VoiceMode | null) => {
+    if (!voicePanel.current?.contains(document.activeElement) || document.visibilityState === 'hidden') return;
+    if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = window.requestAnimationFrame(() => {
+      focusFrame.current = undefined;
+      const active = document.activeElement;
+      if (active !== document.body && !voicePanel.current?.contains(active)) return;
+      const button = mode === 'dictate' ? dictateButton.current : callButton.current;
+      if (button?.disabled === false) button.focus();
+    });
+  };
 
   const voiceBlock = voiceStartBlock(capabilities, getMarketSupportContextId() !== null);
 
@@ -82,6 +100,7 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     },
     // A call saves its turns and artifacts on the server; dictation saves nothing until Send.
     onEnded: (mode) => {
+      restoreVoiceFocus(mode);
       if (mode !== 'call') return;
       void refresh();
       clearTimeout(callEndRecheck.current);
@@ -89,15 +108,32 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     },
   });
 
+  const startVoice = (mode: VoiceMode) => {
+    const launcher = mode === 'dictate' ? dictateButton.current : callButton.current;
+    const wasFocused = launcher !== null && document.activeElement === launcher;
+    void voice.start(mode);
+    if (!wasFocused) return;
+    if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = window.requestAnimationFrame(() => {
+      focusFrame.current = undefined;
+      const active = document.activeElement;
+      if (active !== document.body && active !== launcher) return;
+      const panel = voicePanel.current;
+      if (panel && panel.dataset.presence !== 'idle') panel.focus({ preventScroll: true });
+    });
+  };
+
   const composerVoice: ComposerVoice | undefined = voiceBlock === 'disabled' ? undefined : {
     blocked: voiceBlock !== null,
     active: voice.active,
     dictating: voice.active && voice.mode === 'dictate',
     interim: voice.mode === 'dictate' ? voice.heard : '',
-    onStartCall: () => void voice.start('call'),
+    callButtonRef: callButton,
+    dictateButtonRef: dictateButton,
+    onStartCall: () => startVoice('call'),
     onToggleDictation: () => {
       if (voice.active) voice.finishDictation();
-      else void voice.start('dictate');
+      else startVoice('dictate');
     },
   };
 
@@ -144,7 +180,17 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
             {t(actionErrorKey(thread.sendError))}
           </p>
         )}
-        <VoiceCallBar voice={voice} />
+        {voiceBlock !== 'disabled' && (
+          <VoiceCallBar
+            voice={voice}
+            blocked={voiceBlock !== null}
+            panelRef={voicePanel}
+            onDismiss={() => {
+              restoreVoiceFocus(voice.mode);
+              voice.dismissError();
+            }}
+          />
+        )}
         <DeskComposer
           draft={draft}
           onDraftChange={setDraft}

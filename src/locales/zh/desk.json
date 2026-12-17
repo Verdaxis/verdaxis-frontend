@@ -1,4 +1,8 @@
 {
+  "vela": {
+    "name": "Vela",
+    "suggests": "Vela 建议"
+  },
   "shell": {
     "title": "Verdaxis 交易助手",
     "tabsLabel": "交易助手分区",
@@ -22,9 +26,9 @@
   },
   "feed": {
     "label": "交易助手对话",
-    "emptyTitle": "向交易助手提问",
-    "emptyBody": "可查询报价、航次的合规总成本或价差，也可粘贴转发的询盘。",
-    "thinking": "交易助手正在处理…",
+    "emptyTitle": "问 Vela",
+    "emptyBody": "您的船用燃料交易 AI 助手。可查询报价、成本，或处理转发的询价。",
+    "thinking": "Vela 正在处理…",
     "proactive": "为您发现",
     "forwardedAttachment": "转发的消息",
     "viaCall": "来自通话",
@@ -37,7 +41,7 @@
     "textLabel": "消息",
     "textPlaceholder": "例如：下个月新加坡最便宜的 B30",
     "instructionLabel": "对转发消息的指示",
-    "instructionPlaceholder": "希望交易助手如何处理？（可选）",
+    "instructionPlaceholder": "您想请 Vela 处理什么？（选填）",
     "forwardedLabel": "粘贴转发的消息",
     "forwardedPlaceholder": "在此粘贴邮件或聊天内容",
     "forwardedNotice": "交易助手仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
@@ -413,30 +417,32 @@
   },
   "voice": {
     "call": "通话",
-    "startCall": "与交易助手开始语音通话",
+    "startCall": "与 Vela 开始语音通话",
     "dictate": "听写",
     "finishDictation": "停止听写",
     "hangup": "结束通话",
     "mute": "将麦克风静音",
     "unmute": "取消麦克风静音",
     "dismiss": "关闭此消息",
-    "callTitle": "语音通话",
-    "dictationTitle": "听写",
     "elapsed": "时长：{{time}}",
     "hearing": "听到：{{text}}",
     "you": "您",
-    "desk": "助手",
     "liveArtifacts": "来自通话",
     "callNotice": "语音无法下单或确认订单。请在每张提案卡片上确认。",
-    "dictationNotice": "交易助手会将您的话加入消息。请检查消息，然后点按发送。",
+    "dictationNotice": "听写内容会加入草稿，请核对后再发送。",
     "states": {
+      "idle": "语音已关闭",
       "connecting": "正在连接…",
       "listening": "正在聆听",
-      "thinking": "交易助手正在处理…",
-      "speaking": "交易助手正在说话。开口即可打断。"
+      "dictating": "正在听写",
+      "working": "正在处理…",
+      "speaking": "正在说话",
+      "ready": "就绪",
+      "awaitingMic": "等待麦克风",
+      "error": "语音错误"
     },
     "errors": {
-      "micDenied": "交易助手无法使用麦克风。请在浏览器设置中允许麦克风访问。",
+      "micDenied": "Vela 无法使用麦克风。请在浏览器设置中允许麦克风访问。",
       "micUnavailable": "此浏览器中没有可用的麦克风。",
       "audioBlocked": "浏览器未能启动麦克风音频。请重试。",
       "connectionFailed": "语音会话未能开始。请重试。",
@@ -445,7 +451,17 @@
       "dictationInterrupted": "听写在最后几句话送达前已中断。请检查消息，然后听写或输入其余内容。",
       "assisted": "协助工作区中不提供语音功能。",
       "generic": "语音会话失败。请重试。"
-    }
+    },
+    "dismissShort": "关闭",
+    "panelTitle": "Verdaxis 的 Vela 语音助手",
+    "offNotice": "需要时可开始通话或听写。",
+    "blockedNotice": "当前工作区暂时无法使用语音。",
+    "mic": {
+      "on": "麦克风已开启",
+      "muted": "麦克风已静音",
+      "off": "麦克风已关闭"
+    },
+    "micRecovery": "请检查麦克风。如果未能重新连接，请重新启动语音。"
   },
   "mandates": {
     "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",
