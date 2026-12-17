@@ -18,6 +18,7 @@ const sameRequest = (left: TurnRequest, right: TurnRequest) => (
   left.text === right.text
   && left.mode === right.mode
   && left.attached_untrusted_text === right.attached_untrusted_text
+  && left.review_plan_id === right.review_plan_id
 );
 
 /**

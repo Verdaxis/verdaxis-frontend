@@ -78,6 +78,39 @@ export interface CompliantCostOption {
   covers_requested_quantity?: boolean | null;
 }
 
+export type ProcurementAction = 'review_bid' | 'review_split' | 'wait';
+
+export interface ProcurementPlan {
+  action: ProcurementAction;
+  reason: 'full_coverage' | 'lower_cost_split' | 'split_for_coverage' | 'no_eligible_volume'
+    | 'insufficient_volume' | 'below_minimum_lot' | 'missing_minimum_lot' | 'split_charges_unknown' | 'narrow_search';
+  observed_at: string;
+  review_by: string;
+  delivery_on: string | null;
+  specification: string | null;
+  max_quote_age_minutes: number | null;
+  allow_split: boolean;
+  split_delivery_usd: string | null;
+  min_net_savings_usd: string;
+  max_split_delivery_for_savings_usd: string | null;
+  considered_split_net_savings_usd: string | null;
+  can_prepare_bid: boolean;
+  searched_points: string[];
+  max_covered_mt: string;
+  estimated_total_compliant_usd: string | null;
+  estimated_total_fuel_usd: string | null;
+  limit_usd_per_mt: string | null;
+  legs: {
+    offer_id: string;
+    offer_version: number;
+    delivery_point: string;
+    size_mt: string;
+    ask_usd_per_mt: string;
+    estimated_compliant_usd_per_mt: string;
+    offer_updated_at: string;
+  }[];
+}
+
 export interface CompliantCostArtifact {
   artifact_type: 'compliant_cost_ranking';
   artifact_id: string;
@@ -86,6 +119,7 @@ export interface CompliantCostArtifact {
   quantity_mt: string;
   assumptions: CompliantCostAssumptions;
   options: CompliantCostOption[];
+  recommendation?: ProcurementPlan | null;
 }
 
 export interface SpreadSnapshotArtifact {
@@ -378,6 +412,7 @@ export interface DeskTurnInput {
   text: string;
   mode: DeskTurnMode;
   attached_untrusted_text?: string;
+  review_plan_id?: string;
   client_turn_id?: string;
 }
 

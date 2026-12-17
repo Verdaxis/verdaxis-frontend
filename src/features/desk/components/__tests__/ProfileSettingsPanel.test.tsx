@@ -243,6 +243,19 @@ describe('ProfileSettingsPanel', () => {
     });
   });
 
+  it('uses the buyer’s explicit settings save to remember split and quote freshness preferences', async () => {
+    const api = fakeApi();
+    renderPanel(api);
+    fireEvent.click(await screen.findByLabelText('Allow the Desk to consider splitting a purchase at one port'));
+    fireEvent.change(screen.getByLabelText('Maximum quote age in minutes (optional)'), { target: { value: '60' } });
+    expect(api.profile.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(api.profile.update).toHaveBeenCalledTimes(1));
+    expect(api.profile.update.mock.calls[0][0]).toMatchObject({
+      compliance_posture: { procurement: { allow_split: true, max_quote_age_minutes: 60 } },
+    });
+  });
+
   it('saves the morning brief and quiet hours with the profile', async () => {
     const api = fakeApi();
     renderPanel(api);

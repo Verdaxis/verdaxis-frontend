@@ -17,6 +17,8 @@ import type { MandateActions } from './mandateActions';
 export interface DeskActions extends Pick<MandateActions, 'activateMandateProposal' | 'discardMandateProposal'> {
   /** Sends a message into the current thread, for example a clarification answer. */
   sendText: (text: string) => Promise<boolean>;
+  /** Prepares a pending bid from a stored recommendation; never confirms it. */
+  prepareReviewBid?: (artifactId: string) => Promise<boolean>;
   confirmProposal: (proposalId: string) => Promise<ConfirmProposalResult>;
   discardProposal: (proposalId: string) => Promise<DiscardProposalResult>;
   confirmLadder: (ladderGroupId: string) => Promise<LadderConfirmResult>;
@@ -113,6 +115,8 @@ export function actionErrorKey(error: unknown): string {
     return `errors.passkey.${error.reason}`;
   }
   if (error instanceof DeskApiError) {
+    if (error.code === 'DESK_PLAN_CHANGED' || error.code === 'DESK_PLAN_NOT_FOUND') return 'procurement.marketChanged';
+    if (error.code === 'DESK_REVIEW_UNAVAILABLE') return 'procurement.reviewUnavailable';
     if (error.status === 423) return 'errors.paused';
     if (error.status === 409) return 'errors.conflict';
     if (error.status === 403) return 'errors.forbidden';

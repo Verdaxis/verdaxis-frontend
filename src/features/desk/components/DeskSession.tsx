@@ -108,9 +108,10 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
       activateMandateProposal: mandates.activateMandateProposal,
       discardMandateProposal: mandates.discardMandateProposal,
       sendText: (text: string) => send({ text, mode: 'type' }),
+      prepareReviewBid: (id: string) => send({ text: t('procurement.reviewMessage'), mode: 'type', review_plan_id: id }),
       sending,
     };
-  }, [api, capabilities.has_passkey, send, sending]);
+  }, [api, capabilities.has_passkey, send, sending, t]);
 
   if (thread.loadState === 'loading') {
     return (

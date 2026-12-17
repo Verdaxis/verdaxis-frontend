@@ -160,6 +160,26 @@ const isCostAssumptions = (value: unknown): boolean => (
  * client drops it. A type that this client does not know passes; the renderer
  * shows nothing for it.
  */
+const PLAN_ACTIONS = ['review_bid', 'review_split', 'wait'];
+const PLAN_REASONS = ['full_coverage', 'lower_cost_split', 'split_for_coverage', 'no_eligible_volume',
+  'insufficient_volume', 'below_minimum_lot', 'missing_minimum_lot', 'split_charges_unknown', 'narrow_search'];
+const isProcurementPlan = (plan: unknown): boolean => (
+  isRecord(plan)
+  && isString(plan.action) && PLAN_ACTIONS.includes(plan.action)
+  && isString(plan.reason) && PLAN_REASONS.includes(plan.reason)
+  && hasStringFields(plan, ['observed_at', 'review_by', 'max_covered_mt', 'min_net_savings_usd'],
+    ['delivery_on', 'specification', 'estimated_total_compliant_usd', 'estimated_total_fuel_usd', 'limit_usd_per_mt',
+      'split_delivery_usd', 'max_split_delivery_for_savings_usd', 'considered_split_net_savings_usd'])
+  && isString(plan.observed_at) && Number.isFinite(Date.parse(plan.observed_at))
+  && isString(plan.review_by) && Number.isFinite(Date.parse(plan.review_by))
+  && isBoolean(plan.allow_split) && isBoolean(plan.can_prepare_bid)
+  && isStringList(plan.searched_points)
+  && optionalFieldsPass(plan, ['max_quote_age_minutes'], isFiniteNumber)
+  && isRecordList(plan.legs, ['offer_id', 'delivery_point', 'size_mt', 'ask_usd_per_mt',
+    'estimated_compliant_usd_per_mt', 'offer_updated_at'])
+  && (plan.legs as Record<string, unknown>[]).every((leg) => isFiniteNumber(leg.offer_version))
+);
+
 const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, unknown>) => boolean> = {
   offer_table: (artifact) => (
     isRecordList(artifact.rows, OFFER_ROW_KEYS)
@@ -171,6 +191,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     isRecordList(artifact.options, COST_OPTION_KEYS)
     && entriesHaveTypedFields(artifact.options, COST_OPTION_FLAGS, COST_OPTION_COUNTS)
     && isCostAssumptions(artifact.assumptions)
+    && optionalFieldsPass(artifact, ['recommendation'], isProcurementPlan)
   ),
   spread_snapshot: (artifact) => isRecord(artifact.slice_a) && isRecord(artifact.slice_b),
   trade_digest: (artifact) => (

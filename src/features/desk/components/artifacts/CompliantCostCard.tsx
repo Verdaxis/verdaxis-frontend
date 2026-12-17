@@ -5,6 +5,7 @@ import type { CompliantCostArtifact, CompliantCostAssumptions } from '../../api/
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDecimal, formatUsdDecimal, formatUsdDifference } from '../../format';
 import { useDeskActions } from '../DeskActionsContext';
+import { ProcurementPlanPanel } from './ProcurementPlanPanel';
 import {
   ArtifactFrame,
   ProvenanceBadge,
@@ -55,28 +56,40 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
   const { sendText, sending } = useDeskActions();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AssumptionDraft>(() => draftFrom(artifact.assumptions));
-  const { assumptions } = artifact;
+  const { assumptions, recommendation } = artifact;
   const product = formatMarketProduct(artifact.market_product);
 
   const updateDraft = (field: keyof AssumptionDraft) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setDraft((current) => ({ ...current, [field]: event.target.value }));
   };
 
-  const requestRecalculation = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!isDraftValid(draft)) return;
-    const vessel = draft.vesselName.trim() || t('compliant.noVessel');
+  const recalculate = async (selected: AssumptionDraft, splitFee?: string) => {
+    if (!isDraftValid(selected)) return;
+    const vessel = selected.vesselName.trim() || t('compliant.noVessel');
     const message = t('compliant.requeryMessage', {
       product,
       window: artifact.availability_window,
       quantity: artifact.quantity_mt,
       vessel,
-      from: draft.fromPort.trim(),
-      to: draft.toPort.trim(),
-      ets: draft.etsPrice.trim(),
-      fx: draft.eurToUsd.trim(),
+      from: selected.fromPort.trim(),
+      to: selected.toPort.trim(),
+      ets: selected.etsPrice.trim(),
+      fx: selected.eurToUsd.trim(),
     });
-    const sent = await sendText(message);
+    const additions = recommendation && [
+      recommendation.delivery_on && t('procurement.refreshDate', { date: recommendation.delivery_on }),
+      recommendation.specification && t('procurement.refreshSpec', { spec: recommendation.specification }),
+      recommendation.max_quote_age_minutes != null && t('procurement.refreshAge', { age: recommendation.max_quote_age_minutes }),
+      recommendation.allow_split && t('procurement.refreshFloor', { value: recommendation.min_net_savings_usd }),
+      (splitFee ?? recommendation.split_delivery_usd) != null
+        && t('procurement.refreshFee', { value: splitFee ?? recommendation.split_delivery_usd }),
+    ].filter(Boolean).join(' ');
+    const constraints = recommendation ? t('procurement.refreshConstraints', {
+      points: recommendation.searched_points.join(', '),
+      split: String(recommendation.allow_split),
+      additions,
+    }) : '';
+    const sent = await sendText(constraints ? `${message} ${constraints}` : message);
     if (sent) setEditing(false);
   };
 
@@ -98,6 +111,9 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
         quantity: formatDecimal(artifact.quantity_mt),
       })}
     >
+      {recommendation && (
+        <ProcurementPlanPanel artifact={artifact} plan={recommendation} refresh={(fee) => recalculate(draftFrom(assumptions), fee)} />
+      )}
       <div className="mb-3 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
         <div className="mb-1 flex items-center justify-between">
           <h4 className="text-xs font-semibold">{t('compliant.assumptions.title')}</h4>
@@ -114,7 +130,7 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
           )}
         </div>
         {editing ? (
-          <form onSubmit={requestRecalculation} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <form onSubmit={(event) => { event.preventDefault(); void recalculate(draft); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {fields.map(({ field, label, inputMode }) => (
               <label key={field} className="text-xs text-slate-600 dark:text-slate-300">
                 {label}
@@ -169,7 +185,7 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
             {artifact.options.map((option) => (
               <tr
                 key={`${option.rank}-${option.delivery_point}`}
-                className={option.rank === 1 ? 'bg-emerald-50 dark:bg-emerald-950/40' : undefined}
+                className={!recommendation && option.rank === 1 ? 'bg-emerald-50 dark:bg-emerald-950/40' : undefined}
               >
                 <td className={cellClass}>{option.rank}</td>
                 <td className={cellClass}>
@@ -196,7 +212,8 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
                 <td className={`${numberCellClass} font-semibold`}>
                   {formatUsdDecimal(option.total_compliant_usd_per_mt)}
                 </td>
-                <td className={numberCellClass}>{formatUsdDecimal(option.total_voyage_compliant_usd)}</td>
+                <td className={numberCellClass}>{option.covers_requested_quantity === false
+                  ? '—' : formatUsdDecimal(option.total_voyage_compliant_usd)}</td>
                 <td className={cellClass}><ProvenanceBadge provenance={option.provenance} /></td>
               </tr>
             ))}
