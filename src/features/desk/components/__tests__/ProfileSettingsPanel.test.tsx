@@ -243,6 +243,32 @@ describe('ProfileSettingsPanel', () => {
     });
   });
 
+  it('uses the buyer’s explicit settings save to remember split and quote freshness preferences', async () => {
+    const api = fakeApi();
+    renderPanel(api, { procurement_enabled: true });
+    fireEvent.click(await screen.findByLabelText('Allow the Desk to consider splitting a purchase at one port'));
+    fireEvent.change(screen.getByLabelText('Maximum quote age in minutes (optional)'), { target: { value: '60' } });
+    expect(api.profile.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(api.profile.update).toHaveBeenCalledTimes(1));
+    expect(api.profile.update.mock.calls[0][0]).toMatchObject({
+      compliance_posture: { procurement: { allow_split: true, max_quote_age_minutes: 60 } },
+    });
+  });
+
+  it.each([undefined, false])('hides the buying preferences and leaves them unsaved while the server reports %s', async (reported) => {
+    const api = fakeApi();
+    // A value that the form would refuse must not block a save that does not show it.
+    const stored = await api.profile.get();
+    api.profile.get.mockResolvedValue({ ...stored, compliance_posture: { procurement: { max_quote_age_minutes: 0 } } });
+    renderPanel(api, { procurement_enabled: reported });
+    const save = await screen.findByRole('button', { name: 'Save profile' });
+    expect(screen.queryByText('Buying preferences')).toBeNull();
+    fireEvent.click(save);
+    await waitFor(() => expect(api.profile.update).toHaveBeenCalledTimes(1));
+    expect(api.profile.update.mock.calls[0][0]).not.toHaveProperty('compliance_posture');
+  });
+
   it('saves the morning brief and quiet hours with the profile', async () => {
     const api = fakeApi();
     renderPanel(api);

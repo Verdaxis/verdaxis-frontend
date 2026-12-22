@@ -391,6 +391,25 @@ describe('createPcmPlayer', () => {
     player.close();
   });
 
+  it('stays playing between contiguous chunks and stops only at a real end', () => {
+    const changes: boolean[] = [];
+    const player = createPcmPlayer((playing) => changes.push(playing));
+    const context = FakeAudioContext.instances[0];
+    player.play(pcmBytes(new Array(2_400).fill(1000)));
+    player.play(pcmBytes(new Array(2_400).fill(1000)));
+    expect(changes).toEqual([true]);
+
+    // The first node ends while the clock still reads just before the second one starts.
+    context.currentTime = 0.097;
+    context.bufferSources[0].onended?.();
+    expect(changes).toEqual([true]);
+
+    context.currentTime = 0.2;
+    context.bufferSources[1].onended?.();
+    expect(changes).toEqual([true, false]);
+    player.close();
+  });
+
   it('closes its audio context once and ignores later audio', () => {
     const player = createPcmPlayer();
     const context = FakeAudioContext.instances[0];

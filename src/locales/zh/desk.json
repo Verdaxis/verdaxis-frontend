@@ -1,4 +1,8 @@
 {
+  "vela": {
+    "name": "Vela",
+    "suggests": "Vela 建议"
+  },
   "shell": {
     "title": "Verdaxis 交易助手",
     "tabsLabel": "交易助手分区",
@@ -22,9 +26,9 @@
   },
   "feed": {
     "label": "交易助手对话",
-    "emptyTitle": "向交易助手提问",
-    "emptyBody": "可查询报价、航次的合规总成本或价差，也可粘贴转发的询盘。",
-    "thinking": "交易助手正在处理…",
+    "emptyTitle": "问 Vela",
+    "emptyBody": "您的船用燃料交易 AI 助手。可查询报价、成本，或处理转发的询价。",
+    "thinking": "Vela 正在处理…",
     "proactive": "为您发现",
     "forwardedAttachment": "转发的消息",
     "viaCall": "来自通话",
@@ -37,10 +41,10 @@
     "textLabel": "消息",
     "textPlaceholder": "例如：下个月新加坡最便宜的 B30",
     "instructionLabel": "对转发消息的指示",
-    "instructionPlaceholder": "希望交易助手如何处理？（可选）",
+    "instructionPlaceholder": "您想请 Vela 处理什么？（选填）",
     "forwardedLabel": "粘贴转发的消息",
     "forwardedPlaceholder": "在此粘贴邮件或聊天内容",
-    "forwardedNotice": "交易助手仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
+    "forwardedNotice": "Vela 仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
     "forwardedDefaultInstruction": "请阅读这条转发的消息并提出处理建议。",
     "send": "发送"
   },
@@ -111,6 +115,56 @@
       "certification": "认证",
       "source": "来源"
     }
+  },
+  "procurement": {
+    "label": "交易台建议",
+    "stale": "这次市场查询已过期",
+    "actions": {
+      "review_bid": "我建议审核这笔买单",
+      "review_split": "我建议审核拆分方案",
+      "wait": "我建议先等等"
+    },
+    "reasons": {
+      "full_coverage": "{{point}} 的一笔卖单可覆盖全部 {{quantity}} 吨。在已检查且可覆盖全量的选项中，其估算合规成本最低。",
+      "lower_cost_split": "{{point}} 的这些卖单合计可覆盖全部 {{quantity}} 吨，估算成本低于单笔卖单。",
+      "split_for_coverage": "没有一笔卖单可独立覆盖 {{quantity}} 吨。{{point}} 的这些卖单合计可以覆盖。",
+      "no_eligible_volume": "在已检查的市场中，我没有找到符合这些条件的有效卖单。",
+      "insufficient_volume": "这个方案只能覆盖 {{covered}} 吨，低于所需的 {{quantity}} 吨。未经你同意，我不会起草部分买单。",
+      "below_minimum_lot": "数量低于该产品的最低交易量。",
+      "split_charges_unknown": "只有拆分才能满足数量要求。我建议先问清额外交付费用。",
+      "missing_minimum_lot": "我无法核实最低交易量。请刷新后再起草买单。",
+      "narrow_search": "待比较的卖单太多。请缩小港口范围或交付时间窗口后再决定。"
+    },
+    "checked": "订单簿检查时间：{{observed}} UTC · {{points}}",
+    "delivery": "交付日期：{{value}}",
+    "specification": "规格：{{value}}",
+    "quoteAge": "仅采用 {{value}} 分钟内更新的报价",
+    "leg": "{{point}}，{{size}} 吨 · 燃料 {{price}}/吨 · 估算合规成本 {{compliant}}/吨",
+    "total": "估算总额：含模拟合规成本 {{compliant}} · 仅燃料 {{fuel}}",
+    "disclosure": "基于当时的订单簿估算，不代表预留。限价买单可能匹配其他合格卖单、部分成交或继续挂单。",
+    "manualReview": "普通交易台买单无法包含所有这些条款。下单前请在订单簿核对。",
+    "prepare": "起草买单，供我审核",
+    "refresh": "刷新市场查询",
+    "netSavings": "扣除额外交付费用后的拆分净节省：{{net}}。你的最低要求：{{floor}}。",
+    "breakEven": "只有额外交付费用不超过 {{max}}，拆分才能达到你要求的 {{floor}} 净节省。请先问清交付费用。",
+    "fee": "额外交付费用（美元）",
+    "checkFees": "按这个费用比较",
+    "refreshFee": "此次拆分的额外交付费用：{{value}} 美元。",
+    "refreshFloor": "拆分采购要求的最低净节省：{{value}} 美元。",
+    "minSavings": "最低拆分净节省额（美元，选填）",
+    "badSavings": "请输入 0 至 1,000,000 美元，最多保留两位小数。",
+    "reviewMessage": "请准备建议的买单供我审核。",
+    "marketChanged": "这次市场查询已过期。请刷新后再起草。",
+    "reviewUnavailable": "我没能起草新的买单。请检查订单与授权，或刷新市场查询。",
+    "refreshConstraints": "查询相同的交付地点：{{points}}。允许拆分：{{split}}。{{additions}}",
+    "refreshDate": "要求交付日期：{{date}}。",
+    "refreshSpec": "要求规格：{{spec}}。",
+    "refreshAge": "仅使用最近 {{age}} 分钟内更新的报价。",
+    "splitTitle": "采购偏好",
+    "allowSplit": "允许交易台考虑在同一港口拆分采购",
+    "agePreference": "报价距上次更新的最长时间（分钟，选填）",
+    "preferenceHint": "点击保存后才会记住。这些偏好不授权下单。",
+    "badAge": "请输入 1 至 10,080 的整数分钟数，或留空。"
   },
   "compliant": {
     "title": "合规总成本",
@@ -215,7 +269,7 @@
     "confirming": "正在下单…"
   },
   "clarification": {
-    "title": "交易助手需要您的回答",
+    "title": "Vela 需要您的回答",
     "options": "回答选项"
   },
   "mandate": {
@@ -363,30 +417,31 @@
   },
   "voice": {
     "call": "通话",
-    "startCall": "与交易助手开始语音通话",
+    "startCall": "与 Vela 开始语音通话",
     "dictate": "听写",
     "finishDictation": "停止听写",
     "hangup": "结束通话",
     "mute": "将麦克风静音",
-    "unmute": "取消麦克风静音",
-    "dismiss": "关闭此消息",
-    "callTitle": "语音通话",
-    "dictationTitle": "听写",
+    "dismiss": "关闭",
     "elapsed": "时长：{{time}}",
     "hearing": "听到：{{text}}",
     "you": "您",
-    "desk": "助手",
     "liveArtifacts": "来自通话",
-    "callNotice": "语音无法下单或确认订单。请在每张提案卡片上确认。",
-    "dictationNotice": "交易助手会将您的话加入消息。请检查消息，然后点按发送。",
+    "callNotice": "语音无法下单，请在卡片上确认。",
+    "dictationNotice": "听写内容会加入草稿，请核对后再发送。",
     "states": {
+      "idle": "语音已关闭",
       "connecting": "正在连接…",
       "listening": "正在聆听",
-      "thinking": "交易助手正在处理…",
-      "speaking": "交易助手正在说话。开口即可打断。"
+      "dictating": "正在听写",
+      "working": "正在处理…",
+      "speaking": "正在说话",
+      "ready": "就绪",
+      "awaitingMic": "等待麦克风",
+      "error": "语音错误"
     },
     "errors": {
-      "micDenied": "交易助手无法使用麦克风。请在浏览器设置中允许麦克风访问。",
+      "micDenied": "Vela 无法使用麦克风。请在浏览器设置中允许麦克风访问。",
       "micUnavailable": "此浏览器中没有可用的麦克风。",
       "audioBlocked": "浏览器未能启动麦克风音频。请重试。",
       "connectionFailed": "语音会话未能开始。请重试。",
@@ -395,7 +450,16 @@
       "dictationInterrupted": "听写在最后几句话送达前已中断。请检查消息，然后听写或输入其余内容。",
       "assisted": "协助工作区中不提供语音功能。",
       "generic": "语音会话失败。请重试。"
-    }
+    },
+    "panelTitle": "Verdaxis 的 Vela 语音助手",
+    "offNotice": "需要时可开始通话或听写。",
+    "blockedNotice": "当前工作区暂时无法使用语音。",
+    "mic": {
+      "on": "麦克风已开启",
+      "muted": "麦克风已静音",
+      "off": "麦克风已关闭"
+    },
+    "micRecovery": "请检查麦克风。如果未能重新连接，请重新启动语音。"
   },
   "mandates": {
     "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",

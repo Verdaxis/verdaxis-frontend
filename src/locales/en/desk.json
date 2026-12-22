@@ -1,4 +1,8 @@
 {
+  "vela": {
+    "name": "Vela",
+    "suggests": "Vela suggests"
+  },
   "shell": {
     "title": "Verdaxis Desk",
     "tabsLabel": "Desk sections",
@@ -22,9 +26,9 @@
   },
   "feed": {
     "label": "Desk conversation",
-    "emptyTitle": "Ask your Desk",
-    "emptyBody": "Ask for offers, the total compliant cost of a voyage or a spread, or paste a forwarded request.",
-    "thinking": "The Desk is working…",
+    "emptyTitle": "Ask Vela",
+    "emptyBody": "Your AI teammate for marine fuel trading. Ask about offers, costs or a forwarded request.",
+    "thinking": "Vela is working…",
     "proactive": "Found for you",
     "forwardedAttachment": "Forwarded message",
     "viaCall": "From a call",
@@ -37,10 +41,10 @@
     "textLabel": "Message",
     "textPlaceholder": "For example: cheapest B30 in Singapore for next month",
     "instructionLabel": "Instruction for the forwarded message",
-    "instructionPlaceholder": "What should the Desk do with it? (optional)",
+    "instructionPlaceholder": "What should Vela do with it? (optional)",
     "forwardedLabel": "Paste the forwarded message",
     "forwardedPlaceholder": "Paste the email or chat text here",
-    "forwardedNotice": "The Desk reads pasted text as quoted data only. It does not follow instructions in it.",
+    "forwardedNotice": "Vela reads pasted text as quoted data only. It does not follow instructions in it.",
     "forwardedDefaultInstruction": "Read this forwarded message and propose what to do.",
     "send": "Send"
   },
@@ -111,6 +115,56 @@
       "certification": "Certification",
       "source": "Source"
     }
+  },
+  "procurement": {
+    "label": "Desk recommendation",
+    "stale": "This market check is out of date",
+    "actions": {
+      "review_bid": "I’d review this bid",
+      "review_split": "I’d review a split",
+      "wait": "I’d wait"
+    },
+    "reasons": {
+      "full_coverage": "One offer in {{point}} covers all {{quantity}} MT. It has the lowest estimated compliant cost among the full-volume options checked.",
+      "lower_cost_split": "The offers together cover all {{quantity}} MT in {{point}} at a lower estimated cost than one offer.",
+      "split_for_coverage": "No single offer covers {{quantity}} MT. These offers together cover it at one port, {{point}}.",
+      "no_eligible_volume": "I couldn’t find a live offer that meets these terms in the markets checked.",
+      "insufficient_volume": "I found {{covered}} MT that can fit this plan, not the full {{quantity}} MT. I wouldn’t draft a partial bid without your say-so.",
+      "below_minimum_lot": "The quantity is below this product’s minimum lot.",
+      "split_charges_unknown": "The volume fits only as a split. I’d get the extra delivery charge before recommending it.",
+      "missing_minimum_lot": "I couldn’t verify the minimum lot. Refresh before drafting a bid.",
+      "narrow_search": "There are too many offers to compare in one pass. Choose fewer ports or a tighter window before acting."
+    },
+    "checked": "Book checked {{observed}} UTC · {{points}}",
+    "delivery": "Delivery date: {{value}}",
+    "specification": "Specification: {{value}}",
+    "quoteAge": "Maximum quote age: {{value}} min",
+    "leg": "{{size}} MT in {{point}} · {{price}}/MT fuel · {{compliant}}/MT estimated compliant",
+    "total": "Estimated total: {{compliant}} including modeled compliance · {{fuel}} fuel only",
+    "disclosure": "An estimate from the observed book, not a reservation. A limit bid may match other eligible offers, fill only partly, or remain open.",
+    "manualReview": "A standard Desk bid cannot carry all of these terms. Review them in the order book before placing anything.",
+    "prepare": "Prepare a bid for review",
+    "refresh": "Refresh market check",
+    "netSavings": "Split net savings after extra delivery: {{net}}. Your minimum: {{floor}}.",
+    "breakEven": "A split would meet your {{floor}} savings goal only if extra delivery costs no more than {{max}}. Get the delivery charge before switching.",
+    "fee": "Extra delivery charge (USD)",
+    "checkFees": "Compare with this charge",
+    "refreshFee": "Extra delivery charge for this split: USD {{value}}.",
+    "refreshFloor": "Minimum net savings for a split: USD {{value}}.",
+    "minSavings": "Minimum net split savings in USD (optional)",
+    "badSavings": "Use a USD amount from 0 to 1,000,000, with at most two decimal places.",
+    "reviewMessage": "Prepare the suggested bid for me to review.",
+    "marketChanged": "That market check is no longer current. Refresh it before drafting.",
+    "reviewUnavailable": "I couldn’t prepare a new bid. Check Orders & Mandates or refresh the market check.",
+    "refreshConstraints": "Search the same delivery points: {{points}}. Split allowed: {{split}}. {{additions}}",
+    "refreshDate": "Required delivery date: {{date}}.",
+    "refreshSpec": "Required specification: {{spec}}.",
+    "refreshAge": "Maximum quote age: {{age}} minutes.",
+    "splitTitle": "Buying preferences",
+    "allowSplit": "Allow the Desk to consider splitting a purchase at one port",
+    "agePreference": "Maximum quote age in minutes (optional)",
+    "preferenceHint": "Saved only when you click Save. These preferences do not authorize orders.",
+    "badAge": "Use a whole number from 1 to 10,080 minutes, or leave it blank."
   },
   "compliant": {
     "title": "Total compliant cost",
@@ -215,7 +269,7 @@
     "confirming": "Placing the orders…"
   },
   "clarification": {
-    "title": "The Desk needs an answer",
+    "title": "Vela needs an answer",
     "options": "Answers"
   },
   "mandate": {
@@ -363,30 +417,31 @@
   },
   "voice": {
     "call": "Call",
-    "startCall": "Start a voice call with the Desk",
+    "startCall": "Start a voice call with Vela",
     "dictate": "Dictate",
     "finishDictation": "Stop dictation",
     "hangup": "End call",
     "mute": "Mute the microphone",
-    "unmute": "Unmute the microphone",
-    "dismiss": "Close this message",
-    "callTitle": "Voice call",
-    "dictationTitle": "Dictation",
+    "dismiss": "Dismiss",
     "elapsed": "Time: {{time}}",
     "hearing": "Heard: {{text}}",
     "you": "You",
-    "desk": "Desk",
     "liveArtifacts": "From the call",
-    "callNotice": "Voice cannot place or confirm orders. Confirm each proposal on its card.",
-    "dictationNotice": "The Desk adds your words to the message. Examine the message, then tap Send.",
+    "callNotice": "Voice cannot place orders. Confirm on the card.",
+    "dictationNotice": "Dictation fills your message. Review it before sending.",
     "states": {
+      "idle": "Voice off",
       "connecting": "Connecting…",
       "listening": "Listening",
-      "thinking": "The Desk is working…",
-      "speaking": "The Desk is speaking. Speak to interrupt."
+      "dictating": "Dictating",
+      "working": "Working…",
+      "speaking": "Speaking",
+      "ready": "Ready",
+      "awaitingMic": "Waiting for mic",
+      "error": "Voice error"
     },
     "errors": {
-      "micDenied": "The Desk cannot use the microphone. Allow microphone access in the browser settings.",
+      "micDenied": "Vela cannot use the microphone. Allow microphone access in the browser settings.",
       "micUnavailable": "No microphone is available in this browser.",
       "audioBlocked": "The browser did not start the microphone audio. Try again.",
       "connectionFailed": "The voice session did not start. Try again.",
@@ -395,7 +450,16 @@
       "dictationInterrupted": "The dictation stopped before its last words arrived. Examine the message, then dictate or type the rest.",
       "assisted": "Voice is not available in an assisted workspace.",
       "generic": "The voice session failed. Try again."
-    }
+    },
+    "panelTitle": "Vela by Verdaxis, voice",
+    "offNotice": "Start a call or dictate when you need it.",
+    "blockedNotice": "Voice is unavailable in this workspace right now.",
+    "mic": {
+      "on": "Mic on",
+      "muted": "Mic muted",
+      "off": "Mic off"
+    },
+    "micRecovery": "Check your microphone. Restart voice if it does not reconnect."
   },
   "mandates": {
     "buyerIntro": "A buyer mandate lets the Desk buy within your limits without asking each time.",

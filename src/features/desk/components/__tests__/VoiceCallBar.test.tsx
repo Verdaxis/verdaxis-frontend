@@ -15,7 +15,11 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
   mode: 'call',
   heard: '',
   said: '',
+  unspoken: null,
   muted: false,
+  micActive: true,
+  playing: false,
+  readPlaybackLevel: vi.fn(() => 0),
   error: null,
   elapsedSeconds: 0,
   liveArtifacts: [],
@@ -29,25 +33,42 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
 });
 
 describe('VoiceCallBar', () => {
-  it('renders nothing while no session is open', () => {
-    const { container } = render(<VoiceCallBar voice={voice({ state: 'idle', active: false })} />);
-    expect(container.innerHTML).toBe('');
+  it('renders a stable neutral voice slot even before a session opens', () => {
+    render(<VoiceCallBar voice={voice({ state: 'idle', active: false, micActive: false })} />);
+    expect(screen.getByRole('status').textContent).toBe('Voice offMic off');
+    expect(screen.getByTestId('voice-call-bar').dataset.presence).toBe('idle');
+    expect(screen.queryByRole('button', { name: 'End call' })).toBeNull();
   });
 
   it('shows the call state, time, transcripts and controls', () => {
     const current = voice({ elapsedSeconds: 125, heard: 'Spread SG RTM', said: 'The spread is 12 dollars' });
     render(<VoiceCallBar voice={current} />);
 
-    expect(screen.getByRole('status').textContent).toBe('Listening');
+    expect(screen.getByRole('status').textContent).toBe('ListeningMic on');
     expect(screen.getByText('2:05')).toBeTruthy();
     expect(screen.getByText('Spread SG RTM')).toBeTruthy();
     expect(screen.getByText('The spread is 12 dollars')).toBeTruthy();
-    expect(screen.getByText(/Voice cannot place or confirm orders/)).toBeTruthy();
+    // One visible notice, also after speech, not only a screen reader copy.
+    expect(screen.getByText('Voice cannot place orders. Confirm on the card.').className).not.toContain('sr-only');
 
     fireEvent.click(screen.getByRole('button', { name: 'Mute the microphone' }));
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));
     expect(current.toggleMute).toHaveBeenCalled();
     expect(current.hangup).toHaveBeenCalled();
+  });
+
+  it('announces only a reply without speech, again when the same reply repeats', () => {
+    const live = () => document.querySelector('[aria-live="polite"]');
+    const { rerender } = render(<VoiceCallBar voice={voice()} />);
+    const region = live();
+    rerender(<VoiceCallBar voice={voice({ said: 'B30 is 761 dollars', unspoken: null })} />);
+    expect(region?.textContent).toBe('');
+    rerender(<VoiceCallBar voice={voice({ said: 'Not played.', unspoken: { id: 1, text: 'Not played.' } })} />);
+    const first = region?.firstElementChild;
+    expect(first?.textContent).toBe('Vela: Not played.');
+    rerender(<VoiceCallBar voice={voice({ said: 'Not played.', unspoken: { id: 2, text: 'Not played.' } })} />);
+    expect(live()).toBe(region);
+    expect(region?.firstElementChild).not.toBe(first);
   });
 
   it('offers to stop a dictation and has no mute', () => {

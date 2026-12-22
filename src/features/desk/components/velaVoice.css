@@ -1,0 +1,170 @@
+/* Scoped to the Desk voice slot; never used on the book, orders or other data panels. */
+.vela-voice {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  block-size: 8rem;
+  margin: 0.25rem 0.5rem;
+  padding: 0.38rem 0.55rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 1.75rem;
+  gap: 0.2rem;
+  border: 1px solid #505478;
+  border-radius: 0.7rem;
+  background: #202345;
+  color: #fafdf7;
+}
+
+.vela-voice__edge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 10px 2px #91dcc94d, inset 0 0 20px 3px #8d94fa85;
+  transition: opacity 320ms ease-out;
+}
+
+.vela-voice[data-presence='listening'] .vela-voice__edge {
+  box-shadow: inset 0 0 9px 1px #91dcc950;
+  opacity: 0.64;
+  transition-duration: 180ms;
+}
+
+.vela-voice[data-presence='speaking'] .vela-voice__edge {
+  opacity: calc(0.22 + 0.52 * var(--vela-level, 0));
+  transition-duration: 100ms;
+}
+
+.vela-voice__header,
+.vela-voice__status,
+.vela-voice__brand,
+.vela-voice__controls {
+  display: flex;
+  align-items: center;
+}
+
+.vela-voice__header {
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.vela-voice__brand {
+  gap: 0.3rem;
+  flex: 0 0 auto;
+  color: #f5f4ff;
+  --vela-fold-main: #b4b9ff;
+  --vela-fold-secondary: #91dcc9;
+}
+
+.vela-voice__status {
+  justify-content: flex-end;
+  gap: 0.32rem;
+  font-size: 0.77rem;
+  font-weight: 600;
+  line-height: 1.14;
+  text-align: end;
+}
+
+.vela-voice__mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  border: 1px solid #7a80a3;
+  border-radius: 1rem;
+  padding: 0.16rem 0.36rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #eef0ff;
+}
+
+.vela-voice[data-mic='on'] .vela-voice__mic {
+  color: #adf2e1;
+  border-color: #91dcc998;
+}
+
+.vela-voice__body {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: #dee1f4;
+  font-size: 0.75rem;
+  line-height: 1.22;
+}
+
+.vela-voice__transcript {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* Stays in view for the whole call, below the transcript. */
+.vela-voice__notice {
+  flex: 0 0 auto;
+  font-size: 0.6875rem;
+  color: #c3c8e6;
+}
+
+.vela-voice__controls {
+  justify-content: flex-end;
+  gap: 0.25rem;
+  color: #eef0ff;
+}
+
+/* Landscape and small phones: leave the room to the conversation and the composer. */
+@media (max-height: 640px) {
+  .vela-voice[data-presence='idle'] {
+    block-size: auto;
+    grid-template-rows: none;
+  }
+
+  .vela-voice[data-presence='idle'] .vela-voice__body,
+  .vela-voice[data-presence='idle'] .vela-voice__controls {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 480px) {
+  .vela-voice {
+    block-size: 5.6rem;
+    grid-template-rows: 1.75rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.6rem;
+  }
+
+  .vela-voice__controls {
+    grid-area: 1 / 2;
+  }
+
+  .vela-voice__body {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+
+  /* One line each for the user and Vela, so a cut reply always shows its ellipsis. */
+  .vela-voice__reply {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vela-voice__edge {
+    transition: none !important;
+  }
+
+  .vela-voice[data-presence='speaking'] .vela-voice__edge {
+    opacity: 0.55;
+  }
+}
+
+@media (forced-colors: active) {
+  .vela-voice__edge {
+    display: none;
+  }
+}

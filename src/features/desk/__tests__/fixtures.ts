@@ -180,6 +180,31 @@ export const compliantCost = (): CompliantCostArtifact => ({
   ],
 });
 
+export const buyerRecommendation = (past = false): CompliantCostArtifact => {
+  const partial = compliantCost();
+  const now = Date.now();
+  return {
+    ...partial,
+    market_product: 'BIO_METHANOL',
+    options: [{ ...partial.options[0], available_quantity_mt: '300', covers_requested_quantity: false }],
+    recommendation: {
+      action: 'review_bid',
+      reason: 'full_coverage',
+      observed_at: new Date(now - 10_000).toISOString(),
+      review_by: new Date(now + (past ? -1000 : 120_000)).toISOString(),
+      delivery_on: null, specification: null, max_quote_age_minutes: null,
+      allow_split: false, split_delivery_usd: null, min_net_savings_usd: '0.00',
+      max_split_delivery_for_savings_usd: null, considered_split_net_savings_usd: null,
+      can_prepare_bid: true, searched_points: ['Singapore'],
+      max_covered_mt: '2000', estimated_total_compliant_usd: '1510000.00',
+      estimated_total_fuel_usd: '1550000.00', limit_usd_per_mt: '775.00',
+      legs: [{ offer_id: '4e378bfb-43af-4ae9-bfec-a0e66e4edb27', offer_version: 2, delivery_point: 'Singapore',
+        size_mt: '2000', ask_usd_per_mt: '775.00', estimated_compliant_usd_per_mt: '755.00',
+        offer_updated_at: new Date(now - 20_000).toISOString() }],
+    },
+  };
+};
+
 /** Desk actions whose order calls resolve with the given status. */
 export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions => ({
   sendText: vi.fn(async () => true),

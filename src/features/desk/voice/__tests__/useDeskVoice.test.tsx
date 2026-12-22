@@ -157,9 +157,9 @@ describe('useDeskVoice call', () => {
       void result.current.start('call');
     });
     unmount();
-    const lateStream = { track: { stop: vi.fn() } };
+    const lateStream = new FakeMediaStream();
     await act(async () => {
-      grant({ getTracks: () => [lateStream.track], getAudioTracks: () => [lateStream.track] });
+      grant(lateStream);
     });
 
     expect(lateStream.track.stop).toHaveBeenCalled();

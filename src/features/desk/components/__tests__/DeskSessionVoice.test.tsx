@@ -9,11 +9,14 @@ import {
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
 import { capabilities, offerTable } from '../../__tests__/fixtures';
-import { FakeWebSocket, installVoiceFakes, restoreVoiceFakes, type VoiceFakes } from '../../voice/__tests__/voiceFakes';
+import {
+  FakeAudioContext, FakeMediaStream, FakeWebSocket, FakeWorkletNode,
+  installVoiceFakes, pcmBytes, restoreVoiceFakes, type VoiceFakes,
+} from '../../voice/__tests__/voiceFakes';
 import { MAX_TEXT_LENGTH } from '../DeskComposer';
 import { CALL_END_RECHECK_MS, DeskSession, appendDictation } from '../DeskSession';
 
-const CALL_BUTTON = 'Start a voice call with the Desk';
+const CALL_BUTTON = 'Start a voice call with Vela';
 
 beforeAll(async () => {
   await i18n.changeLanguage('en');
@@ -153,7 +156,7 @@ describe('DeskSession voice call', () => {
 
     const live = screen.getByTestId('desk-live-artifacts');
     expect(within(live).getByTestId('artifact-offer-table')).toBeTruthy();
-    expect(screen.getByText('The Desk is speaking. Speak to interrupt.')).toBeTruthy();
+    expect(within(screen.getByTestId('voice-call-bar')).getByText('Working…')).toBeTruthy();
 
     // The server saved the call turn with the same artifact.
     savedEvents.push(callEvent());
@@ -163,7 +166,7 @@ describe('DeskSession voice call', () => {
     expect(raw.threads.events).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId('desk-live-artifacts')).toBeNull();
     expect(screen.getAllByTestId('artifact-offer-table')).toHaveLength(1);
-    expect(screen.queryByTestId('voice-call-bar')).toBeNull();
+    expect(screen.getByTestId('voice-call-bar').dataset.presence).toBe('idle');
   });
 
   it('loads the thread again shortly after a call, for a turn the server saves late', async () => {
@@ -199,7 +202,7 @@ describe('DeskSession voice call', () => {
     act(() => socket.serverClose());
 
     expect(screen.getByRole('alert').textContent).toContain('The voice session stopped unexpectedly.');
-    fireEvent.click(screen.getByRole('button', { name: 'Close this message' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -490,5 +493,210 @@ describe('DeskSession dictation', () => {
     expect(appendDictation(nearlyFull, 'Buy B30 in Rotterdam')).toBe(`${nearlyFull} Buy `);
     expect(appendDictation(nearlyFull, 'Buy B30 in Rotterdam')).toHaveLength(MAX_TEXT_LENGTH);
     expect(appendDictation('', 'b'.repeat(MAX_TEXT_LENGTH + 10))).toHaveLength(MAX_TEXT_LENGTH);
+  });
+});
+
+function installFrames(reduced = false) {
+  let next = 0;
+  const pending = new Map<number, FrameRequestCallback>();
+  const media = new EventTarget() as MediaQueryList;
+  Object.defineProperty(media, 'matches', { value: reduced, writable: true, configurable: true });
+  vi.stubGlobal('matchMedia', () => media);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    pending.set(++next, callback);
+    return next;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (frame: number) => { pending.delete(frame); });
+  return {
+    pending,
+    step: () => act(() => {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      for (const callback of callbacks) callback(performance.now());
+    }),
+    reduce: () => act(() => {
+      Object.defineProperty(media, 'matches', { value: true });
+      media.dispatchEvent(new Event('change'));
+    }),
+  };
+}
+
+describe('Vela presence through the real Desk call controls', () => {
+  const panel = () => screen.getByRole('region', { name: 'Vela by Verdaxis, voice' });
+  const edge = (bar: HTMLElement) => bar.querySelector<HTMLElement>('.vela-voice__edge')!;
+  const speak = (socket: FakeWebSocket) => act(() => {
+    socket.serverAudio(pcmBytes(new Array(1_200).fill(4096)));
+  });
+
+  it('changes only the bounded edge with actual output, not server state or mic audio', async () => {
+    const animation = installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    await screen.findByRole('button', { name: CALL_BUTTON });
+    const bar = panel();
+    expect(within(bar).getByRole('status').textContent).toBe('Voice offMic off');
+    expect(fakes.getUserMedia).not.toHaveBeenCalled();
+    const socket = await startCall();
+    const player = FakeAudioContext.instances[0];
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    expect(bar.dataset.presence).toBe('listening');
+    expect(bar.dataset.mic).toBe('on');
+    act(() => FakeWorkletNode.last().deliver(new Float32Array(1_920).fill(0.9)));
+    expect(socket.audioFrames()).toHaveLength(1);
+    expect(animation.pending.size).toBe(0);
+
+    act(() => socket.serverJson({ type: 'state', state: 'speaking' }));
+    expect(bar.dataset.presence).toBe('working');
+    expect(player.analyser.getFloatTimeDomainData).not.toHaveBeenCalled();
+
+    speak(socket);
+    expect(bar.dataset.presence).toBe('speaking');
+    player.analyser.output = 0.18;
+    animation.step();
+    const loud = Number(edge(bar).style.getPropertyValue('--vela-level'));
+    expect(loud).toBeGreaterThan(0.4);
+    player.analyser.output = 0.02;
+    animation.step();
+    expect(Number(edge(bar).style.getPropertyValue('--vela-level'))).toBeLessThan(loud);
+
+    const mute = within(bar).getByRole('button', { name: 'Mute the microphone' });
+    fireEvent.click(mute);
+    expect(mute.getAttribute('aria-pressed')).toBe('true');
+    expect(bar.dataset.mic).toBe('muted');
+    expect(bar.dataset.presence).toBe('speaking');
+    expect(fakes.getUserMedia).toHaveBeenCalledTimes(1);
+
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    // The final PCM is still in the speaker queue. The server state cannot cut the indicator early.
+    expect(bar.dataset.presence).toBe('speaking');
+    act(() => player.bufferSources[0].onended?.());
+    expect(bar.dataset.presence).toBe('ready');
+    expect(animation.pending.size).toBe(0);
+    expect(edge(bar).style.getPropertyValue('--vela-level')).toBe('');
+
+    const end = within(bar).getByRole('button', { name: 'End call' });
+    end.focus();
+    fireEvent.click(end);
+    animation.step();
+    expect(panel()).toBe(bar);
+    expect(bar.dataset.presence).toBe('idle');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: CALL_BUTTON }));
+  });
+
+  it('stops on barge-in and hidden tab; ignores frames from the cancelled call', async () => {
+    const animation = installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    act(() => socket.serverJson({ type: 'state', state: 'speaking' }));
+    speak(socket);
+    animation.step();
+    expect(panel().dataset.presence).toBe('speaking');
+    act(() => socket.serverJson({ type: 'barge_in' }));
+    expect(panel().dataset.presence).toBe('working');
+    expect(animation.pending.size).toBe(0);
+
+    speak(socket);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+      expect(panel().dataset.presence).toBe('idle');
+      expect(panel().dataset.mic).toBe('off');
+      expect(animation.pending.size).toBe(0);
+      expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+      speak(socket);
+      act(() => socket.serverJson({ type: 'state', state: 'speaking' }));
+      expect(panel().dataset.presence).toBe('idle');
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it('keeps speaking text but reads no audio for the edge in reduced motion', async () => {
+    const animation = installFrames(true);
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    speak(socket);
+    const bar = panel();
+    expect(within(bar).getByRole('status').textContent).toBe('SpeakingMic on');
+    expect(animation.pending.size).toBe(0);
+    expect(FakeAudioContext.instances[0].analyser.getFloatTimeDomainData).not.toHaveBeenCalled();
+    expect(edge(bar).style.getPropertyValue('--vela-level')).toBe('');
+    fireEvent.click(within(bar).getByRole('button', { name: 'End call' }));
+  });
+
+  it('updates the microphone status on interruption and honors a motion-setting change in place', async () => {
+    const animation = installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    const bar = panel();
+    act(() => fakes.streams[0].track.changeSourceMute(true));
+    expect(within(bar).getByRole('status').textContent).toBe('Waiting for micMic off');
+    act(() => fakes.streams[0].track.changeSourceMute(false));
+    expect(bar.dataset.presence).toBe('listening');
+    speak(socket);
+    animation.step();
+    expect(edge(bar).style.getPropertyValue('--vela-level')).toBe('0.000');
+    animation.reduce();
+    expect(animation.pending.size).toBe(0);
+    expect(edge(bar).style.getPropertyValue('--vela-level')).toBe('');
+    expect(bar.dataset.presence).toBe('speaking');
+    act(() => FakeAudioContext.instances[0].setState('suspended'));
+    expect(bar.dataset.presence).toBe('listening');
+    act(() => fakes.streams[0].track.endFromSource());
+    expect(bar.dataset.presence).toBe('awaitingMic');
+  });
+
+  it('can stop during microphone permission without reviving the closed call', async () => {
+    let grant!: (stream: FakeMediaStream) => void;
+    fakes.getUserMedia.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    fireEvent.click(await screen.findByRole('button', { name: CALL_BUTTON }));
+    const bar = panel();
+    expect(within(bar).getByRole('status').textContent).toBe('Connecting…Mic off');
+    fireEvent.click(within(bar).getByRole('button', { name: 'End call' }));
+    const late = new FakeMediaStream();
+    await act(async () => grant(late));
+    expect(late.track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(bar.dataset.presence).toBe('idle');
+  });
+
+  it('keeps focus on the dictation toggle, and a late server state does not blame a stopped microphone', async () => {
+    const animation = installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const toggle = await screen.findByRole('button', { name: 'Dictate' });
+    toggle.focus();
+    await act(async () => { fireEvent.click(toggle); });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    animation.step();
+    expect(document.activeElement).toBe(toggle);
+    const socket = FakeWebSocket.instances[0];
+    act(() => socket.open());
+
+    await act(async () => { fireEvent.click(toggle); });
+    expect(panel().dataset.presence).toBe('working');
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    expect(panel().dataset.presence).toBe('working');
+    expect(within(panel()).queryByText(/Check your microphone/)).toBeNull();
+  });
+
+  it('announces a reply that the server sends without speech, and not a spoken one', async () => {
+    installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    const region = () => panel().querySelector('[aria-live="polite"]')!;
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'thinking' });
+      socket.serverJson({ type: 'state', state: 'speaking' });
+      socket.serverJson({ type: 'transcript_out', text: 'B30 is 761 dollars', final: true });
+    });
+    expect(region().textContent).toBe('');
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'listening' });
+      socket.serverJson({ type: 'state', state: 'thinking' });
+      socket.serverJson({ type: 'transcript_out', text: 'I did not play it.', final: true });
+      socket.serverJson({ type: 'state', state: 'listening' });
+    });
+    expect(region().textContent).toBe('Vela: I did not play it.');
   });
 });

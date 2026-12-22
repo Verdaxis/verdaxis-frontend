@@ -74,9 +74,19 @@ export class FakeWebSocket {
   }
 }
 
-export class FakeTrack {
+export class FakeTrack extends EventTarget {
   enabled = true;
-  stop = vi.fn();
+  muted = false;
+  readyState: MediaStreamTrackState = 'live';
+  stop = vi.fn(() => { this.readyState = 'ended'; });
+  changeSourceMute(value: boolean) {
+    this.muted = value;
+    this.dispatchEvent(new Event(value ? 'mute' : 'unmute'));
+  }
+  endFromSource() {
+    this.readyState = 'ended';
+    this.dispatchEvent(new Event('ended'));
+  }
 }
 
 export class FakeMediaStream {
@@ -160,7 +170,15 @@ export class FakeScriptProcessor {
   }
 }
 
-export class FakeAudioContext {
+export class FakeAnalyser {
+  fftSize = 512;
+  output = 0;
+  connect = vi.fn();
+  disconnect = vi.fn();
+  getFloatTimeDomainData = vi.fn((target: Float32Array) => { target.fill(this.output); });
+}
+
+export class FakeAudioContext extends EventTarget {
   static instances: FakeAudioContext[] = [];
   /** When set, the worklet module of the next context fails to load with this error. */
   static workletFailure: Error | null = null;
@@ -180,6 +198,8 @@ export class FakeAudioContext {
   resume = vi.fn(async () => undefined);
   createMediaStreamSource = vi.fn(() => this.mediaSource);
   createBuffer = vi.fn((channels: number, length: number, rate: number) => new FakeAudioBuffer(channels, length, rate));
+  analyser = new FakeAnalyser();
+  createAnalyser = vi.fn(() => this.analyser);
   createBufferSource = vi.fn(() => {
     const source = new FakeBufferSource();
     this.bufferSources.push(source);
@@ -191,7 +211,13 @@ export class FakeAudioContext {
     return node;
   });
 
+  setState(value: AudioContextState) {
+    this.state = value;
+    this.dispatchEvent(new Event('statechange'));
+  }
+
   constructor() {
+    super();
     FakeAudioContext.instances.push(this);
     if (FakeAudioContext.workletFailure) {
       this.audioWorklet?.addModule.mockRejectedValueOnce(FakeAudioContext.workletFailure);

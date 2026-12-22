@@ -1,8 +1,10 @@
-import React from 'react';
-import { AlertTriangle, Loader2, Mic, MicOff, Phone, PhoneOff, Square, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { AlertTriangle, Mic, MicOff, PhoneOff, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MARKET_SUPPORT_ACTIVE_CODE } from '../api/deskApi';
 import { VOICE_ERROR, type DeskVoice } from '../voice/useDeskVoice';
+import { VelaFold } from './VelaFold';
+import './velaVoice.css';
 
 const ERROR_KEYS: Record<string, string> = {
   [VOICE_ERROR.micDenied]: 'voice.errors.micDenied',
@@ -32,11 +34,60 @@ export function formatElapsed(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-const barButtonClass = 'inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold';
 
-const TranscriptLine: React.FC<{ speaker: string; text: string }> = ({ speaker, text }) => (
+/** Presentation follows actual browser capture/playback, never only the model's reported state. */
+export function voicePresence(voice: DeskVoice) {
+  if (voice.state === 'idle' || voice.state === 'error') return voice.state;
+  if (voice.mode === 'call' && voice.playing) return 'speaking';
+  if (voice.state === 'speaking' || voice.state === 'thinking') return 'working';
+  if (voice.state === 'connecting') return 'connecting';
+  if (voice.muted) return 'ready';
+  return voice.micActive ? 'listening' : 'awaitingMic';
+}
+
+/** Modulate just the decorative edge. No React updates, input samples or readings when motion is reduced. */
+function useVoiceEdge(playing: boolean, readLevel: DeskVoice['readPlaybackLevel']) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!playing || !ref.current) return;
+    const edge = ref.current;
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let frame: number | undefined;
+    let previous = -1;
+    const tick = () => {
+      const level = readLevel();
+      if (Math.abs(previous - level) > 0.015) {
+        edge.style.setProperty('--vela-level', level.toFixed(3));
+        previous = level;
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    const sync = () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      frame = undefined;
+      previous = -1;
+      edge.style.removeProperty('--vela-level');
+      if (!preference?.matches) frame = window.requestAnimationFrame(tick);
+    };
+    if (preference?.addEventListener) preference.addEventListener('change', sync);
+    else preference?.addListener(sync);
+    sync();
+    return () => {
+      if (preference?.removeEventListener) preference.removeEventListener('change', sync);
+      else preference?.removeListener(sync);
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      edge.style.removeProperty('--vela-level');
+    };
+  }, [playing, readLevel]);
+  return ref;
+}
+
+const barButtonClass = 'inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold '
+  + 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#91DCC9]';
+
+const TranscriptLine: React.FC<{ speaker: string; text: string; className: string }> = ({ speaker, text, className }) => (
   text ? (
-    <p className="truncate text-xs text-slate-700 dark:text-slate-200">
+    <p className={className} title={text}>
       <span className="font-semibold">{speaker}: </span>
       {text}
     </p>
@@ -44,102 +95,128 @@ const TranscriptLine: React.FC<{ speaker: string; text: string }> = ({ speaker, 
 );
 
 /**
- * The status of an open call or dictation: its state, its time, what the Desk
- * heard and said, and the controls to mute or end it. It also shows why a
- * session failed. It renders nothing while no session is open.
+ * One fixed voice slot on the Desk; do not move the feed or composer as status and audio change.
+ * On short screens the idle slot is one row, and an open session has one fixed height of its own.
  */
-export const VoiceCallBar: React.FC<{ voice: DeskVoice }> = ({ voice }) => {
+export const VoiceCallBar: React.FC<{
+  voice: DeskVoice;
+  blocked?: boolean;
+  panelRef?: React.Ref<HTMLElement>;
+  onDismiss?: () => void;
+}> = ({ voice, blocked, panelRef, onDismiss }) => {
   const { t } = useTranslation('desk');
-
-  if (voice.state === 'error') {
-    return (
-      <div
-        role="alert"
-        className="flex items-start gap-2 border-t border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800
-          dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
-      >
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-        <p className="flex-1">{t(voiceErrorKey(voice.error))}</p>
-        <button
-          type="button"
-          onClick={voice.dismissError}
-          aria-label={t('voice.dismiss')}
-          className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900/50"
-        >
-          <X aria-hidden="true" className="h-4 w-4" />
-        </button>
-      </div>
-    );
-  }
-
-  if (!voice.active) return null;
-
+  const presence = voicePresence(voice);
   const isCall = voice.mode === 'call';
+  const isError = presence === 'error';
+  const mic = voice.micActive ? 'on' : voice.active && voice.muted ? 'muted' : 'off';
+  const edgeRef = useVoiceEdge(presence === 'speaking', voice.readPlaybackLevel);
+  const idleNotice = blocked ? 'voice.blockedNotice' : 'voice.offNotice';
+
   return (
     <section
-      aria-label={t(isCall ? 'voice.callTitle' : 'voice.dictationTitle')}
+      aria-label={t('voice.panelTitle')}
       data-testid="voice-call-bar"
-      className="border-t border-emerald-200 bg-emerald-50/70 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/30"
+      data-presence={presence}
+      data-mic={mic}
+      ref={panelRef}
+      tabIndex={-1}
+      className="vela-voice"
     >
-      <div className="flex items-center gap-2">
-        {voice.state === 'connecting' && (
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-emerald-700" />
-        )}
-        {voice.state !== 'connecting' && (isCall
-          ? <Phone aria-hidden="true" className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
-          : <Mic aria-hidden="true" className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />)}
-        <p role="status" className="flex-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-          {t(`voice.states.${voice.state}`)}
-        </p>
-        <span
-          aria-label={t('voice.elapsed', { time: formatElapsed(voice.elapsedSeconds) })}
-          className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300"
-        >
-          {formatElapsed(voice.elapsedSeconds)}
+      <div ref={edgeRef} aria-hidden="true" className="vela-voice__edge" />
+      <div className="vela-voice__header">
+        <span className="vela-voice__brand">
+          <VelaFold className="h-4 w-4 shrink-0" />
+          <span className="font-serif text-base font-semibold leading-none">{t('vela.name')}</span>
         </span>
-        {isCall && (
-          <button
-            type="button"
-            aria-pressed={voice.muted}
-            onClick={voice.toggleMute}
-            aria-label={t(voice.muted ? 'voice.unmute' : 'voice.mute')}
-            className={`${barButtonClass} border border-slate-300 bg-white text-slate-700 dark:border-slate-600
-              dark:bg-slate-900 dark:text-slate-200`}
-          >
-            {voice.muted
-              ? <MicOff aria-hidden="true" className="h-4 w-4" />
-              : <Mic aria-hidden="true" className="h-4 w-4" />}
-          </button>
-        )}
-        {isCall ? (
-          <button
-            type="button"
-            onClick={voice.hangup}
-            className={`${barButtonClass} bg-red-600 text-white hover:bg-red-700`}
-          >
-            <PhoneOff aria-hidden="true" className="h-4 w-4" />
-            {t('voice.hangup')}
-          </button>
+        <div role="status" aria-atomic="true" className="vela-voice__status">
+          <span>{t(!isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)}</span>
+          <span className="vela-voice__mic">
+            {mic === 'on' ? <Mic aria-hidden="true" className="h-3 w-3" /> : <MicOff aria-hidden="true" className="h-3 w-3" />}
+            {t(`voice.mic.${mic}`)}
+          </span>
+        </div>
+      </div>
+
+      <div className="vela-voice__body" tabIndex={isError ? 0 : undefined}>
+        {isError ? (
+          <p role="alert" className="flex items-start gap-1.5 text-[#ffdbdc]">
+            <AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+            {t(voiceErrorKey(voice.error))}
+          </p>
+        ) : voice.active && isCall ? (
+          <>
+            <div className="vela-voice__transcript">
+              {presence === 'awaitingMic' && <p>{t('voice.micRecovery')}</p>}
+              <TranscriptLine speaker={t('voice.you')} text={voice.heard} className="truncate" />
+              <TranscriptLine speaker={t('vela.name')} text={voice.said} className="vela-voice__reply line-clamp-2" />
+            </div>
+            {/* Only a reply without speech is announced, so a screen reader never talks over Vela. */}
+            <div aria-live="polite" className="sr-only">
+              {voice.unspoken && <p key={voice.unspoken.id}>{t('vela.name')}: {voice.unspoken.text}</p>}
+            </div>
+            <p className="vela-voice__notice">{t('voice.callNotice')}</p>
+          </>
+        ) : presence === 'awaitingMic' ? (
+          <p>{t('voice.micRecovery')}</p>
         ) : (
+          <p>{t(voice.active ? 'voice.dictationNotice' : idleNotice)}</p>
+        )}
+      </div>
+
+      <div className="vela-voice__controls">
+        {voice.active && (
+          <span
+            aria-label={t('voice.elapsed', { time: formatElapsed(voice.elapsedSeconds) })}
+            className="mr-auto font-mono text-[11px] tabular-nums"
+          >
+            {formatElapsed(voice.elapsedSeconds)}
+          </span>
+        )}
+        {voice.active && isCall && (
+          <>
+            <button
+              type="button"
+              aria-pressed={voice.muted}
+              onClick={voice.toggleMute}
+              aria-label={t('voice.mute')}
+              className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
+            >
+              {voice.muted
+                ? <MicOff aria-hidden="true" className="h-3.5 w-3.5" />
+                : <Mic aria-hidden="true" className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={voice.hangup}
+              className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
+            >
+              <PhoneOff aria-hidden="true" className="h-3.5 w-3.5" />
+              {t('voice.hangup')}
+            </button>
+          </>
+        )}
+        {voice.active && !isCall && (
           <button
             type="button"
-            onClick={voice.finishDictation}
-            className={`${barButtonClass} bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900`}
+            onClick={presence === 'working' ? undefined : voice.finishDictation}
+            aria-disabled={presence === 'working'}
+            className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
           >
             <Square aria-hidden="true" className="h-3.5 w-3.5" />
             {t('voice.finishDictation')}
           </button>
         )}
+        {isError && (
+          <button
+            type="button"
+            onClick={onDismiss ?? voice.dismissError}
+            className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
+          >
+            <X aria-hidden="true" className="h-3.5 w-3.5" />
+            {t('voice.dismiss')}
+          </button>
+        )}
       </div>
-      {isCall && (
-        <div className="mt-1 space-y-0.5" aria-live="polite">
-          <TranscriptLine speaker={t('voice.you')} text={voice.heard} />
-          <TranscriptLine speaker={t('voice.desk')} text={voice.said} />
-        </div>
-      )}
-      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-        {t(isCall ? 'voice.callNotice' : 'voice.dictationNotice')}
-      </p>
     </section>
   );
 };

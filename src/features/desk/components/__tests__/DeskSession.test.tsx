@@ -5,7 +5,7 @@ import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
 import { DeskSession } from '../DeskSession';
-import { capabilities, clarification } from '../../__tests__/fixtures';
+import { buyerRecommendation, capabilities, clarification } from '../../__tests__/fixtures';
 
 beforeAll(async () => {
   await i18n.changeLanguage('en');
@@ -57,11 +57,61 @@ function fakeApi(options: { existingEvents?: DeskEvent[]; failFirstTurn?: boolea
 }
 
 describe('DeskSession', () => {
+  it('prepares the recommendation from the conversation without sending prices or placing an order', async () => {
+    const artifact = buyerRecommendation();
+    const { api, sendTurn } = fakeApi({
+      existingEvents: [deskEvent(1, 'assistant_turn', 'I’d start here.', { artifacts: [artifact] })],
+    });
+    render(<DeskSession api={api} capabilities={capabilities()} />);
+
+    expect(await screen.findByText(/One offer in Singapore covers all 2,000 MT/)).toBeTruthy();
+    expect(screen.getByText(/Available 300 MT/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare a bid for review' }));
+
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    const [thread, request] = sendTurn.mock.calls[0];
+    expect(thread).toBe('thread-1');
+    expect(request).toMatchObject({ mode: 'type', review_plan_id: artifact.artifact_id });
+    expect(request.text).not.toMatch(/775|2000|200,?0/);
+    expect(screen.queryByRole('button', { name: 'Place live order' })).toBeNull();
+  });
+
+  it('rechecks the selected delivery charge against the saved net savings floor', async () => {
+    const artifact = buyerRecommendation();
+    if (!artifact.recommendation) throw new Error('test recommendation missing');
+    artifact.recommendation.allow_split = true;
+    artifact.recommendation.max_split_delivery_for_savings_usd = '4500.00';
+    artifact.recommendation.min_net_savings_usd = '3000.00';
+    const { api, sendTurn } = fakeApi({
+      existingEvents: [deskEvent(1, 'assistant_turn', 'One full offer.', { artifacts: [artifact] })],
+    });
+    render(<DeskSession api={api} capabilities={capabilities()} />);
+
+    expect(await screen.findByText(/extra delivery costs no more than \$4,500/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Extra delivery charge (USD)'), { target: { value: '4000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with this charge' }));
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    const request = sendTurn.mock.calls[0][1];
+    expect(request.text).toContain('USD 4000');
+    expect(request.text).toContain('USD 3000.00');
+    expect(request.review_plan_id).toBeUndefined();
+  });
+
+  it('shows a refresh instead of a draft action for an outdated market check', async () => {
+    const { api } = fakeApi({
+      existingEvents: [deskEvent(1, 'assistant_turn', 'Older check.', { artifacts: [buyerRecommendation(true)] })],
+    });
+    render(<DeskSession api={api} capabilities={capabilities()} />);
+
+    expect(await screen.findByText('This market check is out of date')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Refresh market check' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Prepare a bid for review' })).toBeNull();
+  });
   it('creates a thread on the first message and shows the answer', async () => {
     const { api, sendTurn, create } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities()} />);
 
-    expect(await screen.findByText('Ask your Desk')).toBeTruthy();
+    expect(await screen.findByText('Ask Vela')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Cheapest B30 in Singapore' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 

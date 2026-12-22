@@ -262,6 +262,7 @@ async function resumeContext(context: AudioContext, released: AbortSignal): Prom
 export async function startMicCapture(
   onFrame: (frame: ArrayBuffer) => void,
   signal?: AbortSignal,
+  onActiveChange?: (active: boolean) => void,
 ): Promise<MicCapture> {
   // Browsers give no microphone API outside a secure (HTTPS) page.
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -270,7 +271,11 @@ export async function startMicCapture(
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
+  const tracks = stream.getAudioTracks();
   let muted = false;
+  let acceptingInput = false;
+  let listenersAttached = false;
+  let reportedActive = false;
   // Aborted by `stop`. A setup step that waits ends early when it aborts.
   const released = new AbortController();
   const stopped = () => released.signal.aborted;
@@ -278,11 +283,25 @@ export async function startMicCapture(
   let capture: CaptureNode | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   const framer = createFramer(onFrame);
+  const updateActive = () => {
+    const active = acceptingInput && !muted && context?.state === 'running'
+      && tracks.some((track) => track.enabled && !track.muted && track.readyState === 'live');
+    if (active === reportedActive) return;
+    reportedActive = active;
+    onActiveChange?.(active);
+  };
+  const trackEvents = ['ended', 'mute', 'unmute'] as const;
 
   // Releases whatever was made so far: setup can fail or be aborted at any step after the microphone opens.
   const stop = () => {
     if (stopped()) return;
     released.abort();
+    acceptingInput = false;
+    updateActive();
+    if (listenersAttached) {
+      context?.removeEventListener('statechange', updateActive);
+      tracks.forEach((track) => trackEvents.forEach((event) => track.removeEventListener(event, updateActive)));
+    }
     signal?.removeEventListener('abort', stop);
     stream.getTracks().forEach((track) => track.stop());
     source?.disconnect();
@@ -319,15 +338,24 @@ export async function startMicCapture(
     throw error;
   }
 
+  acceptingInput = true;
+  tracks.forEach((track) => trackEvents.forEach((event) => track.addEventListener(event, updateActive)));
+  context.addEventListener('statechange', updateActive);
+  listenersAttached = true;
+  // The owner immediately calls setMuted after setup, applying any mute from the permission prompt
+  // before saying the mic is on.
   return {
     setMuted: (value) => {
       muted = value;
-      stream.getAudioTracks().forEach((track) => {
+      tracks.forEach((track) => {
         track.enabled = !value;
       });
+      updateActive();
     },
     drain: async () => {
       if (stopped() || !capture) return false;
+      acceptingInput = false;
+      updateActive();
       source?.disconnect();
       const handedOver = await resolvesWithin(capture.handOver(), CAPTURE_DRAIN_TIMEOUT_MS, released.signal);
       if (stopped()) return false;
@@ -343,6 +371,8 @@ export interface PcmPlayer {
   play: (bytes: ArrayBuffer) => void;
   /** Stops all queued audio at once, for example when the user talks over the model. */
   flush: () => void;
+  /** A transient 0–1 level from currently playing output only. Never stores or sends samples. */
+  readLevel: () => number;
   close: () => void;
 }
 
@@ -350,21 +380,64 @@ export interface PcmPlayer {
  * Plays the model's speech without gaps. Create it inside the user's click:
  * mobile browsers keep an audio context made later suspended.
  */
-export function createPcmPlayer(): PcmPlayer {
+export function createPcmPlayer(onPlayingChange?: (playing: boolean) => void): PcmPlayer {
   const context = new AudioContext();
-  const queued = new Set<AudioBufferSourceNode>();
+  // The analyser only observes the existing speaker graph. Voice still works without it.
+  let analyser: AnalyserNode | undefined;
+  let levelWindow: Float32Array<ArrayBuffer> | undefined;
+  try {
+    analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.connect(context.destination);
+    levelWindow = new Float32Array(analyser.fftSize);
+  } catch {
+    analyser?.disconnect();
+    analyser = undefined;
+  }
+  const queued = new Map<AudioBufferSourceNode, { start: number; end: number }>();
   let nextStart = 0;
   let closed = false;
-  void context.resume().catch(() => undefined);
+  let playing = false;
+  let playbackTimer: ReturnType<typeof setTimeout> | undefined;
+  // `onended` can fire a moment before the clock reaches the next queued node. That is not a pause.
+  const CONTIGUOUS_TOLERANCE_S = 0.05;
+  const updatePlaying = () => {
+    clearTimeout(playbackTimer);
+    playbackTimer = undefined;
+    let next = false;
+    if (!closed && context.state === 'running') {
+      const now = context.currentTime;
+      let following = Infinity;
+      for (const { start, end } of queued.values()) {
+        if (start <= now + (playing ? CONTIGUOUS_TOLERANCE_S : 0) && now < end) {
+          next = true;
+          break;
+        }
+        if (start > now) following = Math.min(following, start);
+      }
+      // Under normal playback the schedule is contiguous. Only wait if the
+      // audio clock reports a genuine gap; never start an edge from a future node.
+      if (!next && Number.isFinite(following)) {
+        playbackTimer = setTimeout(updatePlaying, Math.max(8, (following - now) * 1000));
+      }
+    }
+    if (next === playing) return;
+    playing = next;
+    if (!playing) levelWindow?.fill(0);
+    onPlayingChange?.(playing);
+  };
+  context.addEventListener('statechange', updatePlaying);
+  void context.resume().then(updatePlaying, updatePlaying);
 
   const flush = () => {
-    queued.forEach((node) => {
+    queued.forEach((_range, node) => {
       node.onended = null;
       node.stop();
       node.disconnect();
     });
     queued.clear();
     nextStart = context.currentTime;
+    updatePlaying();
   };
 
   return {
@@ -376,18 +449,34 @@ export function createPcmPlayer(): PcmPlayer {
       buffer.copyToChannel(samples, 0);
       const node = context.createBufferSource();
       node.buffer = buffer;
-      node.connect(context.destination);
-      node.onended = () => queued.delete(node);
+      node.connect(analyser ?? context.destination);
+      node.onended = () => {
+        queued.delete(node);
+        node.disconnect();
+        updatePlaying();
+      };
       const startAt = Math.max(context.currentTime, nextStart);
       node.start(startAt);
       nextStart = startAt + buffer.duration;
-      queued.add(node);
+      queued.set(node, { start: startAt, end: nextStart });
+      updatePlaying();
     },
     flush,
+    readLevel: () => {
+      if (!playing || context.state !== 'running' || !analyser || !levelWindow) return 0;
+      analyser.getFloatTimeDomainData(levelWindow);
+      let total = 0;
+      for (const sample of levelWindow) total += sample * sample;
+      levelWindow.fill(0);
+      // Suppress noise and constrain how much a loud passage can brighten the indicator.
+      return Math.min(1, Math.max(0, (Math.sqrt(total / levelWindow.length) - 0.015) / 0.235));
+    },
     close: () => {
       if (closed) return;
       closed = true;
       flush();
+      context.removeEventListener('statechange', updatePlaying);
+      analyser?.disconnect();
       void context.close().catch(() => undefined);
     },
   };

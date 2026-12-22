@@ -23,6 +23,9 @@ interface ProfileDraft {
   toPort: string;
   hubs: string;
   products: string;
+  allowSplit: boolean;
+  maxQuoteAge: string;
+  minSplitSavings: string;
   quietEnabled: boolean;
   quietStart: number;
   quietEnd: number;
@@ -32,6 +35,8 @@ interface ProfileDraft {
 }
 
 function draftFrom(profile: DeskProfile): ProfileDraft {
+  const saved = profile.compliance_posture.procurement;
+  const procurement = saved !== null && typeof saved === 'object' ? saved as Record<string, unknown> : {};
   return {
     vesselName: profile.fleet_defaults.vessel_name ?? '',
     defaultQuantity: profile.fleet_defaults.default_quantity_mt ?? '',
@@ -39,6 +44,9 @@ function draftFrom(profile: DeskProfile): ProfileDraft {
     toPort: profile.fleet_defaults.to_port ?? '',
     hubs: profile.preferred_hubs.join(', '),
     products: profile.preferred_products.join(', '),
+    allowSplit: procurement.allow_split === true,
+    maxQuoteAge: typeof procurement.max_quote_age_minutes === 'number' ? String(procurement.max_quote_age_minutes) : '',
+    minSplitSavings: typeof procurement.minimum_net_split_savings_usd === 'string' ? procurement.minimum_net_split_savings_usd : '',
     quietEnabled: profile.quiet_hours.enabled,
     quietStart: profile.quiet_hours.start_hour_utc,
     quietEnd: profile.quiet_hours.end_hour_utc,
@@ -50,7 +58,7 @@ function draftFrom(profile: DeskProfile): ProfileDraft {
 
 const optionalText = (value: string) => (value.trim() === '' ? null : value.trim());
 
-function updateFrom(draft: ProfileDraft): DeskProfileUpdate {
+function updateFrom(draft: ProfileDraft, profile: DeskProfile, withProcurement: boolean): DeskProfileUpdate {
   return {
     fleet_defaults: {
       vessel_name: optionalText(draft.vesselName),
@@ -60,13 +68,28 @@ function updateFrom(draft: ProfileDraft): DeskProfileUpdate {
     },
     preferred_hubs: splitList(draft.hubs),
     preferred_products: splitList(draft.products).map((product) => product.toUpperCase()),
+    // An absent field keeps its stored value, so a hidden section never changes what is saved.
+    ...(withProcurement ? {
+      compliance_posture: {
+        ...profile.compliance_posture,
+        procurement: { allow_split: draft.allowSplit, max_quote_age_minutes: optionalText(draft.maxQuoteAge) === null
+          ? null : Number(draft.maxQuoteAge), minimum_net_split_savings_usd: optionalText(draft.minSplitSavings) },
+      },
+    } : {}),
     quiet_hours: { enabled: draft.quietEnabled, start_hour_utc: draft.quietStart, end_hour_utc: draft.quietEnd },
     brief_schedule: { enabled: draft.briefEnabled, hour_utc: draft.briefHour, minute_utc: draft.briefMinute },
   };
 }
 
-const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, profile }) => {
+interface ProfileFormProps {
+  api: DeskApi;
+  profile: DeskProfile;
+  procurementEnabled: boolean;
+}
+
+const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnabled }) => {
   const { t } = useTranslation('desk');
+  const showProcurement = procurementEnabled && profile.role === 'BUYER';
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(profile));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -88,10 +111,20 @@ const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, pr
       setErrorKey('profile.errors.quantity');
       return;
     }
+    const savings = draft.minSplitSavings.trim();
+    if (showProcurement && savings && (!/^\d+(\.\d{1,2})?$/.test(savings) || Number(savings) > 1_000_000)) {
+      setErrorKey('procurement.badSavings');
+      return;
+    }
+    const age = draft.maxQuoteAge.trim();
+    if (showProcurement && age && (!/^\d+$/.test(age) || Number(age) < 1 || Number(age) > 10080)) {
+      setErrorKey('procurement.badAge');
+      return;
+    }
     setSaving(true);
     setErrorKey(null);
     try {
-      const updated = await api.profile.update(updateFrom(draft));
+      const updated = await api.profile.update(updateFrom(draft, profile, showProcurement));
       setDraft(draftFrom(updated));
       setSaved(true);
     } catch (error) {
@@ -145,6 +178,27 @@ const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, pr
         </div>
         <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('profile.listHint')}</p>
       </fieldset>
+      {showProcurement && (
+        <fieldset className={sectionClass}>
+          <legend className="px-1 text-sm font-semibold">{t('procurement.splitTitle')}</legend>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={draft.allowSplit}
+              onChange={(event) => setField('allowSplit', event.target.checked)} />
+            {t('procurement.allowSplit')}
+          </label>
+          <label className="block text-xs text-slate-600 dark:text-slate-300">
+            {t('procurement.agePreference')}
+            <input className={inputClass} value={draft.maxQuoteAge} inputMode="numeric"
+              onChange={(event) => setField('maxQuoteAge', event.target.value)} />
+          </label>
+          <label className="block text-xs text-slate-600 dark:text-slate-300">
+            {t('procurement.minSavings')}
+            <input className={inputClass} value={draft.minSplitSavings} inputMode="decimal"
+              onChange={(event) => setField('minSplitSavings', event.target.value)} />
+          </label>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{t('procurement.preferenceHint')}</p>
+        </fieldset>
+      )}
       <fieldset className={sectionClass}>
         <legend className="px-1 text-sm font-semibold">{t('profile.quietTitle')}</legend>
         <label className="flex items-center gap-2 text-xs">
@@ -285,7 +339,13 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
             </button>
           </div>
         )}
-        {profile.data && <ProfileForm api={api} profile={profile.data} />}
+        {profile.data && (
+          <ProfileForm
+            api={api}
+            profile={profile.data}
+            procurementEnabled={capabilities.procurement_enabled === true}
+          />
+        )}
       </section>
       {capabilities.proactive_enabled ? (
         <>

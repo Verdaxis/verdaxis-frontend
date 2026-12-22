@@ -83,12 +83,21 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
   const [mode, setMode] = useState<VoiceMode | null>(null);
   const [heard, setHeard] = useState('');
   const [said, setSaid] = useState('');
+  /** The newest reply that came without speech. A new `id` marks a new reply, also when its text repeats. */
+  const [unspoken, setUnspoken] = useState<{ id: number; text: string } | null>(null);
+  /** True from the server's `speaking` state, which comes before the text of a spoken reply. */
+  const replyIsSpoken = useRef(false);
+  const nextUnspokenId = useRef(1);
   const [muted, setMuted] = useState(false);
+  const [micActive, setMicActive] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [liveArtifacts, setLiveArtifacts] = useState<DeskArtifact[]>([]);
   const connection = useRef<VoiceConnection | null>(null);
+  /** The dictation that the user has stopped. It stays `thinking` until it ends. */
+  const finishing = useRef<VoiceConnection | null>(null);
   const latest = useRef({ resolveUrl, onDictation, onEnded });
 
   useEffect(() => {
@@ -98,13 +107,16 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
   /** Ends the session of `current`, unless a newer session has replaced it. */
   const end = useCallback((current: VoiceConnection, nextState: 'idle' | 'error', code: string | null = null) => {
     if (connection.current !== current) return;
-    current.dispose();
     connection.current = null;
+    current.dispose();
     setState(nextState);
+    setMicActive(false);
+    setPlaying(false);
     setError(code);
     setMuted(false);
     setHeard('');
     setSaid('');
+    setUnspoken(null);
     setStartedAt(null);
     latest.current.onEnded(current.mode);
   }, []);
@@ -113,8 +125,10 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     if (connection.current !== current) return;
     switch (frame.type) {
       case 'state':
+        replyIsSpoken.current = frame.state === 'speaking';
         if (frame.state === 'ended') end(current, 'idle');
-        else setState(frame.state);
+        // The server can report `listening` late, after the user stopped and the microphone closed.
+        else if (finishing.current !== current) setState(frame.state);
         return;
       case 'transcript_in':
         if (current.mode === 'dictate' && frame.final) {
@@ -126,6 +140,8 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
         return;
       case 'transcript_out':
         setSaid(frame.text);
+        if (replyIsSpoken.current) setUnspoken(null);
+        else setUnspoken({ id: nextUnspokenId.current++, text: frame.text });
         return;
       case 'artifact':
         setLiveArtifacts((items) => upsertArtifact(items, frame.artifact));
@@ -145,6 +161,12 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     try {
       current = new VoiceConnection(nextMode, {
         onFrame: (frame) => handleFrame(current, frame),
+        onMicActive: (active) => {
+          if (connection.current === current) setMicActive(active);
+        },
+        onPlaying: (active) => {
+          if (connection.current === current) setPlaying(active);
+        },
         onClosed: (reason: VoiceCloseReason) => {
           const outcome = closeOutcome(reason);
           end(current, outcome.state, outcome.code);
@@ -156,11 +178,13 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
       return;
     }
     connection.current = current;
+    replyIsSpoken.current = false;
     setMode(nextMode);
     setState('connecting');
     setError(null);
     setHeard('');
     setSaid('');
+    setUnspoken(null);
     setMuted(false);
     setLiveArtifacts([]);
     setElapsedSeconds(0);
@@ -182,6 +206,7 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
   const finishDictation = useCallback(() => {
     const current = connection.current;
     if (current?.mode !== 'dictate') return;
+    finishing.current = current;
     // Set first: a dictation stopped before its socket opens ends at once, and that end must win.
     setState('thinking');
     current.finishDictation();
@@ -229,11 +254,17 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     connection.current = null;
   }, []);
 
+  const readPlaybackLevel = useCallback(() => connection.current?.readPlaybackLevel() ?? 0, []);
+
   return {
     state,
     mode,
+    micActive,
+    playing,
+    readPlaybackLevel,
     heard,
     said,
+    unspoken,
     muted,
     error,
     elapsedSeconds,
