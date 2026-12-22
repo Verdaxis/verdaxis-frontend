@@ -6,6 +6,7 @@ import type { DeskArtifact, LadderConfirmResult } from '../../../api/deskTypes';
 import { DeskApiError } from '../../../api/deskApi';
 import { PasskeyError } from '../../../api/webauthn';
 import { ConfirmNotSentError, DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
+import { formatUsdDecimal } from '../../../format';
 import { ArtifactRenderer } from '../ArtifactRenderer';
 import { applyFeedMessage } from '../../../hooks/useDeskFeedStream';
 import { createDeskLiveStore } from '../../../liveUpdates';
@@ -582,6 +583,8 @@ describe('CompliantCostCard', () => {
     renderArtifact(base);
 
     expect(screen.getByText('Available 300 MT (below 2,000 MT requested)')).toBeTruthy();
+    // The total prices the full request, which this offer cannot supply.
+    expect(screen.queryByText(formatUsdDecimal(base.options[0].total_voyage_compliant_usd))).toBeNull();
   });
 });
 

@@ -202,7 +202,7 @@ describe('DeskSession voice call', () => {
     act(() => socket.serverClose());
 
     expect(screen.getByRole('alert').textContent).toContain('The voice session stopped unexpectedly.');
-    fireEvent.click(screen.getByRole('button', { name: 'Close this message' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -659,5 +659,44 @@ describe('Vela presence through the real Desk call controls', () => {
     expect(late.track.stop).toHaveBeenCalledTimes(1);
     expect(FakeWebSocket.instances).toHaveLength(0);
     expect(bar.dataset.presence).toBe('idle');
+  });
+
+  it('keeps focus on the dictation toggle, and a late server state does not blame a stopped microphone', async () => {
+    const animation = installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const toggle = await screen.findByRole('button', { name: 'Dictate' });
+    toggle.focus();
+    await act(async () => { fireEvent.click(toggle); });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    animation.step();
+    expect(document.activeElement).toBe(toggle);
+    const socket = FakeWebSocket.instances[0];
+    act(() => socket.open());
+
+    await act(async () => { fireEvent.click(toggle); });
+    expect(panel().dataset.presence).toBe('working');
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    expect(panel().dataset.presence).toBe('working');
+    expect(within(panel()).queryByText(/Check your microphone/)).toBeNull();
+  });
+
+  it('announces a reply that the server sends without speech, and not a spoken one', async () => {
+    installFrames();
+    render(<DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    const region = () => panel().querySelector('[aria-live="polite"]')!;
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'thinking' });
+      socket.serverJson({ type: 'state', state: 'speaking' });
+      socket.serverJson({ type: 'transcript_out', text: 'B30 is 761 dollars', final: true });
+    });
+    expect(region().textContent).toBe('');
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'listening' });
+      socket.serverJson({ type: 'state', state: 'thinking' });
+      socket.serverJson({ type: 'transcript_out', text: 'I did not play it.', final: true });
+      socket.serverJson({ type: 'state', state: 'listening' });
+    });
+    expect(region().textContent).toBe('Vela: I did not play it.');
   });
 });

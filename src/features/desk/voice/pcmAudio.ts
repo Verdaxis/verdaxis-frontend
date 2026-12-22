@@ -399,6 +399,8 @@ export function createPcmPlayer(onPlayingChange?: (playing: boolean) => void): P
   let closed = false;
   let playing = false;
   let playbackTimer: ReturnType<typeof setTimeout> | undefined;
+  // `onended` can fire a moment before the clock reaches the next queued node. That is not a pause.
+  const CONTIGUOUS_TOLERANCE_S = 0.05;
   const updatePlaying = () => {
     clearTimeout(playbackTimer);
     playbackTimer = undefined;
@@ -407,7 +409,7 @@ export function createPcmPlayer(onPlayingChange?: (playing: boolean) => void): P
       const now = context.currentTime;
       let following = Infinity;
       for (const { start, end } of queued.values()) {
-        if (start <= now && now < end) {
+        if (start <= now + (playing ? CONTIGUOUS_TOLERANCE_S : 0) && now < end) {
           next = true;
           break;
         }

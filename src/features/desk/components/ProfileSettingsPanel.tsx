@@ -58,7 +58,7 @@ function draftFrom(profile: DeskProfile): ProfileDraft {
 
 const optionalText = (value: string) => (value.trim() === '' ? null : value.trim());
 
-function updateFrom(draft: ProfileDraft, profile: DeskProfile): DeskProfileUpdate {
+function updateFrom(draft: ProfileDraft, profile: DeskProfile, withProcurement: boolean): DeskProfileUpdate {
   return {
     fleet_defaults: {
       vessel_name: optionalText(draft.vesselName),
@@ -68,7 +68,8 @@ function updateFrom(draft: ProfileDraft, profile: DeskProfile): DeskProfileUpdat
     },
     preferred_hubs: splitList(draft.hubs),
     preferred_products: splitList(draft.products).map((product) => product.toUpperCase()),
-    ...(profile.role === 'BUYER' ? {
+    // An absent field keeps its stored value, so a hidden section never changes what is saved.
+    ...(withProcurement ? {
       compliance_posture: {
         ...profile.compliance_posture,
         procurement: { allow_split: draft.allowSplit, max_quote_age_minutes: optionalText(draft.maxQuoteAge) === null
@@ -80,8 +81,15 @@ function updateFrom(draft: ProfileDraft, profile: DeskProfile): DeskProfileUpdat
   };
 }
 
-const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, profile }) => {
+interface ProfileFormProps {
+  api: DeskApi;
+  profile: DeskProfile;
+  procurementEnabled: boolean;
+}
+
+const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnabled }) => {
   const { t } = useTranslation('desk');
+  const showProcurement = procurementEnabled && profile.role === 'BUYER';
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(profile));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -104,19 +112,19 @@ const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, pr
       return;
     }
     const savings = draft.minSplitSavings.trim();
-    if (savings && (!/^\d+(\.\d{1,2})?$/.test(savings) || Number(savings) > 1_000_000)) {
+    if (showProcurement && savings && (!/^\d+(\.\d{1,2})?$/.test(savings) || Number(savings) > 1_000_000)) {
       setErrorKey('procurement.badSavings');
       return;
     }
     const age = draft.maxQuoteAge.trim();
-    if (age && (!/^\d+$/.test(age) || Number(age) < 1 || Number(age) > 10080)) {
+    if (showProcurement && age && (!/^\d+$/.test(age) || Number(age) < 1 || Number(age) > 10080)) {
       setErrorKey('procurement.badAge');
       return;
     }
     setSaving(true);
     setErrorKey(null);
     try {
-      const updated = await api.profile.update(updateFrom(draft, profile));
+      const updated = await api.profile.update(updateFrom(draft, profile, showProcurement));
       setDraft(draftFrom(updated));
       setSaved(true);
     } catch (error) {
@@ -170,7 +178,7 @@ const ProfileForm: React.FC<{ api: DeskApi; profile: DeskProfile }> = ({ api, pr
         </div>
         <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('profile.listHint')}</p>
       </fieldset>
-      {profile.role === 'BUYER' && (
+      {showProcurement && (
         <fieldset className={sectionClass}>
           <legend className="px-1 text-sm font-semibold">{t('procurement.splitTitle')}</legend>
           <label className="flex items-center gap-2 text-xs">
@@ -331,7 +339,13 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
             </button>
           </div>
         )}
-        {profile.data && <ProfileForm api={api} profile={profile.data} />}
+        {profile.data && (
+          <ProfileForm
+            api={api}
+            profile={profile.data}
+            procurementEnabled={capabilities.procurement_enabled === true}
+          />
+        )}
       </section>
       {capabilities.proactive_enabled ? (
         <>

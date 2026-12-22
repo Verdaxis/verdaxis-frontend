@@ -44,7 +44,7 @@
     "instructionPlaceholder": "您想请 Vela 处理什么？（选填）",
     "forwardedLabel": "粘贴转发的消息",
     "forwardedPlaceholder": "在此粘贴邮件或聊天内容",
-    "forwardedNotice": "交易助手仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
+    "forwardedNotice": "Vela 仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
     "forwardedDefaultInstruction": "请阅读这条转发的消息并提出处理建议。",
     "send": "发送"
   },
@@ -138,7 +138,7 @@
     "checked": "订单簿检查时间：{{observed}} UTC · {{points}}",
     "delivery": "交付日期：{{value}}",
     "specification": "规格：{{value}}",
-    "quoteAge": "报价最长有效时长：{{value}} 分钟",
+    "quoteAge": "仅采用 {{value}} 分钟内更新的报价",
     "leg": "{{point}}，{{size}} 吨 · 燃料 {{price}}/吨 · 估算合规成本 {{compliant}}/吨",
     "total": "估算总额：含模拟合规成本 {{compliant}} · 仅燃料 {{fuel}}",
     "disclosure": "基于当时的订单簿估算，不代表预留。限价买单可能匹配其他合格卖单、部分成交或继续挂单。",
@@ -159,10 +159,10 @@
     "refreshConstraints": "查询相同的交付地点：{{points}}。允许拆分：{{split}}。{{additions}}",
     "refreshDate": "要求交付日期：{{date}}。",
     "refreshSpec": "要求规格：{{spec}}。",
-    "refreshAge": "报价最长时长：{{age}} 分钟。",
+    "refreshAge": "仅使用最近 {{age}} 分钟内更新的报价。",
     "splitTitle": "采购偏好",
     "allowSplit": "允许交易台考虑在同一港口拆分采购",
-    "agePreference": "报价最长时长（分钟，选填）",
+    "agePreference": "报价距上次更新的最长时间（分钟，选填）",
     "preferenceHint": "点击保存后才会记住。这些偏好不授权下单。",
     "badAge": "请输入 1 至 10,080 的整数分钟数，或留空。"
   },
@@ -269,7 +269,7 @@
     "confirming": "正在下单…"
   },
   "clarification": {
-    "title": "交易助手需要您的回答",
+    "title": "Vela 需要您的回答",
     "options": "回答选项"
   },
   "mandate": {
@@ -422,13 +422,12 @@
     "finishDictation": "停止听写",
     "hangup": "结束通话",
     "mute": "将麦克风静音",
-    "unmute": "取消麦克风静音",
-    "dismiss": "关闭此消息",
+    "dismiss": "关闭",
     "elapsed": "时长：{{time}}",
     "hearing": "听到：{{text}}",
     "you": "您",
     "liveArtifacts": "来自通话",
-    "callNotice": "语音无法下单或确认订单。请在每张提案卡片上确认。",
+    "callNotice": "语音无法下单，请在卡片上确认。",
     "dictationNotice": "听写内容会加入草稿，请核对后再发送。",
     "states": {
       "idle": "语音已关闭",
@@ -452,7 +451,6 @@
       "assisted": "协助工作区中不提供语音功能。",
       "generic": "语音会话失败。请重试。"
     },
-    "dismissShort": "关闭",
     "panelTitle": "Verdaxis 的 Vela 语音助手",
     "offNotice": "需要时可开始通话或听写。",
     "blockedNotice": "当前工作区暂时无法使用语音。",

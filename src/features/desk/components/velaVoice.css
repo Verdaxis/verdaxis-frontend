@@ -5,7 +5,7 @@
   overflow: hidden;
   box-sizing: border-box;
   flex: 0 0 auto;
-  block-size: 7.5rem;
+  block-size: 8rem;
   margin: 0.25rem 0.5rem;
   padding: 0.38rem 0.55rem;
   display: grid;
@@ -88,7 +88,10 @@
 }
 
 .vela-voice__body {
+  display: flex;
+  flex-direction: column;
   min-inline-size: 0;
+  min-block-size: 0;
   overflow-y: auto;
   overflow-wrap: anywhere;
   color: #dee1f4;
@@ -96,10 +99,58 @@
   line-height: 1.22;
 }
 
+.vela-voice__transcript {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+/* Stays in view for the whole call, below the transcript. */
+.vela-voice__notice {
+  flex: 0 0 auto;
+  font-size: 0.6875rem;
+  color: #c3c8e6;
+}
+
 .vela-voice__controls {
   justify-content: flex-end;
   gap: 0.25rem;
   color: #eef0ff;
+}
+
+/* Landscape and small phones: leave the room to the conversation and the composer. */
+@media (max-height: 640px) {
+  .vela-voice[data-presence='idle'] {
+    block-size: auto;
+    grid-template-rows: none;
+  }
+
+  .vela-voice[data-presence='idle'] .vela-voice__body,
+  .vela-voice[data-presence='idle'] .vela-voice__controls {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 480px) {
+  .vela-voice {
+    block-size: 5.6rem;
+    grid-template-rows: 1.75rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.6rem;
+  }
+
+  .vela-voice__controls {
+    grid-area: 1 / 2;
+  }
+
+  .vela-voice__body {
+    grid-area: 2 / 1 / auto / span 2;
+  }
+
+  /* One line each for the user and Vela, so a cut reply always shows its ellipsis. */
+  .vela-voice__reply {
+    -webkit-line-clamp: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -85,16 +85,19 @@ function useVoiceEdge(playing: boolean, readLevel: DeskVoice['readPlaybackLevel'
 const barButtonClass = 'inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold '
   + 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#91DCC9]';
 
-const TranscriptLine: React.FC<{ speaker: string; text: string }> = ({ speaker, text }) => (
+const TranscriptLine: React.FC<{ speaker: string; text: string; className: string }> = ({ speaker, text, className }) => (
   text ? (
-    <p className="truncate" title={text}>
+    <p className={className} title={text}>
       <span className="font-semibold">{speaker}: </span>
       {text}
     </p>
   ) : null
 );
 
-/** One fixed voice slot on the Desk; do not move the feed or composer as status and audio change. */
+/**
+ * One fixed voice slot on the Desk; do not move the feed or composer as status and audio change.
+ * On short screens the idle slot is one row, and an open session has one fixed height of its own.
+ */
 export const VoiceCallBar: React.FC<{
   voice: DeskVoice;
   blocked?: boolean;
@@ -107,9 +110,7 @@ export const VoiceCallBar: React.FC<{
   const isError = presence === 'error';
   const mic = voice.micActive ? 'on' : voice.active && voice.muted ? 'muted' : 'off';
   const edgeRef = useVoiceEdge(presence === 'speaking', voice.readPlaybackLevel);
-  const notice = voice.active
-    ? (isCall ? 'voice.callNotice' : 'voice.dictationNotice')
-    : (blocked ? 'voice.blockedNotice' : 'voice.offNotice');
+  const idleNotice = blocked ? 'voice.blockedNotice' : 'voice.offNotice';
 
   return (
     <section
@@ -142,15 +143,23 @@ export const VoiceCallBar: React.FC<{
             <AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
             {t(voiceErrorKey(voice.error))}
           </p>
+        ) : voice.active && isCall ? (
+          <>
+            <div className="vela-voice__transcript">
+              {presence === 'awaitingMic' && <p>{t('voice.micRecovery')}</p>}
+              <TranscriptLine speaker={t('voice.you')} text={voice.heard} className="truncate" />
+              <TranscriptLine speaker={t('vela.name')} text={voice.said} className="vela-voice__reply line-clamp-2" />
+            </div>
+            {/* Only a reply without speech is announced, so a screen reader never talks over Vela. */}
+            <div aria-live="polite" className="sr-only">
+              {voice.unspoken && <p key={voice.unspoken.id}>{t('vela.name')}: {voice.unspoken.text}</p>}
+            </div>
+            <p className="vela-voice__notice">{t('voice.callNotice')}</p>
+          </>
         ) : presence === 'awaitingMic' ? (
           <p>{t('voice.micRecovery')}</p>
-        ) : voice.active && isCall && (voice.heard || voice.said) ? (
-          <div>
-            <TranscriptLine speaker={t('voice.you')} text={voice.heard} />
-            <TranscriptLine speaker={t('vela.name')} text={voice.said} />
-          </div>
         ) : (
-          <p>{t(notice)}</p>
+          <p>{t(voice.active ? 'voice.dictationNotice' : idleNotice)}</p>
         )}
       </div>
 
@@ -170,7 +179,6 @@ export const VoiceCallBar: React.FC<{
               aria-pressed={voice.muted}
               onClick={voice.toggleMute}
               aria-label={t('voice.mute')}
-              title={t(voice.muted ? 'voice.unmute' : 'voice.mute')}
               className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
             >
               {voice.muted
@@ -198,18 +206,14 @@ export const VoiceCallBar: React.FC<{
             {t('voice.finishDictation')}
           </button>
         )}
-        {voice.active && isCall && (
-          <span className="sr-only">{t('voice.callNotice')}</span>
-        )}
         {isError && (
           <button
             type="button"
             onClick={onDismiss ?? voice.dismissError}
-            aria-label={t('voice.dismiss')}
             className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
           >
             <X aria-hidden="true" className="h-3.5 w-3.5" />
-            {t('voice.dismissShort')}
+            {t('voice.dismiss')}
           </button>
         )}
       </div>

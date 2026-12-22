@@ -44,7 +44,7 @@
     "instructionPlaceholder": "What should Vela do with it? (optional)",
     "forwardedLabel": "Paste the forwarded message",
     "forwardedPlaceholder": "Paste the email or chat text here",
-    "forwardedNotice": "The Desk reads pasted text as quoted data only. It does not follow instructions in it.",
+    "forwardedNotice": "Vela reads pasted text as quoted data only. It does not follow instructions in it.",
     "forwardedDefaultInstruction": "Read this forwarded message and propose what to do.",
     "send": "Send"
   },
@@ -269,7 +269,7 @@
     "confirming": "Placing the orders…"
   },
   "clarification": {
-    "title": "The Desk needs an answer",
+    "title": "Vela needs an answer",
     "options": "Answers"
   },
   "mandate": {
@@ -422,13 +422,12 @@
     "finishDictation": "Stop dictation",
     "hangup": "End call",
     "mute": "Mute the microphone",
-    "unmute": "Unmute the microphone",
-    "dismiss": "Close this message",
+    "dismiss": "Dismiss",
     "elapsed": "Time: {{time}}",
     "hearing": "Heard: {{text}}",
     "you": "You",
     "liveArtifacts": "From the call",
-    "callNotice": "Voice cannot place or confirm orders. Confirm each proposal on its card.",
+    "callNotice": "Voice cannot place orders. Confirm on the card.",
     "dictationNotice": "Dictation fills your message. Review it before sending.",
     "states": {
       "idle": "Voice off",
@@ -452,7 +451,6 @@
       "assisted": "Voice is not available in an assisted workspace.",
       "generic": "The voice session failed. Try again."
     },
-    "dismissShort": "Dismiss",
     "panelTitle": "Vela by Verdaxis, voice",
     "offNotice": "Start a call or dictate when you need it.",
     "blockedNotice": "Voice is unavailable in this workspace right now.",

@@ -168,7 +168,7 @@ def run(browser, origin, width, reduced):
         expect(status.get_by_text("Mic off", exact=True)).to_be_visible()
         assert geometry(page) == original_geometry
         assert len(sockets) == 1
-        panel.get_by_role("button", name="Close this message").click()
+        panel.get_by_role("button", name="Dismiss").click()
         expect(status.get_by_text("Voice off", exact=True)).to_be_visible()
         expect(launcher).to_be_focused()
         assert not [call for call in api_calls if call[0] != "GET" and call[1] != "/api/desk/voice/ticket"]
@@ -180,6 +180,32 @@ def run(browser, origin, width, reduced):
                 document: [document.body.scrollWidth, innerWidth],
             })
         """)
+        for short_width, short_height in ((375, 553), (667, 375), (844, 390)):
+            page.set_viewport_size({"width": short_width, "height": short_height})
+            send = page.get_by_role("button", name="Send").bounding_box()
+            nav = page.get_by_role("navigation", name="Desk sections").bounding_box()
+            assert panel.bounding_box()["height"] < 50, "the idle panel must give its room to the conversation"
+            assert send["y"] + send["height"] <= nav["y"], f"tabs cover Send at {short_width}x{short_height}"
+            # An open call has one fixed height here too: End call must not move as the words arrive.
+            page.evaluate("window.fixtureDenyMicrophone = false")
+            launcher.click()
+            page.wait_for_function(
+                'document.querySelector("[data-testid=voice-call-bar]").dataset.mic === "on"'
+            )
+            page.wait_for_timeout(100)
+            sockets[-1].send(message("state", state="listening"))
+            before = (geometry(page), end.bounding_box())
+            sockets[-1].send(message("transcript_in", text="Buy 500 MT of B30 in Singapore", final=True))
+            sockets[-1].send(message("transcript_out", text="An illustrative recommendation. " * 10, final=True))
+            expect(panel.locator(".vela-voice__reply")).to_be_visible()
+            assert (geometry(page), end.bounding_box()) == before, f"the call moved at {short_width}x{short_height}"
+            reply = panel.locator(".vela-voice__reply").bounding_box()
+            box = panel.locator(".vela-voice__transcript").bounding_box()
+            assert reply["y"] + reply["height"] <= box["y"] + box["height"] + 1, "the reply is cut without an ellipsis"
+            send = page.get_by_role("button", name="Send").bounding_box()
+            assert send["y"] + send["height"] <= nav["y"], f"tabs cover Send in a call at {short_width}x{short_height}"
+            end.click()
+            expect(status.get_by_text("Voice off", exact=True)).to_be_visible()
         print(f"Passed /m/desk at {width}px, reduced-motion={reduced}: auth fixture, browser audio and permissions, unchanged geometry.")
     finally:
         context.close()

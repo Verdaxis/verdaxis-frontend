@@ -112,7 +112,8 @@ export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities }) =
     const launcher = mode === 'dictate' ? dictateButton.current : callButton.current;
     const wasFocused = launcher !== null && document.activeElement === launcher;
     void voice.start(mode);
-    if (!wasFocused) return;
+    // The dictation button stays enabled as the Stop toggle, so it keeps its focus. The call button is disabled.
+    if (!wasFocused || mode === 'dictate') return;
     if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
     focusFrame.current = window.requestAnimationFrame(() => {
       focusFrame.current = undefined;

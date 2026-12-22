@@ -293,6 +293,8 @@ export interface DeskCapabilities {
   has_push: boolean;
   /** The VAPID public key (base64url) for Web Push; absent when push is not configured. */
   vapid_public_key?: string | null;
+  /** True once the server acts on the buying preferences. Absent on a server without them, which counts as off. */
+  procurement_enabled?: boolean;
 }
 
 /** Defaults the assistant applies when a request omits them. */
