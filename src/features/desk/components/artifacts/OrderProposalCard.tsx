@@ -3,6 +3,7 @@ import { Info, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DiscardProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
+import { deskLiveStore } from '../../liveUpdates';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
 import { useLiveProposal, useWatchedProposal } from '../../hooks/useDeskLive';
 import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
@@ -54,8 +55,15 @@ const RestingOrderNote: React.FC = () => {
   );
 };
 
-/** A single draft order. Nothing is placed until the user confirms it in the dialog. */
-export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = ({ artifact }) => {
+/**
+ * A single draft order. Nothing is placed until the user confirms it in the
+ * dialog. With `foldWhenSettled`, a settled order becomes one line that opens
+ * again, so the conversation keeps a short record of it.
+ */
+export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; foldWhenSettled?: boolean }> = ({
+  artifact,
+  foldWhenSettled = false,
+}) => {
   const { t, i18n } = useTranslation('desk');
   const { confirmProposal, discardProposal } = useDeskActions();
   const [localState, setState] = useState<ProposalState>({
@@ -102,6 +110,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
     try {
       const result = await action();
       setState({ status: result.proposal.status, orderId: result.proposal.order_id ?? null });
+      // The card can move between the call panel and the conversation, which mounts it again.
+      deskLiveStore.applyProposal(result.proposal);
       setDialogOpen(false);
     } catch (error) {
       setErrorKey(actionErrorKey(error));
@@ -112,18 +122,15 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
 
   const title = artifact.side === 'BID' ? t('proposal.titleBid') : t('proposal.titleAsk');
 
-  return (
-    <ArtifactFrame
-      testId="artifact-order-proposal"
-      title={title}
-      subtitle={t('proposal.subtitle', { product, point: artifact.delivery_point })}
-      badge={(
-        <div className="flex items-center gap-1">
-          <SideBadge side={artifact.side} />
-          <StatusBadge status={state.status} />
-        </div>
-      )}
-    >
+  const badge = (
+    <div className="flex items-center gap-1">
+      <SideBadge side={artifact.side} />
+      <StatusBadge status={state.status} />
+    </div>
+  );
+
+  const body = (
+    <>
       <TermList terms={terms} />
       {artifact.compliance_profile_label && (
         <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-900
@@ -148,7 +155,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t('proposal.notExecutable')}</p>
       )}
       {isPending && (
-        <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <div data-desk-busy={busy || undefined} className="mt-3 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             className={secondaryButtonClass}
@@ -189,6 +196,41 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact }> = 
           <ErrorText message={errorKey ? t(errorKey) : null} />
         </ConfirmDialog>
       )}
+    </>
+  );
+
+  if (foldWhenSettled && !isPending) {
+    const summary = [
+      product,
+      artifact.delivery_point,
+      t('terms.quantityMt', { quantity: formatDecimal(artifact.quantity_mt) }),
+      limitPrice,
+    ].join(' · ');
+    return (
+      <details
+        data-testid="artifact-order-proposal"
+        className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-sm
+          dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      >
+        <summary className="cursor-pointer text-xs">
+          <span className="inline-flex max-w-[90%] flex-wrap items-center gap-1 align-middle">
+            {badge}
+            <span className="font-medium">{summary}</span>
+          </span>
+        </summary>
+        <div className="mt-2">{body}</div>
+      </details>
+    );
+  }
+
+  return (
+    <ArtifactFrame
+      testId="artifact-order-proposal"
+      title={title}
+      subtitle={t('proposal.subtitle', { product, point: artifact.delivery_point })}
+      badge={badge}
+    >
+      {body}
     </ArtifactFrame>
   );
 };

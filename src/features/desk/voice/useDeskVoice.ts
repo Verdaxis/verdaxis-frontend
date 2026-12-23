@@ -3,6 +3,7 @@ import { DeskApiError } from '../api/deskApi';
 import type { DeskArtifact, DeskCapabilities } from '../api/deskTypes';
 import { AudioCaptureBlockedError } from './pcmAudio';
 import { VoiceConnection, type VoiceCloseReason } from './voiceConnection';
+import type { ScreenView } from './screenView';
 import type { ServerVoiceFrame, VoiceMode } from './voiceProtocol';
 
 export type VoiceState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -72,17 +73,27 @@ interface UseDeskVoiceOptions {
   onDictation: (text: string) => void;
   /** Called when a session ends, so that the thread can load what the server saved. */
   onEnded: (mode: VoiceMode) => void;
+  /** Receives each app view that a call shows. */
+  onShowView?: (view: ScreenView, requested: boolean) => void;
+  /**
+   * Called when the server has finished a call turn, which it saves before it
+   * answers. `clearCaptions` removes the words of that turn, for when the
+   * thread shows them; words that came later stay.
+   */
+  onTurnSaved?: (clearCaptions: () => void) => void;
 }
 
 /**
  * A voice call or dictation over the Desk voice socket. The server runs the
  * model and its tools; voice cannot confirm a proposal or place an order.
  */
-export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseDeskVoiceOptions) {
+export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded, onShowView, onTurnSaved }: UseDeskVoiceOptions) {
   const [state, setState] = useState<VoiceState>('idle');
   const [mode, setMode] = useState<VoiceMode | null>(null);
   const [heard, setHeard] = useState('');
   const [said, setSaid] = useState('');
+  /** The words that `heard` and `said` show, for the frame handler. */
+  const captions = useRef({ heard: '', said: '' });
   /** The newest reply that came without speech. A new `id` marks a new reply, also when its text repeats. */
   const [unspoken, setUnspoken] = useState<{ id: number; text: string } | null>(null);
   /** True from the server's `speaking` state, which comes before the text of a spoken reply. */
@@ -98,10 +109,10 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
   const connection = useRef<VoiceConnection | null>(null);
   /** The dictation that the user has stopped. It stays `thinking` until it ends. */
   const finishing = useRef<VoiceConnection | null>(null);
-  const latest = useRef({ resolveUrl, onDictation, onEnded });
+  const latest = useRef({ resolveUrl, onDictation, onEnded, onShowView, onTurnSaved });
 
   useEffect(() => {
-    latest.current = { resolveUrl, onDictation, onEnded };
+    latest.current = { resolveUrl, onDictation, onEnded, onShowView, onTurnSaved };
   });
 
   /** Ends the session of `current`, unless a newer session has replaced it. */
@@ -129,22 +140,36 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
         if (frame.state === 'ended') end(current, 'idle');
         // The server can report `listening` late, after the user stopped and the microphone closed.
         else if (finishing.current !== current) setState(frame.state);
+        if (frame.state === 'listening' && current.mode === 'call') {
+          const turn = captions.current;
+          if (!turn.heard && !turn.said) return;
+          captions.current = { heard: '', said: '' };
+          latest.current.onTurnSaved?.(() => {
+            setHeard((value) => (value === turn.heard ? '' : value));
+            setSaid((value) => (value === turn.said ? '' : value));
+          });
+        }
         return;
       case 'transcript_in':
         if (current.mode === 'dictate' && frame.final) {
           if (frame.text.trim()) latest.current.onDictation(frame.text.trim());
           setHeard('');
         } else {
+          captions.current = { ...captions.current, heard: frame.text };
           setHeard(frame.text);
         }
         return;
       case 'transcript_out':
+        captions.current = { ...captions.current, said: frame.text };
         setSaid(frame.text);
         if (replyIsSpoken.current) setUnspoken(null);
         else setUnspoken({ id: nextUnspokenId.current++, text: frame.text });
         return;
       case 'artifact':
         setLiveArtifacts((items) => upsertArtifact(items, frame.artifact));
+        return;
+      case 'show_view':
+        latest.current.onShowView?.(frame.view, frame.requested);
         return;
       case 'error':
         end(current, 'error', frame.code);
@@ -179,6 +204,7 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     }
     connection.current = current;
     replyIsSpoken.current = false;
+    captions.current = { heard: '', said: '' };
     setMode(nextMode);
     setState('connecting');
     setError(null);
@@ -186,7 +212,8 @@ export function useDeskVoice({ allowed, resolveUrl, onDictation, onEnded }: UseD
     setSaid('');
     setUnspoken(null);
     setMuted(false);
-    setLiveArtifacts([]);
+    // A dictation sends no cards, so an order of the last call keeps waiting beside it.
+    if (nextMode === 'call') setLiveArtifacts([]);
     setElapsedSeconds(0);
     setStartedAt(Date.now());
     try {

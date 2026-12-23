@@ -32,7 +32,8 @@
     "proactive": "Found for you",
     "forwardedAttachment": "Forwarded message",
     "viaCall": "From a call",
-    "viaDictation": "Dictated"
+    "viaDictation": "Dictated",
+    "latest": "Latest messages"
   },
   "composer": {
     "modeLabel": "Message type",
@@ -427,7 +428,7 @@
     "hearing": "Heard: {{text}}",
     "you": "You",
     "liveArtifacts": "From the call",
-    "callNotice": "Voice cannot place orders. Confirm on the card.",
+    "callNotice": "Voice cannot place orders.",
     "dictationNotice": "Dictation fills your message. Review it before sending.",
     "states": {
       "idle": "Voice off",
@@ -452,14 +453,27 @@
       "generic": "The voice session failed. Try again."
     },
     "panelTitle": "Vela by Verdaxis, voice",
-    "offNotice": "Start a call or dictate when you need it.",
     "blockedNotice": "Voice is unavailable in this workspace right now.",
     "mic": {
       "on": "Mic on",
       "muted": "Mic muted",
       "off": "Mic off"
     },
-    "micRecovery": "Check your microphone. Restart voice if it does not reconnect."
+    "micRecovery": "Check your microphone. Restart voice if it does not reconnect.",
+    "screen": {
+      "follow": "Let Vela move the screen",
+      "followOn": "Vela moves the screen as you talk",
+      "followOff": "Vela does not move the screen",
+      "open": "Open {{view}}",
+      "opened": "Opened {{view}}"
+    },
+    "cards": {
+      "cardsWaiting": "Waiting for your confirmation",
+      "cardReady": "An order card is ready to review.",
+      "cardBelow": "Waiting for you below",
+      "cardToChat": "Show in chat",
+      "cardToCall": "Keep below the chat"
+    }
   },
   "mandates": {
     "buyerIntro": "A buyer mandate lets the Desk buy within your limits without asking each time.",

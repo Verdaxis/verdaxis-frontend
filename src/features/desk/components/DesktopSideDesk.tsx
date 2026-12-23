@@ -5,10 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { deskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
 import { feedStreamAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
+import { useVelaScreen, type WorkspaceNavigation } from '../hooks/useVelaScreen';
 import { DeskPausedBanner } from './DeskPausedBanner';
 import { DESK_TABS, DeskTabContent, type DeskTab } from './DeskTabContent';
 
-interface DesktopSideDeskProps {
+/** The drawer width. A wide window leaves this room free; in a narrower one the drawer covers the right side. */
+const DRAWER_WIDTH = '460px';
+
+interface DesktopSideDeskProps extends WorkspaceNavigation {
   capabilities: DeskCapabilities;
   onCapabilitiesChanged: () => void;
   onClose: () => void;
@@ -18,16 +22,32 @@ interface DesktopSideDeskProps {
  * The Desk as a drawer beside the desktop workspace, with the same three tabs as
  * the mobile Desk. It renders into the document body, above the workspace header.
  */
-export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({ capabilities, onCapabilitiesChanged, onClose }) => {
+export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
+  capabilities,
+  onCapabilitiesChanged,
+  onClose,
+  onNavigate,
+  onOpenMarket,
+}) => {
   const { t } = useTranslation('desk');
   const [tab, setTab] = useState<DeskTab>('desk');
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const screen = useVelaScreen({ onNavigate, onOpenMarket });
   // The live feed runs only while the drawer is open, so the closed workspace holds no stream.
   useDeskFeedStream({ api: deskApi, enabled: feedStreamAllowed(capabilities) });
 
   useEffect(() => {
     closeRef.current?.focus();
+  }, []);
+
+  // `Layout` reads this room as its right padding in wide windows.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--vela-dock', DRAWER_WIDTH);
+    return () => {
+      root.style.removeProperty('--vela-dock');
+    };
   }, []);
 
   useEffect(() => {
@@ -86,6 +106,7 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({ capabilities, 
           api={deskApi}
           capabilities={capabilities}
           onCapabilitiesChanged={onCapabilitiesChanged}
+          screen={screen}
         />
       </div>
     </aside>,

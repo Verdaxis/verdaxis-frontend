@@ -33,23 +33,29 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
 });
 
 describe('VoiceCallBar', () => {
-  it('renders a stable neutral voice slot even before a session opens', () => {
+  it('takes no room before a session opens, and still tells a screen reader that voice is off', () => {
     render(<VoiceCallBar voice={voice({ state: 'idle', active: false, micActive: false })} />);
     expect(screen.getByRole('status').textContent).toBe('Voice offMic off');
     expect(screen.getByTestId('voice-call-bar').dataset.presence).toBe('idle');
+    expect(screen.getByTestId('voice-call-bar').dataset.rest).toBe('empty');
     expect(screen.queryByRole('button', { name: 'End call' })).toBeNull();
   });
 
-  it('shows the call state, time, transcripts and controls', () => {
+  it('says why voice is unavailable instead of hiding', () => {
+    render(<VoiceCallBar blocked voice={voice({ state: 'idle', active: false, micActive: false })} />);
+    expect(screen.getByTestId('voice-call-bar').dataset.rest).toBeUndefined();
+    expect(screen.getByText('Voice is unavailable in this workspace right now.')).toBeTruthy();
+  });
+
+  it('shows the call state, time and controls, and leaves the words to the conversation', () => {
     const current = voice({ elapsedSeconds: 125, heard: 'Spread SG RTM', said: 'The spread is 12 dollars' });
     render(<VoiceCallBar voice={current} />);
 
     expect(screen.getByRole('status').textContent).toBe('ListeningMic on');
     expect(screen.getByText('2:05')).toBeTruthy();
-    expect(screen.getByText('Spread SG RTM')).toBeTruthy();
-    expect(screen.getByText('The spread is 12 dollars')).toBeTruthy();
-    // One visible notice, also after speech, not only a screen reader copy.
-    expect(screen.getByText('Voice cannot place orders. Confirm on the card.').className).not.toContain('sr-only');
+    expect(screen.queryByText('Spread SG RTM')).toBeNull();
+    expect(screen.queryByText('The spread is 12 dollars')).toBeNull();
+    expect(screen.getByText('Voice cannot place orders.').className).not.toContain('sr-only');
 
     fireEvent.click(screen.getByRole('button', { name: 'Mute the microphone' }));
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));

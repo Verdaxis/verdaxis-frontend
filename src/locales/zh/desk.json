@@ -32,7 +32,8 @@
     "proactive": "为您发现",
     "forwardedAttachment": "转发的消息",
     "viaCall": "来自通话",
-    "viaDictation": "语音输入"
+    "viaDictation": "语音输入",
+    "latest": "最新消息"
   },
   "composer": {
     "modeLabel": "消息类型",
@@ -427,7 +428,7 @@
     "hearing": "听到：{{text}}",
     "you": "您",
     "liveArtifacts": "来自通话",
-    "callNotice": "语音无法下单，请在卡片上确认。",
+    "callNotice": "语音无法下单。",
     "dictationNotice": "听写内容会加入草稿，请核对后再发送。",
     "states": {
       "idle": "语音已关闭",
@@ -452,14 +453,27 @@
       "generic": "语音会话失败。请重试。"
     },
     "panelTitle": "Verdaxis 的 Vela 语音助手",
-    "offNotice": "需要时可开始通话或听写。",
     "blockedNotice": "当前工作区暂时无法使用语音。",
     "mic": {
       "on": "麦克风已开启",
       "muted": "麦克风已静音",
       "off": "麦克风已关闭"
     },
-    "micRecovery": "请检查麦克风。如果未能重新连接，请重新启动语音。"
+    "micRecovery": "请检查麦克风。如果未能重新连接，请重新启动语音。",
+    "screen": {
+      "follow": "允许 Vela 切换屏幕",
+      "followOn": "通话时 Vela 会切换屏幕",
+      "followOff": "Vela 不会切换屏幕",
+      "open": "打开{{view}}",
+      "opened": "已打开{{view}}"
+    },
+    "cards": {
+      "cardsWaiting": "等待您确认",
+      "cardReady": "订单卡片已准备好，请查看。",
+      "cardBelow": "在下方等待您确认",
+      "cardToChat": "在对话中显示",
+      "cardToCall": "固定在对话下方"
+    }
   },
   "mandates": {
     "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",

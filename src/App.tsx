@@ -407,6 +407,11 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
     navigate(sliceToPath(slice));
   };
 
+  const handleOpenOrderbook = (slice: MarketSlice) => {
+    recordDashboardNavigationStart(currentPage, 'MARKETPLACE', effectiveViewMode);
+    navigate(`${sliceToPath(slice)}?view=orderbook`);
+  };
+
   const openMarketplaceAtPort = (port: Port) => {
     recordDashboardNavigationStart(currentPage, 'MARKETPLACE', effectiveViewMode);
     navigate('/app/marketplace', { state: { initialPort: port } satisfies MarketplaceLocationState });
@@ -486,7 +491,7 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
         </Suspense>
       )}
       {/* The Desk acts only for the signed-in user, never in an assisted workspace. */}
-      {!context && <Suspense fallback={null}><DeskLauncher key={dashboardScopeKey} /></Suspense>}
+      {!context && <Suspense fallback={null}><DeskLauncher key={dashboardScopeKey} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} /></Suspense>}
     </Shell>
   );
 };

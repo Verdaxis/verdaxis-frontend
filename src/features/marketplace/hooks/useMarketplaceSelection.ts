@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import type { AvailabilityWindow, DeliveryPoint, MarketProduct, Port, Product, ViewMode } from '../../../types';
 import { PORTS } from '../../../data';
@@ -35,6 +35,7 @@ interface MarketplaceSelectionOptions {
 export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, userRole, ready, locale, t, deliveryPoints, deliveryPointsStatus, catalogProducts }: MarketplaceSelectionOptions) {
     const location = useLocation();
     const navigate = useNavigate();
+    const navigationType = useNavigationType();
     const isExactSliceRoute = Boolean(initialSlice && location.pathname.startsWith('/app/m/'));
     const requestedProduct = isExactSliceRoute ? null : new URLSearchParams(location.search).get('product');
     useEffect(() => {
@@ -121,8 +122,26 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
     // ─── Slice URL sync (/app/m/:product/:port/:window) ──────────
     // URL → state: re-apply whenever the slice params change. Slice→slice
     // navigation must re-sync; the useState initializers only cover mount.
+    // A step back from a slice to the marketplace restores its filters.
+    const onSlice = useRef(Boolean(initialSlice));
+    const filtersBeforeSlice = useRef<{ product: typeof selectedMarketProduct; port: string; deliveryPointId: string; window: typeof availability } | null>(null);
     useEffect(() => {
-        if (!initialSlice) return;
+        const wasOnSlice = onSlice.current;
+        onSlice.current = Boolean(initialSlice);
+        if (!initialSlice) {
+            const before = filtersBeforeSlice.current;
+            filtersBeforeSlice.current = null;
+            if (!before || navigationType !== 'POP') return;
+            setMarketProduct(before.product);
+            setPortInput(before.port);
+            setStoredDeliveryPointId(before.deliveryPointId);
+            setAvailability(before.window);
+            setCurrentSkip(0);
+            return;
+        }
+        if (!wasOnSlice) {
+            filtersBeforeSlice.current = { product: selectedMarketProduct, port: portInput, deliveryPointId: storedDeliveryPointId, window: availability };
+        }
         setMarketProduct(initialSlice.product);
         setPortInput(initialSlice.port);
         setStoredDeliveryPointId('');

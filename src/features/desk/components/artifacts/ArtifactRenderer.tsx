@@ -26,7 +26,7 @@ export const ArtifactRenderer: React.FC<{ artifact: DeskArtifact }> = ({ artifac
     case 'trade_digest':
       return <TradeDigestCard artifact={artifact} />;
     case 'order_proposal':
-      return <OrderProposalCard artifact={artifact} />;
+      return <OrderProposalCard artifact={artifact} foldWhenSettled />;
     case 'ladder_proposal':
       return <LadderProposalCard artifact={artifact} />;
     case 'clarification':

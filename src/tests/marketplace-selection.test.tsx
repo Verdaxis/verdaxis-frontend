@@ -76,6 +76,19 @@ describe('Marketplace selection contract', () => {
         fireEvent.click(screen.getByText('Forward route'));
         await waitFor(() => expect(root().getAttribute('data-tour-market-product')).toBe('B100'));
     });
+    it('restores the marketplace filters on the way back from a slice', async () => {
+        localStorage.setItem(keys.product, 'B30'); localStorage.setItem(keys.port, 'Singapore');
+        renderWithProviders(<Workspace />, { route: '/app/marketplace' });
+        await settled();
+        fireEvent.click(screen.getByText('Next slice'));
+        await waitFor(() => expect(root().getAttribute('data-tour-market-product')).toBe('B100'));
+        fireEvent.click(screen.getByText('Previous route'));
+        await waitFor(() => expect(root().getAttribute('data-tour-market-product')).toBe('B30'));
+        expect(root().getAttribute('data-tour-port')).toBe('Singapore');
+        expect(localStorage.getItem(keys.product)).toBe('B30');
+        expect(localStorage.getItem(keys.availabilityWindow)).toBeNull();
+        expect(screen.getByTestId('location').textContent).toBe('/app/marketplace');
+    });
     it('does not rewrite the generic route and migrates legacy storage', async () => {
         localStorage.setItem(keys.legacyFuel, 'B30');
         localStorage.setItem(keys.port, 'Singapore');

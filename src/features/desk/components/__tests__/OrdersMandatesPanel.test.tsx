@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskMandate, DeskProposal, ProposalStatus } from '../../api/deskTypes';
@@ -13,6 +13,8 @@ beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
 });
+
+afterEach(() => deskLiveStore.clear());
 
 const mandate: DeskMandate = {
   id: 'mandate-1',
