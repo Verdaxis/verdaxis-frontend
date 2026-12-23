@@ -1,0 +1,158 @@
+/*
+ * Shared motion of the app. Rules: docs/design-system.md, "Premium Motion".
+ * Every effect runs once in answer to the user or a result, moves only
+ * transform, opacity, filter or clip-path, and is still with reduced motion.
+ */
+
+/* Pulse to confirm: one ring from the element that succeeded. */
+.motion-pulse {
+  animation: motion-pulse 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes motion-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.5); transform: scale(1); }
+  35% { transform: scale(1.02); }
+  100% { box-shadow: 0 0 0 14px rgb(16 185 129 / 0); transform: scale(1); }
+}
+
+/* Crossfade with blur: two icons in one place. */
+.motion-swap {
+  display: inline-grid;
+  place-items: center;
+}
+
+.motion-swap > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  transition: opacity 180ms ease-out, transform 180ms ease-out, filter 180ms ease-out;
+}
+
+.motion-swap > span[data-shown='false'] {
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.6);
+}
+
+/* Checkmark draw. */
+.motion-check circle,
+.motion-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.motion-check circle { animation: motion-draw 320ms ease-out backwards; }
+.motion-check path { animation: motion-draw 220ms 240ms ease-out backwards; }
+
+@keyframes motion-draw {
+  from { stroke-dashoffset: 1; }
+}
+
+/* Reveal with a mask: a heading or result rises from behind its own edge. */
+.motion-reveal {
+  animation: motion-reveal 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes motion-reveal {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(0.6em); }
+  to { clip-path: inset(0 0 -20% 0); transform: none; }
+}
+
+/* Stage the focus: the page dims first, then the dialog arrives. */
+.motion-backdrop { animation: motion-fade 160ms ease-out backwards; }
+.motion-dialog { animation: motion-dialog 220ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+
+@keyframes motion-fade {
+  from { opacity: 0; }
+}
+
+@keyframes motion-dialog {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+}
+
+/* Number odometer. The digits are generated content, so the page text holds the number once. */
+.motion-odometer {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+.motion-odometer__digit {
+  display: inline-block;
+  block-size: 1em;
+  line-height: 1;
+  overflow: hidden;
+}
+
+.motion-odometer__reel {
+  display: block;
+  transform: translateY(calc(var(--digit) * -1em));
+  transition: transform 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: motion-reel 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.motion-odometer__reel::before {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+  white-space: pre;
+}
+
+.motion-odometer__mark {
+  line-height: 1;
+}
+
+.motion-odometer__mark::before {
+  content: attr(data-mark);
+}
+
+@keyframes motion-reel {
+  from { transform: none; }
+}
+
+/* Text decode. The real text keeps its place and stays readable to assistive technology. */
+.motion-decode[data-scramble] {
+  position: relative;
+  -webkit-text-fill-color: transparent;
+}
+
+.motion-decode[data-scramble]::after {
+  content: attr(data-scramble) / '';
+  position: absolute;
+  inset: 0;
+  -webkit-text-fill-color: currentcolor;
+}
+
+/* Dark mode wipe. The class is on <html> only while the wipe runs. */
+.motion-theme-wipe *,
+.motion-theme-wipe *::before,
+.motion-theme-wipe *::after {
+  transition: none !important;
+}
+
+.motion-theme-wipe::view-transition-old(root),
+.motion-theme-wipe::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* A press answers at once, before the server does. */
+.motion-press { transition: transform 120ms ease-out; }
+.motion-press:active:not(:disabled) { transform: scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-pulse,
+  .motion-check circle,
+  .motion-check path,
+  .motion-reveal,
+  .motion-backdrop,
+  .motion-dialog,
+  .motion-odometer__reel {
+    animation: none;
+  }
+
+  .motion-swap > span,
+  .motion-odometer__reel,
+  .motion-press {
+    transition: none;
+  }
+
+  .motion-press:active:not(:disabled) { transform: none; }
+}
