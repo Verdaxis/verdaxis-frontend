@@ -34,7 +34,7 @@ describe('DeskLauncher', () => {
 
   it('renders nothing when the Desk is not enabled for the user', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities({ enabled: false }));
-    const { container } = render(<DeskLauncher />);
+    const { container } = render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
 
     await waitFor(() => expect(deskApiMock.capabilities).toHaveBeenCalled());
     expect(container.innerHTML).toBe('');
@@ -42,7 +42,7 @@ describe('DeskLauncher', () => {
 
   it('renders nothing when the capability check fails', async () => {
     deskApiMock.capabilities.mockRejectedValue(new Error('not found'));
-    const { container } = render(<DeskLauncher />);
+    const { container } = render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
 
     await waitFor(() => expect(deskApiMock.capabilities).toHaveBeenCalled());
     expect(container.innerHTML).toBe('');
@@ -50,23 +50,26 @@ describe('DeskLauncher', () => {
 
   it('opens the side Desk drawer and closes it with Escape', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities());
-    render(<DeskLauncher />);
+    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
 
     fireEvent.click(await screen.findByTestId('desk-launcher'));
 
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Desk' }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByText('Ask Vela')).toBeTruthy();
+    // The workspace keeps room for the drawer only while it is open.
+    expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('460px');
 
     fireEvent.keyDown(window, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
     expect(screen.getByTestId('desk-launcher')).toBeTruthy();
+    expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('');
   });
 
   it('keeps the drawer open while the capabilities load again', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities());
-    render(<DeskLauncher />);
+    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('desk-launcher'));
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
 
@@ -81,7 +84,7 @@ describe('DeskLauncher', () => {
 
   it('hides the open drawer when a check after a tab switch finds the Desk turned off', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities());
-    render(<DeskLauncher />);
+    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('desk-launcher'));
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
 
@@ -96,7 +99,7 @@ describe('DeskLauncher', () => {
 
   it('shows the launcher when a later check finds the Desk turned on', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities({ enabled: false }));
-    render(<DeskLauncher />);
+    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
     await waitFor(() => expect(deskApiMock.capabilities).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('desk-launcher')).toBeNull();
 

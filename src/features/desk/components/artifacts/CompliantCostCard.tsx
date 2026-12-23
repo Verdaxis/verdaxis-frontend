@@ -130,7 +130,7 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
           )}
         </div>
         {editing ? (
-          <form onSubmit={(event) => { event.preventDefault(); void recalculate(draft); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <form data-desk-busy onSubmit={(event) => { event.preventDefault(); void recalculate(draft); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {fields.map(({ field, label, inputMode }) => (
               <label key={field} className="text-xs text-slate-600 dark:text-slate-300">
                 {label}

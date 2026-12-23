@@ -5,6 +5,7 @@
 
 import { isValidDeskArtifact } from '../api/artifactValidation';
 import type { DeskArtifact } from '../api/deskTypes';
+import { parseScreenView, type ScreenView } from './screenView';
 
 export type VoiceMode = 'call' | 'dictate';
 
@@ -24,6 +25,8 @@ export type ServerVoiceFrame =
   | { type: 'transcript_in'; text: string; final: boolean }
   | { type: 'transcript_out'; text: string; final: boolean }
   | { type: 'artifact'; artifact: DeskArtifact }
+  /** `requested` is true when the user asked for the view, false when it follows a market lookup. */
+  | { type: 'show_view'; view: ScreenView; requested: boolean }
   | { type: 'barge_in' }
   | { type: 'error'; code: string; message: string };
 
@@ -54,6 +57,10 @@ export function parseServerFrame(raw: string): ServerVoiceFrame | null {
         : null;
     case 'artifact':
       return isValidDeskArtifact(frame.artifact) ? { type: 'artifact', artifact: frame.artifact } : null;
+    case 'show_view': {
+      const view = parseScreenView(frame.view);
+      return view ? { type: 'show_view', view, requested: frame.requested === true } : null;
+    }
     case 'barge_in':
       return { type: 'barge_in' };
     case 'error':
@@ -79,15 +86,18 @@ interface VoiceSocketUrlInput {
    * mode; a browser socket cannot send a header. The socket refuses a stream token.
    */
   ticket: string;
+  /** True when this client can show app views beside the call. An older server ignores it. */
+  screen?: boolean;
 }
 
 /** The socket URL of a voice session: the API base with `ws:` or `wss:` in place of `http:` or `https:`. */
-export function voiceSocketUrl({ apiBase, pageUrl, threadId, mode, ticket }: VoiceSocketUrlInput): string {
+export function voiceSocketUrl({ apiBase, pageUrl, threadId, mode, ticket, screen }: VoiceSocketUrlInput): string {
   const base = apiBase.replace(/\/+$/, '');
   const url = new URL(`${base}/desk/voice/ws`, pageUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('thread_id', threadId);
   url.searchParams.set('mode', mode);
   url.searchParams.set('ticket', ticket);
+  if (screen) url.searchParams.set('screen', '1');
   return url.toString();
 }

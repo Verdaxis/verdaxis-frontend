@@ -41,9 +41,13 @@ def pcm(amplitude, seconds):
 
 
 def geometry(page):
-    panel = page.get_by_test_id("voice-call-bar").bounding_box()
+    # The composer never moves: the voice panel takes its room from the conversation above it.
     composer = page.get_by_role("textbox", name="Message").bounding_box()
-    return tuple(round(x, 2) for x in (panel["y"], panel["height"], composer["y"], composer["height"]))
+    return tuple(round(x, 2) for x in (composer["y"], composer["height"]))
+
+
+def visible_height(panel):
+    return panel.evaluate("(node) => node.dataset.rest === 'empty' ? 0 : node.getBoundingClientRect().height")
 
 
 def run(browser, origin, width, reduced):
@@ -106,10 +110,11 @@ def run(browser, origin, width, reduced):
         status = panel.get_by_role("status")
         edge = panel.locator(".vela-voice__edge")
         launcher = page.get_by_role("button", name="Start a voice call with Vela")
-        expect(status.get_by_text("Voice off", exact=True)).to_be_visible()
+        expect(status).to_have_text("Voice offMic off")
         expect(page.get_by_role("heading", name="Verdaxis Desk")).to_be_visible()
         assert page.evaluate("window.fixtureMicCalls") == 0
         original_geometry = geometry(page)
+        assert visible_height(panel) == 0, "the panel takes room before a call"
         launcher.focus()
         launcher.press("Enter")
         expect(panel).to_be_focused()
@@ -124,6 +129,14 @@ def run(browser, origin, width, reduced):
         socket.send(message("state", state="listening"))
         expect(panel).to_have_attribute("data-presence", "listening")
         expect(status.get_by_text("Mic on", exact=True)).to_be_visible()
+        bounds = panel.bounding_box()
+        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+        assert panel.evaluate("(node) => node.scrollWidth <= node.clientWidth"), panel.evaluate("""
+            (node) => ({
+                panel: [node.scrollWidth, node.clientWidth],
+                document: [document.body.scrollWidth, innerWidth],
+            })
+        """)
         assert geometry(page) == original_geometry
         assert edge.evaluate("(edge) => edge.style.getPropertyValue('--vela-level')") == ""
 
@@ -157,7 +170,7 @@ def run(browser, origin, width, reduced):
         end.focus()
         end.click()
         expect(launcher).to_be_focused()
-        expect(status.get_by_text("Voice off", exact=True)).to_be_visible()
+        expect(status).to_have_text("Voice offMic off")
         assert geometry(page) == original_geometry
         assert page.evaluate("window.fixtureMicCalls") == 1
         assert {"type": "hangup"} in [json.loads(x) for x in client_messages]
@@ -169,24 +182,16 @@ def run(browser, origin, width, reduced):
         assert geometry(page) == original_geometry
         assert len(sockets) == 1
         panel.get_by_role("button", name="Dismiss").click()
-        expect(status.get_by_text("Voice off", exact=True)).to_be_visible()
+        expect(status).to_have_text("Voice offMic off")
         expect(launcher).to_be_focused()
         assert not [call for call in api_calls if call[0] != "GET" and call[1] != "/api/desk/voice/ticket"]
-        bounds = panel.bounding_box()
-        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
-        assert panel.evaluate("(node) => node.scrollWidth <= node.clientWidth"), panel.evaluate("""
-            (node) => ({
-                panel: [node.scrollWidth, node.clientWidth],
-                document: [document.body.scrollWidth, innerWidth],
-            })
-        """)
         for short_width, short_height in ((375, 553), (667, 375), (844, 390)):
             page.set_viewport_size({"width": short_width, "height": short_height})
             send = page.get_by_role("button", name="Send").bounding_box()
             nav = page.get_by_role("navigation", name="Desk sections").bounding_box()
-            assert panel.bounding_box()["height"] < 50, "the idle panel must give its room to the conversation"
+            assert visible_height(panel) == 0, "the idle panel must give its room to the conversation"
             assert send["y"] + send["height"] <= nav["y"], f"tabs cover Send at {short_width}x{short_height}"
-            # An open call has one fixed height here too: End call must not move as the words arrive.
+            # An open call is one row: End call must not move as the words arrive in the conversation.
             page.evaluate("window.fixtureDenyMicrophone = false")
             launcher.click()
             page.wait_for_function(
@@ -195,17 +200,15 @@ def run(browser, origin, width, reduced):
             page.wait_for_timeout(100)
             sockets[-1].send(message("state", state="listening"))
             before = (geometry(page), end.bounding_box())
+            assert visible_height(panel) <= 64, f"the call takes {visible_height(panel)}px at {short_width}x{short_height}"
             sockets[-1].send(message("transcript_in", text="Buy 500 MT of B30 in Singapore", final=True))
             sockets[-1].send(message("transcript_out", text="An illustrative recommendation. " * 10, final=True))
-            expect(panel.locator(".vela-voice__reply")).to_be_visible()
+            expect(page.get_by_test_id("desk-caption-vela")).to_be_visible()
             assert (geometry(page), end.bounding_box()) == before, f"the call moved at {short_width}x{short_height}"
-            reply = panel.locator(".vela-voice__reply").bounding_box()
-            box = panel.locator(".vela-voice__transcript").bounding_box()
-            assert reply["y"] + reply["height"] <= box["y"] + box["height"] + 1, "the reply is cut without an ellipsis"
             send = page.get_by_role("button", name="Send").bounding_box()
             assert send["y"] + send["height"] <= nav["y"], f"tabs cover Send in a call at {short_width}x{short_height}"
             end.click()
-            expect(status.get_by_text("Voice off", exact=True)).to_be_visible()
+            expect(status).to_have_text("Voice offMic off")
         print(f"Passed /m/desk at {width}px, reduced-motion={reduced}: auth fixture, browser audio and permissions, unchanged geometry.")
     finally:
         context.close()

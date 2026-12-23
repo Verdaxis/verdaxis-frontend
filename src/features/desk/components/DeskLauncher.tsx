@@ -4,6 +4,7 @@ import { useNamespace } from '../../../hooks/useNamespace';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import { fetchDeskCapabilities } from '../api/capabilities';
 import { useDeskResource } from '../hooks/useDeskResource';
+import type { WorkspaceNavigation } from '../hooks/useVelaScreen';
 
 // The drawer and every artifact card load only when the user opens the Desk.
 const loadDesktopSideDesk = () => import('./DesktopSideDesk').then((module) => ({ default: module.DesktopSideDesk }));
@@ -18,7 +19,7 @@ const DesktopSideDesk = lazyWithRetry(loadDesktopSideDesk);
  * runs, the last answer stays in force, so an open drawer is not closed by a
  * reload, for example after the user adds a passkey.
  */
-export const DeskLauncher: React.FC = () => {
+export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpenMarket }) => {
   const { t, ready } = useNamespace('desk');
   const capabilities = useDeskResource(fetchDeskCapabilities);
   const { reload } = capabilities;
@@ -42,6 +43,8 @@ export const DeskLauncher: React.FC = () => {
           capabilities={current}
           onCapabilitiesChanged={() => void capabilities.reload()}
           onClose={() => setOpen(false)}
+          onNavigate={onNavigate}
+          onOpenMarket={onOpenMarket}
         />
       </Suspense>
     );

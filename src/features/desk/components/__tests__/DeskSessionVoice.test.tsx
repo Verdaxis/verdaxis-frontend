@@ -8,13 +8,15 @@ import {
 } from '../../../../services/marketSupportContextStore';
 import type { DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
-import { capabilities, offerTable } from '../../__tests__/fixtures';
+import { capabilities, compliantCost, offerTable, orderProposal, proposalRow } from '../../__tests__/fixtures';
+import { deskLiveStore } from '../../liveUpdates';
 import {
   FakeAudioContext, FakeMediaStream, FakeWebSocket, FakeWorkletNode,
   installVoiceFakes, pcmBytes, restoreVoiceFakes, type VoiceFakes,
 } from '../../voice/__tests__/voiceFakes';
 import { MAX_TEXT_LENGTH } from '../DeskComposer';
 import { CALL_END_RECHECK_MS, DeskSession, appendDictation } from '../DeskSession';
+import type { VelaScreen } from '../../hooks/useVelaScreen';
 
 const CALL_BUTTON = 'Start a voice call with Vela';
 
@@ -32,6 +34,8 @@ beforeEach(() => {
 afterEach(() => {
   restoreVoiceFakes();
   clearMarketSupportContextId();
+  deskLiveStore.clear();
+  localStorage.clear();
 });
 
 const callEvent = (): DeskEvent => ({
@@ -698,5 +702,284 @@ describe('Vela presence through the real Desk call controls', () => {
       socket.serverJson({ type: 'state', state: 'listening' });
     });
     expect(region().textContent).toBe('Vela: I did not play it.');
+  });
+});
+
+describe('DeskSession app views', () => {
+  const view = {
+    kind: 'market' as const, market_product: 'BIO_METHANOL', delivery_point: 'Singapore', availability_window: 'SPOT',
+  };
+  const velaScreen = (overrides: Partial<VelaScreen> = {}): VelaScreen => ({
+    follow: true, toggleFollow: vi.fn(), latest: null, show: vi.fn(), openHeld: vi.fn(), reset: vi.fn(), ...overrides,
+  });
+  const session = (screenProp?: VelaScreen) => (
+    <DeskSession api={fakeApi().api} capabilities={capabilities({ voice_enabled: true })} screen={screenProp} />
+  );
+
+  it('offers the screen to a call, passes on its views and clears them at the end', async () => {
+    const vela = velaScreen();
+    render(session(vela));
+    const socket = await startCall();
+    expect(new URL(socket.url).searchParams.get('screen')).toBe('1');
+    // The view of an earlier call that ended with its tab goes away too.
+    expect(vela.reset).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'listening' });
+      socket.serverJson({ type: 'show_view', view, requested: false });
+    });
+    expect(vela.show).toHaveBeenCalledWith(view, false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Let Vela move the screen' }));
+    expect(vela.toggleFollow).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'End call' }));
+    expect(vela.reset).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the open view, or a button for a view that waits', async () => {
+    const waiting = velaScreen({ latest: { view, held: true } });
+    const { rerender } = render(session(waiting));
+    const socket = await startCall();
+    act(() => socket.serverJson({ type: 'state', state: 'listening' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open .*Singapore/ }));
+    expect(waiting.openHeld).toHaveBeenCalled();
+
+    rerender(session(velaScreen({ latest: { view: { kind: 'page', page: 'trades' }, held: false } })));
+    expect(await screen.findByText('Opened Trade History')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
+  });
+
+  it('asks for no views without a workspace, as on the mobile Desk, or for dictation', async () => {
+    const { unmount } = render(session());
+    const call = await startCall();
+    expect(new URL(call.url).searchParams.has('screen')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Let Vela move the screen' })).toBeNull();
+    unmount();
+
+    FakeWebSocket.instances.length = 0;
+    render(session(velaScreen()));
+    await screen.findByLabelText('Message');
+    const dictation = await startDictation();
+    expect(new URL(dictation.url).searchParams.has('screen')).toBe(false);
+  });
+});
+
+describe('DeskSession call conversation', () => {
+  const heardEvent = (): DeskEvent => ({
+    ...callEvent(), id: 'event-heard', seq: 1, kind: 'user_voice', content: { text: 'Bid for B30' }, artifacts: [],
+  });
+  const answerEvent = (): DeskEvent => ({
+    ...callEvent(), id: 'event-answer', seq: 2, content: { text: 'Your bid is ready.' }, artifacts: [orderProposal()],
+  });
+  const bar = () => screen.getByTestId('voice-call-bar');
+  const log = () => screen.getByRole('log');
+
+  /** A call whose first turn prepared an order card and is saved. */
+  async function callWithCard(fake = fakeApi()) {
+    render(<DeskSession api={fake.api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'listening' });
+      socket.serverJson({ type: 'transcript_in', text: 'Bid for B30', final: true });
+      socket.serverJson({ type: 'artifact', artifact: orderProposal() });
+      socket.serverJson({ type: 'transcript_out', text: 'Your bid is ready.', final: true });
+    });
+    return { ...fake, socket };
+  }
+  const finishTurn = async ({ socket, savedEvents }: Awaited<ReturnType<typeof callWithCard>>) => {
+    savedEvents.push(heardEvent(), answerEvent());
+    await act(async () => socket.serverJson({ type: 'state', state: 'listening' }));
+  };
+
+  it('shows the words at once and replaces them with the saved turn during the call', async () => {
+    const call = await callWithCard();
+    expect(screen.getByTestId('desk-caption-user').textContent).toBe('Bid for B30');
+    expect(screen.getByTestId('desk-caption-vela').textContent).toBe('Your bid is ready.');
+    // Vela speaks these words, so only the rest of the conversation is announced.
+    expect(log().getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByTestId('desk-caption-vela').getAttribute('aria-live')).toBe('off');
+
+    await finishTurn(call);
+    expect(within(log()).getByText('Your bid is ready.').closest('[aria-live]')?.getAttribute('aria-live')).toBe('off');
+    expect(screen.queryByTestId('desk-caption-user')).toBeNull();
+    expect(screen.queryByTestId('desk-caption-vela')).toBeNull();
+    expect(within(log()).getAllByText('Your bid is ready.')).toHaveLength(1);
+    expect(call.raw.threads.events).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the words when the thread does not load, and words that came after the turn', async () => {
+    const call = await callWithCard();
+    let answer!: (events: DeskEvent[]) => void;
+    call.raw.threads.events.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => call.socket.serverJson({ type: 'state', state: 'listening' }));
+    expect(screen.getByTestId('desk-caption-vela').textContent).toBe('Your bid is ready.');
+
+    call.raw.threads.events.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    act(() => {
+      call.socket.serverJson({ type: 'transcript_out', text: 'Anything else?', final: true });
+      call.socket.serverJson({ type: 'state', state: 'listening' });
+      call.socket.serverJson({ type: 'transcript_in', text: 'What about', final: false });
+    });
+    await act(async () => answer([heardEvent(), answerEvent()]));
+    expect(screen.getByTestId('desk-caption-user').textContent).toBe('What about');
+    expect(screen.queryByTestId('desk-caption-vela')).toBeNull();
+  });
+
+  it('grows the panel only for a card that waits, and folds the settled card into the conversation', async () => {
+    const call = await callWithCard();
+    await finishTurn(call);
+    expect(within(bar()).getByRole('button', { name: 'Review and confirm' })).toBeTruthy();
+    expect(within(log()).queryByTestId('artifact-order-proposal')).toBeNull();
+    expect(within(log()).getByText('Waiting for you below')).toBeTruthy();
+
+    // The card stays when the call ends: the order still waits.
+    fireEvent.click(screen.getByRole('button', { name: 'End call' }));
+    await act(async () => undefined);
+    expect(bar().dataset.rest).toBe('cards');
+    expect(within(bar()).getByRole('button', { name: 'Review and confirm' })).toBeTruthy();
+
+    act(() => deskLiveStore.applyProposal({ ...proposalRow('proposal-1'), status: 'confirmed', order_id: 'order-9' }));
+    expect(bar().dataset.rest).toBe('empty');
+    expect(within(bar()).queryByTestId('artifact-order-proposal')).toBeNull();
+    const record = within(log()).getByTestId('artifact-order-proposal');
+    expect(record.tagName).toBe('DETAILS');
+    expect(record.hasAttribute('open')).toBe(false);
+    expect(record.querySelector('summary')?.textContent).toContain('B30 · Singapore · 2,500 MT · $748.00/MT');
+    expect(within(record).getByText('Order ID: order-9')).toBeTruthy();
+  });
+
+  it('keeps cards in the conversation when the user prefers it, also in the next session', async () => {
+    const call = await callWithCard();
+    await finishTurn(call);
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Show in chat' }));
+    expect(within(bar()).queryByTestId('artifact-order-proposal')).toBeNull();
+    expect(within(log()).getByRole('button', { name: 'Review and confirm' })).toBeTruthy();
+    expect(localStorage.getItem('verdaxis_velaCards')).toBe('chat');
+
+    fireEvent.click(within(log()).getByRole('button', { name: 'Keep below the chat' }));
+    expect(within(bar()).getByTestId('artifact-order-proposal')).toBeTruthy();
+    expect(localStorage.getItem('verdaxis_velaCards')).toBe('call');
+  });
+
+  it('does not close an open confirmation when a turn is saved, and loads the turn after it', async () => {
+    localStorage.setItem('verdaxis_velaCards', 'chat');
+    const call = await callWithCard();
+    fireEvent.click(within(log()).getByRole('button', { name: 'Review and confirm' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    await finishTurn(call);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(call.raw.threads.events).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByTestId('desk-caption-vela')).toBeNull(), { timeout: 2000 });
+    expect(within(log()).getAllByText('Your bid is ready.')).toHaveLength(1);
+  });
+
+  it('does not close a confirmation that opens while the saved turn loads', async () => {
+    localStorage.setItem('verdaxis_velaCards', 'chat');
+    const call = await callWithCard();
+    let answer!: (events: DeskEvent[]) => void;
+    call.raw.threads.events.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    act(() => call.socket.serverJson({ type: 'state', state: 'listening' }));
+    fireEvent.click(within(log()).getByRole('button', { name: 'Review and confirm' }));
+    await act(async () => answer([heardEvent(), answerEvent()]));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('keeps the values that the user edits in a card of the call when a turn is saved', async () => {
+    const call = await callWithCard();
+    const cost = compliantCost();
+    act(() => call.socket.serverJson({ type: 'artifact', artifact: cost }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit assumptions' }));
+    const input = within(screen.getByTestId('desk-live-artifacts')).getAllByRole('textbox')[0];
+    fireEvent.change(input, { target: { value: '99' } });
+    call.savedEvents.push(heardEvent(), { ...answerEvent(), artifacts: [orderProposal(), cost] });
+    await act(async () => call.socket.serverJson({ type: 'state', state: 'listening' }));
+    expect(input.isConnected).toBe(true);
+    expect((input as HTMLInputElement).value).toBe('99');
+  });
+
+  it('keeps a waiting order reachable through a dictation and when voice goes off', async () => {
+    const fake = fakeApi();
+    const { rerender } = render(<DeskSession api={fake.api} capabilities={capabilities({ voice_enabled: true })} />);
+    const socket = await startCall();
+    act(() => socket.serverJson({ type: 'artifact', artifact: orderProposal() }));
+    fireEvent.click(screen.getByRole('button', { name: 'End call' }));
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    expect(within(bar()).getByRole('button', { name: 'Review and confirm' })).toBeTruthy();
+
+    rerender(<DeskSession api={fake.api} capabilities={capabilities({ voice_enabled: false })} />);
+    expect(screen.queryByTestId('voice-call-bar')).toBeNull();
+    expect(within(log()).getByRole('button', { name: 'Review and confirm' })).toBeTruthy();
+  });
+
+  it('moves an expired order out of the panel', async () => {
+    const call = await callWithCard();
+    const soon = orderProposal({ expires_at: new Date(Date.now() + 80).toISOString() });
+    act(() => call.socket.serverJson({ type: 'artifact', artifact: soon }));
+    expect(within(bar()).getByTestId('artifact-order-proposal')).toBeTruthy();
+    await waitFor(() => expect(within(bar()).queryByTestId('artifact-order-proposal')).toBeNull());
+    expect(within(log()).getByTestId('artifact-order-proposal')).toBeTruthy();
+  });
+
+  it('keeps the focus on a waiting order when the call ends by itself', async () => {
+    const call = await callWithCard();
+    const review = within(bar()).getByRole('button', { name: 'Review and confirm' });
+    review.focus();
+    await act(async () => {
+      call.socket.serverJson({ type: 'state', state: 'ended' });
+      await new Promise((resolve) => { requestAnimationFrame(() => resolve(undefined)); });
+    });
+    expect(document.activeElement).toBe(review);
+  });
+
+  it('announces a waiting order also when it waits in the conversation', async () => {
+    localStorage.setItem('verdaxis_velaCards', 'chat');
+    await callWithCard();
+    expect(within(bar()).getByText('An order card is ready to review.')).toBeTruthy();
+  });
+
+  it('keeps following the call after it shows a settled card further up', async () => {
+    const call = await callWithCard();
+    await finishTurn(call);
+    const feed = log().parentElement!;
+    let top = 900;
+    Object.defineProperties(feed, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 100 },
+      scrollTop: { configurable: true, get: () => top },
+    });
+    fireEvent.scroll(feed);
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => { top = 300; });
+    try {
+      act(() => deskLiveStore.applyProposal({ ...proposalRow('proposal-1'), status: 'rejected', order_id: null }));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
+      fireEvent.scroll(feed);
+      act(() => call.socket.serverJson({ type: 'transcript_in', text: 'And B100?', final: true }));
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'end' });
+      expect(screen.queryByRole('button', { name: 'Latest messages' })).toBeNull();
+    } finally {
+      scrollIntoView.mockRestore();
+    }
+  });
+
+  it('follows the conversation until the user scrolls up, and offers the way back', async () => {
+    const call = await callWithCard();
+    const feed = log().parentElement!;
+    let top = 900;
+    Object.defineProperties(feed, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 100 },
+      scrollTop: { configurable: true, get: () => top },
+    });
+    fireEvent.scroll(feed);
+    top = 200;
+    fireEvent.scroll(feed);
+    expect(screen.queryByRole('button', { name: 'Latest messages' })).toBeNull();
+    await finishTurn(call);
+    fireEvent.click(screen.getByRole('button', { name: 'Latest messages' }));
+    expect(screen.queryByRole('button', { name: 'Latest messages' })).toBeNull();
   });
 });

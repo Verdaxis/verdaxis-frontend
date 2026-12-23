@@ -56,6 +56,22 @@ describe('parseServerFrame', () => {
     expect(parseServerFrame(JSON.stringify({ type: 'artifact', artifact }))).toEqual({ type: 'artifact', artifact });
   });
 
+  it('parses an app view and refuses any other place', () => {
+    const market = {
+      kind: 'market', market_product: 'B100', delivery_point: 'Singapore', availability_window: 'SPOT',
+    };
+    const read = (view: unknown, requested?: unknown) => (
+      parseServerFrame(JSON.stringify({ type: 'show_view', view, requested }))
+    );
+    expect(read(market, false)).toEqual({ type: 'show_view', view: market, requested: false });
+    expect(read({ kind: 'page', page: 'trades' }, true))
+      .toEqual({ type: 'show_view', view: { kind: 'page', page: 'trades' }, requested: true });
+    // Only an explicit `true` counts as the user's own request.
+    expect(read({ kind: 'page', page: 'trades' })).toMatchObject({ requested: false });
+    [null, 'trades', { kind: 'page', page: 'admin' }, { kind: 'url', url: 'https://example.com' },
+      { ...market, delivery_point: 4 }].forEach((view) => expect(read(view, true)).toBeNull());
+  });
+
   it('ignores malformed and unknown frames', () => {
     expect(parseServerFrame('not json')).toBeNull();
     expect(parseServerFrame('[1,2]')).toBeNull();

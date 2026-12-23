@@ -5,12 +5,11 @@
   overflow: hidden;
   box-sizing: border-box;
   flex: 0 0 auto;
-  block-size: 8rem;
   margin: 0.25rem 0.5rem;
-  padding: 0.38rem 0.55rem;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) 1.75rem;
-  gap: 0.2rem;
+  padding: 0.4rem 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
   border: 1px solid #505478;
   border-radius: 0.7rem;
   background: #202345;
@@ -39,34 +38,62 @@
   transition-duration: 100ms;
 }
 
-.vela-voice__header,
+/* No voice session: the row stays for screen readers and takes no room. */
+.vela-voice[data-rest='empty'],
+.vela-voice[data-rest] .vela-voice__row {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.vela-voice__row,
 .vela-voice__status,
-.vela-voice__brand,
+.vela-voice__detail,
 .vela-voice__controls {
   display: flex;
   align-items: center;
 }
 
-.vela-voice__header {
-  justify-content: space-between;
-  gap: 0.35rem;
+.vela-voice__row {
+  gap: 0.5rem;
 }
 
-.vela-voice__brand {
-  gap: 0.3rem;
-  flex: 0 0 auto;
-  color: #f5f4ff;
+.vela-voice__mark {
   --vela-fold-main: #b4b9ff;
   --vela-fold-secondary: #91dcc9;
 }
 
+/* The mark alone names the panel on a phone, where the status needs the room. */
+@media (max-width: 479px) {
+  .vela-voice__name {
+    display: none;
+  }
+}
+
+.vela-voice__lines {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
 .vela-voice__status {
-  justify-content: flex-end;
-  gap: 0.32rem;
-  font-size: 0.77rem;
+  gap: 0.4rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  line-height: 1.14;
-  text-align: end;
+  line-height: 1.2;
+}
+
+.vela-voice__detail {
+  align-items: baseline;
+  gap: 0.4rem;
+  margin-block-start: 0.12rem;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  color: #c3c8e6;
 }
 
 .vela-voice__mic {
@@ -87,75 +114,60 @@
   border-color: #91dcc998;
 }
 
-.vela-voice__body {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  color: #dee1f4;
-  font-size: 0.75rem;
-  line-height: 1.22;
-}
-
-.vela-voice__transcript {
-  flex: 1 1 auto;
-  min-block-size: 0;
-  overflow-y: auto;
-}
-
-/* Stays in view for the whole call, below the transcript. */
-.vela-voice__notice {
-  flex: 0 0 auto;
-  font-size: 0.6875rem;
-  color: #c3c8e6;
-}
-
 .vela-voice__controls {
-  justify-content: flex-end;
+  flex: 0 0 auto;
   gap: 0.25rem;
   color: #eef0ff;
 }
 
-/* Landscape and small phones: leave the room to the conversation and the composer. */
-@media (max-height: 640px) {
-  .vela-voice[data-presence='idle'] {
-    block-size: auto;
-    grid-template-rows: none;
-  }
+.vela-voice__alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: #ffdbdc;
+}
 
-  .vela-voice[data-presence='idle'] .vela-voice__body,
-  .vela-voice[data-presence='idle'] .vela-voice__controls {
-    display: none;
+.vela-voice__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-block-size: 0;
+  animation: vela-cards-in 220ms ease-out;
+}
+
+/* A long card scrolls here, so the conversation and the composer keep their room. */
+.vela-voice__card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-block-size: min(24rem, 34dvh);
+  overflow-y: auto;
+  border-radius: 0.75rem;
+}
+
+/* On a small phone the conversation keeps a few lines above the card. */
+@media (max-height: 700px) {
+  .vela-voice__card-list {
+    max-block-size: clamp(5rem, calc(100dvh - 27rem), 34dvh);
   }
 }
 
-@media (max-height: 480px) and (min-width: 480px) {
-  .vela-voice {
-    block-size: 5.6rem;
-    grid-template-rows: 1.75rem minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 0.6rem;
-  }
-
-  .vela-voice__controls {
-    grid-area: 1 / 2;
-  }
-
-  .vela-voice__body {
-    grid-area: 2 / 1 / auto / span 2;
-  }
-
-  /* One line each for the user and Vela, so a cut reply always shows its ellipsis. */
-  .vela-voice__reply {
-    -webkit-line-clamp: 1;
+@keyframes vela-cards-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vela-voice__edge {
     transition: none !important;
+  }
+
+  .vela-voice__cards {
+    animation: none;
   }
 
   .vela-voice[data-presence='speaking'] .vela-voice__edge {

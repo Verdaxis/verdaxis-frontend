@@ -66,7 +66,9 @@ export const Layout: React.FC<LayoutProps> = ({
     }
 
     return (
-        <div className="flex h-screen w-full bg-slate-50 dark:bg-slate-900 transition-colors duration-200 overflow-hidden">
+        // The open side Desk sets `--vela-dock`. The page makes room for it only where 1280 pixels
+        // remain: page layouts follow the window width, so a narrower rest would squeeze them.
+        <div className="flex h-screen w-full min-[1740px]:pr-[var(--vela-dock,0px)] bg-slate-50 dark:bg-slate-900 transition-colors duration-200 overflow-hidden">
             <a
                 href="#dashboard-main"
                 className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-slate-900"

@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import type { DeskArtifact, LadderConfirmResult } from '../../../api/deskTypes';
 import { DeskApiError } from '../../../api/deskApi';
@@ -9,7 +9,7 @@ import { ConfirmNotSentError, DeskActionsProvider, type DeskActions } from '../.
 import { formatUsdDecimal } from '../../../format';
 import { ArtifactRenderer } from '../ArtifactRenderer';
 import { applyFeedMessage } from '../../../hooks/useDeskFeedStream';
-import { createDeskLiveStore } from '../../../liveUpdates';
+import { createDeskLiveStore, deskLiveStore } from '../../../liveUpdates';
 import {
   clarification,
   compliantCost,
@@ -25,6 +25,8 @@ beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
 });
+
+afterEach(() => deskLiveStore.clear());
 
 function renderArtifact(artifact: DeskArtifact, actions: DeskActions = deskActions()) {
   render(

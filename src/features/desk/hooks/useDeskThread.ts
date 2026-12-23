@@ -76,15 +76,21 @@ export function useDeskThread(api: DeskApi) {
     return creation;
   }, [api]);
 
-  /** Adds events that the server saved outside a text turn, for example during a voice call. */
-  const refresh = useCallback(async () => {
+  /**
+   * Adds events that the server saved outside a text turn, for example during
+   * a voice call. `mayApply` can refuse them when they arrive. True when it added them.
+   */
+  const refresh = useCallback(async (mayApply: () => boolean = () => true): Promise<boolean> => {
     const id = threadIdRef.current;
-    if (!id) return;
+    if (!id) return false;
     try {
       const fresh = await api.threads.events(id);
+      if (!mayApply()) return false;
       setEvents((current) => mergeEvents(current, fresh));
+      return true;
     } catch {
       // The feed keeps what it shows; the next load adds the missing events.
+      return false;
     }
   }, [api]);
 
