@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MessageSquarePlus } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../services/api';
 import { ConfirmModal } from './ui/ConfirmModal';
+import { Tooltip } from './ui/Tooltip';
 
-// Floating first-party feedback control (be/docs/feedback.md). Sends the
+// First-party feedback entry of the side menu (be/docs/feedback.md). Sends the
 // message with the current app path (path only — never query or hash).
-export const FeedbackButton: React.FC = () => {
+export const FeedbackButton: React.FC<{ collapsed?: boolean }> = ({ collapsed = false }) => {
     const { t } = useTranslation('common');
     const location = useLocation();
     const [open, setOpen] = useState(false);
@@ -42,16 +44,19 @@ export const FeedbackButton: React.FC = () => {
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="fixed bottom-4 right-4 z-40 flex items-center gap-1.5 rounded-full border border-verdaxis-border bg-verdaxis-card px-3.5 py-2 text-xs font-semibold text-verdaxis-text-muted shadow-sm transition-colors hover:text-verdaxis hover:border-verdaxis"
-                data-testid="feedback-button"
-            >
-                <MessageSquarePlus size={14} aria-hidden />
-                {t('feedback.button')}
-            </button>
-            <ConfirmModal
+            <Tooltip content={collapsed ? t('feedback.button') : ''} position="right" portal>
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-slate-300 transition-colors duration-150 hover:bg-[#2A3344] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400${collapsed ? ' justify-center' : ''}`}
+                    data-testid="feedback-button"
+                >
+                    <MessageSquarePlus size={20} className="shrink-0" aria-hidden="true" />
+                    <span className={collapsed ? 'sr-only' : undefined}>{t('feedback.button')}</span>
+                </button>
+            </Tooltip>
+            {/* The side menu moves with a transform, which would trap a fixed dialog. */}
+            {createPortal(<ConfirmModal
                 isOpen={open}
                 onClose={close}
                 onConfirm={() => { void submit(); }}
@@ -83,7 +88,7 @@ export const FeedbackButton: React.FC = () => {
                 {error && (
                     <p role="alert" className="mt-3 text-sm text-red-400">{error}</p>
                 )}
-            </ConfirmModal>
+            </ConfirmModal>, document.body)}
         </>
     );
 };

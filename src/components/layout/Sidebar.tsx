@@ -13,6 +13,7 @@ import { ViewMode, Page } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
 import { buildPrimarySidebarItems } from './sidebarConfig';
 import { CookieSettingsButton } from '../CookieConsent';
+import { FeedbackButton } from '../FeedbackButton';
 import { LOGO_MARK_SRC_SET } from '../../utils/brandImages';
 import { AbilityDenialNote } from '../ui/AbilityDenialNote';
 import { useAbilityDenial, useAnyAbilityAllowed } from '../../hooks/useAbilityDenial';
@@ -70,7 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 w-64
             `}
         >
-            <div className={`p-6 border-b border-[#2A3344] flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+            <div className={`border-b border-[#2A3344] flex items-center ${isCollapsed ? 'justify-center px-4 py-6' : 'justify-between p-6'}`}>
                 <div className="flex items-center space-x-3 overflow-hidden">
                     <div className="w-11 h-11 bg-white rounded-lg p-1.5 flex items-center justify-center flex-shrink-0 shadow-inner">
                         {!logoError ? (
@@ -126,9 +127,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
             </div>
 
-            <nav className="flex-1 py-2 space-y-1 px-3">
+            {/* A short window scrolls this part, so every entry stays in reach. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+            <nav className="flex-1 shrink-0 py-2 space-y-1 px-3">
                 {sidebarItems.map((item) => (
-                    <Tooltip key={item.key} content={isCollapsed ? item.label : ''} position="right">
+                    <Tooltip key={item.key} content={isCollapsed ? item.label : ''} position="right" portal>
                         {/* Real anchors: bookmark/cmd-click/middle-click open the
                             page in a new tab; plain clicks stay SPA navigations. */}
                         <Link
@@ -142,7 +145,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 event.preventDefault();
                                 handleNavigate(item.page);
                             }}
-                            className={`w-full flex items-center px-3 py-3 rounded-lg transition-all duration-200 group ${
+                            className={`w-full flex items-center px-3 py-3 [@media(max-height:840px)]:py-2 rounded-lg transition-all duration-200 group ${
                                 currentPage === item.page
                                     ? (viewMode === 'SUPPLIER'
                                         ? 'bg-[rgba(34,211,122,0.12)] text-white border-l-[3px] border-l-[#22D37A] pl-[9px]'
@@ -157,9 +160,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ))}
             </nav>
 
-            <div className="p-4 border-t border-[#2A3344] space-y-1">
+            <div className="shrink-0 p-4 [@media(max-height:840px)]:py-2 border-t border-[#2A3344] space-y-1 [@media(max-height:840px)]:space-y-0">
                 {showAdminEntry && !isMarketSupportActive && (
-                    <Tooltip content={isCollapsed ? t('sidebar.admin') : ''} position="right">
+                    <Tooltip content={isCollapsed ? t('sidebar.admin') : ''} position="right" portal>
                         <Link
                             to="/app/admin"
                             aria-label={t('sidebar.admin')}
@@ -176,7 +179,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </Link>
                     </Tooltip>
                 )}
-                {!isMarketSupportActive && <Tooltip content={isCollapsed ? t('sidebar.settings') : ''} position="right">
+                {!isMarketSupportActive && <Tooltip content={isCollapsed ? t('sidebar.settings') : ''} position="right" portal>
                     <Link
                         to="/app/settings"
                         aria-label={t('sidebar.settings')}
@@ -193,7 +196,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </Link>
                 </Tooltip>}
 
-                <Tooltip content={isCollapsed ? t('cookiePreferences.settings') : ''} position="right">
+                <FeedbackButton collapsed={isCollapsed} />
+
+                <Tooltip content={isCollapsed ? t('cookiePreferences.settings') : ''} position="right" portal>
                     <CookieSettingsButton variant="sidebar" collapsed={isCollapsed} />
                 </Tooltip>
 
@@ -207,6 +212,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <ChevronsRight size={20} />
                     </button>
                 )}
+            </div>
             </div>
         </aside>
     );

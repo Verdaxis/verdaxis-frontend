@@ -65,6 +65,18 @@ describe('feedback widget', () => {
     await screen.findByRole('status');
   });
 
+  it('keeps its name in the collapsed side menu and opens the dialog outside the menu', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/app/home']}>
+        <FeedbackButton collapsed />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback' }));
+    // The menu slides with a transform, so a dialog inside it would be cut off.
+    expect(container.contains(screen.getByRole('dialog'))).toBe(false);
+  });
+
   it('disables sending while the message is empty', () => {
     render(
       <MemoryRouter initialEntries={['/app/home']}>

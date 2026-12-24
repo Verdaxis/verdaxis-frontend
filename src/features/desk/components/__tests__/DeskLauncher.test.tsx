@@ -64,7 +64,7 @@ describe('DeskLauncher', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
 
     await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
-    expect(screen.getByTestId('desk-launcher')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId('desk-launcher'));
     expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('');
   });
 

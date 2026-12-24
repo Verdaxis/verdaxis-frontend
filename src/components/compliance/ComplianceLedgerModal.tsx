@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowUpRight, ArrowDownLeft, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { DemoBadge } from './DemoBadge';
 
 interface ComplianceLedgerModalProps {
     onClose: () => void;
@@ -12,9 +13,15 @@ export const ComplianceLedgerModal: React.FC<ComplianceLedgerModalProps> = ({ on
     const itemKeys: Record<string, string> = { 'EUA Spot': 'euaSpot', 'Compliance Q3': 'complianceQ3', 'FuelEU Credit': 'fuelEuCredit', 'EUA Futures': 'euaFutures' };
     return (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-            <div role="dialog" aria-modal="true" aria-labelledby="compliance-ledger-title" className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90dvh] overflow-y-auto flex flex-col">
+            <div role="dialog" aria-modal="true" aria-labelledby="compliance-ledger-title" aria-describedby="compliance-ledger-note" className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90dvh] overflow-y-auto flex flex-col">
                 <div className="p-6 border-b border-slate-100 flex justify-between items-center">
-                    <h3 id="compliance-ledger-title" className="text-xl font-['Montserrat'] font-bold text-[#334155]">{t('ledger.title')}</h3>
+                    <div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <h3 id="compliance-ledger-title" className="text-xl font-['Montserrat'] font-bold text-[#334155]">{t('ledger.title')}</h3>
+                            <DemoBadge />
+                        </div>
+                        <p id="compliance-ledger-note" className="mt-1 text-sm text-slate-600">{t('ledger.demoNote')}</p>
+                    </div>
                     <button onClick={onClose} aria-label={t('ledger.close')} className="text-slate-400 hover:text-slate-600">
                         <X size={24} />
                     </button>

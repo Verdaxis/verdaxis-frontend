@@ -436,6 +436,8 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
 
   return (
     <Shell
+      // The Desk acts only for the signed-in user, never in an assisted workspace.
+      headerAction={!context && <Suspense fallback={null}><DeskLauncher key={dashboardScopeKey} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} /></Suspense>}
       viewMode={effectiveViewMode}
       onSwitchView={handleSwitchView}
       currentPage={currentPage}
@@ -491,8 +493,6 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
           />
         </Suspense>
       )}
-      {/* The Desk acts only for the signed-in user, never in an assisted workspace. */}
-      {!context && <Suspense fallback={null}><DeskLauncher key={dashboardScopeKey} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} /></Suspense>}
     </Shell>
   );
 };

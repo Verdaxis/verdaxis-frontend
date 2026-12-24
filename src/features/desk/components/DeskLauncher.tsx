@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
@@ -26,6 +26,15 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
   const { reload } = capabilities;
   const [open, setOpen] = useState(false);
   const draft = useDeskDraft();
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+
+  // The launcher is unmounted while the drawer is open, so focus returns once it is back.
+  useEffect(() => {
+    if (open || !returnFocus.current) return;
+    returnFocus.current = false;
+    launcherRef.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     const recheck = () => {
@@ -40,14 +49,16 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
 
   const launcher = (
     <button
+      ref={launcherRef}
       type="button"
       data-testid="desk-launcher"
       // Disabled while the drawer code loads.
       disabled={open}
       onClick={() => setOpen(true)}
-      className="fixed bottom-16 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-2
-        text-sm font-semibold text-white shadow-lg hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2
-        focus-visible:ring-sky-500 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+      // The workspace header is dark in both themes.
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-semibold
+        text-slate-900 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400
+        focus-visible:ring-offset-2 focus-visible:ring-offset-[#343E50]"
     >
       {open
         ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -62,7 +73,10 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
         <DesktopSideDesk
           capabilities={current}
           onCapabilitiesChanged={() => void capabilities.reload()}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            returnFocus.current = true;
+            setOpen(false);
+          }}
           onNavigate={onNavigate}
           onOpenMarket={onOpenMarket}
           draft={draft}

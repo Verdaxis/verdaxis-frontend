@@ -22,6 +22,8 @@ const AgentButton = lazyWithRetry(() => import('../../features/agent/components/
     .then(module => ({ default: module.AgentButton })));
 
 interface HeaderProps {
+    /** The workspace's main tool, first in the row. */
+    action?: React.ReactNode;
     agentButton?: AgentButtonProps;
     viewMode: ViewMode;
     onSwitchView: (mode: ViewMode) => void;
@@ -29,7 +31,7 @@ interface HeaderProps {
     isMarketSupportActive?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ agentButton, viewMode, onSwitchView, onOpenMobileSidebar, isMarketSupportActive = false }) => {
+export const Header: React.FC<HeaderProps> = ({ action, agentButton, viewMode, onSwitchView, onOpenMobileSidebar, isMarketSupportActive = false }) => {
     const { user, logout } = useAuth();
     const { start: startTutorial } = useTutorial();
     const { t } = useTranslation();
@@ -49,7 +51,9 @@ export const Header: React.FC<HeaderProps> = ({ agentButton, viewMode, onSwitchV
 
             </div>
 
-            <div className="flex items-center space-x-3 md:space-x-6 ml-4">
+            <div className="flex items-center space-x-3 lg:space-x-6 ml-4">
+                {action}
+
                 {/* Live-connection state of the SSE streams */}
                 <StreamStatusIndicator />
 
@@ -71,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({ agentButton, viewMode, onSwitchV
                         className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-[#2A3344] rounded-lg hover:border-verdaxis transition-all duration-200"
                     >
                         <Compass size={14} />
-                        <span className="hidden md:inline">{t('header.platformTour')}</span>
+                        <span className="hidden whitespace-nowrap lg:inline">{t('header.platformTour')}</span>
                     </button>
                 </Tooltip>}
 
@@ -90,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({ agentButton, viewMode, onSwitchV
                         aria-expanded={isProfileOpen}
                         className="flex items-center space-x-3 hover:bg-[#2A3344] p-2 rounded-lg transition-colors"
                     >
-                        <div className="text-right hidden md:block">
+                        <div className="text-right hidden lg:block">
                             <div className="text-sm font-bold text-white">
                                 {user ? `${user.first_name} ${user.last_name}` : t('header.guestUser')}
                             </div>

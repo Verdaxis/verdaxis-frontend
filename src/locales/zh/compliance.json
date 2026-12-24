@@ -1,6 +1,7 @@
 {
   "title": "合规中心",
   "subtitle": "监控欧盟排放交易体系风险、追溯绿色燃料并管理报告。",
+  "demo": "演示数据",
   "tabs": {
     "dashboard": "仪表板",
     "fuelTracing": "燃料追溯",
@@ -79,6 +80,7 @@
   },
   "filings": {
     "title": "监管申报",
+    "demoNote": "以下为示例，并未为您提交任何报告。",
     "submission": "提交件",
     "receipt": "回执",
     "report": "报告",
@@ -108,7 +110,6 @@
   "tracing": {
     "title": "燃料溯源示例",
     "subtitle": "监管链示例；未核实任何批次。",
-    "verified": "演示数据",
     "nanolumi": "示例示踪参考",
     "events": {
       "tr-1": { "stage": "来源", "description": "UCO 生物质收集" },
@@ -118,6 +119,7 @@
   },
   "ledger": {
     "title": "交易台账",
+    "demoNote": "以下为示例，并非您的交易。",
     "close": "关闭交易台账",
     "date": "日期",
     "type": "交易类型",
