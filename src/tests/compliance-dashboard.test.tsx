@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { Compliance } from '../components/Compliance';
 import { ComplianceDashboard } from '../components/compliance/ComplianceDashboard';
 import { api } from '../services/api';
 import { loadNamespace } from '../i18n';
@@ -72,4 +73,26 @@ it.each([null, undefined, 'not-a-number'])('keeps unknown ETS cost %s visibly un
   expect(screen.queryByText('€0')).toBeNull();
   expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   expect(screen.getByText('Fleet Planning Scenarios')).toBeTruthy();
+});
+
+it('loads again after a failure and says why unfinished actions are disabled', async () => {
+  await loadNamespace('compliance');
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(api.compliance, 'fleet').mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+    total_vessels: 1, green_count: 0, amber_count: 0, red_count: 0, average_score: 0, vessels: [],
+  });
+  vi.spyOn(api.compliance, 'fuels').mockResolvedValue({ fuels: {}, unit: '', source: '' });
+  renderWithProviders(<Compliance />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  const expectReason = (name: string | RegExp, reason: string) => screen.getAllByRole('button', { name }).forEach(button => {
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe(reason);
+  });
+  await screen.findByRole('button', { name: 'Buy Allowances' });
+  expectReason('Buy Allowances', 'Brokerage integration is under construction');
+  expectReason(/^Download /, 'Download feature is under construction');
+  fireEvent.click(screen.getByRole('button', { name: 'View Ledger' }));
+  expectReason('Export CSV', 'Export CSV feature is under construction');
+  expect(screen.getAllByRole('button', { pressed: true }).map(button => button.textContent)).toEqual(['Dashboard']);
 });

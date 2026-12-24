@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { KeyRound, Trash2 } from 'lucide-react';
+import { KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
 import type { DeskApi } from '../api/deskApi';
@@ -8,6 +8,7 @@ import { createPasskey, isPasskeySupported } from '../api/webauthn';
 import { formatDateTime } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey, signStepUp } from './DeskActionsContext';
+import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, secondaryButtonClass } from './artifacts/cardParts';
 import { fieldLabelClass, inputClass, sectionClass } from './formParts';
@@ -27,6 +28,7 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
   const credentials = useDeskResource(api.webauthn.credentials);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<DeskPasskeyCredential | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const supported = isPasskeySupported();
@@ -68,6 +70,12 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
     setLabel('');
   });
 
+  const add = async () => {
+    setAdding(true);
+    await register();
+    setAdding(false);
+  };
+
   // A removal lowers the protection of every confirmation, so a user with a
   // passkey signs it with one; a stolen session alone cannot remove a passkey.
   // The challenge schema has no removal purpose, so the removal uses the
@@ -95,7 +103,10 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
       <p className="text-xs text-slate-600 dark:text-slate-300">
         {capabilities.has_passkey ? t('passkey.registered') : t('passkey.notRegistered')}
       </p>
-      {credentials.state === 'error' && <p role="alert" className="text-xs text-red-700">{t('errors.generic')}</p>}
+      {credentials.state === 'loading' && credentials.data === null && (
+        <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
+      )}
+      {credentials.state === 'error' && <LoadError message={t('passkey.loadError')} onRetry={credentials.reload} />}
       <ul className="flex flex-col gap-1">
         {(credentials.data ?? []).map((credential) => (
           <li
@@ -141,7 +152,8 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
               onChange={(event) => setLabel(event.target.value)}
             />
           </label>
-          <button type="button" className={secondaryButtonClass} onClick={() => void register()} disabled={busy}>
+          <button type="button" className={secondaryButtonClass} onClick={() => void add()} disabled={busy}>
+            {adding && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
             {capabilities.has_passkey ? t('passkey.addAnother') : t('passkey.add')}
           </button>
         </div>
@@ -152,6 +164,7 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
           title={t('passkey.removeTitle')}
           description={t('passkey.removeDescription')}
           confirmLabel={t('passkey.removeConfirm')}
+          tone="danger"
           busy={busy}
           onCancel={() => setRemoving(null)}
           onConfirm={() => void revoke(removing)}

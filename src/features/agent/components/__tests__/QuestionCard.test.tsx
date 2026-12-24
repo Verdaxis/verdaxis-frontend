@@ -16,7 +16,7 @@ it('sends only the exact newest option and disables older or pending options', (
     const rows = [question('Old'), question('  Rotterdam  ')];
     const send = vi.fn();
     const list = (messages: AgentRow[], pending = false) => (
-        <AgentMessageList rows={messages} scope={scope} pending={pending} retry={send} />
+        <AgentMessageList rows={messages} scope={scope} pending={pending} retry={send} hint={null} />
     );
     const view = render(list(rows));
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Old' }).disabled).toBe(true);

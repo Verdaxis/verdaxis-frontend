@@ -97,7 +97,7 @@ const ForcePasswordChangePage: React.FC = () => {
           </div>
 
           {message && (
-            <div className={`mb-5 flex items-center gap-2 rounded-lg p-3 text-sm ${
+            <div role={message.type === 'error' ? 'alert' : 'status'} className={`mb-5 flex items-center gap-2 rounded-lg p-3 text-sm ${
               message.type === 'success'
                 ? 'bg-emerald-500/10 text-emerald-300'
                 : 'bg-red-500/10 text-red-300'
@@ -109,9 +109,10 @@ const ForcePasswordChangePage: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-300">{t('security.currentPassword')}</label>
+              <label htmlFor="force-current-password" className="mb-1.5 block text-sm font-medium text-slate-300">{t('security.currentPassword')}</label>
               <div className="relative">
                 <input
+                  id="force-current-password"
                   type={showCurrentPw ? 'text' : 'password'}
                   value={currentPassword}
                   onChange={(event) => setCurrentPassword(event.target.value)}
@@ -126,9 +127,10 @@ const ForcePasswordChangePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-300">{t('security.newPassword')}</label>
+              <label htmlFor="force-new-password" className="mb-1.5 block text-sm font-medium text-slate-300">{t('security.newPassword')}</label>
               <div className="relative">
                 <input
+                  id="force-new-password"
                   type={showNewPw ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
@@ -144,8 +146,9 @@ const ForcePasswordChangePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-300">{t('security.confirmPassword')}</label>
+              <label htmlFor="force-confirm-password" className="mb-1.5 block text-sm font-medium text-slate-300">{t('security.confirmPassword')}</label>
               <input
+                id="force-confirm-password"
                 type="password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}

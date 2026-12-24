@@ -12,7 +12,7 @@ export const TermsPage: React.FC = () => {
             <p className="text-slate-500 dark:text-slate-400 leading-relaxed mb-6">
                 {t('terms.lastUpdated')}
             </p>
-            <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+            <div className="max-w-prose text-slate-600 dark:text-slate-300 leading-relaxed">
                 <h2 className="text-xl font-semibold text-slate-900 dark:text-white mt-8 mb-3">{t('terms.sections.0.title')}</h2>
                 <p>{t('terms.sections.0.body')}</p>
 

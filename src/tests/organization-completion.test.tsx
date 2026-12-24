@@ -19,6 +19,8 @@ const renderPage = () => render(
 );
 
 const completeOrganizationForm = async () => {
+  const submit = await screen.findByRole('button', { name: 'Create Organization' });
+  expect(document.getElementById(submit.getAttribute('aria-describedby')!)?.textContent).toBe('Choose a country to continue.');
   fireEvent.change(await screen.findByLabelText('Organization Name'), { target: { value: 'Test Shipping' } });
   expect(screen.getByRole('button', { name: 'Organization Type Ship Owner' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Country Select country…' }));
@@ -26,7 +28,10 @@ const completeOrganizationForm = async () => {
   expect(screen.getByRole('button', { name: 'Clear country search' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /SG.*Singapore/ }));
   expect(screen.getByRole('button', { name: 'Country SG — Singapore' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Create Organization' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Country SG — Singapore' }));
+  expect(screen.getByRole('button', { name: /SG Singapore/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(submit.hasAttribute('aria-describedby')).toBe(false);
+  fireEvent.click(submit);
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -45,6 +50,16 @@ describe('organization completion', () => {
     expect(screen.getByText('user@example.test')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Resend verification email' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Continue' }).getAttribute('href')).toBe('/thank-you');
+  });
+
+  it('tells an expired sign-up link from a wrong detail', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ detail: { code: 'REGISTRATION_TOKEN_INVALID', message: 'Registration token is invalid or expired' } }),
+    }));
+    renderPage();
+    await completeOrganizationForm();
+    expect((await screen.findByRole('alert')).textContent).toContain('This sign-up link has expired or was already used.');
   });
 
   it('does not expose the completion step when organization creation fails', async () => {

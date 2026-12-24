@@ -228,6 +228,12 @@
   border-radius: 4px;
 }
 
+/* The page area is its own layer, below the side menu (70). While a dialog is
+   open in it, raise it, so the menu does not cover the dialog. */
+#dashboard-main:has([aria-modal="true"]) {
+  z-index: 95;
+}
+
 /* ============================================
    Mapbox GL Port Popup styling
    ============================================ */

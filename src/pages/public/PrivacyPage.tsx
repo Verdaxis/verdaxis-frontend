@@ -12,7 +12,7 @@ export const PrivacyPage: React.FC = () => {
             <p className="text-slate-500 dark:text-slate-400 leading-relaxed mb-6">
                 {t('privacy.lastUpdated')}
             </p>
-            <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+            <div className="max-w-prose text-slate-600 dark:text-slate-300 leading-relaxed">
                 {[0, 1, 2, 3, 4, 5].map(section => (
                     <section key={section}>
                         <h2 className="text-xl font-semibold text-slate-900 dark:text-white mt-8 mb-3">

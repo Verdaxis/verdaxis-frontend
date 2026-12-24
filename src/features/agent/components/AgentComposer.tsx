@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState, type SyntheticEvent } from 'react';
+import { Suspense, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAbility } from '../../../context/AbilitiesContext';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
@@ -24,7 +24,7 @@ const fieldStyle = [
     'focus-visible:ring-2 focus-visible:ring-verdaxis dark:border-slate-600 dark:bg-slate-900',
 ].join(' ');
 const primaryButtonStyle = [
-    'rounded-lg bg-verdaxis px-5 py-2 text-sm font-bold text-white shadow-sm',
+    'ml-auto shrink-0 rounded-lg bg-verdaxis px-5 py-2 text-sm font-bold text-white shadow-sm',
     'transition-colors hover:bg-verdaxis/90 focus-visible:ring-2 disabled:opacity-50',
 ].join(' ');
 
@@ -40,6 +40,8 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
     const [forwarded, setForwarded] = useState('');
     const [expanded, setExpanded] = useState(false);
     const [dictating, setDictating] = useState(false);
+    const reasonId = useId();
+    const needsMessage = forwarded.trim() !== '' && !text.trim();
     const messageField = useRef<HTMLTextAreaElement>(null);
     const voiceAllowed = useAbility('use_agent_voice')?.allowed === true;
 
@@ -108,10 +110,8 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
                     />
                 </label>
             )}
+            {needsMessage && <p id={reasonId} className="text-amber-800 dark:text-amber-200">{t('needsMessage')}</p>}
             <div className="flex items-center gap-3">
-                <button type="submit" disabled={disabled || dictating || !text.trim()} className={primaryButtonStyle}>
-                    {t('send')}
-                </button>
                 {voiceAllowed && (
                     <Suspense fallback={null}>
                         <DictateButton
@@ -122,6 +122,14 @@ export function AgentComposer({ disabled, pending, send }: ComposerProps) {
                         />
                     </Suspense>
                 )}
+                <button
+                    type="submit"
+                    disabled={disabled || dictating || !text.trim()}
+                    aria-describedby={needsMessage ? reasonId : undefined}
+                    className={primaryButtonStyle}
+                >
+                    {t('send')}
+                </button>
             </div>
         </form>
     );

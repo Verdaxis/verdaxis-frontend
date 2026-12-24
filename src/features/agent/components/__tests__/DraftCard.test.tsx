@@ -28,7 +28,7 @@ function show(ids = ['first']) {
     const content = () => (
         <MemoryRouter>
             <QueryClientProvider client={client}>
-                <AgentMessageList scope={[1, 'buyer', null, null]} pending={false} retry={vi.fn()} rows={[
+                <AgentMessageList scope={[1, 'buyer', null, null]} pending={false} hint={null} retry={vi.fn()} rows={[
                     { role: 'assistant', turn: savedTurn(ids) },
                 ]} />
             </QueryClientProvider>
@@ -195,18 +195,28 @@ it('shows the placed order and hides Confirm and Discard after success', async (
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
 });
 
+it('puts Confirm last in its row, with Discard apart from it', async () => {
+    vi.mocked(api.agent.draft).mockResolvedValue(placeable);
+    show();
+    const confirm = await screen.findByRole('button', { name: 'Confirm' });
+    const names = Array.from(confirm.parentElement!.children).map(button => button.textContent);
+    expect(names[0]).toBe('Discard');
+    expect(names[names.length - 1]).toBe('Confirm');
+});
+
 it('disables Confirm and says why when the draft has no limit price', async () => {
     vi.mocked(api.agent.draft).mockResolvedValue({ ...draft, limitPriceUsd: null });
     show();
     const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Confirm' });
     expect(button.disabled).toBe(true);
-    expect(screen.getByText('Add a limit price first')).toBeTruthy();
+    const reason = screen.getByText(/^No limit price\. Tell the assistant your limit price/);
+    expect(button.getAttribute('aria-describedby')).toBe(reason.id);
 });
 
 it.each([
     ['DRAFT_DEMO_MARKET', 'This market has demo data only; an order is not possible.'],
-    ['DRAFT_NOT_OPEN', 'This draft is no longer open; an order is not possible.'],
-    ['DRAFT_NO_LIMIT_PRICE', 'This draft has no limit price; an order is not possible.'],
+    ['DRAFT_NOT_OPEN', 'This draft is no longer open; an order is not possible. Ask the assistant for a new draft.'],
+    ['DRAFT_NO_LIMIT_PRICE', 'This draft has no limit price; an order is not possible. Ask the assistant for a new draft.'],
     ['DRAFT_SIDE_NOT_SUPPORTED', 'Only a bid draft can be confirmed in this release.'],
     ['DRAFT_CHANGED', 'The draft terms have changed. Ask the assistant for a new draft.'],
     ['DRAFT_ORDER_MISMATCH', 'An order for this draft exists with different terms. No new order was placed.'],
@@ -234,6 +244,6 @@ it('shows a retry line when the confirm fails for another reason', async () => {
     vi.spyOn(api.agent, 'confirmDraft').mockRejectedValue(new Error('network'));
     fireEvent.click(placeOrderButton(await openConfirmDialog()));
     const alert = await screen.findByRole('alert');
-    const line = 'Could not confirm this draft. Click Confirm again; this cannot place a second order.';
+    const line = 'We could not tell if this order was placed. Click Confirm again; this cannot place a second order.';
     expect(alert.textContent).toBe(line);
 });

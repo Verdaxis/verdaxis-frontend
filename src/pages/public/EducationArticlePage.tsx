@@ -205,6 +205,7 @@ export const EducationArticlePage: React.FC = () => {
           {paragraphs.map((para, idx) => (
             <Reveal key={idx} delay={idx < 4 ? idx * 0.08 : 0}>
               <p
+                className="max-w-prose"
                 style={{
                   fontSize: 16,
                   color: '#334155',

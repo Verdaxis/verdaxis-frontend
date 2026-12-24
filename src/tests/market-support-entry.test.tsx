@@ -21,9 +21,14 @@ describe('MarketSupportEntryDialog', () => {
 
     expect(screen.getByRole('heading', { name: /enter organization workspace/i })).toBeTruthy();
     expect(screen.getByLabelText(/support reference/i)).toBeTruthy();
+    const enter = screen.getByRole('button', { name: /enter workspace/i });
+    const reason = () => document.getElementById(enter.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(reason()).toBe('Enter a support reference.');
     fireEvent.change(screen.getByLabelText(/support reference/i), { target: { value: 'CASE-42' } });
+    expect(reason()).toBe('Tick the confirmation box.');
     fireEvent.click(screen.getByRole('checkbox', { name: /scope/i }));
-    fireEvent.click(screen.getByRole('button', { name: /enter workspace/i }));
+    expect(reason()).toBeUndefined();
+    fireEvent.click(enter);
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ supportReference: 'CASE-42', organizationId: 'org-1' }));
   });
 

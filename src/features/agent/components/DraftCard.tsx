@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -89,21 +89,6 @@ function confirmFailureLine(failure: ConfirmFailure, t: TFunction<'agent'>): str
 const myOrdersPath = (draft: AgentDraft) =>
     `/app/marketplace?product=${encodeURIComponent(draft.marketProduct)}&view=my_orders`;
 
-function ConfirmButton({ draft, open }: { draft: AgentDraft; open: () => void }) {
-    const { t } = useTranslation('agent');
-    const needsLimit = draft.limitPriceUsd === null;
-    return (
-        <>
-            <button onClick={open} disabled={needsLimit} className="font-semibold underline disabled:opacity-60">
-                {t('confirm.button')}
-            </button>
-            {needsLimit && (
-                <span className="text-sm text-amber-700 dark:text-amber-300">{t('confirm.needsLimit')}</span>
-            )}
-        </>
-    );
-}
-
 function PlacedOrder({ draft }: { draft: AgentDraft }) {
     const { t } = useTranslation('agent');
     return (
@@ -130,6 +115,10 @@ export function DraftCard({ id, scope }: { id: string; scope: QueryScope }) {
     const [discardFailed, setDiscardFailed] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [failure, setFailure] = useState<ConfirmFailure | null>(null);
+    const needsLimitId = useId();
+    const card = useRef<HTMLElement>(null);
+    /** This card settled its draft, so the button that opened the dialog goes away. */
+    const settledHere = useRef(false);
     // A ref, not state: a second click in the same render must not send a second request.
     const confirmRunning = useRef(false);
     async function discard() {
@@ -140,6 +129,7 @@ export function DraftCard({ id, scope }: { id: string; scope: QueryScope }) {
             const updated = await api.agent.discardDraft(id);
             // Update an existing private entry only; logout may have removed it during the request.
             client.setQueriesData({ queryKey, exact: true }, updated);
+            settledHere.current = true;
         } catch {
             setDiscardFailed(true);
         } finally {
@@ -155,6 +145,7 @@ export function DraftCard({ id, scope }: { id: string; scope: QueryScope }) {
         try {
             const result = await api.agent.confirmDraft(id);
             client.setQueriesData({ queryKey, exact: true }, result.draft);
+            settledHere.current = true;
         } catch (error) {
             setFailure(confirmFailure(error));
         } finally {
@@ -164,6 +155,12 @@ export function DraftCard({ id, scope }: { id: string; scope: QueryScope }) {
         }
     }
     const draft = query.data;
+    const isOpen = draft?.status === 'draft';
+    useEffect(() => {
+        if (!settledHere.current || isOpen || dialog !== null) return;
+        settledHere.current = false;
+        if (document.activeElement === document.body) card.current?.focus({ preventScroll: true });
+    }, [isOpen, dialog]);
     if (!draft) {
         return (
             <div className="space-y-1 rounded-lg border p-3" aria-busy={query.isFetching}>
@@ -174,18 +171,36 @@ export function DraftCard({ id, scope }: { id: string; scope: QueryScope }) {
             </div>
         );
     }
+    const needsLimit = isOpen && draft.limitPriceUsd === null;
     return (
-        <article className={cardStyle}>
+        <article ref={card} tabIndex={-1} className={cardStyle}>
             <h3 className="font-semibold">{t(draft.side === 'ASK' ? 'draft.titleAsk' : 'draft.titleBid')}</h3>
             <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-700">
                 {t(`draft.status.${draft.status}`)}
             </span>
             <DraftTerms draft={draft} />
-            <div className="flex flex-wrap gap-3">
-                {draft.status === 'draft' && <ConfirmButton draft={draft} open={() => setDialog('confirm')} />}
+            {needsLimit && (
+                <p id={needsLimitId} className="text-sm text-amber-700 dark:text-amber-300">{t('confirm.needsLimit')}</p>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-3">
+                {isOpen && (
+                    <button
+                        onClick={() => setDialog('discard')}
+                        className="mr-auto text-red-700 underline dark:text-red-300"
+                    >
+                        {t('draft.discard')}
+                    </button>
+                )}
                 <button onClick={() => setDialog('source')} className="underline">{t('draft.source')}</button>
-                {draft.status === 'draft' && (
-                    <button onClick={() => setDialog('discard')} className="underline">{t('draft.discard')}</button>
+                {isOpen && (
+                    <button
+                        onClick={() => setDialog('confirm')}
+                        disabled={needsLimit}
+                        aria-describedby={needsLimit ? needsLimitId : undefined}
+                        className="rounded-lg bg-verdaxis px-4 py-1.5 font-semibold text-white focus-visible:ring-2 disabled:opacity-50"
+                    >
+                        {t('confirm.button')}
+                    </button>
                 )}
             </div>
             {draft.status === 'confirmed' && draft.orderId !== null && <PlacedOrder draft={draft} />}

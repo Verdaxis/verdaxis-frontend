@@ -11,11 +11,11 @@ interface MarketRadarPanelProps {
     radar: WatchlistSummary | null;
     events: WatchlistEvent[];
     loading?: boolean;
-    error?: string | null;
+    error?: boolean;
     onOpenRadar: () => void;
 }
 
-export const MarketRadarPanel: React.FC<MarketRadarPanelProps> = ({ radar, events, loading = false, error = null, onOpenRadar }) => {
+export const MarketRadarPanel: React.FC<MarketRadarPanelProps> = ({ radar, events, loading = false, error = false, onOpenRadar }) => {
     const { t, ready } = useNamespace('trading');
     const allSlices = radar?.slices ?? [];
     const slices = allSlices.slice(0, 3);

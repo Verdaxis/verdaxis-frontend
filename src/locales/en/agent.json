@@ -9,6 +9,9 @@
   "forwarded": "Forwarded text",
   "send": "Send",
   "pending": "Waiting for the assistant…",
+  "loading": "Loading your conversation…",
+  "empty": "Tell the assistant what you want to buy, for example: 500 MT of B30 in Singapore for next month, limit 750 USD/MT. It prepares a draft for you to check and confirm.",
+  "needsMessage": "Write in Message what the assistant should do with the forwarded text, then send.",
   "retry": "Try again",
   "resend": "Resend message",
   "cancel": "Cancel",
@@ -23,9 +26,9 @@
     "model_failure": "The assistant service did not answer; try again in a moment."
   },
   "error": {
-    "paused": "The assistant is paused.",
+    "paused": "The assistant is paused. To place an order, use the Marketplace.",
     "rate_limited": "Too many messages. Try again shortly.",
-    "daily_budget": "The daily assistant limit has been reached.",
+    "daily_budget": "The daily assistant limit has been reached. Try again tomorrow.",
     "busy": "The assistant is busy. Try again shortly.",
     "unavailable": "The assistant is unavailable. Try again later.",
     "invalid": "Check the length and content of your message and forwarded text."
@@ -49,7 +52,7 @@
     "discard": "Discard",
     "discardTitle": "Discard this draft?",
     "discardMessage": "This draft will be marked as discarded.",
-    "discardError": "Could not discard this draft.",
+    "discardError": "We could not confirm that this draft was discarded. Try again.",
     "loading": "Loading draft…",
     "loadError": "Could not load this draft.",
     "status": {
@@ -75,7 +78,7 @@
   },
   "confirm": {
     "button": "Confirm",
-    "needsLimit": "Add a limit price first",
+    "needsLimit": "No limit price. Tell the assistant your limit price to get a new draft you can confirm.",
     "title": "Place this order?",
     "liveOrder": "This places a live order.",
     "place": "Place order",
@@ -85,16 +88,16 @@
     "placed": "Order placed",
     "viewOrder": "View in My orders",
     "refusal": {
-      "DRAFT_NOT_OPEN": "This draft is no longer open; an order is not possible.",
-      "DRAFT_NO_LIMIT_PRICE": "This draft has no limit price; an order is not possible.",
+      "DRAFT_NOT_OPEN": "This draft is no longer open; an order is not possible. Ask the assistant for a new draft.",
+      "DRAFT_NO_LIMIT_PRICE": "This draft has no limit price; an order is not possible. Ask the assistant for a new draft.",
       "DRAFT_SIDE_NOT_SUPPORTED": "Only a bid draft can be confirmed in this release.",
       "DRAFT_CHANGED": "The draft terms have changed. Ask the assistant for a new draft.",
       "DRAFT_DEMO_MARKET": "This market has demo data only; an order is not possible.",
       "DRAFT_ORDER_MISMATCH": "An order for this draft exists with different terms. No new order was placed.",
       "ORDER_REFUSED": "The order was refused: {{message}}",
-      "orderRefusedWithoutMessage": "The order was refused.",
+      "orderRefusedWithoutMessage": "The order was refused and nothing was placed. Check the terms, or ask the assistant for a new draft.",
       "ORDER_UNAVAILABLE": "The order service did not answer. Click Confirm again; this cannot place a second order.",
-      "failed": "Could not confirm this draft. Click Confirm again; this cannot place a second order."
+      "failed": "We could not tell if this order was placed. Click Confirm again; this cannot place a second order."
     }
   },
   "call": {

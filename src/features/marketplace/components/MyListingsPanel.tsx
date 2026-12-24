@@ -1,9 +1,12 @@
+import { useRef } from 'react';
 import { formatQuantity, formatUsd } from '../../../utils/numberFormat';
 import { Loader2, RefreshCw, ClipboardList, Trash2 } from 'lucide-react';
 import { OrderBookOrder, ViewMode } from '../../../types';
 import { getStatusConfig, formatDeliveryWindow } from '../../../utils/fuel';
 import { getOrderDisplayName } from '../../../utils/marketProduct';
 import { FameOrderTermsDetails } from '../../../components/fame/FameOrderTermsDetails';
+import { AbilityDenialNote } from '../../../components/ui/AbilityDenialNote';
+import { useScrollMemory } from '../../../hooks/useScrollMemory';
 import type { AbilityDenial } from '../../../types/abilities';
 
 
@@ -12,7 +15,10 @@ import type { TFunction } from 'i18next';
 interface MyListingsPanelProps {
     marketTab: 'market' | 'orderbook' | 'my_orders';
     myOrdersError: string | null;
+    /** The message comes from a failed read, which can be tried again. */
+    readFailed: boolean;
     myOrdersLoading: boolean;
+    myOrdersRefreshing: boolean;
     hasLoadedMyOrders: boolean;
     outstandingMyOrders: OrderBookOrder[];
     filteredMyOrders: OrderBookOrder[];
@@ -32,13 +38,21 @@ interface MyListingsPanelProps {
     fetchMyOrders: (force?: boolean) => Promise<void>;
 }
 
-export function MyListingsPanel({ marketTab, myOrdersError, myOrdersLoading, hasLoadedMyOrders, outstandingMyOrders, filteredMyOrders, role, setOrderModalSide, primaryActionDenial, cancelOrderDenial, sliceSummary, hasActiveSliceFilters, clearMarketFilters, locale, t, isMarketSupportActive, handleCancelOrder, fetchMyOrders }: MyListingsPanelProps) {
+export function MyListingsPanel({ marketTab, myOrdersError, readFailed, myOrdersLoading, myOrdersRefreshing, hasLoadedMyOrders, outstandingMyOrders, filteredMyOrders, role, setOrderModalSide, primaryActionDenial, cancelOrderDenial, sliceSummary, hasActiveSliceFilters, clearMarketFilters, locale, t, isMarketSupportActive, handleCancelOrder, fetchMyOrders }: MyListingsPanelProps) {
+    const scrollRef = useRef<HTMLDivElement>(null);
+    useScrollMemory(scrollRef, 'marketplace-mine', marketTab === 'my_orders' && hasLoadedMyOrders && filteredMyOrders.length > 0);
+    // The page header already shows the reason when it is the same one.
+    const denialInHeader = cancelOrderDenial !== null && cancelOrderDenial.message === primaryActionDenial?.message;
+    const cancelDenialId = denialInHeader ? 'marketplace-primary-action-denial' : 'marketplace-cancel-denial';
     return <>
             {/* My Listings tab: user's outstanding orders */}
             {marketTab === 'my_orders' && (
                 <div className="flex-1 min-h-0 px-4 lg:px-10 pb-4">
                     <div className="h-full min-h-0 max-w-7xl mx-auto flex flex-col">
-                        {myOrdersError && <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">{myOrdersError}</div>}
+                        {myOrdersError && <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                            {myOrdersError}
+                            {readFailed && hasLoadedMyOrders && <button type="button" onClick={() => { void fetchMyOrders(true); }} className="flex-none font-bold underline underline-offset-2">{t('marketplace.btn.tryAgain')}</button>}
+                        </div>}
                         {myOrdersLoading ? (
                             <div className="flex items-center justify-center py-20 text-slate-400">
                                 <Loader2 className="animate-spin mr-2" size={20} /> {t('marketplace.myOrders.loading')}
@@ -87,8 +101,9 @@ export function MyListingsPanel({ marketTab, myOrdersError, myOrdersLoading, has
                                     </button>
                                 )}
                             </div>
-                        ) : (
-                            <div className="min-h-0 flex-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-auto">
+                        ) : <>
+                            {cancelOrderDenial && !denialInHeader && <AbilityDenialNote denial={cancelOrderDenial} id={cancelDenialId} className="mb-3" />}
+                            <div ref={scrollRef} className="min-h-0 flex-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-auto">
                                 <table className="w-full min-w-[980px] border-collapse text-sm">
                                     <thead className="sticky top-0 z-30 bg-slate-100 dark:bg-slate-800">
                                         <tr>
@@ -157,6 +172,7 @@ export function MyListingsPanel({ marketTab, myOrdersError, myOrdersLoading, has
                                                                 type="button"
                                                                 onClick={() => handleCancelOrder(order)}
                                                                 disabled={cancelOrderDenial !== null}
+                                                                aria-describedby={cancelOrderDenial ? cancelDenialId : undefined}
                                                                 className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors${cancelOrderDenial ? ' disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent' : ''}`}
                                                                 title={cancelOrderDenial?.message ?? t('marketplace.cancel.order')}
                                                             >
@@ -171,13 +187,14 @@ export function MyListingsPanel({ marketTab, myOrdersError, myOrdersLoading, has
                                     </tbody>
                                 </table>
                             </div>
-                        )}
+                        </>}
                         <div className="flex-none flex justify-end pt-3">
                             <button
                                 onClick={() => fetchMyOrders(true)}
+                                disabled={myOrdersRefreshing}
                                 className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
                             >
-                                <RefreshCw size={12} /> {t('marketplace.btn.refresh')}
+                                <RefreshCw size={12} className={myOrdersRefreshing ? 'animate-spin' : ''} /> {t('marketplace.btn.refresh')}
                             </button>
                         </div>
                     </div>

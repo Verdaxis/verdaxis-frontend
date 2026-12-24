@@ -1,29 +1,13 @@
-import React, { useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import React, { useId, type Dispatch, type SetStateAction } from 'react';
 import { Forward, Loader2, Mic, Phone, Send, Square, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { EMPTY_DRAFT, type ComposerDraft, type ComposerMode } from '../hooks/useDeskDraft';
 import type { TurnRequest } from '../hooks/useDeskThread';
 
 /** Longest typed instruction the composer accepts. */
 export const MAX_TEXT_LENGTH = 4000;
 /** Longest pasted email or chat the composer accepts. */
 export const MAX_FORWARDED_LENGTH = 16000;
-
-type ComposerMode = 'type' | 'forwarded';
-
-/**
- * Everything the composer holds: the message being written, whether its words
- * came from dictation, and the pasted forwarded message. One state keeps them
- * together, so that a failed forwarded turn can be put back as one pair.
- */
-export interface ComposerDraft {
-  text: string;
-  /** True when dictation filled the draft; its turn is then sent as dictated. An empty draft resets it. */
-  dictated: boolean;
-  /** The pasted email or chat. Only a forwarded turn sends it. */
-  attachedText: string;
-}
-
-export const EMPTY_DRAFT: ComposerDraft = { text: '', dictated: false, attachedText: '' };
 
 /** The voice buttons of the composer. Leave them out when voice is off for the user. */
 export interface ComposerVoice {
@@ -73,9 +57,8 @@ function restoreFailedDraft(
   current: ComposerDraft,
   sent: ComposerDraft,
   sentAttachedText: boolean,
-  modeUnchanged: boolean,
 ): ComposerDraft {
-  if (!modeUnchanged) return current;
+  if (current.mode !== sent.mode) return current;
   const textUntouched = current.text.trim() === '';
   if (!sentAttachedText) {
     // A typed turn did not send or clear the pasted text, so keep its newest value.
@@ -98,18 +81,18 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   voice,
 }) => {
   const { t } = useTranslation('desk');
-  const [mode, setMode] = useState<ComposerMode>('type');
-  // The newest mode, for a send that ends after the user changed it.
-  const modeRef = useRef<ComposerMode>(mode);
+  const { mode } = draft;
   const changeMode = (value: ComposerMode) => {
-    modeRef.current = value;
-    setMode(value);
+    onDraftChange((current) => ({ ...current, mode: value }));
   };
   const textId = useId();
+  const reasonId = useId();
   const forwardedId = useId();
 
   const trimmedText = draft.text.trim();
   const trimmedForwarded = draft.attachedText.trim();
+  /** The user can miss that a forwarded message belongs in the upper field. */
+  const needsForwarded = mode === 'forwarded' && trimmedText !== '' && trimmedForwarded === '';
   const canSend = !sending && !disabled && (mode === 'type' ? trimmedText !== '' : trimmedForwarded !== '');
 
   const submit = async (event?: React.FormEvent) => {
@@ -126,18 +109,17 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     // the turn is in flight are a new draft, with their own dictated flag and
     // the whole length limit. Only a forwarded turn sends the pasted text.
     const sentDraft = draft;
-    const sentMode = mode;
     const sendsAttachedText = request.mode === 'forwarded';
     onDraftChange((current) => ({
       ...EMPTY_DRAFT,
+      mode: current.mode,
       attachedText: sendsAttachedText ? '' : current.attachedText,
     }));
     const sent = await onSend(request);
     if (sent) return;
     // Put the failed turn back for a retry, unless the user has already started
     // a new one. Updater functions apply to the newest fields, not to this render's.
-    const modeUnchanged = modeRef.current === sentMode;
-    onDraftChange((current) => restoreFailedDraft(current, sentDraft, sendsAttachedText, modeUnchanged));
+    onDraftChange((current) => restoreFailedDraft(current, sentDraft, sendsAttachedText));
   };
 
   const changeAttachedText = (attachedText: string) => {
@@ -200,10 +182,16 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('composer.forwardedNotice')}</p>
         </div>
       )}
+      <label
+        htmlFor={textId}
+        className={mode === 'type' ? 'sr-only' : 'mb-1 block text-xs text-slate-600 dark:text-slate-300'}
+      >
+        {mode === 'type' ? t('composer.textLabel') : t('composer.instructionLabel')}
+      </label>
+      {needsForwarded && (
+        <p id={reasonId} className="mb-1 text-xs text-amber-700 dark:text-amber-300">{t('composer.needsForwarded')}</p>
+      )}
       <div className="flex items-end gap-2">
-        <label htmlFor={textId} className="sr-only">
-          {mode === 'type' ? t('composer.textLabel') : t('composer.instructionLabel')}
-        </label>
         <textarea
           id={textId}
           rows={2}
@@ -219,6 +207,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
           type="submit"
           disabled={!canSend}
           aria-label={t('composer.send')}
+          aria-describedby={needsForwarded ? reasonId : undefined}
           className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-verdaxis text-slate-950
             hover:bg-verdaxis-hover disabled:cursor-not-allowed disabled:opacity-50"
         >

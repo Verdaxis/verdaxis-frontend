@@ -38,7 +38,7 @@ it('allows only a ready grant or a paused denial', () => {
 });
 it('shows only the paused notice, without loading private history', () => {
     show(true);
-    expect(screen.getByText('The assistant is paused.')).toBeTruthy();
+    expect(screen.getByText('The assistant is paused. To place an order, use the Marketplace.')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(api.agent.listConversations).not.toHaveBeenCalled();
 });
@@ -82,14 +82,63 @@ it('resumes the newest open conversation, orders rows and skips null text', asyn
     expect(screen.getByRole('log').textContent).toMatch(/First.*<b>12.00<\/b>/); expect(screen.queryByText('Hidden')).toBeNull();
 });
 it.each([
-    ['paused', 'The assistant is paused.'], ['rate_limited', 'Too many messages. Try again in 42 seconds.'],
-    ['busy', 'The assistant is busy. Try again shortly.'], ['daily_budget', 'The daily assistant limit has been reached.'],
+    ['paused', 'The assistant is paused. To place an order, use the Marketplace.'], ['rate_limited', 'Too many messages. Try again in 42 seconds.'],
+    ['busy', 'The assistant is busy. Try again shortly.'], ['daily_budget', 'The daily assistant limit has been reached. Try again tomorrow.'],
     ['unavailable', 'The assistant is unavailable. Try again later.'], ['invalid', 'Check the length and content of your message and forwarded text.'],
 ] as const)('shows the %s refusal', async (kind, text) => {
     vi.mocked(api.agent.sendMessage).mockRejectedValue(new AgentError(kind, 42));
     show(); await typeMessage(); fireEvent.click(send()); expect((await screen.findByRole('alert')).textContent).toBe(text);
 });
 
+it('says that the conversation loads, then what to write in an empty one', async () => {
+    let finish!: (value: []) => void;
+    vi.mocked(api.agent.listConversations).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    show();
+    expect(screen.getByText('Loading your conversation…')).toBeTruthy();
+    await act(async () => finish([]));
+    expect(await screen.findByText(/^Tell the assistant what you want to buy/)).toBeTruthy();
+    expect(screen.queryByText('Loading your conversation…')).toBeNull();
+    await typeMessage(); fireEvent.click(send());
+    await screen.findByText('<b>12.00</b>');
+    expect(screen.queryByText(/^Tell the assistant what you want to buy/)).toBeNull();
+});
+it('follows new messages only while the user reads the end', async () => {
+    show();
+    const log = screen.getByRole('log');
+    Object.defineProperties(log, { scrollHeight: { value: 1000 }, clientHeight: { value: 300 } });
+    await typeMessage(); fireEvent.click(send());
+    await screen.findByText('<b>12.00</b>');
+    expect(log.scrollTop).toBe(1000);
+    log.scrollTop = 700; fireEvent.scroll(log);
+    log.scrollTop = 100; fireEvent.scroll(log);
+    let finish!: (value: AgentTurn) => void;
+    vi.mocked(api.agent.sendMessage).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    await typeMessage(); fireEvent.click(send());
+    await screen.findByText('Waiting for the assistant…');
+    expect(log.scrollTop).toBe(1000);
+    log.scrollTop = 700; fireEvent.scroll(log);
+    log.scrollTop = 100; fireEvent.scroll(log);
+    await act(async () => finish({ ...turn, reply: 'Later answer' }));
+    expect(screen.getByText('Later answer')).toBeTruthy();
+    expect(log.scrollTop).toBe(100);
+});
+it('says why Send is off when only forwarded text is there', async () => {
+    show();
+    fireEvent.paste(message(), { clipboardData: { getData: () => 'forwarded\ntext' } });
+    const reason = await screen.findByText(/^Write in Message what the assistant should do/);
+    expect(send().getAttribute('aria-describedby')).toBe(reason.id);
+    await typeMessage();
+    expect(screen.queryByText(/^Write in Message what the assistant should do/)).toBeNull();
+});
+it('keeps the panel open on Escape in a field with text', async () => {
+    const close = vi.fn(); show(false, close);
+    await typeMessage();
+    fireEvent.keyDown(message(), { key: 'Escape' });
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.change(message(), { target: { value: '' } });
+    fireEvent.keyDown(message(), { key: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+});
 it('shows a question only once before its options', async () => {
     vi.mocked(api.agent.sendMessage).mockResolvedValue({ ...turn, reply: 'Which port?',
         question: { question: 'Which port?', options: ['Singapore'] } });

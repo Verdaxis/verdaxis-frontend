@@ -13,6 +13,7 @@ const ResetPasswordPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [linkInvalid, setLinkInvalid] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
@@ -26,18 +27,22 @@ const ResetPasswordPage: React.FC = () => {
     { label: t('resetPassword.passwordRule.number'), test: (pw: string) => /\d/.test(pw) },
   ];
 
-  const allRulesPass = PASSWORD_RULES.every(rule => rule.test(password));
+  const failedRule = PASSWORD_RULES.find(rule => !rule.test(password));
+  // The first unmet condition, shown under the disabled button.
+  const blockedReason = failedRule
+    ? t('resetPassword.error.requirementNotMet', { rule: failedRule.label.toLowerCase() })
+    : password !== confirmPassword ? t('resetPassword.blocked.confirm') : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setLinkInvalid(false);
 
     if (!token) {
       setError(t('resetPassword.error.missingToken'));
       return;
     }
 
-    const failedRule = PASSWORD_RULES.find(rule => !rule.test(password));
     if (failedRule) {
       setError(t('resetPassword.error.requirementNotMet', { rule: failedRule.label.toLowerCase() }));
       return;
@@ -60,6 +65,7 @@ const ResetPasswordPage: React.FC = () => {
         setSuccess(true);
       } else {
         const errData = await res.json().catch(() => null);
+        setLinkInvalid(errData?.detail?.code === 'RESET_TOKEN_INVALID');
         setError(localizedAuthError(errData, t, 'resetPassword.error.failed', 'reset password failed'));
       }
     } catch (caught) {
@@ -125,8 +131,15 @@ const ResetPasswordPage: React.FC = () => {
             <>
               {error && (
                 <div role="alert" className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
-                  <AlertCircle size={20} />
-                  <span className="text-sm">{error}</span>
+                  <AlertCircle size={20} className="shrink-0" />
+                  <div className="space-y-1 text-sm">
+                    <p>{error}</p>
+                    {linkInvalid && (
+                      <Link to="/forgot-password" className="inline-block text-emerald-400 hover:underline">
+                        {t('resetPassword.invalid.requestNew')}
+                      </Link>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -184,11 +197,18 @@ const ResetPasswordPage: React.FC = () => {
 
                 <button
                   type="submit"
-                  disabled={isSubmitting || !allRulesPass || password !== confirmPassword}
+                  disabled={isSubmitting || Boolean(blockedReason)}
+                  aria-busy={isSubmitting}
+                  aria-describedby={blockedReason ? 'reset-password-blocked' : undefined}
                   className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? <Loader2 className="animate-spin" size={20} /> : t('resetPassword.submit')}
+                  {isSubmitting ? (
+                    <><Loader2 aria-hidden="true" className="animate-spin" size={20} />{t('resetPassword.submitting')}</>
+                  ) : t('resetPassword.submit')}
                 </button>
+                {blockedReason && (
+                  <p id="reset-password-blocked" className="text-center text-xs text-slate-400">{blockedReason}</p>
+                )}
               </form>
 
               <div className="mt-6 text-center text-sm text-slate-500">

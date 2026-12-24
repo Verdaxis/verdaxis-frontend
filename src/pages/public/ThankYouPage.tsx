@@ -33,18 +33,18 @@ export const ThankYouPage: React.FC = () => {
           </p>
         )}
         <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row">
-          <Link
-            to={confirmed ? '/login' : '/register'}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
-          >
-            {t(confirmed ? 'thankYou.confirmed.signIn' : 'thankYou.direct.register')}
-          </Link>
           <a
             href="mailto:info@verdaxis.exchange"
             className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-200 hover:border-slate-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
           >
             {t('thankYou.contact')}
           </a>
+          <Link
+            to={confirmed ? '/login' : '/register'}
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            {t(confirmed ? 'thankYou.confirmed.signIn' : 'thankYou.direct.register')}
+          </Link>
         </div>
       </section>
     </main>

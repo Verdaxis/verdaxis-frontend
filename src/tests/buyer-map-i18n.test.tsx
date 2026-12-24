@@ -176,7 +176,7 @@ describe('BuyerMap failure localization', () => {
 
     expect(await screen.findByRole('region', { name: '交互式市场情报地图' })).toBeTruthy();
     expect(screen.getByTestId('fallback-port-count').textContent).toBe('8');
-    expect((await screen.findByRole('alert')).textContent).toContain('无法加载情报地图');
+    expect((await screen.findByRole('alert')).textContent).toContain('部分港口或燃料未能加载');
     fireEvent.click(screen.getByRole('button', { name: /图层/ }));
     const switches = screen.getAllByRole('switch');
     expect(switches[1].getAttribute('aria-checked')).toBe('true');
@@ -422,7 +422,19 @@ describe('BuyerMap failure localization', () => {
 
     renderWithProviders(<BuyerMap onPortSelect={vi.fn()} onNavigate={vi.fn()} />);
 
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('市场价格未能加载。');
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(compactMapSummaryMock).toHaveBeenLastCalledWith({ force: true }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('loads the ports again and clears the warning', async () => {
+    portsListMock.mockRejectedValueOnce(new Error('ports unavailable')).mockResolvedValue([]);
+    renderWithProviders(<BuyerMap onPortSelect={vi.fn()} onNavigate={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('部分港口或燃料未能加载。');
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(portsListMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('reuses the map and preserves camera and filters across visibility, language and theme changes', async () => {
@@ -532,7 +544,7 @@ describe('BuyerMap failure localization', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await Promise.resolve();
     });
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('Market prices did not load.');
 
     await act(async () => {
       resolveOlderRequest(olderSummary);

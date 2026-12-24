@@ -158,6 +158,15 @@ describe('OrderPlaceModal BIO_LNG terms', () => {
     expect(createOrderMock).not.toHaveBeenCalled();
   });
 
+  it('names the feedstock when only that choice is missing', async () => {
+    const { container } = renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="ASK" />);
+    await waitFor(() => expect(productsMock).toHaveBeenCalled());
+    setPrice('820');
+    fireEvent.submit(container.querySelector('form')!);
+    expect((await screen.findByRole('alert')).textContent).toBe('Select the feedstock.');
+    expect(createOrderMock).not.toHaveBeenCalled();
+  });
+
   it('requires the MSDS declaration on a BIO_LNG ask', async () => {
     const { container } = renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="ASK" />);
     await waitFor(() => expect(productsMock).toHaveBeenCalled());

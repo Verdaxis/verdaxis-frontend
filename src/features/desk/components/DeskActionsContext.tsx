@@ -124,3 +124,14 @@ export function actionErrorKey(error: unknown): string {
   }
   return 'errors.generic';
 }
+
+/**
+ * The same for a confirm of one order. Only a refusal by the order command
+ * proves that nothing was placed. After any other unexplained failure, such as
+ * a timeout or a dropped connection, the order can be on the book.
+ */
+export function confirmErrorKey(error: unknown): string {
+  if (error instanceof DeskApiError && error.code === 'ORDER_REFUSED') return 'proposal.refused';
+  const key = actionErrorKey(error);
+  return key === 'errors.generic' && !(error instanceof ConfirmNotSentError) ? 'proposal.outcomeUnknown' : key;
+}

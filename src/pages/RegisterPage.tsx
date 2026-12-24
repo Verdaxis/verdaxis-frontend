@@ -52,7 +52,11 @@ const RegisterPage: React.FC = () => {
     { label: t('register.passwordRule.number'), test: (pw: string) => /\d/.test(pw) },
   ];
 
-  const allRulesPass = PASSWORD_RULES.every(rule => rule.test(formData.password));
+  const failedRule = PASSWORD_RULES.find(rule => !rule.test(formData.password));
+  // The first unmet condition, shown under the disabled button.
+  const blockedReason = failedRule
+    ? t('register.error.requirementNotMet', { rule: failedRule.label.toLowerCase() })
+    : formData.password !== confirmPassword ? t('register.blocked.confirm') : null;
 
   const startCooldown = () => {
     setResendCooldown(RESEND_COOLDOWN);
@@ -94,7 +98,6 @@ const RegisterPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    const failedRule = PASSWORD_RULES.find(rule => !rule.test(formData.password));
     if (failedRule) {
       setError(t('register.error.requirementNotMet', { rule: failedRule.label.toLowerCase() }));
       return;
@@ -230,13 +233,6 @@ const RegisterPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {error && (
-                <div role="alert" className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
-                  <AlertCircle size={20} />
-                  <span className="text-sm">{error}</span>
-                </div>
-              )}
-
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -365,14 +361,24 @@ const RegisterPage: React.FC = () => {
 
                 <button
                   type="submit"
-                  disabled={isSubmitting || !allRulesPass || formData.password !== confirmPassword}
+                  disabled={isSubmitting || Boolean(blockedReason)}
                   aria-busy={isSubmitting}
+                  aria-describedby={blockedReason ? 'register-blocked' : undefined}
                   className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed mt-2"
                 >
                   {isSubmitting ? (
                     <><Loader2 aria-hidden="true" className="animate-spin" size={20} />{t('register.submitting')}</>
                   ) : t('register.submit')}
                 </button>
+                {blockedReason && (
+                  <p id="register-blocked" className="text-center text-xs text-slate-400">{blockedReason}</p>
+                )}
+                {error && (
+                  <div role="alert" className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
+                    <AlertCircle size={20} className="shrink-0" />
+                    <span className="text-sm">{error}</span>
+                  </div>
+                )}
               </form>
 
               <div className="mt-6 text-center text-sm text-slate-500">

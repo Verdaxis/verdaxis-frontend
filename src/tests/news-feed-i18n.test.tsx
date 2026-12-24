@@ -59,6 +59,7 @@ describe('NewsFeed Chinese localization', () => {
     newsListMock.mockRejectedValueOnce(new Error('filter failed'));
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     fireEvent.click(screen.getByRole('button', { name: '航运' }));
+    expect(screen.getAllByRole('button', { pressed: true }).map(button => button.textContent)).toEqual(['航运']);
     await waitFor(() => {
       expect(newsListMock).toHaveBeenLastCalledWith({ limit: 10, category: 'shipping' });
     });

@@ -112,6 +112,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({ active = true, embedded = fa
                     <button
                         key={code}
                         onClick={() => setCategory(code)}
+                        aria-pressed={category === code}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition-colors ${
                             category === code
                                 ? 'bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 dark:text-emerald-400'

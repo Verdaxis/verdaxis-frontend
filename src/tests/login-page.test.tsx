@@ -114,6 +114,20 @@ describe('password login', () => {
     }
   });
 
+  it.each([
+    [403, 'AUTH_ACCOUNT_NOT_ACTIVE', /cannot sign in yet/],
+    [429, 'RATE_LIMITED', /Wait a minute/],
+  ])('explains HTTP %s %s below the button', async (status, code, text) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ detail: { code, message: 'raw' } }, { status })));
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await submitLogin();
+    expect(screen.getByRole('button', { name: 'Signing in...' }).getAttribute('aria-busy')).toBe('true');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(text);
+    expect(screen.getByRole('button', { name: 'Sign In' }).compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    quiet.mockRestore();
+  });
+
   it('passes the server-validated profile to AuthContext', async () => {
     const profile = {
       id: 'user-1',

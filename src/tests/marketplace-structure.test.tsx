@@ -48,22 +48,22 @@ function expectTree(name: string) {
     expect(digest).toBe(contracts[name]);
 }
 const contracts: Record<string, string> = {
-    'buyer-listings': '441e0941e2f4882dd733f07a1ba06f847592e14086de0ba62962efe118d7f00a',
-    'advanced-filters': '22db62e51303fe87cbcb58be56f393e61a60693ea9682071545baa8df564d58c',
-    'supplier-listings': '2e60b6dcaa395d74b1b889e2cf3f754aab2dcb0690fb056038b1057c518f641c',
-    'loading': '5ca2cab523afefd6ad3107e213774b6c5b294bb8c1e128774e0cc05fd4a542fd',
-    'error': '9f147038bb92b966b26c2144d12a1a32176ba892b78ac4fa96046451c48bbc6e',
-    'empty': '1fc83e7736928e58750d3be2a14157b1173b25587b6b649b7c1fb631bffa398e',
-    'depth-gate': '1608af8d1789f99066fa56d648bbcf65e0dc585a717f352a4cd7d47bc2d0cf5b',
-    'my-orders': '3fc808deea9e1b753acdb2ef956ce0e0715c87d247b76256461169f4824eefd3',
-    'cancellation': '8d6a03c12f8d2c2b73da84db50587ec0ced8c33593ce2f82aecf82210a368ddb',
-    'lng-paired-rows': '124617c3f798ccb0505e1c341ba2f3066efe88c69647c69f772a68210126e15a',
-    'refresh-warning': '93cd23b426ff3a87cc71b47d4be0f6fb621d6e9ee1890d77ce43d633f33f27cc',
-    'take-confirming': '4262dfdb116a5df4cd69998e784dfb7a5e3e374019aac1fedbd76b7fa70e1225',
-    'take-reviewing': '7218f3fc4322d75da7df35d38d91f8305bbdd8480fe7870e0bef392d716c560b',
-    'take-success': '76be880cb0881a0d10fb6454513054a7b53b934e0997d5474ee584189d3f0730',
-    'take-error': 'e3547af14111349689dbdd1e04e25883cd4292aba34235374daada603fbca7a2',
-    'take-unknown': 'fe299cf3b2f7b7e7fb5805935fc1a13f3a2ccf50767dfce5a4d005a402f91235',
+    'buyer-listings': 'dae116284b51dc799e7ad936c0f153f210cde08d1294df065272c77424c4cd2c',
+    'advanced-filters': '4450ea4249d3977beb9eeae0991a181af44ea58b56d385f16a420c868a833783',
+    'supplier-listings': 'bb35f04426d9bca0d2ae8b033a8a7fedd8db5afced719579c98033661b2d8656',
+    'loading': 'de20c8ad081e89937d7409e861a10ed47efcb3ef2aa6d7243c5a8073fa4ed5d9',
+    'error': '83ba2d99ff299910dc7fb69e97e743a0240aa4907846e84601ce794b4798e6fe',
+    'empty': '7eee0b901a0d8227995294f9afb1298f9c321f3a08d1e341dc15a619324a9321',
+    'depth-gate': 'fe6623b7b748206dd1cf352739fa3fbb7d7b60c1be0a28194268710dd985d8dc',
+    'my-orders': '9e82693e28dedfedf139e98d9ceb2fcf947a92cfebc343f74ea718713d2e3776',
+    'cancellation': 'a1a9bda8c186b22542f2b17fe891e5bb2e0495d2c72ae16bf6e5bd6e9f2a0c6d',
+    'lng-paired-rows': '80ef7c75d75a429eef4963b3c127be0ad452583fac9d28914a0918ca781648c0',
+    'refresh-warning': 'bb1fd64f6ae18feb13d6c8e96759149f3c2e7830ced9cbfcdf5bea79667fd4d1',
+    'take-confirming': '1b67d774a2323047055d9a3d543d4e5d991f3803afbc5934b705b6830c1967da',
+    'take-reviewing': 'ff15cb8667a1841a8132127457d1035968c244d0645c79effb3feb81f90140c3',
+    'take-success': '86b35970fd44e6f8dc179572b3cb88f8f9b1ef5827ef7c82548af8063993cf57',
+    'take-error': '29730d6e1f51dab3f395b0bec826e6e791462fb8be7373012138d893f6e3437f',
+    'take-unknown': 'e8c797465786fe87eb3c89d69aafd832c297905fd8c1382490823d3111f87b83',
 };
 
 beforeEach(async () => {
@@ -174,14 +174,15 @@ describe('Marketplace DOM contract before presentation extraction', () => {
     it('preserves take review and success', async () => {
         await openReview();
         fireEvent.click(screen.getByRole('button', { name: 'Confirm Trade' }));
-        await waitFor(() => expect(document.querySelector('[data-tour="trade-modal"]')?.textContent).toContain('PENDING CONFIRMATION'));
+        await waitFor(() => expect(document.querySelector('[data-tour="trade-modal"]')?.textContent).toContain('Status: Pending'));
         expectTree('take-success');
     });
     it('preserves take failure', async () => {
-        mocks.initiate.mockRejectedValue(new Error('Trade unavailable'));
+        const { ApiError } = await import('../services/api');
+        mocks.initiate.mockRejectedValue(new ApiError('Trade unavailable', 409));
         await openReview();
         fireEvent.click(screen.getByRole('button', { name: 'Confirm Trade' }));
-        await screen.findByText('Trade unavailable');
+        await screen.findByText('The trade was not created. Refresh the listing and try again. Reason: Trade unavailable');
         expectTree('take-error');
     });
     it('preserves unknown-outcome retry', async () => {

@@ -61,7 +61,8 @@ export const MarketSupportFinalConfirmation: React.FC<MarketSupportFinalConfirma
   const [exactTerms, setExactTerms] = useState(false);
   const [standingOrder, setStandingOrder] = useState(false);
   const termsReady = (!draft.fameTerms || (rfqReady && tradingReady)) && (!draft.lngTerms || tradingReady);
-  const valid = Boolean(termsReady && externalReference.trim() && instructionTime && exactTerms && standingOrder);
+  const complete = Boolean(externalReference.trim() && instructionTime && exactTerms && standingOrder);
+  const valid = termsReady && complete;
   const sideLabel = t(`marketSupport.confirm.side.${draft.side.toLowerCase()}`);
 
   const submit = () => {
@@ -103,6 +104,7 @@ export const MarketSupportFinalConfirmation: React.FC<MarketSupportFinalConfirma
       cancelText={t('marketSupport.confirm.back')}
       variant="warning"
       confirmDisabled={!valid}
+      confirmDisabledReason={complete ? '' : t('marketSupport.confirm.missing')}
       maxWidth="lg"
       compact
     >

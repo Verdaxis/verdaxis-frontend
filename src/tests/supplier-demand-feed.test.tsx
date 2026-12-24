@@ -69,13 +69,18 @@ describe('SupplierDemandFeed', () => {
     renderWithProviders(<SupplierDemandFeed onNavigate={() => undefined} />);
 
     expect(await screen.findByText(/No buyer demand matches your profile yet/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View all demand in Orderbook' })).toBeTruthy();
   });
 
-  it('uses the same non-critical empty state when bid loading fails', async () => {
+  it('says that demand did not load, and loads it again on request', async () => {
     listBidsMock.mockRejectedValueOnce(new Error('backend unavailable'));
 
     renderWithProviders(<SupplierDemandFeed onNavigate={() => undefined} />);
 
-    expect(await screen.findByText(/No buyer demand matches your profile yet/i)).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('Buyer demand did not load.');
+    expect(screen.queryByText(/No buyer demand matches your profile yet/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(await screen.findByText('1 active bid')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

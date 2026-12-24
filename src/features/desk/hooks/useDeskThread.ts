@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../api/deskTypes';
 
 export type ThreadLoadState = 'loading' | 'ready' | 'error';
 
 export type TurnRequest = Omit<DeskTurnInput, 'client_turn_id'>;
+
+/** A turn that was sent and not answered. A retry of the same request reuses its ID, so the server can drop a duplicate. */
+export interface PendingTurn {
+  request: TurnRequest;
+  clientTurnId: string;
+}
 
 /** Adds events that are not yet in the list, keeping the server's sequence order. */
 function mergeEvents(current: DeskEvent[], incoming: DeskEvent[]): DeskEvent[] {
@@ -23,16 +29,15 @@ const sameRequest = (left: TurnRequest, right: TurnRequest) => (
 
 /**
  * The user's most recent open Desk thread: its events, and sending a turn into
- * it. The thread is created on the first send when the user has none.
+ * it. The thread is created on the first send when the user has none. The
+ * caller holds `pendingTurn`, because the unsent message can outlive this view.
  */
-export function useDeskThread(api: DeskApi) {
+export function useDeskThread(api: DeskApi, pendingTurn: RefObject<PendingTurn | null>) {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [events, setEvents] = useState<DeskEvent[]>([]);
   const [loadState, setLoadState] = useState<ThreadLoadState>('loading');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<unknown>(null);
-  // A retry of the same request reuses its turn ID, so the server can drop a duplicate.
-  const pendingTurn = useRef<{ request: TurnRequest; clientTurnId: string } | null>(null);
   const threadIdRef = useRef<string | null>(null);
   // The thread creation in flight. Concurrent callers (a voice start and a text send) share it.
   const pendingEnsureRef = useRef<Promise<string> | null>(null);
@@ -105,7 +110,8 @@ export function useDeskThread(api: DeskApi) {
       const id = await ensureThread();
       const result = await api.threads.sendTurn(id, { ...request, client_turn_id: clientTurnId });
       setEvents((current) => mergeEvents(current, [result.user_event, result.assistant_event]));
-      pendingTurn.current = null;
+      // A view that was left can end its send after another turn started.
+      if (pendingTurn.current?.clientTurnId === clientTurnId) pendingTurn.current = null;
       return true;
     } catch (error) {
       setSendError(error);
@@ -113,7 +119,7 @@ export function useDeskThread(api: DeskApi) {
     } finally {
       setSending(false);
     }
-  }, [api, ensureThread]);
+  }, [api, ensureThread, pendingTurn]);
 
   return { threadId, events, loadState, sending, sendError, send, ensureThread, refresh, reload: load };
 }

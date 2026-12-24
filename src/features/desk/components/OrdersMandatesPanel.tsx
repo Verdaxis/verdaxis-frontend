@@ -6,9 +6,9 @@ import { useDeskResource } from '../hooks/useDeskResource';
 import { useLiveReload } from '../hooks/useDeskLive';
 import { deskLadderStatus } from '../ladderStatus';
 import { DeskActionsProvider, createExecutionActions, type DeskActions } from './DeskActionsContext';
+import { LoadError } from './LoadError';
 import { MandatesPanel } from './MandatesPanel';
 import { OrderProposalCard } from './artifacts/OrderProposalCard';
-import { secondaryButtonClass } from './artifacts/cardParts';
 import { createMandateActions } from './mandateActions';
 
 /**
@@ -41,17 +41,6 @@ function proposalArtifact(proposal: DeskProposal): OrderProposalArtifact {
     source_text: '',
   };
 }
-
-/** A load-failure message with a Retry button. */
-const LoadError: React.FC<{ onRetry: () => Promise<void> }> = ({ onRetry }) => {
-  const { t } = useTranslation('desk');
-  return (
-    <div role="alert" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
-      {t('errors.generic')}
-      <button type="button" className={secondaryButtonClass} onClick={() => void onRetry()}>{t('actions.retry')}</button>
-    </div>
-  );
-};
 
 interface OrdersMandatesPanelProps {
   api: DeskApi;
@@ -129,7 +118,7 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
           {proposals.state === 'loading' && proposals.data === null && (
             <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
           )}
-          {proposals.state === 'error' && <LoadError onRetry={proposals.reload} />}
+          {proposals.state === 'error' && <LoadError message={t('orders.loadError')} onRetry={proposals.reload} />}
           {proposals.data !== null && pending.length === 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.pendingEmpty')}</p>
           )}

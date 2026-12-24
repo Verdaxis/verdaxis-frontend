@@ -1,7 +1,8 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderWithProviders, screen, waitFor } from './test-utils';
+import { act, fireEvent, renderWithProviders, screen, waitFor } from './test-utils';
 import { DataAnalytics } from '../components/DataAnalytics';
+import { ApiError } from '../services/api';
 import i18n, { loadNamespace } from '../i18n';
 
 const subscriptionsMeMock = vi.fn();
@@ -13,7 +14,8 @@ vi.mock('../hooks/useDashboardContentReady', () => ({
   useDashboardContentReady: (...args: unknown[]) => contentReadyMock(...args),
 }));
 
-vi.mock('../services/api', () => ({
+vi.mock('../services/api', async importOriginal => ({
+  ...await importOriginal<typeof import('../services/api')>(),
   api: {
     subscriptions: {
       me: (...args: unknown[]) => subscriptionsMeMock(...args),
@@ -83,7 +85,7 @@ describe('DataAnalytics', () => {
     expect(screen.getAllByText('中国').length).toBeGreaterThan(0);
     expect((await screen.findAllByText('Bio Methanol')).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/MT\/yr/).length).toBeGreaterThan(0);
-    expect(screen.getByText('解锁完整供需情报')).toBeTruthy();
+    expect(await screen.findByText('解锁完整供需情报')).toBeTruthy();
     expect((await screen.findAllByText('已交付 4/10')).length).toBeGreaterThan(0);
   });
 
@@ -124,6 +126,37 @@ describe('DataAnalytics', () => {
     expect(screen.getByText('Updated: 2026-05-14 08:00:00 UTC')).toBeTruthy();
     expect(screen.getAllByText('Static dataset').length).toBeGreaterThan(0);
     expect(screen.getByText(/Estimate method: delivered vessels/)).toBeTruthy();
+  });
+
+  it('offers a working way to upgrade', async () => {
+    useAuthMock.mockReturnValue({ user: { role: 'BUYER' } });
+    renderWithProviders(<DataAnalytics />);
+    expect((await screen.findByRole('link', { name: 'Contact sales to upgrade' })).getAttribute('href')).toBe('mailto:sales@verdaxis.exchange');
+  });
+
+  it('shows no paywall while the plan is unknown, and checks again after a failure', async () => {
+    useAuthMock.mockReturnValue({ user: { role: 'BUYER' } });
+    let failFirst!: (error: Error) => void;
+    subscriptionsMeMock
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { failFirst = reject; }))
+      .mockResolvedValueOnce({ id: 'sub-1', org_id: 'org-1', tier: 'standard', is_active: true });
+    renderWithProviders(<DataAnalytics />);
+    expect(await screen.findByText('Checking your plan…')).toBeTruthy();
+    await act(async () => failFirst(new Error('offline')));
+    expect((await screen.findByRole('alert')).textContent).toContain('We could not check your plan.');
+    expect(screen.queryByText('Unlock Full Supply & Demand Intelligence')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText('Checking your plan…')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Unlock Full Supply & Demand Intelligence')).toBeNull();
+    expect(fleetIntelligenceGetMock).toHaveBeenCalledOnce();
+  });
+
+  it('shows the paywall to a user without an organization', async () => {
+    useAuthMock.mockReturnValue({ user: { role: 'BUYER' } });
+    subscriptionsMeMock.mockRejectedValueOnce(new ApiError('Organization required', 403, 'ORGANIZATION_REQUIRED'));
+    renderWithProviders(<DataAnalytics />);
+    expect(await screen.findByText('Unlock Full Supply & Demand Intelligence')).toBeTruthy();
   });
 
   it('distinguishes a successful zero-entry response from unavailable data', async () => {

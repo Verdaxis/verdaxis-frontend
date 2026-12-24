@@ -1,6 +1,7 @@
 import React from 'react';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
+import type { DeskDraft } from '../hooks/useDeskDraft';
 import type { VelaScreen } from '../hooks/useVelaScreen';
 import { DeskSession } from './DeskSession';
 import { OrdersMandatesPanel } from './OrdersMandatesPanel';
@@ -17,12 +18,21 @@ interface DeskTabContentProps {
   capabilities: DeskCapabilities;
   onCapabilitiesChanged: () => void;
   screen?: VelaScreen;
+  /** Held above the tabs, so a tab change keeps the unsent message. */
+  draft: DeskDraft;
 }
 
 /** The content of one Desk tab; the mobile shell and the desktop drawer share it. */
-export const DeskTabContent: React.FC<DeskTabContentProps> = ({ tab, api, capabilities, onCapabilitiesChanged, screen }) => {
+export const DeskTabContent: React.FC<DeskTabContentProps> = ({
+  tab,
+  api,
+  capabilities,
+  onCapabilitiesChanged,
+  screen,
+  draft,
+}) => {
   if (tab === 'desk') {
-    return <DeskSession api={api} capabilities={capabilities} screen={screen} />;
+    return <DeskSession api={api} capabilities={capabilities} screen={screen} heldDraft={draft} />;
   }
   if (tab === 'orders') {
     return (

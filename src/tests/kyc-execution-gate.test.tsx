@@ -161,6 +161,7 @@ describe('KYC execution gate on trade actions', () => {
     expect(declineButton.disabled).toBe(false);
 
     fireEvent.click(declineButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Decline trade' }));
     await waitFor(() => expect(declineMock).toHaveBeenCalledTimes(1));
     expect(addToastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Trade Declined' }));
   });

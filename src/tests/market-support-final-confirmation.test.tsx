@@ -85,8 +85,11 @@ describe('MarketSupportFinalConfirmation', () => {
       />,
     );
 
+    const missing = 'Enter the reference and time, and tick both statements to continue.';
     fireEvent.click(screen.getByRole('checkbox', { name: /exact terms/i }));
+    expect(screen.getByText(missing).id).toBe(screen.getByRole('button', { name: /confirm and submit/i }).getAttribute('aria-describedby'));
     fireEvent.click(screen.getByRole('checkbox', { name: /standing order/i }));
+    expect(screen.queryByText(missing)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /confirm and submit/i }));
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
       external_instruction_reference: 'CASE-42',

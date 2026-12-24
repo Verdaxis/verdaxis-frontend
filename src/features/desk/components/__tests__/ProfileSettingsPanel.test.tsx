@@ -177,6 +177,9 @@ describe('ProfileSettingsPanel', () => {
       expect(await within(item).findByText('Off')).toBeTruthy();
 
       fireEvent.click(within(item).getByRole('button', { name: 'Delete Price falls below' }));
+      expect(screen.getByRole('dialog', { name: 'Delete this alert?' })).toBeTruthy();
+      expect(api.triggers.remove).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete alert' }));
       await waitFor(() => expect(api.triggers.remove).toHaveBeenCalledWith('trigger-1'));
       await waitFor(() => expect(screen.queryByTestId('desk-trigger')).toBeNull());
     });
@@ -189,6 +192,7 @@ describe('ProfileSettingsPanel', () => {
       const button = await screen.findByRole('button', { name: 'Delete Price falls below' });
       button.focus();
       fireEvent.click(button);
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete alert' }));
       expect(screen.getByTestId('desk-trigger')).toBeTruthy();
       await act(async () => accept());
       expect(screen.queryByTestId('desk-trigger')).toBeNull();
@@ -200,7 +204,8 @@ describe('ProfileSettingsPanel', () => {
       api.triggers.remove.mockRejectedValueOnce(new Error('offline'));
       renderPanel(api);
       fireEvent.click(await screen.findByRole('button', { name: 'Delete Price falls below' }));
-      expect(await screen.findByRole('alert')).toBeTruthy();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete alert' }));
+      expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeTruthy();
       expect(screen.getByTestId('desk-trigger')).toBeTruthy();
     });
 
@@ -252,7 +257,14 @@ describe('ProfileSettingsPanel', () => {
       fireEvent.change(within(form).getByLabelText('Delivery point'), { target: { value: 'Singapore' } });
       fireEvent.click(within(form).getByRole('button', { name: 'Save alert' }));
 
-      expect(within(form).getByRole('alert').textContent).toContain('Enter the value as a number');
+      const message = within(form).getByRole('alert');
+      expect(message.textContent).toContain('Enter the value as a number');
+      const field = within(form).getByLabelText('Price (USD/MT)');
+      expect(field.getAttribute('aria-describedby')).toBe(message.id);
+      expect(document.activeElement).toBe(field);
+      fireEvent.change(field, { target: { value: '700' } });
+      expect(within(form).queryByRole('alert')).toBeNull();
+      expect(field.hasAttribute('aria-invalid')).toBe(false);
       expect(api.triggers.create).not.toHaveBeenCalled();
     });
 
@@ -264,6 +276,29 @@ describe('ProfileSettingsPanel', () => {
       expect(api.triggers.list).not.toHaveBeenCalled();
       expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
     });
+  });
+
+  it('asks before it forgets a fact, and names what did not load', async () => {
+    const api = fakeApi();
+    const fact = { id: 'fact-1', fact_key: 'preferred_hub', fact_value: 'Singapore', created_at: '2026-12-01T00:00:00Z' };
+    api.memory.list.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([fact] as never);
+    api.memory.forget.mockResolvedValue(undefined);
+    renderPanel(api);
+
+    const alert = await screen.findByText('The Desk memory did not load.');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    const forget = await screen.findByRole('button', { name: 'Forget preferred_hub' });
+    forget.focus();
+    fireEvent.click(forget);
+    const dialog = screen.getByRole('dialog', { name: 'Forget this fact?' });
+    expect(api.memory.forget).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Forget' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.memory.forget).toHaveBeenCalledWith('fact-1');
+    expect(screen.queryByText('preferred_hub')).toBeNull();
+    // The button that opened the dialog is gone.
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'What the Desk remembers' }));
   });
 
   it('uses the buyer’s explicit settings save to remember split and quote freshness preferences', async () => {
@@ -626,7 +661,7 @@ describe('ProfileSettingsPanel', () => {
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Remove passkey' }));
 
-      expect(await within(dialog).findByText('The passkey prompt was closed.')).toBeTruthy();
+      expect(await within(dialog).findByText(/^The passkey prompt was closed, so nothing changed/)).toBeTruthy();
       expect(api.webauthn.revokeCredential).not.toHaveBeenCalled();
     });
 
@@ -696,7 +731,7 @@ describe('ProfileSettingsPanel', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Add another passkey' }));
 
-      expect(await screen.findByText('The passkey prompt was closed.')).toBeTruthy();
+      expect(await screen.findByText(/^The passkey prompt was closed, so nothing changed/)).toBeTruthy();
       expect(api.webauthn.registerStart).not.toHaveBeenCalled();
       expect(api.webauthn.registerFinish).not.toHaveBeenCalled();
     });

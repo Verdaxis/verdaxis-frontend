@@ -33,6 +33,10 @@ function Conversation({ scope }: { scope: QueryScope }) {
     const voiceAllowed = useAbility('use_agent_voice')?.allowed === true;
     const call = useVoiceCall({ ensureConversation, onTurnEnded: addCallTurn });
     const endCall = call.end;
+    const silent = call.turn.heard === '' && call.turn.said === '' && call.turn.tools.length === 0;
+    const hint = ready
+        ? (rows.length === 0 && !pending && silent ? 'empty' : null)
+        : (error ? null : 'loading');
     // The voice ability went away (voice switched off, or the account changed): end the call.
     useEffect(() => {
         if (!voiceAllowed) endCall();
@@ -40,7 +44,7 @@ function Conversation({ scope }: { scope: QueryScope }) {
     return (
         <>
             {voiceAllowed && <CallControl call={call} disabled={!ready || error?.kind === 'paused'} />}
-            <AgentMessageList scope={scope} rows={rows} pending={pending} retry={send}>
+            <AgentMessageList scope={scope} rows={rows} pending={pending} retry={send} hint={hint}>
                 <LiveCallTurn turn={call.turn} scope={scope} />
             </AgentMessageList>
             {error && <ErrorLine error={error} retryLoad={ready ? undefined : retryLoad} />}
@@ -66,6 +70,9 @@ export function AgentPanel({ paused, onClose, scope }: PanelProps) {
     useEffect(() => {
         function closeOnEscape(event: KeyboardEvent) {
             if (event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return;
+            // Closing the panel discards the message, so Escape in a field with text does nothing.
+            const field = event.target;
+            if (field instanceof HTMLTextAreaElement && field.value !== '') return;
             event.preventDefault();
             onClose();
         }

@@ -366,7 +366,7 @@ describe('Marketplace green fuels surface', () => {
     userRole.current = 'SUPPLIER';
     renderWithProviders(<Marketplace viewMode="SUPPLIER" />, { route: '/app/marketplace?product=UCOME_B100' });
     fireEvent.click(await screen.findByRole('button', { name: 'Place Ask' }));
-    expect(orderPlaceModalSpy).toHaveBeenLastCalledWith(expect.objectContaining({ isOpen: true, side: 'ASK', prefillMarketProduct: 'UCOME_B100' }));
+    await waitFor(() => expect(orderPlaceModalSpy).toHaveBeenLastCalledWith(expect.objectContaining({ isOpen: true, side: 'ASK', prefillMarketProduct: 'UCOME_B100' })));
     fireEvent.click(screen.getByRole('button', { name: 'My Listings' }));
     await waitFor(() => expect(myOrders).toHaveBeenCalled());
     expect(listBidsPaged).toHaveBeenCalledWith(expect.objectContaining({ market_product: 'UCOME_B100' }), expect.objectContaining({ cacheOwner: 'query', signal: expect.any(AbortSignal) }));
@@ -380,7 +380,7 @@ describe('Marketplace green fuels surface', () => {
       return <output data-testid="clear-filters-url">{location.pathname}{location.search}</output>;
     }
     renderWithProviders(<><Marketplace /><CurrentUrl /></>, { route: '/app/marketplace?product=UCOME_B100&view=my_orders' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Clear' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
     await waitFor(() => {
       expect(screen.getByTestId('clear-filters-url').textContent).toBe('/app/marketplace?view=my_orders');
       expect(screen.getByRole('button', { name: 'All products' }).getAttribute('aria-pressed')).toBe('true');
@@ -521,14 +521,14 @@ describe('Marketplace green fuels surface', () => {
     listAsksPaged.mockRejectedValueOnce(new Error('Refresh unavailable'));
     fireEvent.click(screen.getByRole('button', { name: /^refresh$/i }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Refresh unavailable');
+    expect((await screen.findByRole('alert')).textContent).toContain('Listings could not be loaded.');
     expect(screen.getByRole('button', { name: /lift ask/i })).toBeTruthy();
     expect(screen.getByText('Current slice').parentElement?.textContent).toContain('1 matching order');
 
     listAsksPaged.mockRejectedValueOnce(new Error('Changed filter unavailable'));
     fireEvent.click(screen.getByRole('button', { name: /^e-Methanol/i }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Changed filter unavailable');
+    expect((await screen.findByRole('alert')).textContent).toContain('Listings could not be loaded.');
     expect(screen.queryByRole('button', { name: /lift ask/i })).toBeNull();
     expect(screen.getByText('Current slice').parentElement?.textContent).toContain('0 matching orders');
   });
@@ -632,7 +632,7 @@ describe('Marketplace green fuels surface', () => {
     try {
       renderWithProviders(<Marketplace />);
 
-      expect(await screen.findByText('挂牌加载失败，请重试。')).toBeTruthy();
+      expect(await screen.findByText('挂牌加载失败。请检查网络连接，然后点击“重试”。')).toBeTruthy();
       expect(screen.queryByText(backendError.message)).toBeNull();
       expect(screen.getByRole('alert').textContent).not.toContain(backendError.message);
     } finally {
@@ -1030,7 +1030,7 @@ describe('Marketplace green fuels surface', () => {
       expect(screen.getByText(/no listings match current filters/i)).toBeTruthy();
     });
 
-    expect(screen.getByRole('button', { name: /clear/i })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(2);
     expect(screen.queryByText('Bio Methanol')).toBeNull();
   });
 
@@ -1204,11 +1204,31 @@ describe('Marketplace green fuels surface', () => {
       rejectFirstTrade(new TestApiOutcomeUnknownError('Request timed out. Please try again.'));
     });
     await waitFor(() => expect(screen.getByRole('button', { name: /retry safely/i })).toBeTruthy());
-    expect(screen.getByRole('button', { name: /^cancel$/i })).toHaveProperty('disabled', false);
+    expect(screen.getByText(/check My Trades before you try again/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveProperty('disabled', false);
+    expect(screen.queryByRole('button', { name: /^(cancel|back)$/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /retry safely/i }));
 
     await waitFor(() => expect(tradesInitiate).toHaveBeenCalledTimes(2));
     expect(tradesInitiate.mock.calls[1]?.[0]).toEqual(firstPayload);
+  });
+
+  it('says that a repeat was refused, and why, without calling the first request a failure', async () => {
+    tradesInitiate
+      .mockRejectedValueOnce(new TestApiOutcomeUnknownError('Outcome unknown'))
+      .mockRejectedValueOnce(new TestApiError(403, 'KYC_REQUIRED'));
+    renderWithProviders(<Marketplace />);
+    fireEvent.click(await screen.findByRole('button', { name: /lift ask/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /submit trade/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /confirm trade/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /retry safely/i }));
+
+    expect(await screen.findByText(/retry was refused.*still unknown\. Check My Trades/i)).toBeTruthy();
+    expect(document.querySelector('a[href="/kyc"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /retry safely/i }));
+    await waitFor(() => expect(tradesInitiate).toHaveBeenCalledTimes(3));
+    expect(tradesInitiate.mock.calls[2]?.[0]).toEqual(tradesInitiate.mock.calls[0]?.[0]);
   });
 
   it('requires a fresh order review when a cached listing has no terms digest', async () => {

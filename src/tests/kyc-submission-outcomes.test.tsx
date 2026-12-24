@@ -41,6 +41,16 @@ it.each([200, 503, 504])('does not claim approval or rollback for KYC HTTP %s', 
   expect(container.textContent).not.toMatch(/nothing was saved|no documents were saved/i);
 });
 
+it('says which documents are missing while the button is disabled', async () => {
+  await loadNamespace('auth');
+  const { container } = renderWithProviders(<KycPage />);
+  const submit = screen.getByRole('button', { name: 'Submit for Verification' });
+  expect(document.getElementById(submit.getAttribute('aria-describedby')!)?.textContent).toBe('Add both documents to submit.');
+  container.querySelectorAll('input[type=file]').forEach(input => fireEvent.change(input, { target: { files: [new File(['pdf'], 'document.pdf')] } }));
+  expect((submit as HTMLButtonElement).disabled).toBe(false);
+  expect(submit.hasAttribute('aria-describedby')).toBe(false);
+});
+
 it('keeps both native document pickers named after a file is selected', async () => {
   await loadNamespace('auth');
   renderWithProviders(<KycPage />);

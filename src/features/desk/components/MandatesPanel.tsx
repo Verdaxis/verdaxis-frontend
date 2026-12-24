@@ -8,16 +8,19 @@ import { compareDecimals } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { useLiveReload } from '../hooks/useDeskLive';
 import { actionErrorKey } from './DeskActionsContext';
+import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import {
   ArtifactFrame,
   ErrorText,
   StatusBadge,
   TermList,
+  dangerSecondaryButtonClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from './artifacts/cardParts';
 import { useMandateTerms } from './artifacts/mandateTerms';
+import { useFieldProblem, type FieldProblem } from './fieldProblem';
 import {
   PRODUCT_CODES,
   SIGNED_DECIMAL,
@@ -73,27 +76,32 @@ const emptyDraft = (now: Date): MandateDraft => ({
   expiresOn: utcDateAfter(now, DEFAULT_EXPIRY_DAYS),
 });
 
-/** The translation key of the first problem in the draft, or null when the draft is valid. */
-export function mandateDraftError(draft: MandateDraft, kind: MandateKind, now: Date): string | null {
+/** The first problem in the draft, or null when the draft is valid. */
+export function mandateDraftProblem(
+  draft: MandateDraft,
+  kind: MandateKind,
+  now: Date,
+): FieldProblem<keyof MandateDraft> | null {
+  const problem = (field: keyof MandateDraft, name: string = field) => ({ field, key: `mandates.errors.${name}` });
   const label = draft.label.trim();
-  if (label.length === 0 || label.length > MAX_LABEL_LENGTH) return 'mandates.errors.label';
-  if (draft.product === '') return 'mandates.errors.product';
-  if (draft.hub.trim() === '') return 'mandates.errors.hub';
+  if (label.length === 0 || label.length > MAX_LABEL_LENGTH) return problem('label');
+  if (draft.product === '') return problem('product');
+  if (draft.hub.trim() === '') return problem('hub');
   const maxOrder = draft.maxOrder.trim();
   const maxDaily = draft.maxDaily.trim();
-  if (!isPositiveDecimalUpTo(maxOrder, MAX_ORDER_QTY_MT)) return 'mandates.errors.maxOrder';
-  if (!isPositiveDecimalUpTo(maxDaily, MAX_DAILY_QTY_MT)) return 'mandates.errors.maxDaily';
-  if (compareDecimals(maxOrder, maxDaily) === 1) return 'mandates.errors.orderAboveDaily';
+  if (!isPositiveDecimalUpTo(maxOrder, MAX_ORDER_QTY_MT)) return problem('maxOrder');
+  if (!isPositiveDecimalUpTo(maxDaily, MAX_DAILY_QTY_MT)) return problem('maxDaily');
+  if (compareDecimals(maxOrder, maxDaily) === 1) return problem('maxOrder', 'orderAboveDaily');
   if (kind === 'buyer_mandate' && !isPositiveDecimalUpTo(draft.maxPrice.trim(), MAX_PRICE_USD)) {
-    return 'mandates.errors.maxPrice';
+    return problem('maxPrice');
   }
   if (kind === 'supplier_quote_rule') {
-    if (!SIGNED_DECIMAL.test(draft.spread.trim())) return 'mandates.errors.spread';
+    if (!SIGNED_DECIMAL.test(draft.spread.trim())) return problem('spread');
     const lastLook = draft.lastLook.trim();
-    if (lastLook !== '' && !isPositiveDecimalUpTo(lastLook, MAX_ORDER_QTY_MT)) return 'mandates.errors.lastLook';
+    if (lastLook !== '' && !isPositiveDecimalUpTo(lastLook, MAX_ORDER_QTY_MT)) return problem('lastLook');
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.expiresOn) || Date.parse(expiryInstant(draft.expiresOn)) <= now.getTime()) {
-    return 'mandates.errors.expiry';
+    return problem('expiresOn', 'expiry');
   }
   return null;
 }
@@ -133,17 +141,19 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
   const [errorKey, setErrorKey] = useState<string | null>(null);
   // One ID for every attempt of the same terms, so the server can drop a repeated create.
   const [clientRequestId, setClientRequestId] = useState(() => crypto.randomUUID());
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof MandateDraft>();
   const isBuyer = kind === 'buyer_mandate';
 
   const setField = (field: keyof MandateDraft, value: string) => {
     setClientRequestId(crypto.randomUUID());
+    setProblem(null);
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const problem = mandateDraftError(draft, kind, new Date());
-    setErrorKey(problem);
+    const problem = mandateDraftProblem(draft, kind, new Date());
+    setProblem(problem);
     if (!problem) setReview(mandateFromDraft(draft, kind, clientRequestId));
   };
 
@@ -160,54 +170,65 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
   };
 
   const text = (field: keyof MandateDraft, decimal = false) => (
-    <label className={fieldLabelClass}>
-      {t(`mandates.fields.${field}`)}
-      <input
-        className={inputClass}
-        value={draft[field]}
-        inputMode={decimal ? 'decimal' : undefined}
-        onChange={(event) => setField(field, event.target.value)}
-      />
-    </label>
+    <div>
+      <label className={fieldLabelClass}>
+        {t(`mandates.fields.${field}`)}
+        <input
+          className={inputClass}
+          value={draft[field]}
+          inputMode={decimal ? 'decimal' : undefined}
+          onChange={(event) => setField(field, event.target.value)}
+          {...invalidProps(field)}
+        />
+      </label>
+      {problemText(field)}
+    </div>
   );
 
   const title = t(isBuyer ? 'mandates.newBuyer' : 'mandates.newSupplier');
 
   return (
-    <form onSubmit={submit} aria-label={title} className={sectionClass}>
+    <form ref={formRef} onSubmit={submit} aria-label={title} className={sectionClass}>
       <h3 className="text-sm font-semibold">{title}</h3>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {text('label')}
-        <label className={fieldLabelClass}>
-          {t('mandates.fields.product')}
-          <select
-            className={inputClass}
-            value={draft.product}
-            onChange={(event) => setField('product', event.target.value)}
-          >
-            <option value="">{t('mandates.chooseProduct')}</option>
-            {PRODUCT_CODES.map((product) => (
-              <option key={product} value={product}>{MARKET_PRODUCT_LABELS[product]}</option>
-            ))}
-          </select>
-        </label>
+        <div>
+          <label className={fieldLabelClass}>
+            {t('mandates.fields.product')}
+            <select
+              className={inputClass}
+              value={draft.product}
+              onChange={(event) => setField('product', event.target.value)}
+              {...invalidProps('product')}
+            >
+              <option value="">{t('mandates.chooseProduct')}</option>
+              {PRODUCT_CODES.map((product) => (
+                <option key={product} value={product}>{MARKET_PRODUCT_LABELS[product]}</option>
+              ))}
+            </select>
+          </label>
+          {problemText('product')}
+        </div>
         {text('hub')}
         {text('maxOrder', true)}
         {text('maxDaily', true)}
         {isBuyer ? text('maxPrice', true) : text('spread', true)}
         {!isBuyer && text('lastLook', true)}
-        <label className={fieldLabelClass}>
-          {t('mandates.fields.expiresOn')}
-          <input
-            type="date"
-            className={inputClass}
-            value={draft.expiresOn}
-            onChange={(event) => setField('expiresOn', event.target.value)}
-          />
-        </label>
+        <div>
+          <label className={fieldLabelClass}>
+            {t('mandates.fields.expiresOn')}
+            <input
+              type="date"
+              className={inputClass}
+              value={draft.expiresOn}
+              onChange={(event) => setField('expiresOn', event.target.value)}
+              {...invalidProps('expiresOn')}
+            />
+          </label>
+          {problemText('expiresOn')}
+        </div>
       </div>
       <p className={hintClass}>{t(isBuyer ? 'mandates.buyerHint' : 'mandates.supplierHint')}</p>
-      {!review && <ErrorText message={errorKey ? t(errorKey) : null} />}
       <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>{t('actions.cancel')}</button>
         <button type="submit" className={primaryButtonClass}>{t('mandates.review')}</button>
@@ -300,6 +321,18 @@ const MandateItem: React.FC<MandateItemProps> = ({ mandate, actions, onChanged }
       <TermList terms={terms} />
       {isLive && (
         <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className={dangerSecondaryButtonClass}
+            disabled={busy}
+            onClick={() => {
+              setErrorKey(null);
+              setRevokeOpen(true);
+            }}
+          >
+            <ShieldOff aria-hidden="true" className="h-4 w-4" />
+            {t('mandates.revoke')}
+          </button>
           {mandate.status === 'active' ? (
             <button
               type="button"
@@ -321,18 +354,6 @@ const MandateItem: React.FC<MandateItemProps> = ({ mandate, actions, onChanged }
               {t('mandates.resume')}
             </button>
           )}
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={busy}
-            onClick={() => {
-              setErrorKey(null);
-              setRevokeOpen(true);
-            }}
-          >
-            <ShieldOff aria-hidden="true" className="h-4 w-4" />
-            {t('mandates.revoke')}
-          </button>
         </div>
       )}
       {!revokeOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
@@ -341,6 +362,7 @@ const MandateItem: React.FC<MandateItemProps> = ({ mandate, actions, onChanged }
           title={t('mandates.revokeTitle')}
           description={t('mandates.revokeDescription')}
           confirmLabel={t('mandates.revoke')}
+          tone="danger"
           busy={busy}
           onCancel={() => setRevokeOpen(false)}
           onConfirm={() => void change('revoke')}
@@ -392,14 +414,10 @@ export const MandatesPanel: React.FC<MandatesPanelProps> = ({ api, capabilities 
           {t('mandates.passkeyNote')}
         </p>
       )}
-      {mandates.state === 'error' && (
-        <div role="alert" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
-          {t('errors.generic')}
-          <button type="button" className={secondaryButtonClass} onClick={() => void mandates.reload()}>
-            {t('actions.retry')}
-          </button>
-        </div>
+      {mandates.state === 'loading' && mandates.data === null && (
+        <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}
+      {mandates.state === 'error' && <LoadError message={t('mandates.loadError')} onRetry={mandates.reload} />}
       {mandates.state === 'ready' && mandates.data?.length === 0 && (
         <p className="text-sm text-slate-600 dark:text-slate-300">{t('orders.mandatesEmpty')}</p>
       )}

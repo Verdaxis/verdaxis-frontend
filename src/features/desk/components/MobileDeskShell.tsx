@@ -4,9 +4,11 @@ import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { deskApi } from '../api/deskApi';
 import { feedStreamAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
+import { useDeskDraft } from '../hooks/useDeskDraft';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { installDeskManifest, registerDeskServiceWorker } from '../pwa';
 import { DeskPausedBanner } from './DeskPausedBanner';
+import { secondaryButtonClass } from './artifacts/cardParts';
 import { DESK_TABS, DeskTabContent, type DeskTab } from './DeskTabContent';
 
 const TAB_ICONS: Record<DeskTab, React.ReactNode> = {
@@ -29,6 +31,7 @@ const CenteredMessage: React.FC<{ children: React.ReactNode }> = ({ children }) 
 export const MobileDeskShell: React.FC = () => {
   const { t, ready } = useNamespace('desk');
   const capabilities = useDeskResource(deskApi.capabilities);
+  const draft = useDeskDraft();
   useDeskFeedStream({ api: deskApi, enabled: feedStreamAllowed(capabilities.data) });
 
   useEffect(() => {
@@ -46,7 +49,17 @@ export const MobileDeskShell: React.FC = () => {
   }
 
   const current = capabilities.data;
-  if (!current?.enabled) {
+  if (current === null) {
+    return (
+      <CenteredMessage>
+        <p role="alert" className="max-w-xs">{t('shell.loadError')}</p>
+        <button type="button" className={secondaryButtonClass} onClick={() => void capabilities.reload()}>
+          {t('actions.retry')}
+        </button>
+      </CenteredMessage>
+    );
+  }
+  if (!current.enabled) {
     return (
       <CenteredMessage>
         <p className="font-semibold">{t('shell.unavailableTitle')}</p>
@@ -62,6 +75,7 @@ export const MobileDeskShell: React.FC = () => {
       api={deskApi}
       capabilities={current}
       onCapabilitiesChanged={() => void capabilities.reload()}
+      draft={draft}
     />
   );
 
@@ -94,8 +108,10 @@ export const MobileDeskShell: React.FC = () => {
           <NavLink
             key={tab}
             to={`/m/${tab}`}
-            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px]
-              font-medium ${isActive ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'}`}
+            className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2
+              text-[11px] ${isActive
+                ? 'border-sky-600 font-semibold text-sky-600 dark:border-sky-400 dark:text-sky-400'
+                : 'border-transparent font-medium text-slate-500 dark:text-slate-400'}`}
           >
             {TAB_ICONS[tab]}
             {t(`tabs.${tab}`)}

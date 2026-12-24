@@ -139,7 +139,7 @@ describe('authenticated Chinese i18n contracts', () => {
 
     const t = i18n.getFixedT('zh', 'auth');
     expect(localizedAuthError({ detail: 'Email already registered' }, t, 'register.error.failed', 'test'))
-      .toBe('此邮箱对应的账户已存在。');
+      .toBe('无法完成注册。请从“注册账户”重新开始；如果您已有账户，请直接登录。');
     expect(localizedAuthError({ detail: { code: 'KYC_MEMBERSHIP_CHANGED' } }, t, 'kyc.error.failed', 'test'))
       .toBe('提交期间机构成员关系已更改，请重新提交。');
     expect(localizedAuthError({ detail: 'unknown backend prose' }, t, 'register.error.failed', 'test'))

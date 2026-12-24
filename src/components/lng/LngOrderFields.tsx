@@ -152,9 +152,9 @@ export function validateLngOrderTerms(terms: LngOrderTerms): string | null {
     if (terms.side === 'ASK') {
         if (!LNG_SCHEMES.includes(terms.sustainability_scheme)
             || !LNG_CUSTODY.includes(terms.chain_of_custody)
-            || !LNG_FEEDSTOCKS.includes(terms.feedstock)
             || !LNG_DELIVERY_METHODS.includes(terms.delivery_method)
             || !LNG_POS_TIMINGS.includes(terms.pos_timing)) return 'lngTerms.validation.requiredFields';
+        if (!LNG_FEEDSTOCKS.includes(terms.feedstock)) return 'lngTerms.validation.feedstock';
         const certificate = terms.scheme_certificate_number.trim();
         if (certificate.length < CERTIFICATE_NUMBER_MIN || certificate.length > CERTIFICATE_NUMBER_MAX) return 'lngTerms.validation.certificateNumber';
         if (!isIsoCountryCode(terms.production_country)) return 'lngTerms.validation.productionCountry';

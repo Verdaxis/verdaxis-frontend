@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n, { loadNamespace } from '../../../i18n';
 import { EducationPage } from '../EducationPage';
 import { EducationArticlePage } from '../EducationArticlePage';
@@ -46,6 +46,28 @@ describe('EducationPage', () => {
     expect(buttonLabels).toContain('Fundamentals');
     expect(buttonLabels).toContain('Compliance');
     expect(buttonLabels).toContain('Market');
+  });
+});
+
+const Address = () => { const { pathname, search } = useLocation(); return <output>{pathname + search}</output>; };
+
+describe.each([['education', EducationPage], ['partners', PartnersPage]] as const)('%s categories', (path, Page) => {
+  it('keeps the chosen category in the address', () => {
+    renderWithRouter(<><Page /><Address /></>, { route: `/en/${path}?category=Compliance` });
+    const chip = (name: string) => screen.getByRole('button', { name });
+    expect(chip('Compliance').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('Physical vs Book & Claim')).toBeNull();
+    fireEvent.click(chip('Market'));
+    expect(screen.getByRole('status').textContent).toBe(`/en/${path}?category=Market`);
+    expect(chip('Compliance').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(chip('All'));
+    expect(screen.getByRole('status').textContent).toBe(`/en/${path}`);
+    expect(screen.getByText('Physical vs Book & Claim')).toBeTruthy();
+  });
+
+  it('shows every article for an unknown category', () => {
+    renderWithRouter(<Page />, { route: `/en/${path}?category=nonsense` });
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
   });
 });
 

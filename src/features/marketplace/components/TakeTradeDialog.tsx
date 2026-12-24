@@ -42,12 +42,23 @@ interface TakeTradeDialogProps {
     setTradeState: (state: 'confirming') => void;
 }
 
+const mainButtonClass = 'px-6 py-2.5 bg-slate-700 text-white text-sm font-bold rounded-lg hover:bg-slate-600 transition-colors';
+
 export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, locale, role, tradeError, confirmTrade, closeTradeModal, tradeKycBlocked, tradeNeedsRefresh, refreshReview, configBase, tradeQuantity, setTradeQuantity, tradeTermsForm, tradeLngTermsForm, reviewTrade, initialBuyerTerms, initialLngTaker, tradeFameInput, tradeLngInput, setTradeState }: TakeTradeDialogProps) {
     const open = selectedOrder !== null && tradeState !== 'idle';
     const titleId = useId();
     const headingRef = useRef<HTMLHeadingElement>(null);
     const overlayRef = useRef<HTMLDivElement>(null);
     const dialogRef = useRef<HTMLDivElement>(null);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const quantityErrorId = useId();
+    const maxQuantity = selectedOrder?.remaining_quantity_mt ?? 0;
+    const quantityInvalid = !Number.isFinite(tradeQuantity) || tradeQuantity <= 0 || tradeQuantity > maxQuantity;
+    // An unknown status from the server is shown as it came.
+    const statusLabel = tradeResult && t(
+        `myTrades.status.${tradeResult.status === 'PENDING_CONFIRMATION' ? 'pending' : tradeResult.status.toLowerCase()}`,
+        { defaultValue: tradeResult.status.replaceAll('_', ' ') },
+    );
 
     useLayoutEffect(() => {
         const overlay = overlayRef.current;
@@ -88,6 +99,7 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
 
     useLayoutEffect(() => {
         if (open) headingRef.current?.focus({ preventScroll: true });
+        if (bodyRef.current && tradeState !== 'submitting') bodyRef.current.scrollTop = 0;
     }, [open, tradeState]);
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -117,9 +129,9 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
             {/* ─── Trade Confirmation Modal ─────────────────────────── */}
             {selectedOrder && tradeState !== 'idle' && (
                 <div ref={overlayRef} className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
-                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={handleKeyDown} className={`bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-h-[90dvh] overflow-y-auto ${selectedOrder.market_product === 'UCOME_B100' || selectedOrder.market_product === 'BIO_LNG' ? 'max-w-3xl' : 'max-w-lg'}`} data-tour="trade-modal">
+                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={handleKeyDown} className={`bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden ${selectedOrder.market_product === 'UCOME_B100' || selectedOrder.market_product === 'BIO_LNG' ? 'max-w-3xl' : 'max-w-lg'}`} data-tour="trade-modal">
                         {tradeState === 'success' ? (
-                            <div className="p-8 flex flex-col items-center text-center">
+                            <div className="min-h-0 overflow-y-auto p-8 flex flex-col items-center text-center">
                                 <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
                                     <CheckCircle2 size={24} />
                                 </div>
@@ -155,7 +167,7 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                             </span>
                                         </div>
                                         <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                                            {t('marketplace.modal.status')}: {tradeResult.status.replaceAll('_', ' ')}
+                                            {t('marketplace.modal.status')}: {statusLabel}
                                         </div>
                                     </div>
                                 )}
@@ -165,57 +177,53 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                             ? t('marketplace.modal.tradeInitiated.buyer')
                                             : t('marketplace.modal.tradeInitiated.supplier')
                                         : t('marketplace.modal.tradeRecorded.body', {
-                                            status: tradeResult?.status.replaceAll('_', ' '),
+                                            status: statusLabel,
                                         })}
                                 </p>
+                                <button type="button" onClick={closeTradeModal} className={`mt-6 self-end ${mainButtonClass}`}>
+                                    {t('common.close')}
+                                </button>
                             </div>
                         ) : tradeState === 'outcome_unknown' ? (
-                            <div className="p-8 flex flex-col items-center text-center">
+                            <div className="min-h-0 overflow-y-auto p-8 flex flex-col items-center text-center">
                                 <div className="p-4 bg-amber-500/10 rounded-full mb-4">
                                     <AlertTriangle size={28} className="text-amber-500" />
                                 </div>
                                 <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-lg font-bold text-slate-900 dark:text-white mb-2">{t('marketplace.modal.outcomeUnknown.title')}</h3>
                                 <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{tradeError}</p>
+                                {tradeKycBlocked && <KycRequiredNotice className="mb-4 w-full" />}
                                 <button
                                     type="button"
-                                    onClick={() => { void confirmTrade(); }}
+                                    onClick={tradeNeedsRefresh ? refreshReview : () => { void confirmTrade(); }}
                                     className="mb-3 w-full rounded-lg border border-amber-500 px-3 py-2 text-sm font-bold text-amber-700 dark:text-amber-300"
                                 >
-                                    {t('marketplace.btn.retrySafely')}
+                                    {t(tradeNeedsRefresh ? 'marketplace.modal.refreshReview' : 'marketplace.btn.retrySafely')}
                                 </button>
-                                <button type="button" onClick={closeTradeModal} className="px-6 py-2.5 bg-slate-700 text-white text-sm font-bold rounded-lg hover:bg-slate-600 transition-colors">
-                                    {t('marketplace.btn.cancel')}
+                                <button type="button" onClick={closeTradeModal} className={mainButtonClass}>
+                                    {t('common.close')}
                                 </button>
                             </div>
                         ) : tradeState === 'error' ? (
-                            <div className="p-8 flex flex-col items-center text-center">
+                            <div className="min-h-0 overflow-y-auto p-8 flex flex-col items-center text-center">
                                 <div className="p-4 bg-red-500/10 rounded-full mb-4">
                                     <AlertCircle size={28} className="text-red-500" />
                                 </div>
                                 <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-lg font-bold text-slate-900 dark:text-white mb-2">{t('marketplace.modal.tradeFailed')}</h3>
                                 {tradeError && <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{tradeError}</p>}
                                 {tradeKycBlocked && <KycRequiredNotice className="mb-4 w-full" />}
-                                {tradeNeedsRefresh && (
-                                    <button
-                                        type="button"
-                                        onClick={refreshReview}
-                                        className="mb-3 w-full rounded-lg border border-emerald-500 px-3 py-2 text-sm font-bold text-emerald-700 dark:text-emerald-300"
-                                    >
-                                        {t('marketplace.modal.refreshReview')}
+                                <div className="flex w-full justify-end gap-3">
+                                    <button type="button" onClick={closeTradeModal} className="px-5 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white transition-colors">
+                                        {t('common.close')}
                                     </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={closeTradeModal}
-                                    className="px-6 py-2.5 bg-slate-700 text-white text-sm font-bold rounded-lg hover:bg-slate-600 transition-colors"
-                                >
-                                    {t('marketplace.btn.cancel')}
-                                </button>
+                                    <button type="button" onClick={tradeNeedsRefresh ? refreshReview : () => setTradeState('confirming')} className={mainButtonClass}>
+                                        {t(tradeNeedsRefresh ? 'marketplace.modal.refreshReview' : 'marketplace.btn.back')}
+                                    </button>
+                                </div>
                             </div>
                         ) : (
                             <>
                                 {/* Header */}
-                                <div className="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+                                <div className="flex-shrink-0 p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
                                     <div>
                                         <h3 id={titleId} ref={headingRef} tabIndex={-1} className="text-xl font-bold text-[#334155] dark:text-white">
                                             {t(configBase.counterAction.labelKey)}
@@ -236,7 +244,7 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                     </button>
                                 </div>
 
-                                <div className="p-6 space-y-5">
+                                <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-6 space-y-5">
                                     {selectedOrder.is_demo_listing && (
                                         <div data-tour="trade-demo-warning" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                                             <div className="flex items-start gap-2">
@@ -286,6 +294,8 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                                 min={0.01}
                                                 step={0.01}
                                                 aria-label={t('marketplace.modal.quantity')}
+                                                aria-invalid={quantityInvalid}
+                                                aria-describedby={quantityInvalid ? quantityErrorId : undefined}
                                                 disabled={tradeState === 'reviewing' || tradeState === 'submitting' || selectedOrder.is_demo_listing}
                                                 className="w-full p-3 pl-4 pr-12 border border-slate-200 dark:border-slate-600 rounded-lg text-lg font-bold text-slate-800 dark:text-white bg-transparent focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-900 dark:disabled:text-slate-400"
                                             />
@@ -299,6 +309,9 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                                 </span>
                                             )}
                                         </p>
+                                        {quantityInvalid && <p id={quantityErrorId} role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                                            {t('marketplace.modal.invalidQuantity', { max: formatQuantity(maxQuantity, locale) })}
+                                        </p>}
                                     </div>
                                     {getBiofuelSpecification(selectedOrder.market_product) && <div className="text-sm text-slate-600 dark:text-slate-300">
                                         <p>{t(`${selectedOrder.market_product?.toLowerCase()}.contract`)}</p>
@@ -311,14 +324,15 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                             <div className="mt-4"><FameOrderTermsDetails terms={selectedOrder.fame_terms} /></div>
                                         </details>}
                                         <form ref={tradeTermsForm} aria-label={t('marketplace.b100.takerTerms')} hidden={tradeState !== 'confirming'} onSubmit={event => { event.preventDefault(); reviewTrade(); }}>
-                                            <FameOrderFields side={selectedOrder.side === 'ASK' ? 'BID' : 'ASK'} initial={initialBuyerTerms} pending={tradeState !== 'confirming'} />
+                                            <FameOrderFields side={selectedOrder.side === 'ASK' ? 'BID' : 'ASK'} initial={tradeFameInput?.fame_terms ?? initialBuyerTerms}
+                                                acknowledgements={{ certification_declared: !!tradeFameInput?.certification_declared, msds_available: !!tradeFameInput?.msds_available }}
+                                                pending={tradeState !== 'confirming'} />
                                         </form>
                                         {tradeState === 'reviewing' && tradeFameInput?.fame_terms && <section className="rounded-lg border border-emerald-200 p-4 dark:border-emerald-900">
                                             <h4 className="mb-3 text-sm font-bold">{t('marketplace.b100.takerTerms')}</h4>
                                             <FameOrderTermsDetails terms={tradeFameInput.fame_terms} />
                                             <p className="mt-3 text-xs text-slate-500">{t('marketplace.b100.reviewTerms')}</p>
                                         </section>}
-                                        {tradeError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{tradeError}</p>}
                                     </div>}
                                     {selectedOrder.market_product === 'BIO_LNG' && <div className="space-y-4">
                                         {selectedOrder.lng_terms && <details className="rounded-lg border border-slate-200 p-4 dark:border-slate-700" open>
@@ -326,14 +340,15 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                             <div className="mt-4"><LngOrderTermsDetails terms={selectedOrder.lng_terms} /></div>
                                         </details>}
                                         <form ref={tradeLngTermsForm} aria-label={t('marketplace.bioLng.takerTerms')} hidden={tradeState !== 'confirming'} onSubmit={event => { event.preventDefault(); reviewTrade(); }}>
-                                            <LngOrderFields side={selectedOrder.side === 'ASK' ? 'BID' : 'ASK'} initial={initialLngTaker} pending={tradeState !== 'confirming'} />
+                                            <LngOrderFields side={selectedOrder.side === 'ASK' ? 'BID' : 'ASK'} initial={tradeLngInput?.lng_terms ?? initialLngTaker}
+                                                acknowledgements={{ msds_available: !!tradeLngInput?.msds_available }}
+                                                pending={tradeState !== 'confirming'} />
                                         </form>
                                         {tradeState === 'reviewing' && tradeLngInput?.lng_terms && <section className="rounded-lg border border-emerald-200 p-4 dark:border-emerald-900">
                                             <h4 className="mb-3 text-sm font-bold">{t('marketplace.bioLng.takerTerms')}</h4>
                                             <LngOrderTermsDetails terms={tradeLngInput.lng_terms} />
                                             <p className="mt-3 text-xs text-slate-500">{t('marketplace.bioLng.reviewTerms')}</p>
                                         </section>}
-                                        {tradeError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{tradeError}</p>}
                                     </div>}
                                     {tradeState === 'reviewing' && (
                                         <div data-tour="trade-final-warning" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
@@ -349,7 +364,8 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                 </div>
 
                                 {/* Actions */}
-                                <div className="p-6 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/50">
+                                {tradeError && <p role="alert" className="mx-6 mb-3 flex-shrink-0 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{tradeError}</p>}
+                                <div className="flex-shrink-0 p-6 border-t border-slate-100 dark:border-slate-700 flex justify-end gap-3 bg-slate-50 dark:bg-slate-800/50">
                                     <button
                                         type="button"
                                         onClick={tradeState === 'reviewing' ? () => setTradeState('confirming') : closeTradeModal}
@@ -373,7 +389,8 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                             type="button"
                                             onClick={tradeState === 'reviewing' ? confirmTrade : reviewTrade}
                                             data-tour={tradeState === 'reviewing' ? 'trade-final-confirm-button' : 'trade-review-button'}
-                                            disabled={!Number.isFinite(tradeQuantity) || tradeQuantity <= 0 || tradeQuantity > (selectedOrder?.remaining_quantity_mt ?? 0) || tradeState === 'submitting'}
+                                            disabled={quantityInvalid || tradeState === 'submitting'}
+                                            aria-describedby={quantityInvalid ? quantityErrorId : undefined}
                                             className="px-8 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-white font-bold rounded-lg shadow-lg shadow-emerald-500/20 flex items-center gap-2 transform active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             {tradeState === 'submitting' ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}

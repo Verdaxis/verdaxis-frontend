@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Building2,
   CheckCircle2,
+  CloudOff,
   Loader2,
   Lock,
   Mail,
@@ -85,7 +86,8 @@ const AcceptInvitationPage: React.FC = () => {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resolveFailure, setResolveFailure] = useState<{ payload: unknown } | null>(null);
+  const [resolveFailure, setResolveFailure] = useState<{ payload: unknown; unchecked?: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!ready) return;
@@ -108,7 +110,8 @@ const AcceptInvitationPage: React.FC = () => {
         if (!active) return;
         if (response.status === 400) clearInvitationToken();
         console.error('[auth] invitation resolve failed', payload);
-        setResolveFailure({ payload });
+        // A busy or failing server says nothing about the invitation.
+        setResolveFailure({ payload, unchecked: response.status === 429 || response.status >= 500 });
         return;
       }
       const payload = await response.json();
@@ -116,7 +119,7 @@ const AcceptInvitationPage: React.FC = () => {
     }).catch((reason: unknown) => {
       if (reason instanceof DOMException && reason.name === 'AbortError') return;
       console.error('[auth] invitation resolve request failed', reason);
-      if (active) setResolveFailure({ payload: null });
+      if (active) setResolveFailure({ payload: null, unchecked: true });
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -124,7 +127,7 @@ const AcceptInvitationPage: React.FC = () => {
       active = false;
       controller.abort();
     };
-  }, [ready, token]);
+  }, [ready, token, attempt]);
 
   const passwordRules = useMemo(() => [
     { label: t('register.passwordRule.minLength'), passes: password.length >= 8 },
@@ -164,9 +167,7 @@ const AcceptInvitationPage: React.FC = () => {
       navigate('/app', { replace: true });
     } catch (reason) {
       console.error('[auth] invitation acceptance request failed', reason);
-      setError(document.documentElement.lang.startsWith('zh') && !(reason instanceof LocalizedResponseError)
-        ? t('acceptInvite.error.failed')
-        : reason instanceof Error ? reason.message : t('acceptInvite.error.failed'));
+      setError(reason instanceof LocalizedResponseError ? reason.message : t('acceptInvite.error.noAnswer'));
     } finally {
       setSubmitting(false);
     }
@@ -196,6 +197,21 @@ const AcceptInvitationPage: React.FC = () => {
               <Loader2 className="animate-spin text-emerald-400" size={32} />
               <p>{t('acceptInvite.loading')}</p>
             </div>
+          ) : resolveFailure?.unchecked ? (
+            <div role="alert" className="space-y-5 py-5 text-center">
+              <CloudOff aria-hidden="true" className="mx-auto text-amber-400" size={42} />
+              <div>
+                <h1 className="text-2xl font-semibold">{t('linkCheck.title')}</h1>
+                <p className="mt-2 text-sm leading-6 text-slate-400">{t('linkCheck.message')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttempt((count) => count + 1)}
+                className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
+              >
+                {t('linkCheck.retry')}
+              </button>
+            </div>
           ) : !details ? (
             <div className="space-y-5 py-5 text-center">
               <AlertCircle className="mx-auto text-amber-400" size={42} />
@@ -208,11 +224,11 @@ const AcceptInvitationPage: React.FC = () => {
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-3">
-                <Link to="/login" className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400">
-                  {t('acceptInvite.invalid.signIn')}
-                </Link>
                 <Link to="/forgot-password" className="rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:border-slate-500">
                   {t('acceptInvite.invalid.resetPassword')}
+                </Link>
+                <Link to="/login" className="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400">
+                  {t('acceptInvite.invalid.signIn')}
                 </Link>
               </div>
             </div>

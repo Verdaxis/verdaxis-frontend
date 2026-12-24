@@ -122,7 +122,7 @@ const LoginPage: React.FC = () => {
 
     if (isInfo) {
       return (
-        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-start gap-3 text-amber-400">
+        <div role="alert" className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-start gap-3 text-amber-400">
           <Info size={20} className="shrink-0 mt-0.5" />
           <span className="text-sm">{loginError.message}</span>
         </div>
@@ -130,7 +130,7 @@ const LoginPage: React.FC = () => {
     }
 
     return (
-      <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
+      <div role="alert" className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
         <AlertCircle size={20} />
         <span className="text-sm">{loginError.message}</span>
       </div>
@@ -157,8 +157,6 @@ const LoginPage: React.FC = () => {
           <h2 className="text-2xl font-semibold mb-6 flex items-center gap-2">
             {t('login.title')}
           </h2>
-
-          {renderError()}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
@@ -203,10 +201,14 @@ const LoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
+              aria-busy={isSubmitting}
               className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed mt-2"
             >
-              {isSubmitting ? <Loader2 className="animate-spin" size={20} /> : t('login.submit')}
+              {isSubmitting ? (
+                <><Loader2 aria-hidden="true" className="animate-spin" size={20} />{t('login.submitting')}</>
+              ) : t('login.submit')}
             </button>
+            {renderError()}
           </form>
 
           <div className="mt-6 text-center text-sm text-slate-500">

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Handshake, Clock, ArrowRight, Building2 } from 'lucide-react';
 import {
@@ -144,11 +144,12 @@ const InsightCard: React.FC<{ article: EducationArticle; categoryLabel: string; 
 export const PartnersPage: React.FC = () => {
   const { t, ready: publicReady } = useNamespace('public');
   const { ready: educationReady } = useNamespace('education');
-  const [activeCategory, setActiveCategory] = useState<EducationCategoryFilter>('All');
+  const [searchParams, setSearchParams] = useSearchParams();
 
   if (!publicReady || !educationReady) return null;
 
   const categories: EducationCategoryFilter[] = ['All', 'Fundamentals', 'Compliance', 'Market'];
+  const activeCategory = categories.find((cat) => cat === searchParams.get('category')) ?? 'All';
 
   const filtered =
     activeCategory === 'All'
@@ -340,7 +341,8 @@ export const PartnersPage: React.FC = () => {
               return (
                 <motion.button
                   key={cat}
-                  onClick={() => setActiveCategory(cat)}
+                  aria-pressed={isActive}
+                  onClick={() => setSearchParams(cat === 'All' ? {} : { category: cat }, { replace: true })}
                   whileTap={{ scale: 0.95 }}
                   style={{
                     padding: '8px 20px',

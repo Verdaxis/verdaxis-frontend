@@ -8,7 +8,7 @@ import type { DeskMandate, DeskMandateInput } from '../../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../../api/webauthn';
 import { capabilities, mandate } from '../../__tests__/fixtures';
 import { deskLiveStore } from '../../liveUpdates';
-import { MandatesPanel, mandateDraftError, type MandateDraft } from '../MandatesPanel';
+import { MandatesPanel, mandateDraftProblem, type MandateDraft } from '../MandatesPanel';
 
 vi.mock('../../api/webauthn', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/webauthn')>()),
@@ -146,7 +146,12 @@ describe('MandatesPanel', () => {
     fill(form, 'Daily limit (MT)', '1000');
     fireEvent.click(within(form).getByRole('button', { name: 'Review and activate' }));
 
-    expect(within(form).getByRole('alert').textContent).toBe('The largest order cannot be more than the daily limit.');
+    const message = within(form).getByRole('alert');
+    expect(message.textContent).toBe('The largest order cannot be more than the daily limit.');
+    const field = within(form).getByLabelText('Largest order (MT)');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toBe(message.id);
+    expect(document.activeElement).toBe(field);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mandates.create).not.toHaveBeenCalled();
   });
@@ -195,7 +200,7 @@ describe('MandatesPanel', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
 
-    expect(await within(dialog).findByText('The passkey prompt was closed.')).toBeTruthy();
+    expect(await within(dialog).findByText(/^The passkey prompt was closed, so nothing changed/)).toBeTruthy();
     expect(mandates.revoke).not.toHaveBeenCalled();
   });
 
@@ -211,7 +216,7 @@ describe('MandatesPanel', () => {
   });
 });
 
-describe('mandateDraftError', () => {
+describe('mandateDraftProblem', () => {
   const now = new Date('2026-12-04T12:00:00Z');
   const draft = (overrides: Partial<MandateDraft> = {}): MandateDraft => ({
     label: 'Top-up',
@@ -240,11 +245,11 @@ describe('mandateDraftError', () => {
     [{ maxPrice: '' }, 'mandates.errors.maxPrice'],
     [{ expiresOn: '2026-12-03' }, 'mandates.errors.expiry'],
   ] as Array<[Partial<MandateDraft>, string | null]>)('checks a buyer draft %#', (overrides, expected) => {
-    expect(mandateDraftError(draft(overrides), 'buyer_mandate', now)).toBe(expected);
+    expect(mandateDraftProblem(draft(overrides), 'buyer_mandate', now)?.key ?? null).toBe(expected);
   });
 
   it('needs a spread for a supplier quote rule but no price', () => {
-    expect(mandateDraftError(draft({ maxPrice: '' }), 'supplier_quote_rule', now)).toBe('mandates.errors.spread');
-    expect(mandateDraftError(draft({ maxPrice: '', spread: '1.5' }), 'supplier_quote_rule', now)).toBeNull();
+    expect(mandateDraftProblem(draft({ maxPrice: '' }), 'supplier_quote_rule', now)?.key).toBe('mandates.errors.spread');
+    expect(mandateDraftProblem(draft({ maxPrice: '', spread: '1.5' }), 'supplier_quote_rule', now)).toBeNull();
   });
 });

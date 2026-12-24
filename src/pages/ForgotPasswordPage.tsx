@@ -107,9 +107,12 @@ const ForgotPasswordPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting}
+                  aria-busy={isSubmitting}
                   className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? <Loader2 className="animate-spin" size={20} /> : t('forgotPassword.submit')}
+                  {isSubmitting ? (
+                    <><Loader2 aria-hidden="true" className="animate-spin" size={20} />{t('forgotPassword.submitting')}</>
+                  ) : t('forgotPassword.submit')}
                 </button>
               </form>
 

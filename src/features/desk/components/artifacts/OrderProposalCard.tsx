@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useId, useLayoutEffect, useState } from 'react';
 import { Info, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DecodeText } from '../../../../components/motion/DecodeText';
@@ -8,7 +8,7 @@ import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { deskLiveStore } from '../../liveUpdates';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
 import { useLiveProposal, useWatchedProposal } from '../../hooks/useDeskLive';
-import { actionErrorKey, useDeskActions } from '../DeskActionsContext';
+import { actionErrorKey, confirmErrorKey, useDeskActions } from '../DeskActionsContext';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
   ArtifactFrame,
@@ -16,8 +16,8 @@ import {
   SideBadge,
   StatusBadge,
   TermList,
+  dangerSecondaryButtonClass,
   primaryButtonClass,
-  secondaryButtonClass,
 } from './cardParts';
 
 interface ProposalState {
@@ -98,9 +98,10 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
   const state: ProposalState = localState.status === 'pending' && liveProposal
     ? { status: liveProposal.status, orderId: liveProposal.order_id ?? null }
     : localState;
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<'confirm' | 'discard' | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const notExecutableId = useId();
   const [justConfirmed, setJustConfirmed] = useState(false);
   const [opened, setOpened] = useState(!foldWhenSettled);
 
@@ -114,7 +115,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
   const isPending = state.status === 'pending';
   // A proposal that settled elsewhere while the dialog was open, for example a
   // confirm on another device, cannot be placed again, so the dialog closes.
-  const showDialog = dialogOpen && isPending;
+  const openDialog = isPending ? dialog : null;
   // While the card shows the proposal as pending, a read after a gap finds it also when it is old.
   useWatchedProposal(artifact.proposal_id, isPending);
   const acceptsOrders = proposalAcceptsOrders(artifact);
@@ -134,7 +135,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
   ];
 
   // A discard answers with the proposal only; a confirm adds its order and receipt.
-  const runAction = async (action: () => Promise<DiscardProposalResult>) => {
+  const runAction = async (action: () => Promise<DiscardProposalResult>, errorKeyOf: (error: unknown) => string) => {
     setBusy(true);
     setErrorKey(null);
     try {
@@ -142,9 +143,9 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
       setState({ status: result.proposal.status, orderId: result.proposal.order_id ?? null });
       // The card can move between the call panel and the conversation, which mounts it again.
       deskLiveStore.applyProposal(result.proposal);
-      setDialogOpen(false);
+      setDialog(null);
     } catch (error) {
-      setErrorKey(actionErrorKey(error));
+      setErrorKey(errorKeyOf(error));
     } finally {
       setBusy(false);
     }
@@ -154,6 +155,11 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
     const result = await confirmProposal(artifact.proposal_id);
     if (result.proposal.status === 'confirmed') confirmedHere = { proposalId: artifact.proposal_id, at: Date.now() };
     return result;
+  };
+
+  const open = (next: 'confirm' | 'discard') => {
+    setErrorKey(null);
+    setDialog(next);
   };
 
   const title = artifact.side === 'BID' ? t('proposal.titleBid') : t('proposal.titleAsk');
@@ -185,40 +191,49 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
       {state.orderId && <OrderIdLine id={state.orderId} decode={justConfirmed && opened} />}
       {isPending && restsOnBook && <RestingOrderNote />}
       {isPending && !acceptsOrders && (
-        <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t('proposal.notExecutable')}</p>
+        <p id={notExecutableId} className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+          {t('proposal.notExecutable')}
+        </p>
       )}
       {isPending && (
         <div data-desk-busy={busy || undefined} className="mt-3 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            className={secondaryButtonClass}
-            disabled={busy}
-            onClick={() => void runAction(() => discardProposal(artifact.proposal_id))}
-          >
+          <button type="button" className={dangerSecondaryButtonClass} disabled={busy} onClick={() => open('discard')}>
             {t('actions.discard')}
           </button>
           <button
             type="button"
             className={primaryButtonClass}
             disabled={busy || !acceptsOrders}
-            onClick={() => {
-              setErrorKey(null);
-              setDialogOpen(true);
-            }}
+            aria-describedby={acceptsOrders ? undefined : notExecutableId}
+            onClick={() => open('confirm')}
           >
             {t('actions.reviewAndConfirm')}
           </button>
         </div>
       )}
-      {!showDialog && <ErrorText message={errorKey ? t(errorKey) : null} />}
-      {showDialog && (
+      {!openDialog && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {openDialog === 'discard' && (
+        <ConfirmDialog
+          title={t('proposal.discardTitle')}
+          description={t('proposal.discardDescription')}
+          confirmLabel={t('actions.discard')}
+          tone="danger"
+          busy={busy}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => void runAction(() => discardProposal(artifact.proposal_id), actionErrorKey)}
+        >
+          <p className="text-sm font-semibold">{title}</p>
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
+      )}
+      {openDialog === 'confirm' && (
         <ConfirmDialog
           title={t('proposal.confirmTitle')}
           description={t('proposal.confirmDescription')}
           confirmLabel={t('actions.placeOrder')}
           busy={busy}
-          onCancel={() => setDialogOpen(false)}
-          onConfirm={() => void runAction(confirm)}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => void runAction(confirm, confirmErrorKey)}
         >
           <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
             <SideBadge side={artifact.side} />

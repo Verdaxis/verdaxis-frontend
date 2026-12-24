@@ -1,6 +1,6 @@
 import { getBiofuelSpecification } from '../utils/biofuelSpecification';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { X, Loader2, CheckCircle2, AlertTriangle, ChevronDown } from 'lucide-react';
+import { X, Check, Loader2, CheckCircle2, AlertTriangle, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Product, DeliveryPoint, AvailabilityWindow, MarketProduct } from '../types';
 import { useNamespace } from '../hooks/useNamespace';
@@ -10,7 +10,7 @@ import {
     getAvailabilityWindowSummary,
 } from '../utils/availabilityWindow';
 import { VerdaxisSelect } from './ui/VerdaxisSelect';
-import { ApiOutcomeUnknownError, api, isKycRequiredError } from '../services/api';
+import { ApiError, api, isKycRequiredError } from '../services/api';
 import { formatMarketProduct, getProductDisplayName, isOrderbookProduct } from '../utils/marketProduct';
 import { isApprovedTradingPortName } from '../utils/tradingPorts';
 import { UCOME_MARKETPLACE_PATH } from '../utils/sliceUrl';
@@ -25,6 +25,7 @@ import { getAuthGeneration } from '../services/authToken';
 import { formatQuantity, formatUsd } from '../utils/numberFormat';
 import { getMarketSupportContextId } from '../services/marketSupportContextStore';
 import { createIdempotencyKey } from '../utils/idempotencyKey';
+import { refusalReason } from '../utils/refusalReason';
 import type { FameOrderTerms } from '../types/fameOrder';
 import {
     FameOrderFields, readFameOrderTerms, validateFameOrderTerms,
@@ -397,7 +398,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     }, [handleClose, isOpen, namespacesReady, supportConfirmationOpen]);
 
     useEffect(() => {
-        if (isOpen && ['reviewing', 'submitting', 'success', 'demo_complete', 'auto_matched', 'error'].includes(modalState)) {
+        if (isOpen && ['reviewing', 'submitting', 'success', 'demo_complete', 'auto_matched', 'outcome_unknown', 'error'].includes(modalState)) {
             dialogRef.current?.focus();
         }
     }, [isOpen, modalState]);
@@ -483,12 +484,6 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
 
     if (!isOpen || !namespacesReady) return null;
 
-    const hasRequiredAskMetadata =
-        (biofuelSpecification ? formData.specification_standard === biofuelSpecification && formData.carbon_intensity_method.trim() !== '' : formData.specification_standard.trim() !== '') &&
-        formData.msds_available &&
-        (biofuelSpecification ? Number.isFinite(formData.carbon_intensity_gco2_mj) && formData.carbon_intensity_gco2_mj >= 0 : formData.carbon_intensity_gco2_mj > 0) &&
-        formData.feedstock.trim() !== '' &&
-        formData.origin.trim() !== '';
     const catalogMinimumQuantityMt = selectedProduct?.min_lot_size;
     const hasValidCatalogMinimum = typeof catalogMinimumQuantityMt === 'number'
         && Number.isFinite(catalogMinimumQuantityMt)
@@ -500,11 +495,14 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
         : NaN;
     const hasValidExpiry = formData.expiry_type === 'GTC'
         || (Number.isFinite(expiryTimestamp) && expiryTimestamp > Date.now());
+    const quantityAboveLimits = formData.quantity_mt > MAX_ORDER_QUANTITY_MT || !hasAtMostTwoDecimalPlaces(formData.quantity_mt);
     const quantityValidationMessage = selectedProduct && !hasValidCatalogMinimum
         ? t('orderPlaceModal.validation.catalogMinimumUnavailable')
         : selectedProduct && formData.quantity_mt < minimumQuantityMt
             ? t('orderPlaceModal.validation.minQuantity', { quantity: minimumQuantityMt.toLocaleString(locale) })
-            : '';
+            : quantityAboveLimits
+                ? t('orderPlaceModal.validation.maxQuantity', { max: MAX_ORDER_QUANTITY_MT.toLocaleString(locale) })
+                : '';
     const expiryValidationMessage = formData.expiry_type === 'date'
         ? !formData.expiry_date
             ? t('orderPlaceModal.validation.expiryRequired')
@@ -512,27 +510,50 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                 ? t('orderPlaceModal.validation.expiryFuture')
                 : ''
         : '';
-    const hasValidCore =
-        !executionUnavailable &&
-        Boolean(selectedProduct && selectedDeliveryPoint) &&
-        hasValidCatalogMinimum &&
-        formData.product_id !== '' &&
-        formData.delivery_point_id !== '' &&
-        Number.isFinite(formData.quantity_mt) &&
-        formData.quantity_mt >= minimumQuantityMt &&
-        formData.quantity_mt <= MAX_ORDER_QUANTITY_MT &&
-        hasAtMostTwoDecimalPlaces(formData.quantity_mt) &&
-        Number.isFinite(formData.price_per_mt_usd) &&
-        formData.price_per_mt_usd > 0 &&
-        formData.price_per_mt_usd <= MAX_ORDER_PRICE_PER_MT_USD &&
-        hasAtMostTwoDecimalPlaces(formData.price_per_mt_usd) &&
-        (!isFameOrder || availableDeliveryPoints.some(point => point.id === formData.delivery_point_id)) &&
-        (!isLngOrder || availableDeliveryPoints.some(point => point.id === formData.delivery_point_id));
-    const isOrderValid = hasValidCore && hasValidExpiry &&
-        Boolean(selectedProduct && isOrderbookProduct(selectedProduct)) &&
-        (isFameOrder || isLngOrder || side === 'BID' || formData.certification_scheme.trim() !== '') &&
-        (isFameOrder || isLngOrder || side === 'BID' || (formData.certification_declared && hasRequiredAskMetadata));
-    const isValid = isOrderValid;
+    const priceIsValid = Number.isFinite(formData.price_per_mt_usd)
+        && formData.price_per_mt_usd > 0
+        && formData.price_per_mt_usd <= MAX_ORDER_PRICE_PER_MT_USD
+        && hasAtMostTwoDecimalPlaces(formData.price_per_mt_usd);
+    // An empty price is only missing; a wrong one gets its own message.
+    const priceValidationMessage = formData.price_per_mt_usd !== 0 && !priceIsValid
+        ? t('orderPlaceModal.validation.price', { max: MAX_ORDER_PRICE_PER_MT_USD.toLocaleString(locale) })
+        : '';
+    // The one list that decides whether the order can go on, so the hint always
+    // names what blocks the button.
+    const requirements: Array<[label: string, met: boolean]> = [
+        // Without a catalog minimum only another product can go on.
+        ['orderPlaceModal.label.product', Boolean(selectedProduct && isOrderbookProduct(selectedProduct)) && hasValidCatalogMinimum],
+        ['orderPlaceModal.label.deliveryPoint', Boolean(selectedDeliveryPoint)
+            && ((!isFameOrder && !isLngOrder) || availableDeliveryPoints.some(point => point.id === formData.delivery_point_id))],
+        ['orderPlaceModal.label.quantity', Number.isFinite(formData.quantity_mt) && formData.quantity_mt > 0
+            && !(formData.quantity_mt < minimumQuantityMt) && !quantityAboveLimits],
+        ['orderPlaceModal.label.price', priceIsValid],
+    ];
+    if (side === 'ASK' && !isFameOrder && !isLngOrder) {
+        const carbonIntensity = formData.carbon_intensity_gco2_mj;
+        requirements.push(
+            ['orderPlaceModal.label.certificationScheme', formData.certification_scheme.trim() !== ''],
+            ['orderPlaceModal.label.certificationDeclared', formData.certification_declared],
+            ['orderPlaceModal.label.specificationStandard', biofuelSpecification
+                ? formData.specification_standard === biofuelSpecification
+                : formData.specification_standard.trim() !== ''],
+            [biofuelSpecification ? `${biofuelKey}.wholeBlendCiLabel` : 'orderPlaceModal.label.carbonIntensity', biofuelSpecification
+                ? Number.isFinite(carbonIntensity) && carbonIntensity >= 0
+                : carbonIntensity > 0],
+            [`${biofuelKey}.carbonIntensityMethodLabel`, !biofuelSpecification || formData.carbon_intensity_method.trim() !== ''],
+            ['orderPlaceModal.label.feedstock', formData.feedstock.trim() !== ''],
+            ['orderPlaceModal.label.origin', formData.origin.trim() !== ''],
+            ['orderPlaceModal.label.msdsAvailable', formData.msds_available],
+        );
+    }
+    requirements.push(['orderPlaceModal.label.expiry', hasValidExpiry]);
+    const missing = requirements.filter(([, met]) => !met).map(([label]) => t(label));
+    const isValid = !executionUnavailable && missing.length === 0;
+    const missingHint = isValid || submitDenial || modalState === 'submitting'
+        ? ''
+        : catalogLoading && !selectedProduct
+            ? t('orderPlaceModal.loading.products')
+            : t('orderPlaceModal.validation.missing', { items: missing.join(locale.startsWith('zh') ? '、' : ', ') });
 
     const buildOrderPayload = (supportConfirmation?: MarketSupportConfirmation): Record<string, any> => {
         const payload: Record<string, any> = {
@@ -634,6 +655,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
         setErrorMessage('');
         setKycBlocked(false);
         submissionInFlightRef.current = true;
+        let repeated = false;
+        let request: SubmissionRequest | null = null;
 
         try {
             const currentPayload: Record<string, any> = {
@@ -642,9 +665,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
             };
             delete currentPayload.idempotency_key;
             const currentSignature = JSON.stringify(currentPayload);
-            let request = submissionRef.current?.draftSignature === currentSignature
-                ? submissionRef.current
-                : null;
+            if (submissionRef.current?.draftSignature === currentSignature) request = submissionRef.current;
+            repeated = request !== null;
             if (!request) {
                 request = {
                     payload: { ...currentPayload, idempotency_key: createIdempotencyKey('order') },
@@ -664,8 +686,15 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                 setModalState('success');
             }
         } catch (err: any) {
-            if (err instanceof ApiOutcomeUnknownError) {
-                setErrorMessage(t('orderPlaceModal.outcomeUnknown.body'));
+            // Only a server refusal proves that nothing was placed. A refused
+            // repeat says nothing about the first attempt, so that stays unknown.
+            if (repeated || (request && !(err instanceof ApiError))) {
+                const refused = repeated && err instanceof ApiError;
+                const reason = refusalReason(err);
+                setKycBlocked(refused && isKycRequiredError(err));
+                setErrorMessage(refused
+                    ? t('orderPlaceModal.outcomeUnknown.retryRefused') + (reason && ` ${t('refusal.reason', { reason })}`)
+                    : t('orderPlaceModal.outcomeUnknown.body'));
                 setModalState('outcome_unknown');
             } else if (isKycRequiredError(err)) {
                 // The notice below carries the reason and the /kyc link.
@@ -673,7 +702,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                 setErrorMessage('');
                 setModalState('error');
             } else {
-                setErrorMessage(i18n.language.startsWith('zh') ? t('orderPlaceModal.error.fallback') : err.message || t('orderPlaceModal.error.fallback'));
+                const reason = refusalReason(err);
+                setErrorMessage(t('orderPlaceModal.error.fallback') + (reason && ` ${t('refusal.reason', { reason })}`));
                 setModalState('error');
             }
         } finally {
@@ -710,7 +740,10 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     const retrySubmission = () => {
         // The first request may have succeeded before its response became uncertain.
         // Replay its exact idempotency key even when the reviewed GTD has since elapsed.
-        if (!requireUnchangedExecutionContext({ allowElapsedExpiry: true })) return;
+        if (!requireUnchangedExecutionContext({ allowElapsedExpiry: true })) {
+            setErrorMessage(previous => `${previous} ${t('orderPlaceModal.outcomeUnknown.notRetried')}`);
+            return;
+        }
         const request = submissionRef.current;
         if (request) void submitOrder(request.payload, request.confirmation);
     };
@@ -718,14 +751,17 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     const backFromReview = () => {
         focusFormAfterReviewRef.current = true;
         setOrderSnapshot(null);
+        setSupportDraft(null);
+        // The next submit is a new request with its own idempotency key.
         submissionRef.current = null;
+        supportRequestRef.current = null;
         setErrorMessage('');
         setModalState('form');
     };
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        if (!isOrderValid || submitDenial) return;
+        if (!isValid || submitDenial) return;
         if (isFameOrder) {
             const data = new FormData(e.currentTarget);
             const terms = readFameOrderTerms(data, side);
@@ -819,7 +855,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                 <div className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4 ${modalState === 'outcome_unknown' ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-red-100 dark:bg-red-900/30'}`}>
                                     <AlertTriangle size={32} className={modalState === 'outcome_unknown' ? 'text-amber-500' : 'text-red-500'} />
                                 </div>
-                                <h3 id="order-place-result-title" className="text-xl font-bold text-slate-900 dark:text-white mb-2">{t(kycBlocked ? 'common:kycGate.blocked.title' : modalState === 'outcome_unknown' ? 'orderPlaceModal.outcomeUnknown.title' : 'orderPlaceModal.error.title')}</h3>
+                                <h3 id="order-place-result-title" className="text-xl font-bold text-slate-900 dark:text-white mb-2">{t(modalState === 'outcome_unknown' ? 'orderPlaceModal.outcomeUnknown.title' : kycBlocked ? 'common:kycGate.blocked.title' : 'orderPlaceModal.error.title')}</h3>
                                 {errorMessage && <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">{errorMessage}</p>}
                                 {kycBlocked && <KycRequiredNotice className="mb-4" />}
                                 {modalState === 'outcome_unknown' && submissionRef.current && <button type="button" onClick={retrySubmission} className="mb-3 w-full rounded-lg border border-amber-500 px-3 py-2 text-sm font-bold text-amber-700 dark:text-amber-300">{t('orderPlaceModal.btn.retrySafely')}</button>}
@@ -918,13 +954,22 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                 </p>
                             </>
                         )}
-                        <button
-                            type="button"
-                            onClick={handleClose}
-                            className="w-full py-3 bg-[#334155] dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white font-bold rounded-lg transition-colors"
-                        >
-                            {t('orderPlaceModal.btn.close')}
-                        </button>
+                        <div className="flex gap-3">
+                            <button
+                                type="button"
+                                onClick={handleClose}
+                                className={`w-full py-3 font-bold rounded-lg transition-colors ${modalState === 'error'
+                                    ? 'border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+                                    : 'bg-[#334155] dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white'}`}
+                            >
+                                {t('orderPlaceModal.btn.close')}
+                            </button>
+                            {modalState === 'error' && (
+                                <button type="button" onClick={backFromReview} className="w-full py-3 bg-[#334155] dark:bg-slate-600 hover:bg-slate-800 dark:hover:bg-slate-500 text-white font-bold rounded-lg transition-colors">
+                                    {t('orderPlaceModal.btn.backToEdit')}
+                                </button>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1172,8 +1217,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                             key={preset.value}
                                             type="button"
                                             disabled={modalState === 'submitting'}
+                                            aria-pressed={formData.quantity_mt === preset.value}
                                             onClick={() => setFormData(prev => ({ ...prev, quantity_mt: preset.value }))}
-                                            className={`text-[11px] px-2 py-1 rounded-md border transition-colors ${
+                                            className={`inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md border transition-colors ${
                                                 formData.quantity_mt === preset.value
                                                     ? (side === 'BID'
                                                         ? 'bg-emerald-500 text-white border-emerald-500'
@@ -1181,6 +1227,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                     : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:border-slate-400'
                                             }`}
                                         >
+                                            {formData.quantity_mt === preset.value && <Check size={12} aria-hidden="true" />}
                                             {preset.label}
                                         </button>
                                     ))}
@@ -1219,8 +1266,13 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                     min={0.01}
                                     max={MAX_ORDER_PRICE_PER_MT_USD}
                                     step={0.01}
+                                    aria-invalid={Boolean(priceValidationMessage)}
+                                    aria-describedby={priceValidationMessage ? 'order-price-error' : undefined}
                                     className={inputClass}
                                 />
+                                {priceValidationMessage && (
+                                    <p id="order-price-error" className="mt-1 text-xs text-red-600 dark:text-red-400">{priceValidationMessage}</p>
+                                )}
                             </div>
                         </div>
 
@@ -1228,6 +1280,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             <button
                                 type="button"
                                 data-tour="order-modal-advanced-toggle"
+                                aria-expanded={advancedOpen}
                                 onClick={() => setAdvancedOpen(open => !open)}
                                 className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 flex items-center justify-between text-left"
                             >
@@ -1417,8 +1470,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                         <div className="flex gap-2 mb-2">
                                             <button
                                                 type="button"
+                                                aria-pressed={formData.expiry_type === 'GTC'}
                                                 onClick={() => handleChange('expiry_type', 'GTC')}
-                                                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex-1 ${
+                                                className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex-1 ${
                                                     formData.expiry_type === 'GTC'
                                                         ? side === 'BID'
                                                             ? 'bg-emerald-500 text-white border border-emerald-500'
@@ -1426,12 +1480,14 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                         : 'bg-white dark:bg-slate-900 text-slate-500 border border-slate-200 dark:border-slate-600 hover:border-slate-400'
                                                 }`}
                                             >
+                                                {formData.expiry_type === 'GTC' && <Check size={12} aria-hidden="true" />}
                                                 {t('orderPlaceModal.expiry.gtc')}
                                             </button>
                                             <button
                                                 type="button"
+                                                aria-pressed={formData.expiry_type === 'date'}
                                                 onClick={() => handleChange('expiry_type', 'date')}
-                                                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex-1 ${
+                                                className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors flex-1 ${
                                                     formData.expiry_type === 'date'
                                                         ? side === 'BID'
                                                             ? 'bg-emerald-500 text-white border border-emerald-500'
@@ -1439,6 +1495,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                         : 'bg-white dark:bg-slate-900 text-slate-500 border border-slate-200 dark:border-slate-600 hover:border-slate-400'
                                                 }`}
                                             >
+                                                {formData.expiry_type === 'date' && <Check size={12} aria-hidden="true" />}
                                                 {t('orderPlaceModal.expiry.date')}
                                             </button>
                                         </div>
@@ -1476,7 +1533,6 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             acknowledgements={lngDraftRef.current?.acknowledgements}
                             pending={modalState === 'submitting'}
                         />}
-                        {(isFameOrder || isLngOrder) && errorMessage && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{errorMessage}</p>}
 
                         {formData.quantity_mt > 0 && formData.price_per_mt_usd > 0 && (
                             <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2">
@@ -1512,41 +1568,46 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                         )}
                     </div>
 
-                    <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 flex gap-3 flex-shrink-0 shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
-                        <button
-                            type="button"
-                            data-tour="order-modal-cancel"
-                            onClick={handleClose}
-                            disabled={modalState === 'submitting'}
-                            className="flex-1 py-2.5 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-bold text-sm rounded-lg transition-colors"
-                        >
-                            {t('orderPlaceModal.btn.cancel')}
-                        </button>
-                        <button
-                            type="submit"
-                            data-tour="order-modal-submit-boundary"
-                            disabled={!isValid || modalState === 'submitting' || submitDenial !== null}
-                            title={submitDenial?.message}
-                            aria-describedby={submitDenial ? 'order-place-denial' : undefined}
-                            className={`flex-1 py-2.5 font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 ${
-                                isValid && modalState !== 'submitting' && !submitDenial
-                                    ? side === 'BID'
-                                        ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
-                                        : 'bg-[#5DADE2] hover:bg-[#4A9BD9] text-white'
-                                    : 'bg-slate-200 dark:bg-slate-600 text-slate-400 cursor-not-allowed border border-slate-300 dark:border-transparent'
-                            }`}
-                        >
-                            {modalState === 'submitting' ? (
-                                <>
-                                    <Loader2 className="animate-spin" size={18} />
-                                    {t('orderPlaceModal.btn.placing', { side: sideLabel })}
-                                </>
-                            ) : (
-                                marketSupportContext
-                                    ? t('orderPlaceModal.btn.place', { side: sideLabel })
-                                    : t('orderPlaceModal.btn.review', { side: sideLabel })
-                            )}
-                        </button>
+                    <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 flex-shrink-0 shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
+                        {(isFameOrder || isLngOrder) && errorMessage && <p role="alert" className="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{errorMessage}</p>}
+                        {/* Keeps its line when empty, so the buttons stay where they are. */}
+                        <p id="order-place-missing" className="mb-2 min-h-4 text-xs text-slate-600 dark:text-slate-300">{missingHint}</p>
+                        <div className="flex gap-3">
+                            <button
+                                type="button"
+                                data-tour="order-modal-cancel"
+                                onClick={handleClose}
+                                disabled={modalState === 'submitting'}
+                                className="flex-1 py-2.5 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-bold text-sm rounded-lg transition-colors"
+                            >
+                                {t('orderPlaceModal.btn.cancel')}
+                            </button>
+                            <button
+                                type="submit"
+                                data-tour="order-modal-submit-boundary"
+                                disabled={!isValid || modalState === 'submitting' || submitDenial !== null}
+                                title={submitDenial?.message}
+                                aria-describedby={submitDenial ? 'order-place-denial' : missingHint ? 'order-place-missing' : undefined}
+                                className={`flex-1 py-2.5 font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 ${
+                                    isValid && modalState !== 'submitting' && !submitDenial
+                                        ? side === 'BID'
+                                            ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
+                                            : 'bg-[#5DADE2] hover:bg-[#4A9BD9] text-white'
+                                        : 'bg-slate-200 dark:bg-slate-600 text-slate-400 cursor-not-allowed border border-slate-300 dark:border-transparent'
+                                }`}
+                            >
+                                {modalState === 'submitting' ? (
+                                    <>
+                                        <Loader2 className="animate-spin" size={18} />
+                                        {t('orderPlaceModal.btn.placing', { side: sideLabel })}
+                                    </>
+                                ) : (
+                                    marketSupportContext
+                                        ? t('orderPlaceModal.btn.place', { side: sideLabel })
+                                        : t('orderPlaceModal.btn.review', { side: sideLabel })
+                                )}
+                            </button>
+                        </div>
                     </div>
                 </form>}
             </div>

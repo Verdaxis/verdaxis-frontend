@@ -32,7 +32,7 @@ describe('useDeskThread ensureThread', () => {
     const { api, raw } = apiWithNoThread();
     const creation = deferred<ReturnType<typeof newThread>>();
     raw.threads.create.mockReturnValueOnce(creation.promise);
-    const { result } = renderHook(() => useDeskThread(api));
+    const { result } = renderHook(() => useDeskThread(api, { current: null }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
 
     let first: Promise<string> = Promise.resolve('');
@@ -56,7 +56,7 @@ describe('useDeskThread ensureThread', () => {
     raw.threads.create
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(newThread('thread-retry'));
-    const { result } = renderHook(() => useDeskThread(api));
+    const { result } = renderHook(() => useDeskThread(api, { current: null }));
     await waitFor(() => expect(result.current.loadState).toBe('ready'));
 
     await act(async () => {

@@ -93,8 +93,9 @@ describe('OrdersMandatesPanel', () => {
     render(<OrdersMandatesPanel api={api} capabilities={capabilities()} />);
 
     fireEvent.click(await within(pendingSection()).findByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
 
-    await waitFor(() => expect(within(pendingSection()).getByText('No proposals are waiting.')).toBeTruthy());
+    await waitFor(() => expect(within(pendingSection()).getByText(/^No proposals are waiting/)).toBeTruthy());
     expect(listProposals).toHaveBeenCalledTimes(2);
     const recent = screen.getByRole('region', { name: 'Recent proposals' });
     expect(within(recent).getByTestId('artifact-order-proposal')).toBeTruthy();
@@ -107,7 +108,7 @@ describe('OrdersMandatesPanel', () => {
     fireEvent.click(await within(pendingSection()).findByRole('button', { name: 'Review and confirm' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Place live order' }));
 
-    await waitFor(() => expect(within(pendingSection()).getByText('No proposals are waiting.')).toBeTruthy());
+    await waitFor(() => expect(within(pendingSection()).getByText(/^No proposals are waiting/)).toBeTruthy());
     expect(listProposals).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('region', { name: 'Recent proposals' })).toBeTruthy();
   });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
     Settings as SettingsIcon,
     ChevronsLeft,
@@ -131,11 +131,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <Tooltip key={item.key} content={isCollapsed ? item.label : ''} position="right">
                         {/* Real anchors: bookmark/cmd-click/middle-click open the
                             page in a new tab; plain clicks stay SPA navigations. */}
-                        <NavLink
+                        <Link
                             to={item.path}
                             aria-label={item.label}
                             data-tour={`nav-${item.key}`}
-                            onClick={() => handleNavigate(item.page)}
+                            aria-current={currentPage === item.page ? 'page' : undefined}
+                            onClick={(event) => {
+                                // The browser opens these in a new tab or window.
+                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                event.preventDefault();
+                                handleNavigate(item.page);
+                            }}
                             className={`w-full flex items-center px-3 py-3 rounded-lg transition-all duration-200 group ${
                                 currentPage === item.page
                                     ? (viewMode === 'SUPPLIER'
@@ -146,7 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         >
                             <item.icon size={20} className={`flex-shrink-0 ${currentPage === item.page ? (viewMode === 'SUPPLIER' ? 'text-[#22D37A]' : 'text-verdaxis') : 'text-slate-400 group-hover:text-white'}`} />
                             {!isCollapsed && <span className="font-medium truncate">{item.label}</span>}
-                        </NavLink>
+                        </Link>
                     </Tooltip>
                 ))}
             </nav>
@@ -154,9 +160,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="p-4 border-t border-[#2A3344] space-y-1">
                 {showAdminEntry && !isMarketSupportActive && (
                     <Tooltip content={isCollapsed ? t('sidebar.admin') : ''} position="right">
-                        <NavLink
+                        <Link
                             to="/app/admin"
                             aria-label={t('sidebar.admin')}
+                            aria-current={currentPage === 'ADMIN' ? 'page' : undefined}
                             onClick={onMobileClose}
                             className={`flex items-center w-full px-3 py-2 rounded-lg transition-colors group ${
                                 currentPage === 'ADMIN'
@@ -166,13 +173,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         >
                             <ShieldCheck size={20} className={`flex-shrink-0 ${currentPage === 'ADMIN' ? 'text-white' : 'text-amber-400 group-hover:text-white'}`} />
                             {!isCollapsed && <span className="truncate font-medium">{t('sidebar.admin')}</span>}
-                        </NavLink>
+                        </Link>
                     </Tooltip>
                 )}
                 {!isMarketSupportActive && <Tooltip content={isCollapsed ? t('sidebar.settings') : ''} position="right">
-                    <NavLink
+                    <Link
                         to="/app/settings"
                         aria-label={t('sidebar.settings')}
+                        aria-current={currentPage === 'SETTINGS' ? 'page' : undefined}
                         onClick={onMobileClose}
                         className={`flex items-center w-full px-3 py-2 rounded-lg transition-colors group ${
                             currentPage === 'SETTINGS'
@@ -182,7 +190,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     >
                         <SettingsIcon size={20} className={`flex-shrink-0 ${currentPage === 'SETTINGS' ? 'text-current' : 'text-slate-400 group-hover:text-white'}`} />
                         {!isCollapsed && <span className="truncate">{t('sidebar.settings')}</span>}
-                    </NavLink>
+                    </Link>
                 </Tooltip>}
 
                 <Tooltip content={isCollapsed ? t('cookiePreferences.settings') : ''} position="right">

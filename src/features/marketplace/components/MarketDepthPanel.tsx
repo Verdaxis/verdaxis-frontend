@@ -21,9 +21,10 @@ interface MarketDepthPanelProps {
     b100Product: Product | undefined;
     bioLngProduct: Product | undefined;
     handleOrderbookLevelClick: (order: OrderBookOrder) => void;
+    openFilters: () => void;
 }
 
-export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, marketScopeReadyCopyKey, orderbookSliceRequirements, isCatalogScopeResolving, marketProduct, resolvedDeliveryPointId, availability, resolvedPort, role, b100Product, bioLngProduct, handleOrderbookLevelClick }: MarketDepthPanelProps) {
+export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, marketScopeReadyCopyKey, orderbookSliceRequirements, isCatalogScopeResolving, marketProduct, resolvedDeliveryPointId, availability, resolvedPort, role, b100Product, bioLngProduct, handleOrderbookLevelClick, openFilters }: MarketDepthPanelProps) {
     return <>
             {marketTab === 'orderbook' && (
                 <div className="flex-1 min-h-0 px-4 lg:px-10 pb-4">
@@ -83,6 +84,13 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, ma
                                     <Ship size={44} className="text-slate-300 dark:text-slate-600 mb-4" />
                                     <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200 mb-2">{t('orderBook.selectProduct.title')}</h3>
                                     <p className="max-w-md text-sm text-slate-500 dark:text-slate-400">{t('orderBook.selectProduct.body')}</p>
+                                    {(!resolvedDeliveryPointId || !availability) && <button
+                                        type="button"
+                                        onClick={openFilters}
+                                        className="mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 transition-colors font-medium text-sm"
+                                    >
+                                        {t('orderBook.selectProduct.action')}
+                                    </button>}
                                 </div>
                             ) : (
                                 <div className="grid h-full min-h-0 grid-cols-1 gap-4 overflow-hidden xl:grid-cols-[minmax(0,0.62fr)_minmax(360px,0.38fr)]">

@@ -26,6 +26,10 @@ export default {
           'text-muted': 'var(--text-secondary)',
         },
       },
+      maxWidth: {
+        // About 75 characters of Lato, whose digits (the `ch` unit) are wider than its letters.
+        prose: '58ch',
+      },
       fontFamily: {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },

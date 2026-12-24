@@ -337,6 +337,8 @@ export const ProducerMapPage: React.FC = () => {
   const [futuresSearch, setFuturesSearch] = useState('');
   const [futuresFuelFilter, setFuturesFuelFilter] = useState<FuelType | 'All'>('All');
   const [futuresSortBy, setFuturesSortBy] = useState<'codYear' | 'capacity'>('codYear');
+  // The search field of the open tab: focus goes there when "Clear filters" disappears.
+  const searchRef = useRef<HTMLInputElement>(null);
   const currentLanguage = i18n.resolvedLanguage ?? i18n.language;
 
   const filteredProjects = useMemo(() => {
@@ -390,6 +392,21 @@ export const ProducerMapPage: React.FC = () => {
       if (next.has(ft)) { next.delete(ft); } else { next.add(ft); }
       return next;
     });
+  };
+
+  const clearMapFilters = () => {
+    setSearch('');
+    setSelectedFuelTypes(new Set(ALL_FUEL_TYPES));
+    setSelectedStatus('All');
+    setCodMin(minCodYear);
+    setCodMax(maxCodYear);
+    searchRef.current?.focus();
+  };
+
+  const clearFuturesFilters = () => {
+    setFuturesSearch('');
+    setFuturesFuelFilter('All');
+    searchRef.current?.focus();
   };
 
   if (!ready) return null;
@@ -452,6 +469,7 @@ export const ProducerMapPage: React.FC = () => {
           ]).map((tab) => (
             <button
               key={tab.id}
+              aria-pressed={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               style={{
                 display: 'flex',
@@ -515,7 +533,9 @@ export const ProducerMapPage: React.FC = () => {
               <div style={{ position: 'relative', marginBottom: 20 }}>
                 <Search size={16} style={{ position: 'absolute', left: 10, top: 10, color: '#94A3B8' }} />
                 <input
+                  ref={searchRef}
                   type="text"
+                  aria-label={t('producerMap.sidebar.searchPlaceholder')}
                   placeholder={t('producerMap.sidebar.searchPlaceholder')}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -554,6 +574,7 @@ export const ProducerMapPage: React.FC = () => {
                   {ALL_STATUSES.map((s) => (
                     <button
                       key={s}
+                      aria-pressed={selectedStatus === s}
                       onClick={() => setSelectedStatus(s)}
                       style={{
                         padding: '4px 12px',
@@ -580,12 +601,14 @@ export const ProducerMapPage: React.FC = () => {
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <input
                     type="number" min={minCodYear} max={maxCodYear} value={codMin}
+                    aria-label={t('producerMap.sidebar.yearFrom')}
                     onChange={(e) => setCodMin(Number(e.target.value))}
                     style={{ width: 72, padding: '6px 8px', border: '1px solid #CBD5E1', borderRadius: 4, fontSize: 13, textAlign: 'center' }}
                   />
                   <span style={{ color: '#94A3B8', fontSize: 13 }}>{t('producerMap.sidebar.to')}</span>
                   <input
                     type="number" min={minCodYear} max={maxCodYear} value={codMax}
+                    aria-label={t('producerMap.sidebar.yearTo')}
                     onChange={(e) => setCodMax(Number(e.target.value))}
                     style={{ width: 72, padding: '6px 8px', border: '1px solid #CBD5E1', borderRadius: 4, fontSize: 13, textAlign: 'center' }}
                   />
@@ -605,6 +628,18 @@ export const ProducerMapPage: React.FC = () => {
                 }}
               >
                 {t('producerMap.sidebar.showingProjects', { shown: filteredProjects.length, count: producerProjects.length })}
+                {filteredProjects.length === 0 && (
+                  <>
+                    <p style={{ margin: '4px 0 0', fontWeight: 400 }}>{t('producerMap.sidebar.noResults')}</p>
+                    <button
+                      type="button"
+                      onClick={clearMapFilters}
+                      style={{ marginTop: 8, padding: '6px 14px', border: '1px solid #CBD5E1', borderRadius: 6, background: '#fff', color: '#0F172A', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      {t('producerMap.sidebar.clearFilters')}
+                    </button>
+                  </>
+                )}
               </div>
 
               {unmappedProjects.length > 0 && (
@@ -686,7 +721,7 @@ export const ProducerMapPage: React.FC = () => {
                     <Calendar size={20} color="#FF9800" />
                     {t('producerMap.futures.title')}
                   </h2>
-                  <p style={{ fontSize: 14, color: '#64748B', marginTop: 6 }}>
+                  <p className="max-w-prose leading-relaxed" style={{ fontSize: 14, color: '#64748B', marginTop: 6 }}>
                     {t('producerMap.futures.subtitle')}
                   </p>
                 </div>
@@ -705,7 +740,9 @@ export const ProducerMapPage: React.FC = () => {
                 <div style={{ position: 'relative', flex: '1 1 240px', maxWidth: 320 }}>
                   <Search size={15} style={{ position: 'absolute', left: 10, top: 9, color: '#94A3B8' }} />
                   <input
+                    ref={searchRef}
                     type="text"
+                    aria-label={t('producerMap.futures.searchPlaceholder')}
                     placeholder={t('producerMap.futures.searchPlaceholder')}
                     value={futuresSearch}
                     onChange={(e) => setFuturesSearch(e.target.value)}
@@ -722,6 +759,7 @@ export const ProducerMapPage: React.FC = () => {
                 </div>
 
                 <select
+                  aria-label={t('producerMap.sidebar.fuelType')}
                   value={futuresFuelFilter}
                   onChange={(e) => setFuturesFuelFilter(e.target.value as FuelType | 'All')}
                   style={{ padding: '8px 12px', border: '1px solid #CBD5E1', borderRadius: 6, fontSize: 13, color: '#334155', background: '#fff', cursor: 'pointer', outline: 'none' }}
@@ -733,6 +771,7 @@ export const ProducerMapPage: React.FC = () => {
                 </select>
 
                 <select
+                  aria-label={t('producerMap.futures.sortBy')}
                   value={futuresSortBy}
                   onChange={(e) => setFuturesSortBy(e.target.value as 'codYear' | 'capacity')}
                   style={{ padding: '8px 12px', border: '1px solid #CBD5E1', borderRadius: 6, fontSize: 13, color: '#334155', background: '#fff', cursor: 'pointer', outline: 'none' }}
@@ -755,6 +794,13 @@ export const ProducerMapPage: React.FC = () => {
                 <Calendar size={48} style={{ marginBottom: 16, opacity: 0.4 }} />
                 <p style={{ fontSize: 16, fontWeight: 600 }}>{t('producerMap.futures.noResults')}</p>
                 <p style={{ fontSize: 14 }}>{t('producerMap.futures.tryAdjusting')}</p>
+                <button
+                  type="button"
+                  onClick={clearFuturesFilters}
+                  style={{ marginTop: 8, padding: '6px 14px', border: '1px solid #CBD5E1', borderRadius: 6, background: '#fff', color: '#0F172A', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {t('producerMap.sidebar.clearFilters')}
+                </button>
               </div>
             ) : (
               futuresByYear.map(({ year, projects }) => (

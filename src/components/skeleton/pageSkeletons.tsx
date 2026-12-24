@@ -47,12 +47,12 @@ export const CommandCenterSkeleton: React.FC = () => (
  * grid of tracked-slice cards.
  */
 export const WatchlistSkeleton: React.FC = () => (
-  <SkeletonRegion className="h-full overflow-y-auto px-4 pb-8 pt-4 lg:px-10 lg:pt-8">
+  <SkeletonRegion className="px-4 pb-8 pt-4 lg:px-10 lg:pt-8">
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <SkeletonBlock className="mb-3 h-3 w-24" rounded="sm" />
         <SkeletonBlock className="mb-2 h-9 w-72 max-w-full" rounded="lg" />
-        <SkeletonText lines={2} className="mb-5 max-w-3xl" />
+        <SkeletonText lines={2} className="mb-5 max-w-prose" />
         <div className="grid gap-3 sm:grid-cols-3">
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">

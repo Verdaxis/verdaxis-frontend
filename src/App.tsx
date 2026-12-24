@@ -12,6 +12,7 @@ import { TutorialProvider, useTutorial } from './context/TutorialContext';
 import { MarketSupportProvider, useMarketSupport } from './context/MarketSupportContext';
 import { defaultMarketSupportView } from './types/marketSupport';
 import { useAnyAbilityAllowed } from './hooks/useAbilityDenial';
+import { useScrollMemory } from './hooks/useScrollMemory';
 import { ADMIN_ABILITY_IDS } from './types/abilities';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MobileDesktopGate } from './components/MobileDesktopGate';
@@ -144,12 +145,10 @@ const NotFoundPage = lazyWithRetry(loadNotFoundPage);
 const loadThankYouPage = () => import('./pages/public/ThankYouPage').then((module) => ({ default: module.ThankYouPage }));
 const ThankYouPage = lazyWithRetry(loadThankYouPage);
 
-// Scroll to top on route change
-const ScrollToTop: React.FC = () => {
+/** Public pages scroll the window. Inside the app, Layout's main element scrolls. */
+const WindowScroll: React.FC = () => {
   const { pathname } = useLocation();
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+  useScrollMemory(null, 'window', !pathname.startsWith('/app'));
   return null;
 };
 
@@ -399,7 +398,9 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
     const destination = sanitizeDashboardPage(page);
     analytics.track('platform_navigation', { destination: PAGE_SLUGS[destination], view_mode: effectiveViewMode });
     recordDashboardNavigationStart(currentPage, destination, effectiveViewMode);
-    navigate(pageToPath(destination));
+    const path = pageToPath(destination);
+    // The page that is already open adds no second entry for Back.
+    navigate(path, { replace: path === location.pathname + location.search });
   };
 
   const handleOpenSlice = (slice: MarketSlice) => {
@@ -761,7 +762,7 @@ const App: React.FC<AppProps> = ({ initialPublicPage }) => {
                 <RouteMetadata />
                 <PublicMarketSync />
                 <SignedInTradeNotifier />
-                <ScrollToTop />
+                <WindowScroll />
                 <DeploymentUpdateNotice />
                 <AppRoutes initialPublicPage={initialPublicPage} />
                 </AnalyticsProvider>

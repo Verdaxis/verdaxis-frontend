@@ -11,6 +11,8 @@ interface MarketSupportEntryDialogProps {
   error?: string | null;
   onStart: (input: MarketSupportStartInput) => void | Promise<void>;
   onClose: () => void;
+  /** Repeats a failed eligibility check. */
+  onRetry?: () => void;
 }
 
 export const MarketSupportEntryDialog: React.FC<MarketSupportEntryDialogProps> = ({
@@ -21,6 +23,7 @@ export const MarketSupportEntryDialog: React.FC<MarketSupportEntryDialogProps> =
   error = null,
   onStart,
   onClose,
+  onRetry,
 }) => {
   const { t, i18n } = useTranslation('admin');
   const dialogRef = useRef<HTMLFormElement>(null);
@@ -30,6 +33,10 @@ export const MarketSupportEntryDialog: React.FC<MarketSupportEntryDialogProps> =
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const canSubmit = Boolean(entry?.eligible && supportReference.trim() && scopeConfirmed && !loading && !submitting);
+
+  const missing = !entry?.eligible || loading || submitting ? null
+    : !supportReference.trim() ? 'supportReference'
+      : !scopeConfirmed ? 'confirmation' : null;
 
   const reason = useMemo(() => {
     if (entry?.reason) return entry.reason;
@@ -106,11 +113,18 @@ export const MarketSupportEntryDialog: React.FC<MarketSupportEntryDialogProps> =
           <button type="button" aria-label={t('marketSupport.close')} onClick={onClose} className="rounded-lg p-2 text-verdaxis-text-muted hover:bg-verdaxis-border/30"><X size={18} /></button>
         </div>
 
-        {(error || submitError) && <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error || submitError}</p>}
+        {(error || submitError) && (
+          <div role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+            <p>{error || submitError}</p>
+            {!entry && !loading && onRetry && (
+              <button type="button" onClick={onRetry} className="mt-2 text-xs font-semibold underline underline-offset-2">{t('error.retry')}</button>
+            )}
+          </div>
+        )}
 
         {loading ? (
           <p className="mt-6 text-sm text-verdaxis-text-muted">{t('marketSupport.checking')}</p>
-        ) : !entry?.eligible ? (
+        ) : !entry ? null : !entry.eligible ? (
           <div className="mt-6 flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
             <AlertTriangle size={18} className="mt-0.5 shrink-0" />
             <span>{reason && !i18n.resolvedLanguage?.startsWith('zh') ? reason : t('marketSupport.ineligible')}</span>
@@ -129,8 +143,9 @@ export const MarketSupportEntryDialog: React.FC<MarketSupportEntryDialogProps> =
         )}
 
         <div className="mt-7 flex justify-end gap-3">
+          {missing && <p id="market-support-entry-missing" className="mr-auto self-center text-xs text-verdaxis-text-muted">{t(`missing.${missing}`)}</p>}
           <button type="button" onClick={onClose} className="rounded-lg border border-verdaxis-border px-4 py-2 text-sm font-semibold text-verdaxis-text-muted hover:text-verdaxis-text">{t('marketSupport.cancel')}</button>
-          <button type="submit" disabled={!canSubmit} className="rounded-lg bg-verdaxis px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{t('marketSupport.enter')}</button>
+          <button type="submit" disabled={!canSubmit} aria-describedby={missing ? 'market-support-entry-missing' : undefined} className="rounded-lg bg-verdaxis px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{t('marketSupport.enter')}</button>
         </div>
       </form>
     </div>

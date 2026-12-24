@@ -1,5 +1,6 @@
 import { LazySkeleton } from './skeleton/LazySkeleton';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
     ArrowUpRight,
     ArrowDownRight,
@@ -25,6 +26,8 @@ import { useSSE } from '../hooks/useSSE';
 import { useToast } from './Toast';
 import { useNamespace } from '../hooks/useNamespace';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
+import { useEntryState } from '../hooks/useScrollMemory';
+import { ConfirmModal } from './ui/ConfirmModal';
 import { Pagination } from './ui/Pagination';
 import {
     isConfirmedLikeTrade,
@@ -33,6 +36,7 @@ import {
     tradeDisplayQuantityMt,
     tradeGrossNotionalUsd,
 } from '../utils/tradeAnalytics';
+import { refusalReason } from '../utils/refusalReason';
 import i18n from '../i18n';
 import { formatAvailabilityWindow } from '../utils/availabilityWindow';
 import { FameOrderTermsDetails } from './fame/FameOrderTermsDetails';
@@ -45,6 +49,7 @@ type FilterTab = 'ALL' | 'ACTIVE' | 'COMPLETED';
 type StatusGroup = Lowercase<FilterTab>;
 
 const PAGE_SIZE = 20;
+const emptyActionClass = 'mt-4 inline-block px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 transition-colors font-medium text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2';
 
 type TradeCommand = 'confirm' | 'decline';
 
@@ -65,20 +70,26 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     const userRole = user?.role;
     const confirmTradeDenial = useAbilityDenial('confirm_trade');
     const [trades, setTrades] = useState<Trade[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [filterTab, setFilterTab] = useState<FilterTab>('ALL');
-    const [currentSkip, setCurrentSkip] = useState(0);
+    const [hasError, setHasError] = useState(false);
+    const [filterTab, setFilterTab] = useEntryState<FilterTab>('my-trades-filter', 'ALL');
+    const [currentSkip, setCurrentSkip] = useEntryState('my-trades-skip', 0);
     const [totalCount, setTotalCount] = useState(0);
     const [isRefreshing, setIsRefreshing] = useState(false);
-    const [hasLoaded, setHasLoaded] = useState(false);
-    useDashboardContentReady('TRADES', ready && !isLoading && hasLoaded);
+    /** The account, filter and page that the rows on screen belong to. */
+    const [loaded, setLoaded] = useState<{ scope: string; tab: FilterTab; skip: number } | null>(null);
     const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
     const activeCommandRef = useRef<symbol | null>(null);
     const [retryRequest, setRetryRequest] = useState<FrozenTradeCommand | null>(null);
     const [kycBlocked, setKycBlocked] = useState(false);
+    const [declining, setDeclining] = useState<Trade | null>(null);
+    const tabsRef = useRef<HTMLDivElement>(null);
     const requestGeneration = useRef(0);
     const requestScope = `${user?.id ?? ''}:${user?.organization_id ?? ''}`;
+    const hasLoaded = loaded?.scope === requestScope;
+    const viewLoaded = hasLoaded && loaded?.tab === filterTab && loaded?.skip === currentSkip;
+    /** Another filter or page is loading over the rows of the previous one. */
+    const isChangingView = hasLoaded && !viewLoaded && !hasError;
+    useDashboardContentReady('TRADES', ready && viewLoaded);
     const commandScope = `${requestScope}:${marketSupportContext?.id ?? 'direct'}`;
     const commandScopeRef = useRef(commandScope);
     const commandEpochRef = useRef(0);
@@ -91,15 +102,24 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
         activeCommandRef.current = null;
         setRetryRequest(null);
         setActionLoadingId(null);
+        setDeclining(null);
     }, [user?.id, user?.organization_id, marketSupportContext?.id]);
 
-    const fetchTrades = useCallback(async (silent = false, force = false) => {
+    // A declined trade loses its buttons, so the focus cannot go back to them.
+    useEffect(() => {
+        if (!declining) return undefined;
+        return () => {
+            if (document.activeElement !== document.body) return;
+            tabsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        };
+    }, [declining]);
+
+    const fetchTrades = useCallback(async (force = false) => {
         if (!ready) return;
         const generation = ++requestGeneration.current;
         try {
-            if (!silent) setIsLoading(true);
-            else setIsRefreshing(true);
-            setError(null);
+            setIsRefreshing(true);
+            setHasError(false);
             const statusGroup = filterTab.toLowerCase() as StatusGroup;
             const params = {
                 skip: currentSkip,
@@ -112,22 +132,16 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
             if (generation !== requestGeneration.current) return;
             setTrades(data.items as Trade[]);
             setTotalCount(Number(data.total ?? 0));
-            setHasLoaded(true);
-        } catch (err) {
-            if (generation !== requestGeneration.current) return;
-            const message = err instanceof Error ? err.message : '';
-            setError(i18n.language.startsWith('zh') ? t('myTrades.error.message') : message || t('myTrades.error.message'));
+            setLoaded({ scope: requestScope, tab: filterTab, skip: currentSkip });
+        } catch {
+            if (generation === requestGeneration.current) setHasError(true);
         } finally {
-            if (generation === requestGeneration.current) {
-                setIsLoading(false);
-                setIsRefreshing(false);
-            }
+            if (generation === requestGeneration.current) setIsRefreshing(false);
         }
-    }, [currentSkip, filterTab, ready, requestScope, t]);
-
-    useEffect(() => {
-        setHasLoaded(false);
-    }, [currentSkip, filterTab, requestScope]);
+    }, [currentSkip, filterTab, ready, requestScope]);
+    // A command can finish after the user has moved to another filter or page.
+    const fetchTradesRef = useRef(fetchTrades);
+    fetchTradesRef.current = fetchTrades;
 
     useEffect(() => {
         void fetchTrades();
@@ -137,6 +151,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     }, [fetchTrades]);
 
     useEffect(() => {
+        if (!viewLoaded) return;
         if (totalCount === 0 && currentSkip !== 0) {
             setCurrentSkip(0);
             return;
@@ -144,12 +159,12 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
         if (totalCount > 0 && currentSkip >= totalCount) {
             setCurrentSkip(Math.floor((totalCount - 1) / PAGE_SIZE) * PAGE_SIZE);
         }
-    }, [currentSkip, totalCount]);
+    }, [currentSkip, totalCount, viewLoaded]);
 
     const handleTradeEvent = useCallback((event: string) => {
         // Order events change order lists only, not trades.
         if (isPrivateOrderEvent(event)) return;
-        fetchTrades(true, true);
+        void fetchTrades(true);
     }, [fetchTrades]);
 
     const streamScope = `${user?.id ?? ''}:${user?.organization_id ?? ''}:${marketSupportContext?.id ?? ''}`;
@@ -221,7 +236,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
             addToast(operation === 'confirm'
                 ? { type: 'success', title: t('myTrades.toast.confirmed.title'), message: t('myTrades.toast.confirmed.message') }
                 : { type: 'info', title: t('myTrades.toast.declined.title'), message: t('myTrades.toast.declined.message') });
-            fetchTrades(true, true);
+            void fetchTradesRef.current(true);
         } catch (err: any) {
             // A command that certainly failed causes no event; keep the alert
             // for any later event on this trade. An unknown outcome keeps the record.
@@ -239,7 +254,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                 setRetryRequest(null);
                 setTrades(current => current.map(trade => trade.id === tradeId ? { ...trade, is_frozen: true } : trade));
                 addToast({ type: 'warning', title: t('myTrades.freeze.title'), message: t('myTrades.freeze.refusal') });
-                void fetchTrades(true, true);
+                void fetchTradesRef.current(true);
                 return;
             }
             if (isKycRequiredError(err)) {
@@ -251,13 +266,12 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                 return;
             }
             setRetryRequest(null);
-            addToast({
-                type: 'warning',
-                title: t(operation === 'confirm' ? 'myTrades.toast.confirmFailed.title' : 'myTrades.toast.declineFailed.title'),
-                message: i18n.language.startsWith('zh')
-                    ? t(operation === 'confirm' ? 'myTrades.toast.confirmFailed.message' : 'myTrades.toast.declineFailed.message')
-                    : err.message || t(operation === 'confirm' ? 'myTrades.toast.confirmFailed.message' : 'myTrades.toast.declineFailed.message'),
-            });
+            // A refused retry says nothing about the first request, which may have completed.
+            const failure = retainedRequest ? 'myTrades.toast.retryRefused'
+                : operation === 'confirm' ? 'myTrades.toast.confirmFailed' : 'myTrades.toast.declineFailed';
+            const reason = refusalReason(err);
+            addToast({ type: 'warning', title: t(`${failure}.title`),
+                message: t(`${failure}.message`) + (reason && ` ${t('refusal.reason', { reason })}`) });
         } finally {
             if (activeCommandRef.current === commandToken) {
                 activeCommandRef.current = null;
@@ -267,7 +281,14 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     };
 
     const handleConfirm = (tradeId: string) => runTradeCommand('confirm', tradeId);
-    const handleDecline = (tradeId: string) => runTradeCommand('decline', tradeId);
+    const handleDecline = async (trade: Trade) => {
+        await runTradeCommand('decline', trade.id);
+        setDeclining(current => (current === trade ? null : current));
+    };
+    const showTab = (tab: FilterTab) => {
+        setFilterTab(tab);
+        setCurrentSkip(0);
+    };
 
     // The API applies the selected status group before pagination. Keeping the
     // page intact here prevents a second, page-local filter from hiding rows.
@@ -334,7 +355,6 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     };
 
     const renderActions = (trade: Trade) => {
-        const isLoadingThis = actionLoadingId === trade.id;
         const normalizedStatus = normalizeTradeLifecycleStatus(trade.status);
 
         if (normalizedStatus === 'PENDING_CONFIRMATION') {
@@ -354,25 +374,25 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
             return (
                 <div className="space-y-2">
                     {trade.is_frozen && <p id={`trade-freeze-${trade.id}`} className="max-w-64 text-xs text-amber-700 dark:text-amber-300">{t('myTrades.freeze.blocked')}</p>}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-4">
+                        <button
+                            onClick={() => setDeclining(trade)}
+                            aria-describedby={trade.is_frozen ? `trade-freeze-${trade.id}` : undefined}
+                            disabled={Boolean(trade.is_frozen) || actionLoadingId !== null || isChangingView}
+                            className="px-3 py-1.5 border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/40 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                        >
+                            <XCircle size={12} />
+                            {t('myTrades.btn.decline')}
+                        </button>
                         <button
                             onClick={() => handleConfirm(trade.id)}
                             aria-describedby={trade.is_frozen ? `trade-freeze-${trade.id}` : undefined}
-                            disabled={Boolean(trade.is_frozen) || actionLoadingId !== null || confirmTradeDenial !== null || Boolean(trade.fame_terms_snapshot && !fuelTermsReady)}
+                            disabled={Boolean(trade.is_frozen) || actionLoadingId !== null || isChangingView || confirmTradeDenial !== null || Boolean(trade.fame_terms_snapshot && !fuelTermsReady)}
                             title={confirmTradeDenial?.message}
                             className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
                         >
-                            {isLoadingThis ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                            {actionLoadingId === trade.id && !declining ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
                             {t('myTrades.btn.confirm')}
-                        </button>
-                        <button
-                            onClick={() => handleDecline(trade.id)}
-                            aria-describedby={trade.is_frozen ? `trade-freeze-${trade.id}` : undefined}
-                            disabled={Boolean(trade.is_frozen) || actionLoadingId !== null}
-                            className="px-3 py-1.5 bg-red-500 hover:bg-red-400 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
-                        >
-                            {isLoadingThis ? <Loader2 size={12} className="animate-spin" /> : <XCircle size={12} />}
-                            {t('myTrades.btn.decline')}
                         </button>
                     </div>
                 </div>
@@ -393,32 +413,27 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
         return <span className="text-xs text-slate-400 dark:text-slate-500 italic">{t('myTrades.noActions')}</span>;
     };
 
-    if (isLoading) {
-        return (
-            <div className={containerClass}>
-                {pageHeading}
-                <LazySkeleton name="myTrades" />
+    const loadError = (
+        <div role="alert" className="v-card p-12 text-center">
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 mb-4">
+                <AlertTriangle size={28} className="text-red-500" />
             </div>
-        );
-    }
+            <h2 className="text-lg font-bold text-slate-700 dark:text-white mb-2">{t('myTrades.error.title')}</h2>
+            <p className="text-slate-500 dark:text-slate-400 text-sm">{t('myTrades.error.message')}</p>
+            <button
+                onClick={() => fetchTrades(true)}
+                className="mt-4 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white font-bold text-sm rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2"
+            >
+                {t('myTrades.btn.tryAgain')}
+            </button>
+        </div>
+    );
 
-    if (error && !hasLoaded) {
+    if (!hasLoaded) {
         return (
             <div className={containerClass}>
                 {pageHeading}
-                <div className="v-card p-12 text-center">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 mb-4">
-                        <AlertTriangle size={28} className="text-red-500" />
-                    </div>
-                    <h2 className="text-lg font-bold text-slate-700 dark:text-white mb-2">{t('myTrades.error.title')}</h2>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm">{error}</p>
-                    <button
-                        onClick={() => fetchTrades(false, true)}
-                        className="mt-4 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white font-bold text-sm rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2"
-                    >
-                        {t('myTrades.btn.tryAgain')}
-                    </button>
-                </div>
+                {hasError ? loadError : <LazySkeleton name="myTrades" />}
             </div>
         );
     }
@@ -431,7 +446,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                     <p className="text-slate-500 dark:text-slate-400 mt-1 lg:mt-2 text-sm lg:text-base">{t('myTrades.subtitle.full')}</p>
                 </div>}
                 <button
-                    onClick={() => fetchTrades(true, true)}
+                    onClick={() => fetchTrades(true)}
                     disabled={isRefreshing}
                     className="flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#5DADE2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2"
                 >
@@ -440,15 +455,12 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                 </button>
             </div>
 
-            <div className="flex items-center gap-1 mb-6 bg-slate-100 dark:bg-slate-800 rounded-lg p-1 w-fit">
+            <div ref={tabsRef} className="flex items-center gap-1 mb-6 bg-slate-100 dark:bg-slate-800 rounded-lg p-1 w-fit">
                 {(['ALL', 'ACTIVE', 'COMPLETED'] as FilterTab[]).map((tab) => (
                     <button
                         key={tab}
                         aria-pressed={filterTab === tab}
-                        onClick={() => {
-                            setFilterTab(tab);
-                            setCurrentSkip(0);
-                        }}
+                        onClick={() => showTab(tab)}
                         className={`px-4 py-2 text-sm font-bold rounded-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2 ${
                             filterTab === tab
                                 ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm'
@@ -483,15 +495,15 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
 
             {kycBlocked && <KycRequiredNotice className="mb-6" />}
 
-            {error && (
+            {hasError && viewLoaded && (
                 <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                     <span className="flex items-center gap-2">
                         <AlertTriangle size={16} />
-                        {error}
+                        {t('myTrades.error.message')}
                     </span>
                     <button
                         type="button"
-                        onClick={() => fetchTrades(true, true)}
+                        onClick={() => fetchTrades(true)}
                         className="font-bold underline underline-offset-2"
                     >
                         {t('myTrades.btn.tryAgain')}
@@ -499,7 +511,9 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                 </div>
             )}
 
-            {filteredTrades.length === 0 ? (
+            {hasError && !viewLoaded ? loadError : isChangingView && filteredTrades.length === 0 ? (
+                <div role="status" className="v-card p-12 text-center text-sm text-slate-500 dark:text-slate-400">{t('myTrades.loading')}</div>
+            ) : filteredTrades.length === 0 ? (
                 <div className="v-card p-12 text-center border-dashed">
                     <Package className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-600 mb-4" />
                     <h3 className="text-lg font-bold text-slate-500 dark:text-slate-400">{t('myTrades.empty.title')}</h3>
@@ -510,9 +524,23 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                                 ? t('myTrades.empty.active')
                                 : t('myTrades.empty.completed')}
                     </p>
+                    {filterTab === 'ALL' ? (
+                        <Link to="/app/marketplace" className={emptyActionClass}>{t('matchSuggestions.openMarketplace')}</Link>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                showTab('ALL');
+                                tabsRef.current?.querySelector('button')?.focus();
+                            }}
+                            className={emptyActionClass}
+                        >
+                            {t('myTrades.empty.showAll')}
+                        </button>
+                    )}
                 </div>
             ) : (
-                <div className="v-card overflow-hidden">
+                <div aria-busy={isChangingView} className={`v-card overflow-hidden ${isChangingView ? 'opacity-60' : ''}`}>
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
                             <thead>
@@ -649,7 +677,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                     </div>
                 </div>
             )}
-            {!isLoading && totalCount > 0 && (
+            {totalCount > 0 && (isChangingView || loaded?.tab === filterTab) && (
                 <div className="v-card border-t border-slate-200 dark:border-slate-700 px-4 bg-white dark:bg-slate-900">
                     <Pagination
                         total={totalCount}
@@ -659,6 +687,29 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                     />
                 </div>
             )}
+            <ConfirmModal
+                isOpen={declining !== null}
+                onClose={() => setDeclining(null)}
+                onConfirm={() => { if (declining) void handleDecline(declining); }}
+                title={t('myTrades.decline.title')}
+                message={t('myTrades.decline.message')}
+                confirmText={t('myTrades.decline.confirm')}
+                cancelText={t('myTrades.decline.keep')}
+                variant="danger"
+                isLoading={declining !== null && actionLoadingId === declining.id}
+            >
+                {declining && (
+                    <p className="mt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                        {[
+                            declining.product_name || declining.fuel_type,
+                            declining.delivery_point_name || declining.region,
+                            `${tradeDisplayQuantityMt(declining).toLocaleString(locale)} MT`,
+                            // The table does not show prices to buyers either.
+                            userRole !== 'BUYER' && `$${tradeDisplayPricePerMt(declining).toLocaleString(locale)}/MT`,
+                        ].filter(Boolean).join(' · ')}
+                    </p>
+                )}
+            </ConfirmModal>
         </div>
     );
 };

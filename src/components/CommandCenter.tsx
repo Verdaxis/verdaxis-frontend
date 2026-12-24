@@ -1,5 +1,6 @@
 import { LazySkeleton } from './skeleton/LazySkeleton';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigationType } from 'react-router-dom';
 import { ArrowRight, FileText, Gavel, HandCoins, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Trade, Page, ViewMode } from '../types';
 import { ApiOutcomeUnknownError, api, isKycRequiredError } from '../services/api';
@@ -97,7 +98,10 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     const { radar, events, loading: radarLoading, error: radarError, refresh: refreshWatchlist } = useWatchlist();
     const { context, isActive: isMarketSupportActive } = useMarketSupport();
     const placeOrderDenial = useAbilityDenial(PLACE_ORDER_ABILITY[CTA_CONFIG[viewMode].primary.side]);
+    const navigationType = useNavigationType();
     const loadGeneration = useRef(0);
+    const queueHeadingRef = useRef<HTMLHeadingElement>(null);
+    const confirmWasOpen = useRef(false);
     // The title comes back after each full reload; it is revealed only the first time.
     const titleRevealed = useRef(false);
     const confirmRequestRef = useRef<FrozenConfirmRequest | null>(null);
@@ -122,6 +126,14 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     }>({ isOpen: false, type: null, title: '', message: '' });
 
     useEffect(() => {
+        // A confirmed trade leaves the queue, and with it the button that opened the dialog.
+        if (confirmWasOpen.current && !confirmState.isOpen && document.activeElement === document.body) {
+            queueHeadingRef.current?.focus({ preventScroll: true });
+        }
+        confirmWasOpen.current = confirmState.isOpen;
+    }, [confirmState.isOpen]);
+
+    useEffect(() => {
         confirmRequestRef.current = null;
         setProcessing(false);
         setConfirmState(prev => ({ ...prev, isOpen: false }));
@@ -135,8 +147,12 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
 
     const loadDashboardData = useCallback(async (force = false) => {
         const generation = ++loadGeneration.current;
-        if (!force) setLoading(true);
-        setLoadError(false);
+        if (!force) {
+            setLoading(true);
+            setLoadError(false);
+            setSummary(EMPTY_SUMMARY);
+            setTrades([]);
+        }
         try {
             const summaryRequest = force ? api.trades.summary({ force: true }) : api.trades.summary();
             const params = {
@@ -156,11 +172,11 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                 confirmed_count: Number(nextSummary.confirmed_count ?? 0),
             });
             setTrades((actionable.items ?? []) as Trade[]);
+            setLoadError(false);
         } catch (error) {
             if (generation !== loadGeneration.current) return;
             console.error('Error loading Command Center trade data', error);
-            setSummary(EMPTY_SUMMARY);
-            setTrades([]);
+            // What an earlier load brought stays on screen.
             setLoadError(true);
         } finally {
             if (generation === loadGeneration.current) setLoading(false);
@@ -183,7 +199,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     useSSE('trades', refreshTradeData, isAuthenticated && ready && !isMarketSupportActive, scopeKey);
 
     useEffect(() => {
-        if (!loading && !dashboardLayout.loading && openOrderId) {
+        // Back and Forward return to the place the user left instead.
+        if (!loading && !dashboardLayout.loading && openOrderId && navigationType !== 'POP') {
             const el = document.getElementById(`order-${openOrderId}`);
             if (el) {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -247,7 +264,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                 }
                 if (updatedTrade?.id) setTrades(current => current.map(trade => trade.id === updatedTrade.id ? updatedTrade : trade));
                 confirmRequestRef.current = null;
-                await loadDashboardData();
+                await loadDashboardData(true);
                 if (!executionIsCurrent()) {
                     if (executionEpoch === confirmEpochRef.current) {
                         confirmRequestRef.current = null;
@@ -397,7 +414,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                     <div>
                         <div className="mb-3 flex items-end justify-between gap-4">
                             <div>
-                                <h2 className="text-lg font-bold text-slate-800 dark:text-white">{t('supplierDashboard.table.actionRequired')}</h2>
+                                <h2 ref={queueHeadingRef} tabIndex={-1} className="text-lg font-bold text-slate-800 dark:text-white">{t('supplierDashboard.table.actionRequired')}</h2>
                                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('commandCenter.metrics.queueScope', { limit: ACTIONABLE_LIMIT })}</p>
                             </div>
                             <button onClick={() => onNavigate('TRADES')} className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
@@ -411,7 +428,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                             onConfirmTrade={isMarketSupportActive ? undefined : handleConfirmTrade}
                             onPostOrder={openOrderModal}
                             loading={loading}
-                            error={loadError ? t('commandCenter.metrics.loadError') : undefined}
+                            error={loadError ? t(trades.length > 0 ? 'commandCenter.metrics.refreshError' : 'commandCenter.metrics.loadError') : undefined}
                             onRetry={() => void loadDashboardData(true)}
                             total={summary.action_required_count}
                         />
@@ -503,6 +520,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
             )}
 
             <ConfirmModal
+                // A new dialog, so that focus moves to the result.
+                key={confirmState.type === 'SUCCESS' ? 'result' : 'question'}
                 isOpen={confirmState.isOpen}
                 onClose={closeConfirm}
                 onConfirm={handleConfirmAction}

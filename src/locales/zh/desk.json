@@ -8,6 +8,7 @@
     "tabsLabel": "交易助手分区",
     "paused": "交易助手已暂停。您可以查看内容，但它不会发送消息或下单。",
     "unavailableTitle": "交易助手不可用",
+    "loadError": "交易助手未能加载。请检查网络连接，然后重试。",
     "unavailableBody": "您的账户尚未开通交易助手，或当前无法连接。",
     "openWorkspace": "打开交易工作台"
   },
@@ -43,6 +44,7 @@
     "textPlaceholder": "例如：下个月新加坡最便宜的 B30",
     "instructionLabel": "对转发消息的指示",
     "instructionPlaceholder": "您想请 Vela 处理什么？（选填）",
+    "needsForwarded": "请先将转发的消息粘贴到上方的输入框，再发送。",
     "forwardedLabel": "粘贴转发的消息",
     "forwardedPlaceholder": "在此粘贴邮件或聊天内容",
     "forwardedNotice": "Vela 仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
@@ -105,7 +107,7 @@
     "searched": "已搜索：{{points}}。",
     "regionAlias": "按区域 {{alias}} 搜索。",
     "certifiedOnly": "仅限认证",
-    "empty": "没有符合条件的报价。",
+    "empty": "没有符合条件的报价。可让 Vela 查询其他交付期或更多交付地点。",
     "cheapest": "最低价",
     "notExecutable": "当前不可成交",
     "noCertification": "未说明",
@@ -175,6 +177,9 @@
     "recalculate": "重新计算",
     "noVessel": "未设置船舶",
     "requeryMessage": "请重新计算 {{product}}、{{window}}、{{quantity}} 公吨的合规总成本。船舶：{{vessel}}。航线：{{from}} 至 {{to}}。欧盟碳排放交易价格：每吨 {{ets}} 欧元。欧元兑美元汇率：{{fx}}。",
+    "errors": {
+      "assumptions": "请填写两个港口，并以纯数字输入欧盟碳排放交易价格和欧元兑美元汇率，例如 71.50。"
+    },
     "assumptions": {
       "title": "假设",
       "vessel": "船舶",
@@ -245,6 +250,10 @@
     "orderId": "订单编号：{{id}}",
     "notExecutable": "该市场当前不接受订单，因此无法确认此提议。",
     "confirmTitle": "这将下一笔实盘订单",
+    "refused": "订单被拒绝，未下单。请检查条款，或让 Vela 重新提议。",
+    "outcomeUnknown": "无法确定这笔订单是否已下单。请先在“订单与授权”中查看其状态，再重试。",
+    "discardTitle": "放弃此订单提议？",
+    "discardDescription": "放弃后无法再确认此提议。如需恢复，请让 Vela 重新提议。",
     "confirmDescription": "Verdaxis 会将此订单发送到实盘订单簿。如有匹配订单，可能立即成交。",
     "restingBadge": "暂无实时流动性——挂单。",
     "restingNote": "订单簿上目前没有可与此订单成交的订单。它会留在订单簿上，直到出现匹配订单或到期。"
@@ -261,12 +270,14 @@
     "confirmTitle": "这将下 {{pending}} 笔实盘订单",
     "confirmDescription": "Verdaxis 会逐笔将待确认订单发送到实盘订单簿。每笔订单都可能立即成交。某笔订单失败不会影响其他订单。",
     "placeOrders": "下 {{pending}} 笔实盘订单",
-    "result": "已确认 {{confirmed}} 笔，失败 {{failed}} 笔。",
+    "result": "已确认 {{confirmed}} 笔，未确认 {{failed}} 笔。",
     "pendingOrders": "待下订单数",
     "pendingQuantity": "待下数量",
     "pendingValue": "待下价值",
     "statusUnknown": "请先刷新订单状态，再重试。",
     "refreshStatus": "刷新状态",
+    "rowNotPlaced": "未下单。请检查条款，或让 Vela 重新提议。",
+    "rowUnknown": "无法确定这笔订单是否已下单。请先在“订单与授权”中查看其状态，再重新确认。",
     "confirming": "正在下单…"
   },
   "clarification": {
@@ -289,6 +300,8 @@
     "anyHub": "任何港口",
     "lastLook": "超过此数量时最后确认",
     "activate": "启用授权",
+    "discardTitle": "放弃此授权提议？",
+    "discardDescription": "放弃后无法再启用此授权，且此操作无法撤销。",
     "activateTitleBuyer": "这将允许 Desk 代您买入",
     "activateTitleSupplier": "这将允许 Desk 代您报价和卖出",
     "activateDescription": "在到期之前，Desk 可以在这些限额内下实盘订单，无需每次询问您。您可以随时在“订单与授权”中暂停或撤销。"
@@ -312,7 +325,8 @@
   },
   "orders": {
     "pendingTitle": "等待您确认",
-    "pendingEmpty": "没有待确认的提议。",
+    "pendingEmpty": "没有待确认的提议。在“助手”中请 Vela 准备订单，它会显示在此处供您确认。",
+    "loadError": "订单提议未能加载。",
     "recentTitle": "近期提议",
     "mandatesTitle": "授权",
     "mandatesEmpty": "您没有授权。",
@@ -323,6 +337,7 @@
     "fleetTitle": "船队默认值",
     "marketsTitle": "市场",
     "listHint": "多个项目请用逗号分隔。",
+    "loadError": "交易助手资料未能加载。",
     "quietTitle": "免打扰时段",
     "briefTitle": "晨间简报",
     "save": "保存资料",
@@ -349,6 +364,10 @@
     "title": "交易助手记住的信息",
     "description": "交易助手在不同对话之间保留的信息。删除某条信息即可让它忘记。",
     "empty": "交易助手尚未记住任何信息。",
+    "loadError": "交易助手记住的信息未能加载。",
+    "forgetTitle": "忘记这条信息？",
+    "forgetDescription": "交易助手在新对话中将不再使用它。",
+    "forgetConfirm": "忘记",
     "inferred": "根据您的消息推断",
     "forget": "忘记 {{key}}",
     "categories": {
@@ -364,6 +383,7 @@
     "registered": "您在交易助手中确认的每笔订单都由通行密钥签名。",
     "notRegistered": "添加通行密钥，为您在交易助手中确认的订单签名。",
     "add": "添加通行密钥",
+    "loadError": "通行密钥未能加载。",
     "addAnother": "再添加一个通行密钥",
     "defaultLabel": "设备通行密钥",
     "labelField": "通行密钥名称",
@@ -381,8 +401,11 @@
     "newTitle": "新建供应档案",
     "save": "保存档案",
     "archive": "归档",
+    "archiveTitle": "归档此供应档案？",
+    "archiveDescription": "交易助手将不再把它附加到新的 ASK 订单。",
     "confirmArchive": "归档此档案",
     "empty": "您没有供应档案。",
+    "loadError": "供应档案未能加载。",
     "fields": {
       "label": "名称",
       "market_product": "产品",
@@ -407,13 +430,13 @@
   "errors": {
     "generic": "出现问题，请重试。",
     "paused": "交易助手已暂停，请稍后再试。",
-    "conflict": "此项内容已变更。请刷新后重新检查。",
-    "forbidden": "您无法在交易助手中执行此操作。",
+    "conflict": "此项内容已变更或无法再使用。请刷新页面查看当前状态。",
+    "forbidden": "交易助手未允许此操作。请刷新页面后重试。如仍出现此提示，请让组织管理员检查您的权限。",
     "rateLimited": "请求过多，请稍候再试。",
     "passkey": {
-      "unsupported": "此浏览器无法使用通行密钥。",
-      "cancelled": "通行密钥提示已关闭。",
-      "failed": "通行密钥验证失败。"
+      "unsupported": "此浏览器无法使用通行密钥。请使用最新版本的 Chrome、Safari 或 Edge 打开交易助手。",
+      "cancelled": "通行密钥提示已关闭，未做任何更改。请重试并批准该提示。",
+      "failed": "通行密钥验证失败。请重试，或使用其他通行密钥。"
     }
   },
   "voice": {
@@ -479,6 +502,7 @@
     "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",
     "supplierIntro": "供应商报价规则允许 Desk 在您的限额内报价和卖出，无需每次询问。",
     "passkeyNote": "每次启用、恢复和撤销都需要用您的通行密钥签名。",
+    "loadError": "授权未能加载。",
     "newBuyer": "新建买方授权",
     "newSupplier": "新建供应商报价规则",
     "chooseProduct": "选择产品",
@@ -519,6 +543,7 @@
     "description": "Desk 为您关注的内容。每条提醒在冷却时间过后才能再次提醒。",
     "unavailable": "提醒和通知暂不可用。",
     "empty": "您没有提醒。",
+    "loadError": "提醒未能加载。",
     "add": "添加提醒",
     "newTitle": "新建提醒",
     "editTitle": "修改提醒",
@@ -528,6 +553,9 @@
     "toggle": "开启或关闭{{kind}}",
     "edit": "修改{{kind}}",
     "remove": "删除{{kind}}",
+    "removeTitle": "删除此提醒？",
+    "removeDescription": "Desk 将不再关注此项。您以后可以重新添加。",
+    "removeConfirm": "删除提醒",
     "lastFired": "上次提醒：{{time}}",
     "cooldownMinutes": "{{minutes}} 分钟",
     "cooldownSummary": "两次提醒之间至少间隔 {{minutes}} 分钟",

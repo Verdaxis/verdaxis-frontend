@@ -8,8 +8,8 @@ import {
   ErrorText,
   StatusBadge,
   TermList,
+  dangerSecondaryButtonClass,
   primaryButtonClass,
-  secondaryButtonClass,
 } from './cardParts';
 import { useMandateTerms } from './mandateTerms';
 
@@ -27,7 +27,7 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
   const [status, setStatus] = useState<CardStatus>(artifact.status);
   // True when the user discarded a proposal that the server never stored.
   const [dismissed, setDismissed] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<'activate' | 'discard' | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   // One ID for every attempt of this activation, also from a card mounted
@@ -44,7 +44,7 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
       const mandate = await action();
       if (mandate) setStatus(mandate.status);
       else setDismissed(true);
-      setDialogOpen(false);
+      setDialog(null);
     } catch (error) {
       setErrorKey(actionErrorKey(error));
     } finally {
@@ -54,6 +54,10 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
 
   const activate = () => run(() => activateMandateProposal(artifact, clientRequestId));
   const discard = () => run(() => discardMandateProposal(artifact));
+  const open = (next: 'activate' | 'discard') => {
+    setErrorKey(null);
+    setDialog(next);
+  };
   const titleKey = artifact.kind === 'buyer_mandate' ? 'mandate.activateTitleBuyer' : 'mandate.activateTitleSupplier';
   const title = t(titleKey);
 
@@ -69,31 +73,37 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
         <>
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{t('mandate.activationNote')}</p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void discard()}>
+            <button type="button" className={dangerSecondaryButtonClass} disabled={busy} onClick={() => open('discard')}>
               {t('actions.discard')}
             </button>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={busy}
-              onClick={() => {
-                setErrorKey(null);
-                setDialogOpen(true);
-              }}
-            >
+            <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => open('activate')}>
               {t('mandate.activate')}
             </button>
           </div>
         </>
       )}
-      {!dialogOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
-      {dialogOpen && (
+      {!dialog && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {dialog === 'discard' && (
+        <ConfirmDialog
+          title={t('mandate.discardTitle')}
+          description={t('mandate.discardDescription')}
+          confirmLabel={t('actions.discard')}
+          tone="danger"
+          busy={busy}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => void discard()}
+        >
+          <p className="text-sm font-semibold">{artifact.label}</p>
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
+      )}
+      {dialog === 'activate' && (
         <ConfirmDialog
           title={title}
           description={t('mandate.activateDescription')}
           confirmLabel={t('mandate.activate')}
           busy={busy}
-          onCancel={() => setDialogOpen(false)}
+          onCancel={() => setDialog(null)}
           onConfirm={() => void activate()}
         >
           <TermList terms={terms} />

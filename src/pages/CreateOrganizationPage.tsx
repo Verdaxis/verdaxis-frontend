@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Loader2, Building2, Search, FileText, AlertCircle, Mail, ChevronDown, X, RefreshCw } from 'lucide-react';
+import { Check, Loader2, Building2, Search, FileText, AlertCircle, Mail, ChevronDown, X, RefreshCw } from 'lucide-react';
 import { API_URL } from '../services/config';
 import { useNamespace } from '../hooks/useNamespace';
 import { localizedAuthError } from './authApiError';
@@ -53,26 +53,6 @@ interface OrganizationTypeDropdownProps {
   sellerLabel: string;
   onChange: (value: OrganizationType) => void;
   labelId: string;
-}
-
-export function formatApiErrorDetail(detail: unknown, fallback: string): string {
-  if (typeof detail === 'string' && detail.trim()) return detail;
-
-  if (Array.isArray(detail)) {
-    const messages = detail
-      .map((item) => formatApiErrorDetail(item, ''))
-      .filter(Boolean);
-    return messages.length > 0 ? messages.join(' ') : fallback;
-  }
-
-  if (detail && typeof detail === 'object') {
-    const record = detail as Record<string, unknown>;
-    if (typeof record.msg === 'string' && record.msg.trim()) return record.msg;
-    if (typeof record.message === 'string' && record.message.trim()) return record.message;
-    if (typeof record.error === 'string' && record.error.trim()) return record.error;
-  }
-
-  return fallback;
 }
 
 const CountryDropdown: React.FC<CountryDropdownProps> = ({ value, onChange, locale, placeholder, searchPlaceholder, clearSearchLabel, noResults, labelId }) => {
@@ -142,11 +122,13 @@ const CountryDropdown: React.FC<CountryDropdownProps> = ({ value, onChange, loca
                 <button
                   key={c.code}
                   type="button"
+                  aria-pressed={value === c.code}
                   onClick={() => { onChange(c.code); setOpen(false); }}
                   className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-700 transition-colors flex items-center gap-2 ${value === c.code ? 'text-emerald-400 bg-emerald-500/5' : 'text-slate-300'}`}
                 >
                   <span className="font-mono text-xs text-slate-500 w-7 shrink-0">{c.code}</span>
                   {c.name}
+                  {value === c.code && <Check aria-hidden="true" size={14} className="ml-auto shrink-0" />}
                 </button>
               ))
             )}
@@ -225,11 +207,15 @@ const OrganizationTypeDropdown: React.FC<OrganizationTypeDropdownProps> = ({
                 <button
                   key={option.value}
                   type="button"
+                  aria-pressed={value === option.value}
                   onClick={() => { onChange(option.value); setOpen(false); }}
                   className={`w-full px-3 py-2.5 text-left hover:bg-slate-700 transition-colors ${value === option.value ? 'bg-emerald-500/5' : ''}`}
                 >
                   <span className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-slate-200">{option.label}</span>
+                    <span className="flex items-center gap-2 text-sm font-medium text-slate-200">
+                      {option.label}
+                      {value === option.value && <Check aria-hidden="true" size={14} className="shrink-0 text-emerald-400" />}
+                    </span>
                     <span className={`shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${sideStyles[option.side].pill}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${sideStyles[option.side].dot}`} />
                       {option.side === 'BUYER' ? buyerLabel : sellerLabel}
@@ -357,9 +343,7 @@ const CreateOrganizationPage: React.FC = () => {
         startCooldown();
       } else {
         const errData = await res.json().catch(() => null);
-        setError(document.documentElement.lang.startsWith('zh')
-          ? localizedAuthError(errData, t, 'createOrg.error.failed', 'create organization failed')
-          : formatApiErrorDetail(errData?.detail ?? errData, t('createOrg.error.failed')));
+        setError(localizedAuthError(errData, t, 'createOrg.error.failed', 'create organization failed'));
       }
     } catch (err) {
       console.error(err);
@@ -443,13 +427,6 @@ const CreateOrganizationPage: React.FC = () => {
                 </p>
               </div>
 
-              {error && (
-                <div role="alert" className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
-                  <AlertCircle size={20} />
-                  <span className="text-sm">{error}</span>
-                </div>
-              )}
-
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label htmlFor="create-org-name" className="block text-sm font-medium text-slate-400 mb-1.5">{t('createOrg.orgName')}</label>
@@ -530,12 +507,22 @@ const CreateOrganizationPage: React.FC = () => {
                   type="submit"
                   disabled={isSubmitting || !formData.country_code}
                   aria-busy={isSubmitting}
+                  aria-describedby={formData.country_code ? undefined : 'create-org-blocked'}
                   className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed mt-2"
                 >
                   {isSubmitting ? (
                     <><Loader2 aria-hidden="true" className="animate-spin" size={20} />{t('createOrg.submitting')}</>
                   ) : t('createOrg.submit')}
                 </button>
+                {!formData.country_code && (
+                  <p id="create-org-blocked" className="text-center text-xs text-slate-400">{t('createOrg.blocked')}</p>
+                )}
+                {error && (
+                  <div role="alert" className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
+                    <AlertCircle size={20} className="shrink-0" />
+                    <span className="text-sm">{error}</span>
+                  </div>
+                )}
               </form>
             </>
           )}
