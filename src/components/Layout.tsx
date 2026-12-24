@@ -1,4 +1,5 @@
 import { getAuthGeneration } from '../services/authToken';
+import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAbilities } from '../context/AbilitiesContext';
 import { getAgentAccess } from '../features/agent/agentAccess';
 
@@ -45,6 +46,8 @@ export const Layout: React.FC<LayoutProps> = ({
     const { status, abilities } = useAbilities();
     const access = getAgentAccess(status, abilities.get('use_agent'));
     const agentButton = useRef<HTMLButtonElement>(null);
+    const mainRef = useRef<HTMLElement>(null);
+    useScrollMemory(mainRef, 'main');
     const [openedForUserOrgKey, setOpenedForUserOrgKey] = useState<string | null>(null);
     const navigate = useNavigate();
     const { context, exit } = useMarketSupport();
@@ -126,6 +129,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
                 <div className="relative flex min-h-0 flex-1 flex-col">
                 <main
+                    ref={mainRef}
                     id="dashboard-main"
                     tabIndex={-1}
                     data-dashboard-page={currentPage}

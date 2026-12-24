@@ -98,6 +98,20 @@ Shared effects live in `src/components/motion/`. Use them; do not add a motion l
 | Dark mode wipe | `wipeTheme` |
 | Press feedback (Doherty threshold) | `.motion-press` |
 
+## Usability Rules (2026-12, owner request)
+1. **Main button, same spot.** Bottom right, last in the row, Cancel to its left. It does not move between steps or when a message appears.
+2. **Labels above inputs.** A placeholder is only an example. Toolbar search and filters may use an icon and an accessible name.
+3. **Errors explain the fix.** Say what to do next, beside the field or action concerned. No raw server text for a failed read. A refused write may give the server's reason.
+4. **Keep the place.** `useScrollMemory` and `useEntryState` bring Back and Forward to where the user was. A refresh keeps the rows on screen; a skeleton is only for the first load.
+5. **Show progress.** A submit button says what it is doing and cannot be sent twice. A flow with steps says which step it is.
+6. **Selected states.** More than colour alone, and `aria-pressed`, `aria-selected` or `aria-current`.
+7. **Destructive actions stand apart.** Red, away from the main button, and `ConfirmModal` asks first when the loss is real. No `window.confirm`. The dialog's way out never reads "Cancel" when the action itself is a cancellation.
+8. **Empty states teach.** What will appear here, and one next step as a button where one exists.
+9. **Disabled buttons say why,** in visible text linked with `aria-describedby`. In a `ConfirmModal`, use `confirmDisabledReason`.
+10. **Readable lines.** Running text uses `max-w-prose leading-relaxed`. Not for tables, labels or data.
+
+An unknown outcome of an order or trade is never called a failure or a success: say that it is unknown and where to check.
+
 ## Anti-Patterns
 - No stars, hearts, or consumer "saved items" language.
 - No isolated watchlist page that is disconnected from Marketplace and Command Center.

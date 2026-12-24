@@ -14,6 +14,8 @@ export interface ConfirmModalProps {
     variant?: 'danger' | 'warning' | 'info' | 'success';
     isLoading?: boolean;
     confirmDisabled?: boolean;
+    /** What is still missing, shown beside the buttons while `confirmDisabled` is true. */
+    confirmDisabledReason?: string;
     children?: React.ReactNode;
     maxWidth?: 'md' | 'lg';
     compact?: boolean;
@@ -30,6 +32,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     variant = 'info',
     isLoading = false,
     confirmDisabled = false,
+    confirmDisabledReason,
     children,
     maxWidth = 'md',
     compact = false,
@@ -37,6 +40,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     const { t } = useTranslation('common');
     const resolvedConfirmText = confirmText ?? t('btn.confirm');
     const resolvedCancelText = cancelText === undefined ? t('btn.cancel') : cancelText;
+    const reason = confirmDisabled && !isLoading ? confirmDisabledReason : undefined;
     const dialogRef = useRef<HTMLDivElement>(null);
     const loadingRef = useRef(isLoading);
     const onCloseRef = useRef(onClose);
@@ -154,6 +158,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
                 {/* Actions */}
                 <div className={`${compact ? 'p-5 pt-4 mt-0' : 'p-6 mt-4'} flex gap-3 justify-end`}>
+                    {reason && <p id="confirm-modal-reason" className="mr-auto self-center text-xs text-slate-600 dark:text-slate-400">{reason}</p>}
                     {resolvedCancelText && (
                         <button
                             onClick={onClose}
@@ -166,6 +171,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                     <button
                         onClick={onConfirm}
                         disabled={isLoading || confirmDisabled}
+                        aria-describedby={reason ? 'confirm-modal-reason' : undefined}
                         className={`px-6 py-2 font-bold rounded-lg motion-press transition shadow-lg shadow-black/5 flex items-center justify-center gap-2 min-w-[100px] ${styles.buttonBg} ${styles.buttonText} disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
                         {isLoading ? (

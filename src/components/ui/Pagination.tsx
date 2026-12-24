@@ -54,6 +54,7 @@ export const Pagination: React.FC<PaginationProps> = ({ total, skip, limit, onPa
                         <button
                             key={p}
                             onClick={() => goTo(p)}
+                            aria-current={p === currentPage ? 'page' : undefined}
                             className={`min-w-[28px] h-7 rounded-md font-bold transition-colors ${
                                 p === currentPage
                                     ? 'bg-[#0066FF] text-white shadow-sm'
