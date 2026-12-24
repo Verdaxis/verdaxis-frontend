@@ -56,7 +56,7 @@ const contracts: Record<string, string> = {
     'empty': '1fc83e7736928e58750d3be2a14157b1173b25587b6b649b7c1fb631bffa398e',
     'depth-gate': '1608af8d1789f99066fa56d648bbcf65e0dc585a717f352a4cd7d47bc2d0cf5b',
     'my-orders': '3fc808deea9e1b753acdb2ef956ce0e0715c87d247b76256461169f4824eefd3',
-    'cancellation': 'f234d0f09422b4bce9a395af366c27ff34bb8bb4fe19cccf90e4e1ce71a5790b',
+    'cancellation': '8d6a03c12f8d2c2b73da84db50587ec0ced8c33593ce2f82aecf82210a368ddb',
     'lng-paired-rows': '124617c3f798ccb0505e1c341ba2f3066efe88c69647c69f772a68210126e15a',
     'refresh-warning': '93cd23b426ff3a87cc71b47d4be0f6fb621d6e9ee1890d77ce43d633f33f27cc',
     'take-confirming': '4262dfdb116a5df4cd69998e784dfb7a5e3e374019aac1fedbd76b7fa70e1225',

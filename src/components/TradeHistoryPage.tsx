@@ -24,6 +24,8 @@ import { normalizeAvailabilityWindow } from '../utils/availabilityWindow';
 import { getProductDisplayName, getProductDisplayNameFromReference } from '../utils/marketProduct';
 import { useNamespace } from '../hooks/useNamespace';
 import i18n from '../i18n';
+import { foldAway } from './motion/effects';
+import { Odometer } from './motion/Odometer';
 
 // ─── Types ───────────────────────────────────────────────────────
 type TabId = 'blotter' | 'performance' | 'alerts';
@@ -163,10 +165,10 @@ const PerformanceTab: React.FC = () => {
     return (
         <div className="space-y-6">
             <p className="text-sm text-slate-500 dark:text-slate-400">{t('tradeHistory.performance.scope')}</p>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
                 {[
-                    { label: t('tradeHistory.performance.totalTrades'), value: model.totalTrades.toString(), icon: ArrowLeftRight, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-900/20' },
-                    { label: t('tradeHistory.performance.totalVolume'), value: `${model.totalVolumeMt.toLocaleString(locale)} MT`, icon: Package, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/20' },
+                    { label: t('tradeHistory.performance.totalTrades'), value: model.totalTrades, icon: ArrowLeftRight, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-900/20' },
+                    { label: t('tradeHistory.performance.totalVolume'), value: model.totalVolumeMt.toLocaleString(locale), unit: ' MT', icon: Package, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/20' },
                     { label: t('tradeHistory.performance.weightedPrice'), value: `$${model.weightedAveragePriceUsd.toFixed(2)}`, icon: DollarSign, color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-900/20' },
                     { label: t('tradeHistory.performance.grossNotional'), value: `$${model.grossNotionalUsd.toLocaleString(locale, { maximumFractionDigits: 0 })}`, icon: BarChart3, color: 'text-violet-500', bg: 'bg-violet-50 dark:bg-violet-900/20' },
                 ].map((kpi) => (
@@ -177,7 +179,7 @@ const PerformanceTab: React.FC = () => {
                             </div>
                             <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{kpi.label}</span>
                         </div>
-                        <p className="text-xl lg:text-2xl font-bold text-slate-800 dark:text-white font-['Montserrat']">{kpi.value}</p>
+                        <p className="text-xl lg:text-2xl font-bold text-slate-800 dark:text-white font-['Montserrat']"><Odometer value={kpi.value} />{kpi.unit}</p>
                     </div>
                 ))}
             </div>
@@ -287,7 +289,7 @@ const AlertsTab: React.FC = () => {
     const catalogFailed = catalogState === 'failed';
     const latestRead = useRef(0);
     const [showForm, setShowForm] = useState(false);
-    const [deleting, setDeleting] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set());
     const [creating, setCreating] = useState(false);
 
     // Form state
@@ -355,16 +357,18 @@ const AlertsTab: React.FC = () => {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        setDeleting(id);
+    const handleDelete = async (button: HTMLElement, id: string) => {
+        const row = button.closest('tr');
+        setDeleting((current) => new Set(current).add(id));
         try {
             await api.alerts.delete(id);
             addToast({ type: 'info', title: t('tradeHistory.alert.deletedTitle'), message: t('tradeHistory.alert.deletedMessage') });
+            await foldAway(row, () => setAlerts((current) => current.filter((alert) => alert.id !== id)));
             await fetchAlerts();
         } catch (err: any) {
             addToast({ type: 'warning', title: t('tradeHistory.alert.failedTitle'), message: i18n.language.startsWith('zh') ? t('tradeHistory.alert.deleteFailed') : err.message || t('tradeHistory.alert.deleteFailed') });
         } finally {
-            setDeleting(null);
+            setDeleting((current) => new Set([...current].filter((entry) => entry !== id)));
         }
     };
 
@@ -546,12 +550,13 @@ const AlertsTab: React.FC = () => {
                                         </td>
                                         <td className="px-4 lg:px-6 py-3">
                                             <button
-                                                onClick={() => handleDelete(alert.id)}
-                                                disabled={deleting === alert.id}
-                                                className="p-1.5 text-slate-400 hover:text-red-500 transition-colors disabled:opacity-50"
+                                                onClick={(event) => handleDelete(event.currentTarget, alert.id)}
+                                                disabled={deleting.has(alert.id)}
+                                                aria-label={t('tradeHistory.alert.delete')}
+                                                className="-m-[3px] p-[9px] text-slate-400 hover:text-red-500 transition-colors disabled:opacity-50"
                                                 title={t('tradeHistory.alert.delete')}
                                             >
-                                                {deleting === alert.id ? (
+                                                {deleting.has(alert.id) ? (
                                                     <Loader2 size={14} className="animate-spin" />
                                                 ) : (
                                                     <Trash2 size={14} />

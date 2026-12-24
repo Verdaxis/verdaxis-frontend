@@ -848,6 +848,27 @@ describe('DeskSession call conversation', () => {
     expect(within(record).getByText('Order ID: order-9')).toBeTruthy();
   });
 
+  // In this order: the card remembers a confirm for a moment, and the first case needs none before it.
+  it.each(['before', 'after'])('shows a drawn check on the record when the feed reports the confirm %s its response', async (order) => {
+    const call = await callWithCard();
+    await finishTurn(call);
+    let answer!: (result: unknown) => void;
+    Object.assign(call.api, { proposals: { confirm: () => new Promise((resolve) => { answer = resolve; }) } });
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Review and confirm' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Place live order' }));
+    const proposal = { ...proposalRow('proposal-1'), status: 'confirmed' as const, order_id: 'order-9' };
+    if (order === 'before') {
+      act(() => deskLiveStore.applyProposal(proposal));
+      expect(document.querySelector('.motion-check')).toBeNull();
+    }
+    await act(async () => answer({ proposal: { ...proposal }, order: { id: 'order-9', status: 'OPEN' } }));
+
+    expect(bar().dataset.cards).toBeUndefined();
+    const record = within(log()).getByTestId('artifact-order-proposal');
+    expect(record.classList.contains('motion-pulse')).toBe(true);
+    expect(record.querySelector('summary .motion-check')).toBeTruthy();
+  });
+
   it('keeps cards in the conversation when the user prefers it, also in the next session', async () => {
     const call = await callWithCard();
     await finishTurn(call);

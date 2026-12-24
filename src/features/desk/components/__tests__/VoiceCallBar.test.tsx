@@ -63,6 +63,15 @@ describe('VoiceCallBar', () => {
     expect(current.hangup).toHaveBeenCalled();
   });
 
+  it('swaps the mute icon in one place and keeps the name of the button', () => {
+    const { rerender } = render(<VoiceCallBar voice={voice()} />);
+    const shown = () => screen.getByRole('button', { name: 'Mute the microphone' })
+      .querySelector('[data-shown="true"] svg')?.classList.toString();
+    expect(shown()).toContain('lucide-mic ');
+    rerender(<VoiceCallBar voice={voice({ muted: true, micActive: false })} />);
+    expect(shown()).toContain('lucide-mic-off');
+  });
+
   it('announces only a reply without speech, again when the same reply repeats', () => {
     const live = () => document.querySelector('[aria-live="polite"]');
     const { rerender } = render(<VoiceCallBar voice={voice()} />);

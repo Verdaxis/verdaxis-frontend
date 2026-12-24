@@ -128,6 +128,7 @@
   "referrals.invitationSent": "邀请已发送！",
   "referrals.error.send": "邀请发送失败。",
   "referrals.error.network": "网络错误，请重试。",
+  "referrals.error.copy": "复制失败，请手动选择并复制链接。",
   "referrals.total": "推荐总数",
   "referrals.verified": "已验证",
   "referrals.active": "活跃",

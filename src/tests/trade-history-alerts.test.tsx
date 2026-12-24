@@ -8,11 +8,12 @@ import { announcePriceAlertTriggered } from '../services/priceAlertEvents';
 
 const apiMock = vi.hoisted(() => ({
   alertsList: vi.fn(),
+  alertsDelete: vi.fn(),
   products: vi.fn(),
   deliveryPoints: vi.fn(),
 }));
 vi.mock('../services/api', () => ({ api: {
-  alerts: { list: apiMock.alertsList, create: vi.fn(), delete: vi.fn() },
+  alerts: { list: apiMock.alertsList, create: vi.fn(), delete: apiMock.alertsDelete },
   catalog: { products: apiMock.products, deliveryPoints: apiMock.deliveryPoints },
   trades: { myTrades: vi.fn() },
   prices: { getReference: vi.fn() },
@@ -67,6 +68,26 @@ describe('trade history price alerts', () => {
 
     expect(await screen.findByText('Triggered')).toBeTruthy();
     expect(apiMock.alertsList).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a deleted alert at once, and keeps one whose deletion failed', async () => {
+    apiMock.products.mockResolvedValue([]);
+    apiMock.deliveryPoints.mockResolvedValue([]);
+    apiMock.alertsList
+      .mockResolvedValueOnce([alert({}), alert({ id: 'alert-2', product_name: 'E-Methanol' })])
+      .mockRejectedValue(new Error('Service unavailable'));
+    apiMock.alertsDelete.mockRejectedValueOnce(new Error('Refused')).mockResolvedValue(undefined);
+    renderWithProviders(<TradeHistoryPage />, { route: '/app/trades?tab=alerts', path: '/app/trades' });
+    await screen.findByText('Bio-Methanol');
+
+    const [first] = screen.getAllByRole('button', { name: 'Delete alert' }) as HTMLButtonElement[];
+    fireEvent.click(first);
+    await waitFor(() => expect(first.disabled).toBe(false));
+    expect(screen.getByText('Bio-Methanol')).toBeTruthy();
+
+    fireEvent.click(first);
+    await waitFor(() => expect(screen.queryByText('Bio-Methanol')).toBeNull());
+    expect(screen.getByText('E-Methanol')).toBeTruthy();
   });
 
   it('opens on the alerts tab when the address asks for it', async () => {

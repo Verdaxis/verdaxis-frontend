@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AlarmClock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { foldAway } from '../../../components/motion/effects';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskTrigger, DeskTriggerInput, TriggerKind } from '../api/deskTypes';
 import { MARKET_PRODUCT_LABELS, formatMarketProduct } from '../../../utils/marketProduct';
@@ -246,11 +247,14 @@ interface TriggerItemProps {
   api: DeskApi;
   onChanged: (trigger: DeskTrigger) => void;
   onRemoved: (id: string) => void;
+  /** The removed trigger had the keyboard focus. */
+  onFocusLost: () => void;
 }
 
-const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRemoved }) => {
+const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRemoved, onFocusLost }) => {
   const { t, i18n } = useTranslation('desk');
   const summary = useTriggerSummary(trigger);
+  const itemRef = useRef<HTMLLIElement>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
@@ -272,10 +276,16 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
     onChanged(await api.triggers.update(trigger.id, { enabled: !trigger.enabled }));
   });
 
-  const remove = () => run(async () => {
-    await api.triggers.remove(trigger.id);
-    onRemoved(trigger.id);
-  });
+  const remove = () => {
+    const item = itemRef.current;
+    const hadFocus = item?.contains(document.activeElement) === true;
+    return run(async () => {
+      await api.triggers.remove(trigger.id);
+      await foldAway(item, () => onRemoved(trigger.id));
+      const active = document.activeElement;
+      if (hadFocus && (active === document.body || item?.contains(active))) onFocusLost();
+    });
+  };
 
   const save = async (draft: TriggerDraft) => {
     const update = { config: triggerConfig(draft), cooldown_seconds: draft.cooldownSeconds };
@@ -284,8 +294,11 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
   };
 
   return (
-    <li data-testid="desk-trigger" className="flex flex-col gap-1 rounded-lg border border-slate-200 p-2
-      dark:border-slate-700">
+    <li
+      ref={itemRef}
+      data-testid="desk-trigger"
+      className="flex flex-col gap-1 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-xs">
           <p className="font-medium">{kindLabel}</p>
@@ -340,6 +353,7 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
   const triggers = useDeskResource(api.triggers.list);
   const { setData } = triggers;
   const [creating, setCreating] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const replace = (trigger: DeskTrigger) => {
     setData((current) => (current ?? []).map((entry) => (entry.id === trigger.id ? trigger : entry)));
@@ -359,7 +373,7 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
 
   return (
     <section aria-labelledby="desk-triggers" className={sectionClass}>
-      <h2 id="desk-triggers" className="flex items-center gap-1.5 text-sm font-semibold">
+      <h2 ref={headingRef} tabIndex={-1} id="desk-triggers" className="flex items-center gap-1.5 text-sm font-semibold">
         <AlarmClock aria-hidden="true" className="h-4 w-4" />
         {t('triggers.title')}
       </h2>
@@ -383,6 +397,7 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
             api={api}
             onChanged={replace}
             onRemoved={(id) => setData((current) => (current ?? []).filter((entry) => entry.id !== id))}
+            onFocusLost={() => headingRef.current?.focus({ preventScroll: true })}
           />
         ))}
       </ul>

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  GripVertical,
   Loader2,
   Plus,
   RotateCcw,
@@ -12,7 +14,9 @@ import {
 
 import { useNamespace } from '../../hooks/useNamespace';
 import type { DashboardSaveResult } from '../../hooks/useDashboardLayout';
+import { foldAway, positionsOf, rubberBand, slideFrom } from '../motion/effects';
 import {
+  GRID_COLUMNS,
   ROW_UNIT_REM,
   WIDGET_CATALOG,
   addWidget,
@@ -22,9 +26,11 @@ import {
   layoutsEqual,
   moveWidget,
   normalizeLayout,
+  placeWidget,
   readingOrder,
   removeWidget,
   resizeWidget,
+  rowBelow,
   type DashboardLayout,
   type DashboardWidget,
   type DashboardWidgetType,
@@ -70,6 +76,38 @@ const cellStyle = (widget: DashboardWidget): React.CSSProperties => ({
 // rhythm as the page had before it became customizable.
 const cellClassName = 'col-span-full min-w-0 pb-6 md:[grid-column:var(--dash-col)] md:[grid-row:var(--dash-row)]';
 
+// Marks the place where a dragged widget will land. Its size is the widget's own.
+const landingClassName = "relative before:absolute before:inset-x-0 before:bottom-6 before:top-0 before:rounded-xl before:border-2 before:border-dashed before:border-sky-400 before:content-['']";
+
+/** `gap-x-6` of the grid, in px. */
+const COLUMN_GAP = 24;
+/** How near the pointer must be to the edge of the scroll container to scroll it, in px. */
+const SCROLL_EDGE = 64;
+const MAX_SCROLL_STEP = 16;
+/** How far a dragged widget can leave the grid, in px. Less than the page padding, so the page does not grow. */
+const OVERDRAG = 8;
+
+/** Keeps `value` between 0 and `max`, with resistance past both ends. */
+const hold = (value: number, max: number): number => {
+  const inside = Math.min(Math.max(value, 0), Math.max(max, 0));
+  return inside + rubberBand(value - inside, OVERDRAG);
+};
+
+const scrollParentOf = (element: HTMLElement): HTMLElement | null => {
+  let parent = element.parentElement;
+  while (parent && !/auto|scroll/.test(getComputedStyle(parent).overflowY)) parent = parent.parentElement;
+  return parent;
+};
+
+/** Renders `commit` at once and slides `elements` from their old places to their new ones. */
+const slideThrough = (elements: Element[], commit: () => void): void => {
+  const before = positionsOf(elements);
+  flushSync(commit);
+  // A slide that still runs would count as part of the new place.
+  for (const element of elements) element.getAnimations?.().forEach((animation) => animation.cancel());
+  slideFrom(before);
+};
+
 const frameClassName = (widget: DashboardWidget): string => (
   WIDGET_CATALOG[widget.type].sizing === 'fixed'
     ? 'h-[28rem] overflow-auto md:h-[var(--dash-h)]'
@@ -91,9 +129,16 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  /** The held widget, and the layout if it were dropped now. */
+  const [drag, setDrag] = useState<{ id: string; layout: DashboardLayout } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<{ id: string; action: string } | null>(null);
+  /** Widgets that fold away. They are still in the layout. */
+  const leaving = useRef(new Set<string>());
+  /** Lets go of the held widget without a change of the layout. Set only during a drag. */
+  const releaseDrag = useRef<(() => void) | null>(null);
 
   // Edits apply to the widgets this view can show. Others are not carried along.
   const visible = useCallback((source: DashboardLayout): DashboardLayout => ({
@@ -103,16 +148,23 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
 
   useEffect(() => {
     if (!editing) {
+      releaseDrag.current?.();
+      leaving.current.clear();
+      setDrag(null);
       setDraft(null);
       setPickerOpen(false);
     }
   }, [editing]);
+  useEffect(() => () => releaseDrag.current?.(), []);
 
   const working = useMemo(
-    () => (editing ? (draft ?? visible(layout)) : visible(layout)),
-    [draft, editing, layout, visible],
+    () => (editing ? (drag?.layout ?? draft ?? visible(layout)) : visible(layout)),
+    [drag, draft, editing, layout, visible],
   );
-  const ordered = useMemo(() => readingOrder(working.widgets), [working]);
+  const workingRef = useRef(working);
+  workingRef.current = working;
+  // The order of the DOM holds still during a drag: a moved node loses its pointer capture.
+  const ordered = useMemo(() => (drag ? working.widgets : readingOrder(working.widgets)), [drag, working]);
   const widgetLabel = useCallback(
     (type: DashboardWidgetType) => t(`commandCenter.customize.widgets.${type}.title`),
     [t],
@@ -152,7 +204,9 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
   const handleMove = (widget: DashboardWidget, direction: MoveDirection) => {
     const next = moveWidget(working, widget.id, direction);
     const moved = next.widgets.find((entry) => entry.id === widget.id) as DashboardWidget;
-    apply(next, describePosition(next, moved), { id: widget.id, action: `move-${direction}` });
+    slideThrough([...(gridRef.current?.children ?? [])], () => {
+      apply(next, describePosition(next, moved), { id: widget.id, action: `move-${direction}` });
+    });
   };
 
   const handleResize = (widget: DashboardWidget, direction: ResizeDirection) => {
@@ -169,11 +223,140 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
     );
   };
 
-  const handleRemove = (widget: DashboardWidget) => {
-    apply(
-      removeWidget(working, widget.id),
-      t('commandCenter.customize.announce.removed', { widget: widgetLabel(widget.type) }),
-    );
+  const startDrag = (event: React.PointerEvent<HTMLElement>, widget: DashboardWidget) => {
+    const root = rootRef.current;
+    const grid = gridRef.current;
+    const cell = event.currentTarget.closest<HTMLElement>('[data-widget-id]');
+    const frame = cell?.firstElementChild as HTMLElement | null | undefined;
+    if (event.button !== 0 || releaseDrag.current || leaving.current.size > 0 || !root || !grid || !cell || !frame) return;
+
+    const { pointerId } = event;
+    event.currentTarget.setPointerCapture?.(pointerId);
+    const start: DashboardLayout = { version: 1, widgets: ordered };
+    const from = { x: event.clientX, y: event.clientY };
+    let point = from;
+    const corner = cell.getBoundingClientRect();
+    const grab = { x: from.x - corner.left, y: from.y - corner.top };
+    const height = cell.offsetHeight;
+    const cells = [...grid.children] as HTMLElement[];
+    const others = cells.filter((entry) => entry !== cell);
+    // Measured once: the place of the pointer alone then decides the layout, so
+    // two layouts cannot alternate under a pointer that holds still.
+    const middles = new Map(others.map((entry) => [entry.dataset.widgetId, {
+      y: entry.offsetTop + entry.offsetHeight / 2,
+      startsBelow: entry.offsetTop >= cell.offsetTop + height,
+    }]));
+    const scroller = scrollParentOf(grid);
+    const anchoring = scroller?.style.overflowAnchor ?? '';
+    let shown = start;
+    let frameId = 0;
+
+    const keepHeight = () => { root.style.minHeight = `${root.offsetHeight}px`; };
+
+    const follow = () => {
+      const area = grid.getBoundingClientRect();
+      const left = point.x - grab.x - area.left;
+      const top = point.y - grab.y - area.top;
+      const column = Math.round(left / ((area.width + COLUMN_GAP) / GRID_COLUMNS));
+      const row = rowBelow(start, widget.id, column, (id) => {
+        const middle = middles.get(id);
+        return middle !== undefined && (middle.startsBelow ? top + height : top) > middle.y;
+      });
+      const next = placeWidget(start, widget.id, column, row);
+      if (!layoutsEqual(next, shown)) {
+        shown = next;
+        slideThrough(others, () => setDrag({ id: widget.id, layout: next }));
+        keepHeight();
+      }
+      const x = hold(left, area.width - cell.offsetWidth) - cell.offsetLeft;
+      const y = hold(top, grid.offsetHeight - cell.offsetHeight) - cell.offsetTop;
+      frame.style.transform = `translate(${x}px, ${y}px)`;
+    };
+
+    const tick = () => {
+      if (scroller) {
+        const view = scroller.getBoundingClientRect();
+        // Only toward the side the pointer moved to, so a widget taken near an edge holds still.
+        const past = point.y > from.y
+          ? Math.max(point.y - (view.bottom - SCROLL_EDGE), 0)
+          : Math.min(point.y - (view.top + SCROLL_EDGE), 0);
+        if (past && point.y !== from.y) {
+          scroller.scrollTop += Math.min(Math.max(past / 4, -MAX_SCROLL_STEP), MAX_SCROLL_STEP);
+        }
+      }
+      follow();
+      frameId = requestAnimationFrame(tick);
+    };
+
+    const release = () => {
+      releaseDrag.current = null;
+      cancelAnimationFrame(frameId);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKeyDown, true);
+      frame.style.transform = '';
+      // Stays above its neighbours while it settles.
+      frame.style.zIndex = '1';
+      root.style.minHeight = '';
+      if (scroller) scroller.style.overflowAnchor = anchoring;
+    };
+
+    const finish = (drop: boolean) => {
+      const landed = drop && !layoutsEqual(shown, start)
+        ? shown.widgets.find((entry) => entry.id === widget.id)
+        : undefined;
+      slideThrough([...others, frame], () => {
+        release();
+        if (landed) apply(shown, describePosition(shown, landed), { id: widget.id, action: 'drag' });
+        setDrag(null);
+      });
+    };
+
+    const onMove = (moved: PointerEvent) => {
+      if (moved.pointerId === pointerId) point = { x: moved.clientX, y: moved.clientY };
+    };
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== pointerId) return;
+      onMove(up);
+      follow();
+      finish(true);
+    };
+    const onCancel = (cancelled: PointerEvent) => {
+      if (cancelled.pointerId === pointerId) finish(false);
+    };
+    const onKeyDown = (key: KeyboardEvent) => {
+      if (key.key !== 'Escape') return;
+      key.preventDefault();
+      key.stopPropagation();
+      finish(false);
+    };
+
+    releaseDrag.current = release;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKeyDown, true);
+    cell.getAnimations?.().forEach((animation) => animation.cancel());
+    // A page that gets shorter, or that scrolls to keep its content still, would move the grid under the pointer.
+    keepHeight();
+    if (scroller) scroller.style.overflowAnchor = 'none';
+    frame.style.zIndex = '20';
+    setDrag({ id: widget.id, layout: start });
+    frameId = requestAnimationFrame(tick);
+  };
+
+  const handleRemove = (widget: DashboardWidget, button: HTMLElement) => {
+    if (leaving.current.has(widget.id)) return;
+    leaving.current.add(widget.id);
+    void foldAway(button.closest('[data-widget-id]'), () => {
+      // Reset, or the end of editing, was faster than the fold.
+      if (!leaving.current.delete(widget.id)) return;
+      apply(
+        removeWidget(workingRef.current, widget.id),
+        t('commandCenter.customize.announce.removed', { widget: widgetLabel(widget.type) }),
+      );
+    });
   };
 
   const handleAdd = (type: DashboardWidgetType) => {
@@ -187,6 +370,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
   };
 
   const handleReset = () => {
+    leaving.current.clear();
     apply(visible(defaultLayout), t('commandCenter.customize.announce.reset'));
   };
 
@@ -194,7 +378,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
     if (saving) return;
     setSaving(true);
     try {
-      const result = await onSave(working);
+      const result = await onSave([...leaving.current].reduce((next, id) => removeWidget(next, id), working));
       setAnnouncement(t(result === 'saved'
         ? 'commandCenter.customize.announce.saved'
         : 'commandCenter.customize.announce.memoryOnly'));
@@ -210,7 +394,13 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
   const isDefault = layoutsEqual(working, visible(defaultLayout));
 
   return (
-    <div>
+    <div
+      ref={rootRef}
+      onClickCapture={(event) => {
+        // No other edit, and no save, while a widget is held.
+        if (releaseDrag.current) event.stopPropagation();
+      }}
+    >
       {editing && (
         <div
           role="group"
@@ -293,20 +483,27 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
           ref={gridRef}
           data-dashboard-grid
           data-editing={editing ? 'true' : undefined}
-          className="-mb-6 grid grid-cols-1 items-start gap-x-6 md:grid-cols-12"
+          className="relative -mb-6 grid grid-cols-1 items-start gap-x-6 md:grid-cols-12"
         >
           {ordered.map((widget) => {
             const label = widgetLabel(widget.type);
+            const held = drag?.id === widget.id;
             return (
               <div
                 key={widget.id}
                 data-widget-id={widget.id}
                 data-widget-type={widget.type}
-                className={cellClassName}
+                className={held ? `${cellClassName} ${landingClassName}` : cellClassName}
                 style={cellStyle(widget)}
               >
                 {editing ? (
-                  <div className="rounded-xl bg-sky-50/50 p-2 ring-2 ring-sky-400/60 dark:bg-sky-950/20">
+                  <div
+                    className={`relative rounded-xl p-2 ring-2 ring-sky-400/60 transition-[scale] duration-150 motion-reduce:transition-none ${
+                      held
+                        ? 'bg-sky-50 shadow-2xl [scale:1.01] motion-reduce:[scale:none] dark:bg-slate-900'
+                        : 'bg-sky-50/50 dark:bg-sky-950/20'
+                    }`}
+                  >
                     <div
                       role="group"
                       aria-label={t('commandCenter.customize.controlsLabel', { widget: label })}
@@ -314,6 +511,16 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
                       tabIndex={-1}
                       className="mb-2 flex flex-wrap items-center gap-1"
                     >
+                      {/* For a pointer only. The buttons do the same from the keyboard. */}
+                      <span
+                        aria-hidden="true"
+                        title={t('commandCenter.customize.drag', { widget: label })}
+                        data-drag-handle
+                        onPointerDown={(event) => startDrag(event, widget)}
+                        className={`inline-flex h-8 w-8 touch-none select-none items-center justify-center rounded-md text-sky-800 hover:bg-sky-100 dark:text-sky-200 dark:hover:bg-sky-900/40 ${held ? 'cursor-grabbing' : 'cursor-grab'}`}
+                      >
+                        <GripVertical className="h-4 w-4" />
+                      </span>
                       <span className="mr-2 text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-200">{label}</span>
                       {MOVES.map(({ direction, Icon }) => (
                         <button
@@ -347,7 +554,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
                         data-action="remove"
                         aria-label={t('commandCenter.customize.remove', { widget: label })}
                         title={t('commandCenter.customize.remove', { widget: label })}
-                        onClick={() => handleRemove(widget)}
+                        onClick={(event) => handleRemove(widget, event.currentTarget)}
                         className={`${controlButtonClass} ml-auto text-red-700 dark:text-red-300`}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden />

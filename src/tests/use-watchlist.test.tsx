@@ -7,6 +7,7 @@ const apiMocks = vi.hoisted(() => ({
   getRadar: vi.fn(),
   listEvents: vi.fn(),
   markEventRead: vi.fn(),
+  removeTarget: vi.fn(),
 }));
 
 vi.mock('../context/MarketSupportContext', () => ({
@@ -19,6 +20,7 @@ vi.mock('../services/api', () => ({
       getRadar: apiMocks.getRadar,
       listEvents: apiMocks.listEvents,
       markEventRead: apiMocks.markEventRead,
+      removeTarget: apiMocks.removeTarget,
     },
   },
 }));
@@ -61,5 +63,61 @@ describe('useWatchlist pagination', () => {
       await loadMore;
     });
     expect(result.current.events.map((event) => event.id)).toEqual(['event-new']);
+  });
+});
+
+describe('useWatchlist removal', () => {
+  const radar = {
+    id: 'radar-1',
+    total_slice_count: 2,
+    slices: [{ id: 'slice-1', pins: [{ id: 'pin-1' }, { id: 'pin-2' }] }, { id: 'slice-2', pins: [] }],
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiMocks.getRadar.mockResolvedValue(radar);
+    apiMocks.listEvents.mockResolvedValue({ items: [], next_cursor: null });
+    apiMocks.removeTarget.mockResolvedValue(undefined);
+  });
+  const loaded = async () => {
+    const { result } = renderHook(() => useWatchlist());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    return result;
+  };
+
+  it('drops the target when its card has left, and only then refreshes', async () => {
+    const result = await loaded();
+    let drop!: () => void;
+    let left!: () => void;
+    let removal!: Promise<void>;
+    await act(async () => {
+      removal = result.current.removeTarget('pin-1', (commit) => {
+        drop = commit;
+        return new Promise((resolve) => { left = resolve; });
+      });
+    });
+    expect(result.current.radar?.slices[0].pins).toHaveLength(2);
+    act(() => drop());
+    expect(result.current.radar?.slices[0].pins.map((pin) => pin.id)).toEqual(['pin-2']);
+    expect(result.current.radar?.total_slice_count).toBe(2);
+    expect(apiMocks.getRadar).toHaveBeenCalledTimes(1);
+    await act(async () => { left(); await removal; });
+    expect(apiMocks.getRadar).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a dropped market out', async () => {
+    const result = await loaded();
+    apiMocks.getRadar.mockRejectedValueOnce(new Error('Offline'));
+    await act(() => result.current.removeTarget('slice-2', async (drop) => drop()));
+    expect(result.current.radar?.slices.map((slice) => slice.id)).toEqual(['slice-1']);
+    expect(result.current.radar?.total_slice_count).toBe(1);
+  });
+
+  it('keeps the target when the server refuses the removal', async () => {
+    const result = await loaded();
+    apiMocks.removeTarget.mockRejectedValueOnce(new Error('Refused'));
+    const leave = vi.fn();
+    await act(async () => { await expect(result.current.removeTarget('slice-1', leave)).rejects.toThrow('Refused'); });
+    expect(leave).not.toHaveBeenCalled();
+    expect(result.current.radar?.slices).toHaveLength(2);
   });
 });

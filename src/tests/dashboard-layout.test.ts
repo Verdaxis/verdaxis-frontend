@@ -10,9 +10,11 @@ import {
   layoutsEqual,
   moveWidget,
   normalizeLayout,
+  placeWidget,
   readingOrder,
   removeWidget,
   resizeWidget,
+  rowBelow,
   sanitizeLayout,
   toStoredLayout,
   widgetTypesForViewMode,
@@ -194,6 +196,33 @@ describe('dashboard layout: editing', () => {
     expect(overlaps(layout)).toBe(false);
     // c now sits beside b, in the same rows.
     expect(byId(layout, 'c').y).toBe(byId(layout, 'b').y);
+  });
+
+  it('places a widget at a column and row, and the widgets in its way go below it', () => {
+    const top = placeWidget(stacked(), 'c', 0, 0);
+    expect(readingOrder(top.widgets).map((entry) => entry.id)).toEqual(['c', 'a', 'b']);
+    expect(overlaps(top)).toBe(false);
+    const beside = placeWidget(layoutOf(widget('a', 0, 0, 6, 4), widget('b', 0, 4, 6, 2)), 'b', 6, 0);
+    expect(byId(beside, 'b')).toMatchObject({ x: 6, y: 0 });
+    expect(byId(beside, 'a').y).toBe(0);
+  });
+
+  it('keeps a placed widget inside the grid', () => {
+    const layout = layoutOf(widget('a', 0, 0, 4, 2), widget('b', 0, 2, 4, 2));
+    expect(byId(placeWidget(layout, 'a', 99, -5), 'a')).toMatchObject({ x: 8, y: 0 });
+    expect(byId(placeWidget(layout, 'a', -3, 999), 'a')).toMatchObject({ x: 0, y: 2 });
+    expect(placeWidget(layout, 'missing', 3, 3)).toEqual(layout);
+  });
+
+  it('finds the row below the widgets above, and only in the same columns', () => {
+    const layout = layoutOf(widget('a', 0, 0, 6, 2), widget('b', 6, 0, 6, 9), widget('c', 0, 2, 6, 2), widget('d', 0, 4, 6, 2));
+    const above = (...ids: string[]) => (id: string) => ids.includes(id);
+    expect(rowBelow(layout, 'd', 0, above())).toBe(0);
+    expect(readingOrder(placeWidget(layout, 'd', 0, rowBelow(layout, 'd', 0, above('a', 'b'))).widgets).map((entry) => entry.id))
+      .toEqual(['a', 'b', 'd', 'c']);
+    // Nothing moved: the same widgets above give the same layout.
+    expect(placeWidget(layout, 'd', 0, rowBelow(layout, 'd', 0, above('a', 'b', 'c')))).toEqual(layout);
+    expect(byId(placeWidget(layout, 'd', 6, rowBelow(layout, 'd', 6, above('b'))), 'd')).toMatchObject({ x: 6, y: 9 });
   });
 
   it('resizes within 1..12 and never past column twelve', () => {

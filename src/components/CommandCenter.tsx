@@ -25,6 +25,7 @@ import { useSSE } from '../hooks/useSSE';
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { DashboardCanvas } from './dashboard/DashboardCanvas';
+import { Odometer } from './motion/Odometer';
 import {
     ForwardCurveWidget,
     MyTradesWidget,
@@ -97,6 +98,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     const { context, isActive: isMarketSupportActive } = useMarketSupport();
     const placeOrderDenial = useAbilityDenial(PLACE_ORDER_ABILITY[CTA_CONFIG[viewMode].primary.side]);
     const loadGeneration = useRef(0);
+    // The title comes back after each full reload; it is revealed only the first time.
+    const titleRevealed = useRef(false);
     const confirmRequestRef = useRef<FrozenConfirmRequest | null>(null);
     const scopeKey = `${user?.id ?? ''}:${user?.organization_id ?? ''}:${context?.id ?? 'direct'}`;
     const confirmScopeRef = useRef(scopeKey);
@@ -383,7 +386,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                         ].map(([labelKey, value, color]) => (
                             <div key={labelKey} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
                                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t(String(labelKey))}</div>
-                                <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>{value}</div>
+                                <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}><Odometer value={value} /></div>
                                 <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{t('commandCenter.metrics.scope', { count: summary.total_count })}</div>
                             </div>
                         ))}
@@ -445,7 +448,12 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
         <div className="p-6 max-w-7xl mx-auto">
             <div className="flex items-start justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-800 dark:text-white mb-2">{t('commandCenter.title')}</h1>
+                    <h1
+                        className={`${titleRevealed.current ? '' : 'motion-reveal '}text-3xl font-bold text-slate-800 dark:text-white mb-2`}
+                        onAnimationEnd={() => { titleRevealed.current = true; }}
+                    >
+                        {t('commandCenter.title')}
+                    </h1>
                     <p className="text-slate-500 dark:text-slate-400 mb-4">{t('commandCenter.subtitle')}</p>
                 </div>
                 {dashboardLayout.canCustomize && isDesktop && !editingLayout && (

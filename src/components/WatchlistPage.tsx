@@ -9,11 +9,13 @@ import { useNamespace } from '../hooks/useNamespace';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
 import { formatAvailabilityWindow } from '../utils/availabilityWindow';
 import i18n from '../i18n';
+import { foldAway } from './motion/effects';
+import { Odometer } from './motion/Odometer';
 
 export const WatchlistPage: React.FC = () => {
     const { t, ready } = useNamespace('trading');
     const locale = i18n.resolvedLanguage ?? i18n.language ?? 'en';
-    const [pendingRemovalId, setPendingRemovalId] = useState<string | null>(null);
+    const [pendingRemovalIds, setPendingRemovalIds] = useState<ReadonlySet<string>>(new Set());
     const {
         radar,
         events,
@@ -38,13 +40,14 @@ export const WatchlistPage: React.FC = () => {
         return labels;
     }, [locale, radar, t, ready]);
 
-    const handleRemoveTarget = async (targetId: string, label: string) => {
+    const handleRemoveTarget = async (button: HTMLElement, targetId: string, label: string) => {
         if (!window.confirm(t('watchlist.confirmRemove', { label }))) return;
-        setPendingRemovalId(targetId);
+        const card = button.closest('[data-watchlist-target]');
+        setPendingRemovalIds((current) => new Set(current).add(targetId));
         try {
-            await removeTarget(targetId);
+            await removeTarget(targetId, (drop) => foldAway(card, drop));
         } finally {
-            setPendingRemovalId((current) => (current === targetId ? null : current));
+            setPendingRemovalIds((current) => new Set([...current].filter((id) => id !== targetId)));
         }
     };
 
@@ -59,7 +62,7 @@ export const WatchlistPage: React.FC = () => {
                         {t('watchlist.title')}
                     </div>
                     <div>
-                        <h1 className="text-3xl font-black text-slate-900 dark:text-white">{t('watchlist.hero')}</h1>
+                        <h1 className="motion-reveal text-3xl font-black text-slate-900 dark:text-white">{t('watchlist.hero')}</h1>
                         <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
                             {t('watchlist.description')}
                         </p>
@@ -68,15 +71,15 @@ export const WatchlistPage: React.FC = () => {
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('watchlist.metrics.slices')}</div>
-                                <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{radar.total_slice_count}</div>
+                                <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white"><Odometer value={radar.total_slice_count} /></div>
                             </div>
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('watchlist.metrics.unread')}</div>
-                                <div className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400">{radar.unread_event_count}</div>
+                                <div className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400"><Odometer value={radar.unread_event_count} /></div>
                             </div>
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('watchlist.metrics.pins')}</div>
-                                <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">{radar.slices.reduce((count, slice) => count + slice.pins.length, 0)}</div>
+                                <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white"><Odometer value={radar.slices.reduce((count, slice) => count + slice.pins.length, 0)} /></div>
                             </div>
                         </div>
                     )}
@@ -97,7 +100,7 @@ export const WatchlistPage: React.FC = () => {
                     {(radar?.slices ?? []).map((slice) => {
                         const latestEvent = getLatestEventForSlice(slice, events);
                         return (
-                            <article key={slice.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                            <article key={slice.id} data-watchlist-target className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                                 <div className="flex items-start justify-between gap-4">
                                     <div>
                                         <h2 className="text-lg font-black text-slate-900 dark:text-white">{formatWatchlistSliceLabel(slice, t, locale)}</h2>
@@ -112,12 +115,12 @@ export const WatchlistPage: React.FC = () => {
                                         </div>
                                     </div>
                                     <button
-                                        onClick={() => handleRemoveTarget(slice.id, formatWatchlistSliceLabel(slice, t, locale))}
-                                        disabled={pendingRemovalId === slice.id}
+                                        onClick={(event) => handleRemoveTarget(event.currentTarget, slice.id, formatWatchlistSliceLabel(slice, t, locale))}
+                                        disabled={pendingRemovalIds.has(slice.id)}
                                         className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-slate-400"
                                     >
                                         <Trash2 size={14} />
-                                        {pendingRemovalId === slice.id ? t('watchlist.removing') : t('watchlist.untrack')}
+                                        {pendingRemovalIds.has(slice.id) ? t('watchlist.removing') : t('watchlist.untrack')}
                                     </button>
                                 </div>
 
@@ -139,7 +142,7 @@ export const WatchlistPage: React.FC = () => {
                                         slice.pins.map((pinTarget) => {
                                             const pinEvent = getLatestEventForTarget(pinTarget, events);
                                             return (
-                                                <div key={pinTarget.id} className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800">
+                                                <div key={pinTarget.id} data-watchlist-target className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800">
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div>
                                                             <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -159,11 +162,11 @@ export const WatchlistPage: React.FC = () => {
                                                             </div>
                                                         </div>
                                                         <button
-                                                            onClick={() => handleRemoveTarget(pinTarget.id, pinTarget.snapshot_market_product || t('watchlist.pinnedOrder').toLowerCase())}
-                                                            disabled={pendingRemovalId === pinTarget.id}
-                                                            className="text-xs font-semibold text-slate-500 transition-colors hover:text-red-600"
+                                                            onClick={(event) => handleRemoveTarget(event.currentTarget, pinTarget.id, pinTarget.snapshot_market_product || t('watchlist.pinnedOrder').toLowerCase())}
+                                                            disabled={pendingRemovalIds.has(pinTarget.id)}
+                                                            className="-m-2 p-2 text-xs font-semibold text-slate-500 transition-colors hover:text-red-600"
                                                         >
-                                                            {pendingRemovalId === pinTarget.id ? t('watchlist.removing') : t('watchlist.unpin')}
+                                                            {pendingRemovalIds.has(pinTarget.id) ? t('watchlist.removing') : t('watchlist.unpin')}
                                                         </button>
                                                     </div>
                                                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

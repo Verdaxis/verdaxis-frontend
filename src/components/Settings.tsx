@@ -4,6 +4,7 @@ import { User, Bell, Shield, CreditCard, Sun, Moon, Monitor, Lock, Check, AlertC
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { ReferralsTab } from './ReferralsTab';
+import { wipeTheme } from './motion/effects';
 import { API_URL } from '../services/config';
 import { useNamespace } from '../hooks/useNamespace';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
@@ -20,7 +21,7 @@ interface ThemeOptionProps {
     label: string;
     icon: React.ReactNode;
     active: boolean;
-    onClick: () => void;
+    onClick: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 type SettingsTab = 'profile' | 'notifications' | 'security' | 'billing' | 'referrals';
@@ -112,6 +113,19 @@ const Toggle: React.FC<ToggleProps> = ({ enabled, onToggle, label }) => (
 
 export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
     const { theme, setTheme } = useTheme();
+    const chooseTheme = (next: typeof theme, event: React.MouseEvent<HTMLButtonElement>) => {
+        const dark = next === 'dark'
+            || (next === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark === document.documentElement.classList.contains('dark')) {
+            setTheme(next);
+            return;
+        }
+        // A click from the keyboard has detail 0 and no pointer position.
+        const box = event.currentTarget.getBoundingClientRect();
+        wipeTheme(() => setTheme(next), event.detail === 0
+            ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+            : { x: event.clientX, y: event.clientY });
+    };
     const { user, token, login } = useAuth();
     const { t, ready } = useNamespace('settings');
     useDashboardContentReady('SETTINGS', ready);
@@ -308,9 +322,9 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
                                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
                                     <h3 className="text-sm font-bold text-[#334155] dark:text-slate-200 mb-3">{t('preferences.appearance')}</h3>
                                     <div className="grid grid-cols-3 gap-3">
-                                        <ThemeOption label={t('preferences.light')} icon={<Sun size={18} />} active={theme === 'light'} onClick={() => setTheme('light')} />
-                                        <ThemeOption label={t('preferences.dark')} icon={<Moon size={18} />} active={theme === 'dark'} onClick={() => setTheme('dark')} />
-                                        <ThemeOption label={t('preferences.system')} icon={<Monitor size={18} />} active={theme === 'system'} onClick={() => setTheme('system')} />
+                                        <ThemeOption label={t('preferences.light')} icon={<Sun size={18} />} active={theme === 'light'} onClick={event => chooseTheme('light', event)} />
+                                        <ThemeOption label={t('preferences.dark')} icon={<Moon size={18} />} active={theme === 'dark'} onClick={event => chooseTheme('dark', event)} />
+                                        <ThemeOption label={t('preferences.system')} icon={<Monitor size={18} />} active={theme === 'system'} onClick={event => chooseTheme('system', event)} />
                                     </div>
                                 </div>
                             </div>

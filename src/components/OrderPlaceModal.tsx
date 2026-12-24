@@ -1,6 +1,6 @@
 import { getBiofuelSpecification } from '../utils/biofuelSpecification';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { X, Loader2, CheckCircle2, Zap, AlertTriangle, ChevronDown } from 'lucide-react';
+import { X, Loader2, CheckCircle2, AlertTriangle, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Product, DeliveryPoint, AvailabilityWindow, MarketProduct } from '../types';
 import { useNamespace } from '../hooks/useNamespace';
@@ -16,6 +16,7 @@ import { isApprovedTradingPortName } from '../utils/tradingPorts';
 import { UCOME_MARKETPLACE_PATH } from '../utils/sliceUrl';
 import { analytics } from '../services/analytics';
 import { useMarketSupport } from '../context/MarketSupportContext';
+import { DrawnCheck } from './motion/DrawnCheck';
 import { MarketSupportFinalConfirmation, type MarketSupportConfirmation, type MarketSupportDraftSummary } from './market-support/MarketSupportFinalConfirmation';
 import { KycRequiredNotice } from './kyc/KycRequiredNotice';
 import i18n from '../i18n';
@@ -197,6 +198,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     const [formData, setFormData] = useState<OrderFormData>(() => createInitialFormData(side, prefillPrice, prefillAvailabilityWindow, prefillQuantity));
 
     const [modalState, setModalState] = useState<ModalState>('form');
+    // The entrance runs once per opening, also when a later step mounts the dialog again.
+    const [entered, setEntered] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [kycBlocked, setKycBlocked] = useState(false);
     const [matchResult, setMatchResult] = useState<any>(null);
@@ -349,7 +352,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     }, [formData.availability_window, isOpen, selectedDeliveryPoint, selectedProduct?.market_product, side]);
 
     useEffect(() => {
-        if (!isOpen) trackedOpen.current = false;
+        if (isOpen) return;
+        trackedOpen.current = false;
+        setEntered(false);
     }, [isOpen]);
 
     const supportConfirmationOpen = modalState === 'support_confirmation';
@@ -787,19 +792,26 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
         && (modalState === 'reviewing' || modalState === 'submitting')
     );
 
+    const backdropMotion = entered ? '' : 'motion-backdrop';
+    const dialogMotion = entered ? '' : 'motion-dialog';
+    const handleEntered = (event: React.AnimationEvent) => {
+        if (event.target === event.currentTarget) setEntered(true);
+    };
+
     const inputClass = "w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[#5DADE2] focus:ring-1 focus:ring-[#5DADE2]";
     const labelClass = "block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 leading-4";
 
     if (modalState === 'success' || modalState === 'demo_complete' || modalState === 'auto_matched' || modalState === 'outcome_unknown' || modalState === 'error') {
         return (
-            <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className={`fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 ${backdropMotion}`}>
                 <div
                     ref={dialogRef}
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="order-place-result-title"
                     tabIndex={-1}
-                    className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden"
+                    onAnimationEnd={handleEntered}
+                    className={`bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-md w-full overflow-hidden ${dialogMotion}`}
                 >
                     <div className="p-8 text-center">
                         {modalState === 'error' || modalState === 'outcome_unknown' ? (
@@ -831,11 +843,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             </>
                         ) : modalState === 'auto_matched' ? (
                             <>
-                                <div className="relative mx-auto w-20 h-20 mb-5">
-                                    <div className="absolute inset-0 rounded-full bg-violet-500/20 motion-safe:animate-ping" style={{ animationDuration: '1.5s' }} />
-                                    <div className="absolute inset-1 rounded-full bg-violet-500/10 motion-safe:animate-ping" style={{ animationDuration: '2s', animationDelay: '0.3s' }} />
-                                    <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
-                                        <Zap size={36} className="text-white drop-shadow-lg" fill="white" />
+                                <div className="motion-pulse mx-auto w-20 h-20 mb-5 rounded-full">
+                                    <div className="w-20 h-20 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
+                                        <DrawnCheck size={40} className="text-white" />
                                     </div>
                                 </div>
                                 <h3 id="order-place-result-title" className="text-2xl font-extrabold text-slate-900 dark:text-white mb-1 tracking-tight">
@@ -892,8 +902,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             </>
                         ) : (
                             <>
-                                <div className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4 ${side === 'BID' ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-blue-100 dark:bg-blue-900/30'}`}>
-                                    <CheckCircle2 size={32} className={side === 'BID' ? 'text-emerald-500' : 'text-blue-500'} />
+                                <div className={`motion-pulse mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4 ${side === 'BID' ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-blue-100 dark:bg-blue-900/30'}`}>
+                                    <DrawnCheck size={32} className={side === 'BID' ? 'text-emerald-500' : 'text-blue-500'} />
                                 </div>
                                 <h3 id="order-place-result-title" className="text-xl font-bold text-slate-900 dark:text-white mb-2">
                                     {t('orderPlaceModal.success.title', { side: sideLabel })}
@@ -934,7 +944,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     }
 
     return (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+        <div className={`fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center p-0 sm:p-4 ${backdropMotion}`}>
             <div
                 ref={dialogRef}
                 data-tour="order-modal"
@@ -942,7 +952,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                 aria-modal="true"
                 aria-labelledby="order-place-modal-title"
                 tabIndex={-1}
-                className="bg-white dark:bg-slate-800 border-0 sm:border border-slate-200 dark:border-slate-700 rounded-none sm:rounded-2xl shadow-2xl max-w-2xl w-full max-h-[100dvh] sm:max-h-[85dvh] overflow-hidden flex flex-col"
+                onAnimationEnd={handleEntered}
+                className={`bg-white dark:bg-slate-800 border-0 sm:border border-slate-200 dark:border-slate-700 rounded-none sm:rounded-2xl shadow-2xl max-w-2xl w-full max-h-[100dvh] sm:max-h-[85dvh] overflow-hidden flex flex-col ${dialogMotion}`}
             >
                 <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between flex-shrink-0 bg-slate-50 dark:bg-slate-800">
                     <div>
@@ -1003,7 +1014,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                     ].map(([label, value]) => (
                                         <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-4 px-4 py-3">
                                             <dt className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</dt>
-                                            <dd className="text-sm font-semibold text-right text-slate-900 dark:text-slate-100 break-words">{value}</dd>
+                                            <dd className="text-sm font-semibold text-right text-slate-900 dark:text-slate-100 break-words">
+                                                {value}
+                                            </dd>
                                         </div>
                                     ))}
                                 </dl>

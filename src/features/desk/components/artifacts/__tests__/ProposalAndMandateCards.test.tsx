@@ -138,6 +138,54 @@ describe('OrderProposalCard and accepts_orders', () => {
   });
 });
 
+describe('OrderProposalCard after a confirm', () => {
+  const placeOrder = async (id: string) => {
+    const actions = renderArtifact(orderProposal({ proposal_id: id }), deskActions({
+      confirmProposal: vi.fn(async () => ({
+        proposal: { ...proposalRow(id), status: 'confirmed' as const, order_id: 'order-9' },
+        order: { id: 'order-9', status: 'OPEN' },
+      })) as unknown as DeskActions['confirmProposal'],
+    }));
+    fireEvent.click(confirmButton());
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Place live order' }));
+    await waitFor(() => expect(actions.confirmProposal).toHaveBeenCalledWith(id));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    return screen.getByTestId('artifact-order-proposal') as HTMLDetailsElement;
+  };
+
+  it('marks the record of an order that this user placed, and decodes its ID when the record opens', async () => {
+    const card = await placeOrder('proposal-here');
+    expect(card.classList.contains('motion-pulse')).toBe(true);
+    expect(card.querySelector('summary .motion-check')).toBeTruthy();
+    expect(card.querySelector('.motion-decode')).toBeNull();
+    expect(within(card).getByText('Order ID: order-9')).toBeTruthy();
+
+    act(() => {
+      card.open = true;
+      fireEvent(card, new Event('toggle'));
+    });
+    expect(card.querySelector('.motion-decode')?.parentElement?.textContent).toBe('Order ID: order-9');
+  });
+
+  it('marks nothing on an order that was confirmed before or elsewhere', () => {
+    renderArtifact(orderProposal({ proposal_id: 'proposal-old', status: 'confirmed', order_id: 'order-1' }));
+    renderArtifact(orderProposal({ proposal_id: 'proposal-far' }));
+    act(() => {
+      deskLiveStore.applyProposal({ ...proposalRow('proposal-far'), status: 'confirmed', order_id: 'order-2' });
+    });
+    expect(screen.getByText('Order ID: order-1')).toBeTruthy();
+    expect(screen.getByText('Order ID: order-2')).toBeTruthy();
+    expect(document.querySelector('.motion-pulse, .motion-check, .motion-decode')).toBeNull();
+  });
+
+  it('marks nothing when the user discards the order', async () => {
+    renderArtifact(orderProposal({ proposal_id: 'proposal-no' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
+    expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
+  });
+});
+
 describe('MandateProposalCard', () => {
   it('activates a proposed mandate only from the confirmation dialog', async () => {
     const actions = renderArtifact(mandateProposal());

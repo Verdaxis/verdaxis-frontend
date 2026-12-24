@@ -89,6 +89,7 @@ describe('OrderPlaceModal', () => {
 
     expect((await screen.findByTestId('order-place-demo-result')).textContent).toContain('was not sent to the orderbook');
     expect(screen.getByRole('heading', { name: /Demo only/ })).toBeTruthy();
+    expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
     expect(createOrderMock).not.toHaveBeenCalled();
   });
 
@@ -322,6 +323,7 @@ describe('OrderPlaceModal', () => {
     const confirm = screen.getByRole('button', { name: 'Confirm and place Bid' });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
+    expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
     await waitFor(() => expect(createOrderMock).toHaveBeenCalledTimes(1));
     expect(createOrderMock.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
       product_id: 'prod-1',
@@ -333,6 +335,28 @@ describe('OrderPlaceModal', () => {
 
     resolveRequest({ trades: [] });
     await screen.findByRole('button', { name: 'Close' });
+    await waitFor(() => expect(document.querySelector('.motion-pulse .motion-check')).toBeTruthy());
+  });
+
+  it('plays the entrance once per opening, not again for a later step', async () => {
+    const modal = (isOpen: boolean) => (
+      <OrderPlaceModal isOpen={isOpen} onClose={() => undefined} side="BID" prefillPrice={540} />
+    );
+    const view = renderWithProviders(modal(true));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.classList.contains('motion-dialog')).toBe(true);
+    // The end of an effect inside the dialog is not the end of the entrance.
+    fireEvent.animationEnd(dialog.firstElementChild!);
+    expect(dialog.classList.contains('motion-dialog')).toBe(true);
+    fireEvent.animationEnd(dialog);
+    fireEvent.click(await waitForEnabledButton('Review Bid'));
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(dialog.classList.contains('motion-dialog')).toBe(false);
+    expect(dialog.parentElement?.classList.contains('motion-backdrop')).toBe(false);
+
+    view.rerender(modal(false));
+    view.rerender(modal(true));
+    expect((await screen.findByRole('dialog')).classList.contains('motion-dialog')).toBe(true);
   });
 
   it('cancels an open review when its prefilled market input changes', async () => {
@@ -1020,6 +1044,7 @@ describe('OrderPlaceModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /confirm and submit ask/i }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: /retry safely/i })).toBeTruthy());
+    expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
     const firstPayload = createOrderMock.mock.calls[0]?.[0];
     expect(firstPayload?.idempotency_key).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /retry safely/i }));
@@ -1337,6 +1362,7 @@ describe('OrderPlaceModal', () => {
       await fillOrder('BID');
       await reviewAndConfirm('Bid');
       expect(await screen.findByRole('heading', { name: i18n.t('orderPlaceModal.autoMatched.title', { ns: 'trading' }) })).toBeTruthy();
+      expect(document.querySelector('.motion-pulse .motion-check')).toBeTruthy();
     });
 
     it('keeps invalid CI requirements editable and does not send an order', async () => {

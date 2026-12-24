@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { KeyRound, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { foldAway } from '../../../components/motion/effects';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskPasskeyCredential } from '../api/deskTypes';
 import { createPasskey, isPasskeySupported } from '../api/webauthn';
@@ -29,6 +30,8 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
   const [removing, setRemoving] = useState<DeskPasskeyCredential | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const supported = isPasskeySupported();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removingItem = useRef<HTMLLIElement | null>(null);
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -76,11 +79,16 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
       : undefined;
     await api.webauthn.revokeCredential(credential.id, assertion);
     setRemoving(null);
+    await foldAway(removingItem.current, () => {
+      credentials.setData((current) => (current ?? []).filter((entry) => entry.id !== credential.id));
+    });
+    // The control that opened the dialog went away with the passkey.
+    headingRef.current?.focus({ preventScroll: true });
   });
 
   return (
     <section aria-labelledby="desk-passkey" className={sectionClass}>
-      <h2 id="desk-passkey" className="flex items-center gap-1.5 text-sm font-semibold">
+      <h2 ref={headingRef} tabIndex={-1} id="desk-passkey" className="flex items-center gap-1.5 text-sm font-semibold">
         <KeyRound aria-hidden="true" className="h-4 w-4" />
         {t('passkey.title')}
       </h2>
@@ -107,8 +115,9 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
+              onClick={(event) => {
                 setErrorKey(null);
+                removingItem.current = event.currentTarget.closest('li');
                 setRemoving(credential);
               }}
               aria-label={t('passkey.remove', { label: credential.label })}

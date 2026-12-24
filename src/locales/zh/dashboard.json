@@ -22,11 +22,12 @@
       "cancel": "取消",
       "save": "保存布局",
       "saving": "正在保存…",
-      "hint": "使用每个小组件上的按钮来移动、调整大小或移除。保存之前不会有任何更改。",
+      "hint": "拖动小组件的手柄来移动它，或使用其按钮来移动、调整大小或移除。保存之前不会有任何更改。",
       "emptyTitle": "您的首页没有小组件",
       "emptyBody": "选择“自定义”来添加小组件。",
       "emptyEditBody": "选择“添加小组件”来放置一个。",
       "controlsLabel": "{{widget}}控件",
+      "drag": "拖动以移动{{widget}}",
       "move": {
         "left": "将{{widget}}左移",
         "right": "将{{widget}}右移",

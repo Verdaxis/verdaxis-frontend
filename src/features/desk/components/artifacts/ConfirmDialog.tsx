@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import '../../../../components/motion/motion.css';
 import { primaryButtonClass, secondaryButtonClass } from './cardParts';
 
 /** The elements that Tab can reach inside the dialog. */
@@ -97,7 +98,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   }, [busy, onCancel]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center">
+    <div
+      className="motion-backdrop fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center"
+    >
       <div
         ref={dialogRef}
         role="dialog"
@@ -105,7 +108,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         tabIndex={-1}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border
+        className="motion-dialog max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border
           border-slate-200 bg-white p-4 text-slate-900 shadow-2xl outline-none
           dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
