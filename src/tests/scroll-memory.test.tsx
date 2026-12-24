@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { useEntryState, useScrollMemory } from '../hooks/useScrollMemory';
 
@@ -20,10 +20,8 @@ const setup = () => {
     useScrollMemory(ref, 'test');
     return <div ref={ref} data-testid="scroller">{children}</div>;
   };
-  const router = createMemoryRouter([{
-    path: '*',
-    Component: () => <Shell><Page key={router.state.location.pathname} /></Shell>,
-  }], { initialEntries: [list] });
+  const App: React.FC = () => <Shell><Page key={useLocation().pathname} /></Shell>;
+  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [list] });
   render(<RouterProvider router={router} />);
   const scroller = screen.getByTestId('scroller');
   const scrollTo = (top: number) => {
