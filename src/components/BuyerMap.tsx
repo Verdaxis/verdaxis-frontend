@@ -1,11 +1,12 @@
 import { LazySkeleton } from './skeleton/LazySkeleton';
 import { useNavigate } from 'react-router-dom';
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useId, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { PanelRightOpen, TrendingUp, History, BarChart3, Anchor, Layers, Shield, Fuel, LocateFixed } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Port, Page, AggregatedOrderbook, MapCompactMarket, Product, DeliveryPoint } from '../types';
+import { InfoTip } from './ui/InfoTip';
 import { Tooltip } from './ui/Tooltip';
 import { IntelligencePanel } from './map/IntelligencePanel';
 import { MarketWatchTicker } from './map/MarketWatchTicker';
@@ -95,33 +96,35 @@ interface LayerSwitchProps {
     children: React.ReactNode;
 }
 
-const LayerSwitch: React.FC<LayerSwitchProps> = ({ checked, description, label, onChange, children }) => (
-    <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={onChange}
-        className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-700"
-    >
-        <span className="mt-0.5 text-slate-400">{children}</span>
-        <span className="min-w-0 flex-1">
-            <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">{label}</span>
-            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-slate-300">{description}</span>
-        </span>
-        <span
-            aria-hidden="true"
-            className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${
-                checked ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
-            }`}
+const LayerSwitch: React.FC<LayerSwitchProps> = ({ checked, description, label, onChange, children }) => {
+    const tipId = useId();
+    return <div className="flex items-center gap-1">
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-describedby={tipId}
+            onClick={onChange}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-700"
         >
+            <span className="text-slate-400">{children}</span>
+            <span className="min-w-0 flex-1 text-xs font-bold text-slate-700 dark:text-slate-200">{label}</span>
             <span
-                className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                    checked ? 'translate-x-[18px]' : 'translate-x-0.5'
+                aria-hidden="true"
+                className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                    checked ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
                 }`}
-            />
-        </span>
-    </button>
-);
+            >
+                <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                        checked ? 'translate-x-[18px]' : 'translate-x-0.5'
+                    }`}
+                />
+            </span>
+        </button>
+        <InfoTip about={label} id={tipId}>{description}</InfoTip>
+    </div>;
+};
 
 type MapRecentAsk = Awaited<ReturnType<typeof api.orderbook.compactMapSummary>>['recent_asks'][number];
 
@@ -396,7 +399,9 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
         if (!isLayersMenuOpen) return;
 
         const closeOnOutsideClick = (event: MouseEvent) => {
-            if (!layersMenuRef.current?.contains(event.target as Node)) {
+            const target = event.target as Element;
+            // An open explanation belongs to the menu, but is drawn on the page body.
+            if (!layersMenuRef.current?.contains(target) && !target.closest?.('[data-info-tip-text]')) {
                 setIsLayersMenuOpen(false);
             }
         };
@@ -1079,7 +1084,12 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                                 {t(showWebglHelp ? 'buyerMap.webgl.hideHow' : 'buyerMap.webgl.how')}
                             </button>
                         </div>
-                        {showWebglHelp && <div className="mt-2"><WebGLHelp /></div>}
+                        {showWebglHelp && (
+                            <div className="mt-2 space-y-1">
+                                <p>{t('buyerMap.webgl.basicLimits')}</p>
+                                <WebGLHelp />
+                            </div>
+                        )}
                     </div>
                 )}
                 {mapNotes.length > 0 && (

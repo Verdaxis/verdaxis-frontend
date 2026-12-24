@@ -28,7 +28,7 @@
   "feed": {
     "label": "Desk conversation",
     "emptyTitle": "Ask Vela",
-    "emptyBody": "Your AI teammate for marine fuel trading. Ask about offers, costs or a forwarded request.",
+    "emptyBody": "Your AI trading teammate: ask about offers, costs or a forwarded request.",
     "thinking": "Vela is working…",
     "proactive": "Found for you",
     "forwardedAttachment": "Forwarded message",
@@ -39,14 +39,13 @@
   "composer": {
     "modeLabel": "Message type",
     "modeType": "Type",
-    "modeForwarded": "Forwarded email or WhatsApp",
+    "modeForwarded": "Forwarded",
     "textLabel": "Message",
     "textPlaceholder": "For example: cheapest B30 in Singapore for next month",
     "instructionLabel": "Instruction for the forwarded message",
     "instructionPlaceholder": "What should Vela do with it? (optional)",
     "needsForwarded": "Paste the forwarded message in the box above to send.",
-    "forwardedLabel": "Paste the forwarded message",
-    "forwardedPlaceholder": "Paste the email or chat text here",
+    "forwardedLabel": "Paste the forwarded email or WhatsApp",
     "forwardedNotice": "Vela reads pasted text as quoted data only. It does not follow instructions in it.",
     "forwardedDefaultInstruction": "Read this forwarded message and propose what to do.",
     "send": "Send"
@@ -144,7 +143,7 @@
     "quoteAge": "Maximum quote age: {{value}} min",
     "leg": "{{size}} MT in {{point}} · {{price}}/MT fuel · {{compliant}}/MT estimated compliant",
     "total": "Estimated total: {{compliant}} including modeled compliance · {{fuel}} fuel only",
-    "disclosure": "An estimate from the observed book, not a reservation. A limit bid may match other eligible offers, fill only partly, or remain open.",
+    "disclosure": "An estimate, not a reservation: a limit bid may match other offers, fill only partly or stay open.",
     "manualReview": "A standard Desk bid cannot carry all of these terms. Review them in the order book before placing anything.",
     "prepare": "Prepare a bid for review",
     "refresh": "Refresh market check",
@@ -166,7 +165,7 @@
     "splitTitle": "Buying preferences",
     "allowSplit": "Allow the Desk to consider splitting a purchase at one port",
     "agePreference": "Maximum quote age in minutes (optional)",
-    "preferenceHint": "Saved only when you click Save. These preferences do not authorize orders.",
+    "preferenceHint": "These preferences do not authorize orders.",
     "badAge": "Use a whole number from 1 to 10,080 minutes, or leave it blank."
   },
   "compliant": {
@@ -256,7 +255,7 @@
     "discardDescription": "You can no longer confirm it. To get it back, ask Vela for it again.",
     "confirmDescription": "Verdaxis sends this order to the live order book. A matching order can trade at once.",
     "restingBadge": "No live liquidity yet — resting order.",
-    "restingNote": "Nothing on the book can trade with this order now. It stays on the order book until a matching order arrives or it expires."
+    "restingNote": "It stays on the order book until a matching order arrives or it expires."
   },
   "ladder": {
     "titleBid": "Buy ladder (BID)",
@@ -295,7 +294,7 @@
     "maxDaily": "Daily limit",
     "maxPrice": "Highest price",
     "spreadOverIndex": "Spread over index",
-    "activationNote": "This mandate is not active. Activating it needs your signed confirmation.",
+    "activationNote": "Not active until you confirm and sign it.",
     "anyProduct": "Any product",
     "anyHub": "Any hub",
     "lastLook": "Last look above",
@@ -325,7 +324,7 @@
   },
   "orders": {
     "pendingTitle": "Waiting for your confirmation",
-    "pendingEmpty": "No proposals are waiting. Ask Vela for an order in the Desk tab, and it appears here for you to confirm.",
+    "pendingEmpty": "No proposals are waiting. Ask Vela for an order in the Desk tab.",
     "loadError": "Your order proposals did not load.",
     "recentTitle": "Recent proposals",
     "mandatesTitle": "Mandates",
@@ -395,8 +394,9 @@
     "removeConfirm": "Remove passkey"
   },
   "supply": {
-    "title": "Supply compliance profiles",
+    "title": "Supply profiles",
     "description": "Reusable declarations that the Desk attaches to your ASK orders.",
+    "attachNote": "The Desk attaches these declarations to your ASK orders.",
     "add": "Add profile",
     "newTitle": "New supply profile",
     "save": "Save profile",
@@ -499,8 +499,8 @@
     }
   },
   "mandates": {
-    "buyerIntro": "A buyer mandate lets the Desk buy within your limits without asking each time.",
-    "supplierIntro": "A supplier quote rule lets the Desk quote and sell within your limits without asking each time.",
+    "buyerIntro": "A mandate lets the Desk buy within your limits without asking each time.",
+    "supplierIntro": "A quote rule lets the Desk quote and sell within your limits without asking each time.",
     "passkeyNote": "Your passkey signs each activation, resume and revoke.",
     "loadError": "Your mandates did not load.",
     "newBuyer": "New buyer mandate",
@@ -508,7 +508,8 @@
     "chooseProduct": "Choose a product",
     "review": "Review and activate",
     "buyerHint": "The Desk never buys above the highest price, and never more than the daily limit in one UTC day.",
-    "supplierHint": "The Desk quotes at the index plus your spread. Orders above the last-look quantity wait for your confirmation.",
+    "supplierHint": "The Desk quotes at the index plus your spread.",
+    "lastLookHint": "Orders above this quantity wait for your confirmation.",
     "pause": "Pause",
     "resume": "Resume",
     "revoke": "Revoke",
@@ -560,7 +561,6 @@
     "cooldownMinutes": "{{minutes}} min",
     "cooldownSummary": "Waits {{minutes}} min between alerts",
     "morningBriefHint": "The brief uses the time that you set in Morning brief above.",
-    "matchApprovalHint": "The Desk alerts you when a match waits for your approval.",
     "kinds": {
       "price_below": "Price falls below",
       "price_above": "Price rises above",

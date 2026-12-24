@@ -6,6 +6,7 @@ import { User, Bell, Shield, CreditCard, Sun, Moon, Monitor, Lock, Check, AlertC
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { ReferralsTab } from './ReferralsTab';
+import { InfoTip } from './ui/InfoTip';
 import { wipeTheme } from './motion/effects';
 import { API_URL } from '../services/config';
 import { useNamespace } from '../hooks/useNamespace';
@@ -261,7 +262,6 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
         <div className="max-w-5xl mx-auto p-4 lg:p-10">
             <div className="mb-6 lg:mb-8">
                 <h1 className="text-2xl lg:text-3xl v-heading">{t('title')}</h1>
-                <p className="text-slate-500 mt-1 lg:mt-2 text-sm lg:text-base">{t('subtitle')}</p>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
                 <div className="lg:col-span-1">
@@ -324,7 +324,7 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
                             <h2 className="text-lg v-heading mb-4 border-b border-slate-100 dark:border-slate-800 pb-2">{t('preferences.title')}</h2>
                             <div className="space-y-4">
                                 <button onClick={() => setActiveTab('notifications')} className="text-sm font-bold text-blue-600 dark:text-blue-400 underline underline-offset-4">{t('notifications.title')}</button>
-                                <div className="flex items-center justify-between gap-4"><div><div className="text-sm font-bold text-[#334155] dark:text-slate-200">{t('preferences.currency')}</div><div className="text-xs text-slate-500 dark:text-slate-400">{t('preferences.currencyDesc')}</div></div><span className="text-sm font-bold text-[#334155] dark:text-slate-200 whitespace-nowrap">USD ($)</span></div>
+                                <div className="flex items-center justify-between gap-4"><div className="flex items-center gap-1"><div className="text-sm font-bold text-[#334155] dark:text-slate-200">{t('preferences.currency')}</div><InfoTip about={t('preferences.currency')} className="-my-1">{t('preferences.currencyDesc')}</InfoTip></div><span className="text-sm font-bold text-[#334155] dark:text-slate-200 whitespace-nowrap">USD ($)</span></div>
                                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
                                     <h3 className="text-sm font-bold text-[#334155] dark:text-slate-200 mb-3">{t('preferences.appearance')}</h3>
                                     <div className="grid grid-cols-3 gap-3">
@@ -342,28 +342,27 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
                             <h2 className="text-lg v-heading mb-4 border-b border-slate-100 dark:border-slate-800 pb-2">{t('notifications.title')}</h2>
                             <div className="space-y-6">
                                 <div>
-                                    <h3 className="text-sm font-bold text-[#334155] dark:text-slate-200 mb-3">{t('notifications.email.heading')}</h3>
+                                    <div className="mb-3 flex items-center gap-1"><h3 className="text-sm font-bold text-[#334155] dark:text-slate-200">{t('notifications.email.heading')}</h3><InfoTip about={t('notifications.email.heading')} className="-my-1">{t('notifications.email.about')}</InfoTip></div>
                                     <div className="space-y-3">
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.tradeUpdates')}</div><div className="text-xs text-slate-500">{t('notifications.tradeUpdatesDesc.email')}</div></div><Toggle label={t('notifications.tradeUpdates')} enabled={notifPrefs.email_trade_updates} onToggle={() => toggleNotifPref('email_trade_updates')} /></div>
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.marketAlerts')}</div><div className="text-xs text-slate-500">{t('notifications.marketAlertsDesc.email')}</div></div><Toggle label={t('notifications.marketAlerts')} enabled={notifPrefs.email_market_alerts} onToggle={() => toggleNotifPref('email_market_alerts')} /></div>
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.complianceDigest')}</div><div className="text-xs text-slate-500">{t('notifications.complianceDigestDesc')}</div></div><Toggle label={t('notifications.complianceDigest')} enabled={notifPrefs.email_compliance_digest} onToggle={() => toggleNotifPref('email_compliance_digest')} /></div>
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.systemAnnouncements')}</div><div className="text-xs text-slate-500">{t('notifications.systemAnnouncementsDesc')}</div></div><Toggle label={t('notifications.systemAnnouncements')} enabled={notifPrefs.email_system_announcements} onToggle={() => toggleNotifPref('email_system_announcements')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.tradeUpdates')}</div><Toggle label={t('notifications.tradeUpdates')} enabled={notifPrefs.email_trade_updates} onToggle={() => toggleNotifPref('email_trade_updates')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.marketAlerts')}</div><Toggle label={t('notifications.marketAlerts')} enabled={notifPrefs.email_market_alerts} onToggle={() => toggleNotifPref('email_market_alerts')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.complianceDigest')}</div><Toggle label={t('notifications.complianceDigest')} enabled={notifPrefs.email_compliance_digest} onToggle={() => toggleNotifPref('email_compliance_digest')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.systemAnnouncements')}</div><Toggle label={t('notifications.systemAnnouncements')} enabled={notifPrefs.email_system_announcements} onToggle={() => toggleNotifPref('email_system_announcements')} /></div>
                                     </div>
                                 </div>
                                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                                    <h3 className="text-sm font-bold text-[#334155] dark:text-slate-200 mb-3">{t('notifications.inapp.heading')}</h3>
+                                    <div className="mb-3 flex items-center gap-1"><h3 className="text-sm font-bold text-[#334155] dark:text-slate-200">{t('notifications.inapp.heading')}</h3><InfoTip about={t('notifications.inapp.heading')} className="-my-1">{t('notifications.inapp.about')}</InfoTip></div>
                                     <div className="space-y-3">
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.tradeUpdates')}</div><div className="text-xs text-slate-500">{t('notifications.tradeUpdatesDesc.inapp')}</div></div><Toggle label={t('notifications.tradeUpdates')} enabled={notifPrefs.inapp_trade_updates} onToggle={() => toggleNotifPref('inapp_trade_updates')} /></div>
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.marketAlerts')}</div><div className="text-xs text-slate-500">{t('notifications.marketAlertsDesc.inapp')}</div></div><Toggle label={t('notifications.marketAlerts')} enabled={notifPrefs.inapp_market_alerts} onToggle={() => toggleNotifPref('inapp_market_alerts')} /></div>
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.orderMatches')}</div><div className="text-xs text-slate-500">{t('notifications.orderMatchesDesc')}</div></div><Toggle label={t('notifications.orderMatches')} enabled={notifPrefs.inapp_order_matches} onToggle={() => toggleNotifPref('inapp_order_matches')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.tradeUpdates')}</div><Toggle label={t('notifications.tradeUpdates')} enabled={notifPrefs.inapp_trade_updates} onToggle={() => toggleNotifPref('inapp_trade_updates')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.marketAlerts')}</div><Toggle label={t('notifications.marketAlerts')} enabled={notifPrefs.inapp_market_alerts} onToggle={() => toggleNotifPref('inapp_market_alerts')} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.orderMatches')}</div><Toggle label={t('notifications.orderMatches')} enabled={notifPrefs.inapp_order_matches} onToggle={() => toggleNotifPref('inapp_order_matches')} /></div>
                                     </div>
                                 </div>
                                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                                    <h3 className="text-sm font-bold text-[#334155] dark:text-slate-200 mb-1">{t('notifications.alerts.heading')}</h3>
-                                    <p className="text-xs text-slate-500 mb-3">{t('notifications.alerts.desc')}</p>
+                                    <div className="mb-3 flex items-center gap-1"><h3 className="text-sm font-bold text-[#334155] dark:text-slate-200">{t('notifications.alerts.heading')}</h3><InfoTip about={t('notifications.alerts.heading')} className="-my-1">{t('notifications.alerts.about')}</InfoTip></div>
                                     <div className="space-y-3">
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.alerts.sound')}</div><div className="text-xs text-slate-500">{t('notifications.alerts.soundDesc')}</div></div><Toggle label={t('notifications.alerts.sound')} enabled={tradeAlerts.soundEnabled} onToggle={() => tradeAlerts.setSoundEnabled(!tradeAlerts.soundEnabled)} /></div>
-                                        <div className="flex items-center justify-between"><div><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.alerts.browser')}</div><div className="text-xs text-slate-500">{t('notifications.alerts.browserDesc')}</div></div><Toggle label={t('notifications.alerts.browser')} enabled={tradeAlerts.notificationsEnabled} onToggle={() => void tradeAlerts.setNotificationsEnabled(!tradeAlerts.notificationsEnabled)} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.alerts.sound')}</div><Toggle label={t('notifications.alerts.sound')} enabled={tradeAlerts.soundEnabled} onToggle={() => tradeAlerts.setSoundEnabled(!tradeAlerts.soundEnabled)} /></div>
+                                        <div className="flex items-center justify-between"><div className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('notifications.alerts.browser')}</div><Toggle label={t('notifications.alerts.browser')} enabled={tradeAlerts.notificationsEnabled} onToggle={() => void tradeAlerts.setNotificationsEnabled(!tradeAlerts.notificationsEnabled)} /></div>
                                         {tradeAlerts.notificationPermission === 'denied' && (
                                             <p role="status" className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400"><AlertCircle size={14} className="mt-0.5 shrink-0" />{t('notifications.alerts.denied')}</p>
                                         )}
@@ -394,8 +393,7 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
                                 </form>
                             </div>
                             <div className="v-card p-6">
-                                <h2 className="text-lg v-heading mb-4 border-b border-slate-100 dark:border-slate-800 pb-2">{t('security.apiAccess')}</h2>
-                                <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{t('security.apiAccessDesc')}</p>
+                                <div className="mb-4 flex items-center gap-1 border-b border-slate-100 dark:border-slate-800 pb-2"><h2 className="text-lg v-heading">{t('security.apiAccess')}</h2><InfoTip about={t('security.apiAccess')}>{t('security.apiAccessDesc')}</InfoTip></div>
                                 <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700"><Key size={18} className="text-slate-400" /><span className="text-sm text-slate-500 dark:text-slate-400">{t('security.apiKeyPending')}</span></div>
                             </div>
                             <div className="v-card p-6">
@@ -427,8 +425,7 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
                                             <h3 className="text-sm font-bold text-emerald-800 dark:text-emerald-400">{t('billing.currentPlan')}</h3>
                                             <span className="text-xs font-bold px-2 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded">{tierName}</span>
                                         </div>
-                                        <p className="text-sm text-emerald-700 dark:text-emerald-400">{t('billing.currentPlanDesc', { plan: tierName })}</p>
-                                        <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">{t('billing.currentSellerRate', { rate: currentRate || t('billing.rateUnavailable') })}</p>
+                                        <p className="text-xs text-emerald-800 dark:text-emerald-300">{t('billing.currentSellerRate', { rate: currentRate || t('billing.rateUnavailable') })}</p>
                                     </div>
 
                                     <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-900/10 dark:text-blue-300">

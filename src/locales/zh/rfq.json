@@ -5,7 +5,8 @@
   "create": "创建询价",
   "empty": "暂无 B100 询价。已发布的询价将在此显示。",
   "page": "第 {{page}} 页，共 {{pages}} 页",
-  "evidenceNotice": "已声明、待提供及可提供均为供应商提供的证明状态，不代表 Verdaxis 已核实燃料、证书或相关主张。填写文件编号不会上传或核实文件。",
+  "evidenceNotice": "由供应商声明。Verdaxis 未核实燃料、证书或相关主张。",
+  "evidenceTip": "“已声明”“待提供”“可提供”是供应商所提供证明的状态。填写文件编号不会上传或核实文件。",
   "supplier": "供应商",
   "revision": "第 {{revision}} 版",
   "notSupplied": "未提供",
@@ -70,7 +71,7 @@
       "BEFORE_LOADING": "装货前",
       "BEFORE_DELIVERY": "交货前"
     },
-    "declarationNotice": "以上内容为参与方声明。Verdaxis 不对燃料质量、可持续性证书或证明文件进行核验。",
+    "declarationNotice": "以上为参与方声明。Verdaxis 不核验燃料质量、可持续性证书或证明文件。",
     "shippingLocation": "装运地点",
     "batchReference": "批次或货批编号",
     "producingSite": "生产场所",
@@ -79,7 +80,7 @@
     "cfpp": "声明冷滤点（°C）",
     "ci": "声明碳强度（gCO₂e/MJ）",
     "ciMethodology": "碳强度计算方法",
-    "ciMethodologyHint": "声明碳强度时必填。请注明计算依据或证明文件。",
+    "ciMethodologyHint": "声明碳强度时必填。",
     "lhv": "低位热值（MJ/kg，选填）",
     "certificateReference": "认证体系证书编号",
     "certificateHolder": "证书持有人",
@@ -92,7 +93,7 @@
       "AVAILABLE": "文件可提供"
     },
     "documentReferences": "文件编号或引用",
-    "documentReferencesHint": "每行填写一个文件引用，最多 20 个，每个不超过 200 字符。文件可提供时必填。填写引用不会上传文件。"
+    "documentReferencesHint": "文件可提供时必填。此处不会上传文件。"
   },
   "validation": {
     "requiredFields": "请在所有必填字段中填写有效内容。",
@@ -119,6 +120,9 @@
   "audience": "买方身份对供应商隐藏。报价详情仅供询价买方、报价供应商及获授权管理员查看。",
   "declaration": {
     "composition": "纯 UCOME B100。100% 废食用油是指原料投入占比，不代表实测酯含量。",
+    "specificationHint": "纯 UCOME B100。100% 废食用油是指原料投入占比，不代表实测酯含量。碳强度方法学请注明计算依据或证明文件。",
+    "certificateHint": "文件引用每行一个，最多 20 个，每个不超过 200 字符。",
+    "certificateListingHint": "可成交期限不等同于交付日期。文件引用每行一个，最多 20 个，每个不超过 200 字符。",
     "astmGrade": "ASTM D6751 等级",
     "selectGrade": "选择声明的等级",
     "enClimateClass": "EN 国家或气候等级（选填）",
@@ -135,11 +139,11 @@
       "PENDING": "待指定批次",
       "IDENTIFIED": "已确定批次"
     },
-    "nominationHint": "对于未来批次，请将未知信息留空。信息可用后，请注明批次、生产场所及来源。",
+    "nominationHint": "对于未来批次，请将未知信息留空，待信息可用后补充。",
     "operatorCertificate": "经营者认证",
     "certificateScope": "证书适用范围（选填）",
     "qualityEvidence": "批次质量及实验室结果（选填）",
-    "qualityHint": "请填写所述批次证明中的实测结果。单位由检测项目固定。这些记录不代表燃料已符合某项标准。",
+    "qualityHint": "这些结果不代表燃料已符合某项标准。",
     "qualityStatus": "批次质量证明状态",
     "coaReference": "分析证书编号",
     "coaBatch": "受检批次编号",
@@ -152,7 +156,7 @@
     "removeResult": "删除结果",
     "addResult": "添加实测结果",
     "sustainabilityEvidence": "货批可持续性证明（选填）",
-    "sustainabilityHint": "货批文件与经营者证书相互独立。文件可提供时请填写引用；此表单不会上传或核验文件。",
+    "sustainabilityHint": "与经营者证书相互独立。此处不会上传或核验文件。",
     "sustainabilityStatus": "货批证明状态",
     "documentType": "文件类型",
     "documentTypes": {
@@ -186,7 +190,8 @@
   },
   "orderFields": {
     "requirements": "B100 燃料要求",
-    "requirementsHint": "这些要求用于匹配符合条件的 UCOME B100 供应。如无相关限制，请将可选限值留空。",
+    "requirementsHint": "只有符合条件的 UCOME B100 供应才能匹配。",
+    "requirementsTip": "如无限制，请留空。",
     "maxCloudPoint": "最高浊点（°C）",
     "evidenceRequirements": "证明文件要求",
     "requireQualityEvidence": "要求已备妥批次质量证明。",
@@ -198,7 +203,7 @@
     "unavailableTitle": "B100 暂不可下单",
     "unavailableBody": "当前产品目录尚未启用 B100 订单簿交易。目录更新后，请刷新市场。",
     "unavailableAction": "返回市场",
-    "certificateValidityHint": "证书须在新加坡当前日期仍然有效。可成交期限不等同于交付日期。"
+    "certificateValidityHint": "证书须在新加坡当前日期仍然有效。"
   },
   "orderTerms": {
     "title": "买方燃料要求",

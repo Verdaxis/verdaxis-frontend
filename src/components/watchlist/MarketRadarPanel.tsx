@@ -4,6 +4,7 @@ import { ArrowRight, BellRing, Pin } from 'lucide-react';
 import type { WatchlistEvent, WatchlistSummary } from '../../types';
 import { describeWatchlistEvent, formatWatchlistSliceLabel, getLatestEventForSlice, getWatchlistEventActivity } from '../../utils/watchlist';
 import { MarketActivityBadge } from '../trading/MarketActivityBadge';
+import { InfoTip } from '../ui/InfoTip';
 import { useNamespace } from '../../hooks/useNamespace';
 import i18n from '../../i18n';
 
@@ -26,16 +27,11 @@ export const MarketRadarPanel: React.FC<MarketRadarPanelProps> = ({ radar, event
 
     return (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-4 flex items-start justify-between gap-4">
-                <div>
-                    <div className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">
-                        <BellRing size={14} className="text-emerald-500" />
-                        {t('watchlist.title')}
-                    </div>
+            <div className="mb-4 flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-2">
+                    <BellRing size={18} className="shrink-0 text-emerald-500" />
                     <h2 className="text-xl font-black text-slate-900 dark:text-white">{t('watchlist.panel.title')}</h2>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                        {t('watchlist.panel.description')}
-                    </p>
+                    <InfoTip about={t('watchlist.panel.title')} className="-ml-1">{t('watchlist.panel.description')}</InfoTip>
                 </div>
                 <button
                     onClick={onOpenRadar}
@@ -71,7 +67,7 @@ export const MarketRadarPanel: React.FC<MarketRadarPanelProps> = ({ radar, event
                                     <div>
                                         <div className="text-sm font-bold text-slate-900 dark:text-white">{formatWatchlistSliceLabel(slice, t, locale)}</div>
                                         <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                            {t('watchlist.panel.liveOrders', { count: slice.active_order_count })}
+                                            {t('watchlist.count.liveOrders', { count: slice.active_order_count })}
                                         </div>
                                     </div>
                                     {slice.unread_event_count > 0 && (

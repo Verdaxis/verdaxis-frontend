@@ -91,7 +91,7 @@ function FameBidFields({ initial, pending }: { initial?: FameOrderBidTerms | nul
     const [ciBasis, setCiBasis] = useState(initial?.ci_basis ?? '');
     const [evidenceDue, setEvidenceDue] = useState(initial?.evidence_due ?? 'BEFORE_LOADING');
     return <>
-        <FormSection title={t('orderFields.requirements')}>
+        <FormSection title={t('orderFields.requirements')} tip={t('orderFields.requirementsTip')}>
             <p className="text-xs text-slate-500 dark:text-slate-400">{t('orderFields.requirementsHint')}</p>
             <div className={gridClass}>
                 <ChoiceField name="standard" label={t('form.standard')} value={standard} onChange={value => { setStandard(value as typeof standard); setGrade(''); }} disabled={pending} options={['EN_14214', 'ASTM_D6751'].map(value => ({ value, label: t(`form.standardOptions.${value}`) }))} />

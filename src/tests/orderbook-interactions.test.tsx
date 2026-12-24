@@ -245,7 +245,7 @@ describe('orderbook inspection', () => {
     renderWithProviders(<OrderBook {...MARKET} marketProduct="UCOME_B100" executionMode="ORDERBOOK" />);
     expect(await screen.findByRole('group', { name: /Bid.*1,200/ })).toBeTruthy();
     expect(screen.getAllByText('PRICE OVERLAP').length).toBeGreaterThan(0);
-    expect(screen.getByText('Price overlap does not confirm matching fuel terms. Review the order requirements before trading.')).toBeTruthy();
+    expect(screen.getByText('Price overlap does not confirm matching fuel terms: review the order requirements before trading.')).toBeTruthy();
     expect(screen.queryByText('CROSSED')).toBeNull();
   });
 

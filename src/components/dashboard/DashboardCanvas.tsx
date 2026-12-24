@@ -14,6 +14,7 @@ import {
 
 import { useNamespace } from '../../hooks/useNamespace';
 import type { DashboardSaveResult } from '../../hooks/useDashboardLayout';
+import { InfoTip } from '../ui/InfoTip';
 import { foldAway, positionsOf, rubberBand, slideFrom } from '../motion/effects';
 import {
   GRID_COLUMNS,
@@ -423,6 +424,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
               <RotateCcw className="h-4 w-4" aria-hidden />
               {t('commandCenter.customize.reset')}
             </button>
+            <InfoTip about={t('commandCenter.customize.toolbarLabel')}>{t('commandCenter.customize.hint')}</InfoTip>
             <div className="ml-auto flex items-center gap-2">
               <button type="button" onClick={() => onEditingChange(false)} disabled={saving} className={toolbarButtonClass}>
                 {t('commandCenter.customize.cancel')}
@@ -438,7 +440,6 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
               </button>
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{t('commandCenter.customize.hint')}</p>
           {pickerOpen && (
             <div
               id="dashboard-widget-picker"
@@ -449,20 +450,20 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
               {addable.length === 0 ? (
                 <p className="text-sm text-slate-600 dark:text-slate-400">{t('commandCenter.customize.addWidgetNone')}</p>
               ) : addable.map((type) => (
-                <button
+                <div
                   key={type}
-                  type="button"
-                  onClick={() => handleAdd(type)}
-                  data-picker-type={type}
-                  className="rounded-md border border-slate-200 bg-white p-3 text-left transition-colors hover:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-slate-700 dark:bg-slate-900"
+                  className="flex items-center rounded-md border border-slate-200 bg-white pr-2 transition-colors hover:border-sky-400 dark:border-slate-700 dark:bg-slate-900"
                 >
-                  <span className="block text-sm font-semibold text-slate-800 dark:text-white">
+                  <button
+                    type="button"
+                    onClick={() => handleAdd(type)}
+                    data-picker-type={type}
+                    className="min-w-0 flex-1 rounded-md p-3 text-left text-sm font-semibold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-white"
+                  >
                     {t('commandCenter.customize.addNamed', { widget: widgetLabel(type) })}
-                  </span>
-                  <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
-                    {t(`commandCenter.customize.widgets.${type}.description`)}
-                  </span>
-                </button>
+                  </button>
+                  <InfoTip about={widgetLabel(type)}>{t(`commandCenter.customize.widgets.${type}.description`)}</InfoTip>
+                </div>
               ))}
             </div>
           )}

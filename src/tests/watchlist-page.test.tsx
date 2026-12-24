@@ -111,9 +111,9 @@ describe('WatchlistPage', () => {
   it('renders market slices, pinned orders, and event feed', () => {
     renderPage();
 
-    expect(screen.getByRole('heading', { name: /Everything you are watching, in one place\./i })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Watchlists' })).toBeTruthy();
     expect(screen.getAllByText(/Bio Methanol · Singapore · Spot/i).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/No Watchlist activity yet/i)).toBeNull();
+    expect(screen.queryByText(/to start the feed/i)).toBeNull();
     expect(screen.getAllByText(/New ask entered the slice at \$1,080.25/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Pinned order partially filled.*600.5 MT/i).length).toBeGreaterThan(0);
     expect(screen.queryByText('Unknown')).toBeNull();
@@ -208,7 +208,7 @@ describe('WatchlistPage', () => {
 
     renderPage();
 
-    expect(screen.getByRole('heading', { name: '所有关注内容，尽在一处。' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: '关注列表' })).toBeTruthy();
     expect(screen.getAllByText(/Bio Methanol · Singapore · 现货/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/此市场组合新增卖单，价格为 \$1,080\.25。/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/New ask entered/i)).toBeNull();

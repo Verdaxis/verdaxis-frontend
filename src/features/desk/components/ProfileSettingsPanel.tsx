@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMemoryItem, DeskProfile, DeskProfileUpdate } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
@@ -288,8 +289,10 @@ const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
 
   return (
     <section aria-labelledby="desk-memory" className={sectionClass}>
-      <h2 id="desk-memory" className="text-sm font-semibold">{t('memory.title')}</h2>
-      <p className="text-xs text-slate-500 dark:text-slate-400">{t('memory.description')}</p>
+      <div className="flex items-center gap-1">
+        <h2 id="desk-memory" className="text-sm font-semibold">{t('memory.title')}</h2>
+        <InfoTip about={t('memory.title')} className="-my-1">{t('memory.description')}</InfoTip>
+      </div>
       {memory.state === 'loading' && memory.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}

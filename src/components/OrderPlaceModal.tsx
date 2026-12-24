@@ -40,6 +40,7 @@ import {
 import { LngOrderTermsDetails } from './lng/LngOrderTermsDetails';
 import { useAbilityDenial } from '../hooks/useAbilityDenial';
 import { AbilityDenialNote } from './ui/AbilityDenialNote';
+import { InfoTip } from './ui/InfoTip';
 import { PLACE_ORDER_ABILITY } from '../types/abilities';
 
 interface OrderPlaceModalProps {
@@ -88,9 +89,9 @@ const hasAtMostTwoDecimalPlaces = (value: number) => (
 );
 
 const CERTIFICATION_SCHEME_OPTIONS = [
-    { value: 'ISCC EU', label: 'ISCC EU', descriptionKey: 'orderPlaceModal.certification.ISCC_EU' },
-    { value: 'ISCC PLUS', label: 'ISCC PLUS', descriptionKey: 'orderPlaceModal.certification.ISCC_PLUS' },
-    { value: 'REDcert EU', label: 'REDcert EU', descriptionKey: 'orderPlaceModal.certification.REDcert_EU' },
+    { value: 'ISCC EU', label: 'ISCC EU' },
+    { value: 'ISCC PLUS', label: 'ISCC PLUS' },
+    { value: 'REDcert EU', label: 'REDcert EU' },
 ];
 
 const DELIVERY_POINT_REGION_KEYS: Record<string, string> = {
@@ -365,7 +366,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
         const focusableSelector = 'button:not([disabled]):not([aria-hidden="true"]), input:not([disabled]):not([aria-hidden="true"]), select:not([disabled]):not([aria-hidden="true"]), textarea:not([disabled]):not([aria-hidden="true"]), a[href]:not([aria-hidden="true"]), [tabindex]:not([tabindex="-1"]):not([aria-hidden="true"])';
         const getFocusable = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? [])
             .filter((element) => !element.hidden && !element.closest('[hidden]'));
-        getFocusable()[0]?.focus();
+        // Focus alone would open an info tip, so the first real control gets it.
+        getFocusable().find((element) => !element.matches('[data-info-tip]'))?.focus();
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented && event.key === 'Escape') return;
             if (event.key === 'Escape' && !submissionInFlightRef.current) {
@@ -835,7 +837,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     };
 
     const inputClass = "w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[#5DADE2] focus:ring-1 focus:ring-[#5DADE2]";
-    const labelClass = "block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 leading-4";
+    const labelTextClass = "block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase leading-4";
+    const labelClass = `${labelTextClass} mb-1`;
+    const labelRowClass = "mb-1 flex items-center gap-1";
 
     if (modalState === 'success' || modalState === 'demo_complete' || modalState === 'auto_matched' || modalState === 'outcome_unknown' || modalState === 'error') {
         return (
@@ -884,15 +888,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                         <DrawnCheck size={40} className="text-white" />
                                     </div>
                                 </div>
-                                <h3 id="order-place-result-title" className="text-2xl font-extrabold text-slate-900 dark:text-white mb-1 tracking-tight">
+                                <h3 id="order-place-result-title" className="text-2xl font-extrabold text-slate-900 dark:text-white mb-5 tracking-tight">
                                     {t('orderPlaceModal.autoMatched.title')}
                                 </h3>
-                                <p className="text-violet-600 dark:text-violet-400 text-sm font-semibold mb-1">
-                                    {t('orderPlaceModal.autoMatched.body', { side: sideLabel })}
-                                </p>
-                                <p className="text-slate-400 dark:text-slate-500 text-xs mb-5">
-                                    {t('orderPlaceModal.autoMatched.makerPrice')}
-                                </p>
                                 {matchResult?.trades?.map((trade: any, i: number) => {
                                     // The create boundary converts a matched trade's
                                     // decimals; these use the shared display formats
@@ -907,7 +905,10 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                     <div className="text-lg font-extrabold text-slate-900 dark:text-white">{formatQuantity(trade.quantity_mt, locale)} <span className="text-sm font-medium text-slate-400">MT</span></div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <div className="text-[11px] font-bold uppercase tracking-wider text-violet-400 dark:text-violet-500 mb-0.5">{t('orderPlaceModal.autoMatched.price')}</div>
+                                                    <div className="mb-0.5 flex items-center justify-end gap-1">
+                                                        <InfoTip className="-my-1" about={t('orderPlaceModal.autoMatched.price')}>{t('orderPlaceModal.autoMatched.makerPrice')}</InfoTip>
+                                                        <span className="text-[11px] font-bold uppercase tracking-wider text-violet-400 dark:text-violet-500">{t('orderPlaceModal.autoMatched.price')}</span>
+                                                    </div>
                                                     <div className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">${formatUsd(trade.price_per_mt_usd)}<span className="text-sm font-medium">/MT</span></div>
                                                 </div>
                                             </div>
@@ -1015,12 +1016,15 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             }`}>
                                 {sideLabel}
                             </span>}
+                            {!executionUnavailable && !showOrderReview && (
+                                <InfoTip className="-my-1 -ml-2" about={t('orderPlaceModal.title', { side: sideLabel })}>
+                                    {t(side === 'BID' ? 'orderPlaceModal.subtitle.bid' : 'orderPlaceModal.subtitle.ask')}
+                                </InfoTip>
+                            )}
                         </div>
-                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                            {executionUnavailable ? tRfq('orderFields.unavailableBody')
-                                : showOrderReview ? t('orderPlaceModal.review.subtitle')
-                                : side === 'BID' ? t('orderPlaceModal.subtitle.bid') : t('orderPlaceModal.subtitle.ask')}
-                        </p>
+                        {executionUnavailable && (
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{tRfq('orderFields.unavailableBody')}</p>
+                        )}
                     </div>
                     <button
                         type="button"
@@ -1172,11 +1176,14 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2">
                                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                                     <div>
-                                        <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.product')}</span>
-                                        <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">{getProductDisplayName(selectedProduct)}</div>
-                                    </div>
-                                    <div>
-                                        <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.marketProduct')}</span>
+                                        <div className="flex items-center gap-1">
+                                            <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.marketProduct')}</span>
+                                            {!biofuelSpecification && selectedProduct.spec_description && (
+                                                <InfoTip className="-my-1" about={t('orderPlaceModal.label.marketProduct')}>
+                                                    {locale.startsWith('zh') ? t('orderPlaceModal.productSpecifications.generic') : selectedProduct.spec_description}
+                                                </InfoTip>
+                                            )}
+                                        </div>
                                         <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">{formatMarketProduct(selectedProduct.market_product)}</div>
                                     </div>
                                     <div>
@@ -1188,7 +1195,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                         <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">
                                             {hasValidCatalogMinimum
                                                 ? `${minimumQuantityMt.toLocaleString(locale)} MT`
-                                                : t('orderPlaceModal.validation.catalogMinimumUnavailable')}
+                                                : t('common.notAvailable')}
                                         </div>
                                     </div>
                                     {selectedDeliveryPoint && (
@@ -1198,11 +1205,9 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                         </div>
                                     )}
                                 </div>
-                                {(biofuelSpecification || selectedProduct.spec_description) && (
+                                {biofuelSpecification && (
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 border-t border-slate-200 dark:border-slate-700 pt-2">
-                                        {biofuelSpecification ? t(`${biofuelKey}.contract`) : locale.startsWith('zh')
-                                            ? t('orderPlaceModal.productSpecifications.generic')
-                                            : selectedProduct.spec_description}
+                                        {t(`${biofuelKey}.contract`)}
                                     </p>
                                 )}
                             </div>
@@ -1238,10 +1243,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                     disabled={modalState === 'submitting'}
                                     value={formData.quantity_mt || ''}
                                     onChange={(e) => handleChange('quantity_mt', parseFloat(e.target.value) || 0)}
-                                    placeholder={selectedProduct
-                                        ? hasValidCatalogMinimum
-                                            ? t('orderPlaceModal.placeholder.minQuantity', { quantity: minimumQuantityMt.toLocaleString(locale) })
-                                            : t('orderPlaceModal.validation.catalogMinimumUnavailable')
+                                    placeholder={hasValidCatalogMinimum
+                                        ? t('orderPlaceModal.placeholder.minQuantity', { quantity: minimumQuantityMt.toLocaleString(locale) })
                                         : t('orderPlaceModal.placeholder.quantity')}
                                     min={hasValidCatalogMinimum ? minimumQuantityMt : undefined}
                                     max={MAX_ORDER_QUANTITY_MT}
@@ -1300,20 +1303,23 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                             {advancedOpen && (
                                 <div className="p-4 space-y-4 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700" data-tour="order-modal-advanced-fields">
                                     <div>
-                                        <label className={labelClass}>{t('orderPlaceModal.label.availability')}</label>
+                                        <div className={labelRowClass}>
+                                            <label className={labelTextClass}>{t('orderPlaceModal.label.availability')}</label>
+                                            <InfoTip className="-my-1" about={t('orderPlaceModal.label.availability')}>{t('orderPlaceModal.helper.availability')}</InfoTip>
+                                        </div>
                                         <VerdaxisSelect
                                             ariaLabel={t('orderPlaceModal.aria.availability')}
                                             value={formData.availability_window}
                                             onChange={(value) => handleChange('availability_window', value)}
                                             options={availabilityOptions.map(option => ({ value: option.value, label: option.label }))}
                                         />
-                                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                                            {t('orderPlaceModal.helper.availability')}
-                                        </p>
                                     </div>
 
                                     {!isFameOrder && !isLngOrder && <div>
-                                        <label className={labelClass}>{t('orderPlaceModal.label.certificationScheme')}</label>
+                                        <div className={labelRowClass}>
+                                            <label className={labelTextClass}>{t('orderPlaceModal.label.certificationScheme')}</label>
+                                            <InfoTip className="-my-1" about={t('orderPlaceModal.label.certificationScheme')}>{t('orderPlaceModal.helper.certificationScheme')}</InfoTip>
+                                        </div>
                                         {side === 'BID' ? (
                                             <div className="space-y-2">
                                                 <label className="flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 bg-slate-50 dark:bg-slate-900">
@@ -1324,13 +1330,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                         aria-label={t('orderPlaceModal.option.anyCertifiedScheme')}
                                                         className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#5DADE2] focus:ring-[#5DADE2]"
                                                     />
-                                                    <span>
-                                                        <span className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                                                            {t('orderPlaceModal.option.anyCertifiedScheme')}
-                                                        </span>
-                                                        <span className="block mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                                            {t('orderPlaceModal.helper.anyCertifiedScheme')}
-                                                        </span>
+                                                    <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                                                        {t('orderPlaceModal.option.anyCertifiedScheme')}
                                                     </span>
                                                 </label>
                                                 {CERTIFICATION_SCHEME_OPTIONS.map((option) => (
@@ -1342,13 +1343,8 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                             aria-label={option.label}
                                                             className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#5DADE2] focus:ring-[#5DADE2]"
                                                         />
-                                                        <span>
-                                                            <span className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-                                                                {option.label}
-                                                            </span>
-                                                            <span className="block mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                                                {t(option.descriptionKey)}
-                                                            </span>
+                                                        <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                                                            {option.label}
                                                         </span>
                                                     </label>
                                                 ))}
@@ -1361,9 +1357,6 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                 options={CERTIFICATION_SCHEME_OPTIONS}
                                             />
                                         )}
-                                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                                            {t('orderPlaceModal.helper.certificationScheme')}
-                                        </p>
                                     </div>}
 
                                     {!isFameOrder && !isLngOrder && side === 'ASK' && (
@@ -1385,7 +1378,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                 </span>
                                             </label>
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 items-end gap-4">
                                                 <div>
                                                     <label htmlFor="order-specification-standard" className={labelClass}>{t('orderPlaceModal.label.specificationStandard')}</label>
                                                     <input
@@ -1399,13 +1392,19 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label htmlFor="order-carbon-intensity" className={labelClass}>{t(biofuelSpecification ? `${biofuelKey}.wholeBlendCiLabel` : 'orderPlaceModal.label.carbonIntensity')}</label>
+                                                    <div className={labelRowClass}>
+                                                        <label htmlFor="order-carbon-intensity" className={labelTextClass}>{t(biofuelSpecification ? `${biofuelKey}.wholeBlendCiLabel` : 'orderPlaceModal.label.carbonIntensity')}</label>
+                                                        {biofuelSpecification && (
+                                                            <InfoTip id="order-carbon-intensity-help" className="-my-1" about={t(`${biofuelKey}.wholeBlendCiLabel`)}>{t(`${biofuelKey}.wholeBlendCiHelper`)}</InfoTip>
+                                                        )}
+                                                    </div>
                                                     <input
                                                         id="order-carbon-intensity"
                                                         type="number"
                                                         value={biofuelSpecification ? (Number.isFinite(formData.carbon_intensity_gco2_mj) ? formData.carbon_intensity_gco2_mj : '') : formData.carbon_intensity_gco2_mj || ''}
                                                         onChange={(e) => handleChange('carbon_intensity_gco2_mj', biofuelSpecification ? parseFloat(e.target.value) : parseFloat(e.target.value) || 0)}
                                                         placeholder={t('orderPlaceModal.placeholder.carbonIntensity')}
+                                                        aria-describedby={biofuelSpecification ? 'order-carbon-intensity-help' : undefined}
                                                         min={0}
                                                         step={0.01}
                                                         className={inputClass}
@@ -1414,7 +1413,6 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                             </div>
 
                                             {biofuelSpecification && <div>
-                                                <p className="mb-3 text-xs text-slate-500">{t(`${biofuelKey}.wholeBlendCiHelper`)}</p>
                                                 <label htmlFor="order-carbon-intensity-method" className={labelClass}>{t(`${biofuelKey}.carbonIntensityMethodLabel`)}</label>
                                                 <input id="order-carbon-intensity-method" type="text" className={inputClass}
                                                     value={formData.carbon_intensity_method}

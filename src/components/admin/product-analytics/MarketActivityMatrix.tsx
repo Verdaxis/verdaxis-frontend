@@ -58,7 +58,6 @@ export const MarketActivityMatrix: React.FC<{ cells: ProductPortCell[] }> = ({ c
           ))}
         </tbody>
       </table>
-      <p className="text-xs text-verdaxis-text-muted mt-1">{t('pa.matrix.legend')}</p>
     </div>
   );
 };

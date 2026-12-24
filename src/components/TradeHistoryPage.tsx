@@ -17,6 +17,7 @@ import { api, ApiError } from '../services/api';
 import { subscribeToPriceAlertTriggers } from '../services/priceAlertEvents';
 import { Trade, Product, DeliveryPoint, PriceAlert } from '../types';
 import { useToast } from './Toast';
+import { InfoTip } from './ui/InfoTip';
 import { MyTrades } from './MyTrades';
 import { buildTradePerformanceModel, tradeSliceKey } from '../utils/tradeAnalytics';
 import { normalizeAvailabilityWindow } from '../utils/availabilityWindow';
@@ -234,7 +235,10 @@ const PerformanceTab: React.FC = () => {
             </div>
 
             <div className="v-card p-5">
-                <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4 uppercase tracking-wider">{t('tradeHistory.performance.executionVsReference')}</h3>
+                <div className="mb-4 flex items-center gap-1">
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-white uppercase tracking-wider">{t('tradeHistory.performance.executionVsReference')}</h3>
+                    <InfoTip about={t('tradeHistory.performance.executionVsReference')} className="-my-1">{t('tradeHistory.performance.referenceNote')}</InfoTip>
+                </div>
                 {referenceDates.length > 0 && (
                     <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
                         {t('tradeHistory.performance.referenceDates', {
@@ -438,34 +442,32 @@ const AlertsTab: React.FC = () => {
                 </div>
             )}
             {/* Header */}
-            <div className="flex items-center justify-between gap-4">
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                    {t('tradeHistory.alert.description')}
-                </p>
-                {!showForm && (
-                    <div className="flex shrink-0 items-center gap-3">
-                        {catalogState === 'loading' && (
-                            <span id="alert-catalog-state" className="text-xs text-slate-500 dark:text-slate-400">{t('tradeHistory.alert.catalogLoading')}</span>
-                        )}
-                        <button
-                            ref={createRef}
-                            type="button"
-                            disabled={catalogState !== 'ready'}
-                            aria-describedby={catalogState !== 'ready' ? 'alert-catalog-state' : undefined}
-                            onClick={() => setShowForm(true)}
-                            className={CREATE_CLASS}
-                        >
-                            <Plus size={14} />
-                            {t('tradeHistory.alert.create')}
-                        </button>
-                    </div>
-                )}
-            </div>
+            {!showForm && (
+                <div className="flex items-center justify-end gap-3">
+                    {catalogState === 'loading' && (
+                        <span id="alert-catalog-state" className="text-xs text-slate-500 dark:text-slate-400">{t('tradeHistory.alert.catalogLoading')}</span>
+                    )}
+                    <button
+                        ref={createRef}
+                        type="button"
+                        disabled={catalogState !== 'ready'}
+                        aria-describedby={catalogState !== 'ready' ? 'alert-catalog-state' : undefined}
+                        onClick={() => setShowForm(true)}
+                        className={CREATE_CLASS}
+                    >
+                        <Plus size={14} />
+                        {t('tradeHistory.alert.create')}
+                    </button>
+                </div>
+            )}
 
             {/* Inline Create Form */}
             {showForm && (
                 <div className="v-card p-5 border-2 border-[#5DADE2]/30">
-                    <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4 uppercase tracking-wider">{t('tradeHistory.alert.new')}</h3>
+                    <div className="mb-4 flex items-center gap-1">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-white uppercase tracking-wider">{t('tradeHistory.alert.new')}</h3>
+                        <InfoTip about={t('tradeHistory.alert.new')} className="-my-1">{t('tradeHistory.alert.description')}</InfoTip>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
                             <label htmlFor="alert-fuel" className={LABEL_CLASS}>{t('tradeHistory.col.fuel')}</label>
@@ -664,12 +666,7 @@ export const TradeHistoryPage: React.FC = () => {
     return (
         <div className="max-w-7xl mx-auto p-4 lg:p-10 pb-24">
             {/* Header */}
-            <div className="mb-6 lg:mb-8">
-                <h1 className="text-2xl lg:text-3xl v-heading">{t('tradeHistory.title')}</h1>
-                <p className="text-slate-500 dark:text-slate-400 mt-1 lg:mt-2 text-sm lg:text-base">
-                    {t('tradeHistory.subtitle')}
-                </p>
-            </div>
+            <h1 className="mb-6 text-2xl v-heading lg:mb-8 lg:text-3xl">{t('tradeHistory.title')}</h1>
 
             {/* Tab Switcher — sliding glass indicator matching Marketplace */}
             <div className="relative flex mb-6 bg-white/30 dark:bg-slate-800/30 rounded-lg p-0.5 backdrop-blur-sm border border-white/20 dark:border-slate-700/40 w-fit">

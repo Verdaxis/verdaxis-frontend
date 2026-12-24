@@ -1,13 +1,11 @@
 {
   "commandCenter": {
     "title": "Command Center",
-    "subtitle": "Your trade activity and next actions",
     "metrics": {
       "awaitingYourConfirmation": "Awaiting your confirmation",
       "awaitingCounterparty": "Awaiting counterparty",
       "confirmedTrades": "Confirmed trades",
       "scope": "Your trades · {{count}} total",
-      "queueScope": "Showing up to {{limit}} actions · Your trades",
       "viewAll": "View all trades",
       "loadError": "Trade actions are unavailable right now. Retry to load them.",
       "refreshError": "This list was not refreshed and may be out of date. Try again."
@@ -131,7 +129,7 @@
     },
     "modal": {
       "confirmTitle": "Confirm Trade",
-      "confirmMessage": "Are you sure you want to confirm this trade? This will generate a binding confirmation.",
+      "confirmMessage": "This creates a binding confirmation of the trade.",
       "successTitle": "Trade Confirmed",
       "successMessage": "Trade confirmed successfully!",
       "errorTitle": "Action Failed",
@@ -207,9 +205,10 @@
       "choosePort": "Go to port",
       "allPorts": "All ports"
     },
-    "specificationScope": "B100 prices may cover different grades, cold-flow limits and certification. Check the order specification before trading.",
+    "specificationScope": "B100 grades, cold-flow limits and certification differ: check the order specification before trading.",
     "webgl": {
-      "basicMode": "Basic map: your browser has graphics acceleration off, so place names are less sharp and stay in English. Turn it on for the full map.",
+      "basicMode": "Basic map: graphics acceleration is off in your browser.",
+      "basicLimits": "On the basic map, place names are less sharp and stay in English. Turn graphics acceleration on for the full map.",
       "how": "How?",
       "hideHow": "Hide",
       "stepRestart": "Quit the browser completely and open it again (on a Mac: Cmd+Q). Browsers turn graphics off for the session after repeated graphics crashes.",
@@ -265,7 +264,7 @@
       "averageConsumption": "Avg consumption: {{amount}} MT/yr per vessel",
       "estimatedDemand": "Est. demand: {{amount}}",
       "pendingDeliveries": "Pending deliveries",
-      "empty": "The live dataset reported no fleet demand entries for this update."
+      "empty": "No fleet demand entries in this update."
     },
     "provenance": {
       "staticDataset": "Static dataset",
@@ -278,7 +277,7 @@
       "sourceUnknown": "Source not supplied by the API",
       "sampleSource": "Verdaxis illustrative sample",
       "noLiveUpdate": "No live update time",
-      "demandMethod": "Estimate method: delivered vessels × average annual consumption per vessel.",
+      "fleetAbout": "Source: {{source}}. Estimated demand: delivered vessels × average annual consumption per vessel.",
       "fleetState": {
         "loading": "Loading live fleet data; the values below are an illustrative sample.",
         "live": "Live fleet dataset",
@@ -659,9 +658,8 @@
     "forwardCurvesQ4": "Forward Curves (Q4)",
     "indicativeForwardReferences": "Indicative Forward References",
     "loadingIndicativeCurveReferences": "Loading indicative curve references...",
-    "productLevelReference": "Product-level reference",
     "spotReference": "Spot ref",
-    "noDeliveryPointFilter": "Product-level references across delivery points; not a quote for the selected port.",
+    "noDeliveryPointFilter": "Product-level references across delivery points; not a port quote.",
     "contango": "Contango",
     "backwardation": "Backwardation",
     "noPortHistory": "No port intelligence history yet.",
@@ -697,8 +695,8 @@
     },
     "estimator": {
       "title": "FuelEU / EU ETS Estimator",
-      "subtitle": "Illustrative voyage costs and equal-energy fuel planning",
-      "disclaimer": "Indicative planning estimate only. Prices and fuel CI are illustrative scenarios. Regulatory benefits are unpriced; actual eligibility and annual consumption must be verified.",
+      "about": "Illustrative voyage costs and equal-energy fuel planning. Regulatory benefits are unpriced; actual eligibility and annual consumption must be verified.",
+      "disclaimer": "Indicative planning estimate only, not verified. Prices and fuel CI are illustrative.",
       "voyageSegments": "Voyage segments",
       "segmentSummary": "{{days}} voyage days · weighted ETS coverage {{coverage}}%",
       "segmentType": "Segment {{index}}",
@@ -711,7 +709,6 @@
       "marketplacePort": "Marketplace port",
       "selectMarketplacePort": "Select a port with this bunker type",
       "portBunkerDescription": "{{product}} bunker market · {{availability}} reference availability",
-      "selectedPortSync": "{{port}} is selected on the map.",
       "portSelectionHelp": "Selecting a port here also highlights it on the map.",
       "voyageDays": "Voyage days",
       "dailyBurn": "Daily burn (MT)",
@@ -726,7 +723,8 @@
       "blend": "Green energy share",
       "greenVolume": "Green fuel volume",
       "resultsSummary": "Estimator results: {{fuelCost}} fuel cost, {{total}} fuel plus assumed ETS, {{ets}} fossil CO₂ ETS scenario, {{shortfall}} separate FuelEU penalty proxy, {{blend}} green energy share, {{volume}} green fuel volume.",
-      "assumptions": "Illustrative inputs: {{product}}, assumed CI {{fuelCi}} gCO2e/MJ, fuel price ${{fuelPrice}}/MT, conventional fuel {{conventionalPrice}}/MT, EUA {{euaPrice}}/tCO2, ETS coverage {{etsCoverage}}, planning target {{target}} gCO2e/MJ, conventional CO₂ factor {{emissionFactor}} tCO2/MT. 2026 emissions phase-in: 100%. CH₄ and N₂O are excluded. FuelEU uses a simplified gap factor, not an annual compliance calculation. No regulatory savings or pooling income is deducted.",
+      "results": "Estimate",
+      "method": "Assumes fuel CI {{fuelCi}} gCO2e/MJ, fuel price ${{fuelPrice}}/MT and conventional CO₂ factor {{emissionFactor}} tCO2/MT. 2026 emissions phase-in: 100%. CH₄ and N₂O are excluded. FuelEU uses a simplified gap factor, not an annual compliance calculation. No regulatory savings or pooling income is deducted.",
       "messages": {
         "voyageDurationNonPositive": "Voyage duration must be greater than zero",
         "dailyConsumptionNonPositive": "Daily conventional fuel consumption must be greater than zero",
@@ -751,7 +749,6 @@
     "noCurveData": "No data",
     "curveUnavailable": "Curve data unavailable",
     "noSpotReference": "No two-sided spot reference",
-    "portLevelReference": "Selected port reference",
     "selectedDeliveryPointFilter": "Filtered to {{port}}",
     "noCurveProducts": "No active orderbook products available."
   },

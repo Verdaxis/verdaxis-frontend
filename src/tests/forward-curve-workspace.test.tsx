@@ -365,7 +365,7 @@ describe('ForwardCurveWorkspace', () => {
     expect(within(summary).getByText('Demo')).toBeTruthy();
     expect(within(curveMark).getByText('Live')).toBeTruthy();
     expect(within(focusPanel).getByText('Trade')).toBeTruthy();
-    expect(within(summary).getByText('Monitoring mark only. It is not an executable offer.')).toBeTruthy();
+    expect(within(summary).getByText('For monitoring only, not an executable offer.')).toBeTruthy();
     expect(within(summary).getByText(/different or mixed sources/)).toBeTruthy();
     expect(within(summary).queryByText('Executable orderbook midpoint')).toBeNull();
     expect(within(summary).queryByText('$1,273')).toBeNull();

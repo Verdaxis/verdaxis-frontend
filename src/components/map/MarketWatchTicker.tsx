@@ -11,6 +11,7 @@ import { formatAvailabilityWindow } from '../../utils/availabilityWindow';
 import { buildDemoMarketQuotes, type DemoMarketQuote } from '../../utils/demoMarketQuotes';
 import { ACTIVE_MARKETPLACE_PRODUCT_OPTIONS } from '../../utils/marketProducts';
 import { formatMarketProduct, isOrderbookMarketProduct } from '../../utils/marketProduct';
+import { InfoTip } from '../ui/InfoTip';
 import { filterApprovedTradingPorts } from '../../utils/tradingPorts';
 import { getMarketProductMapPorts } from '../../utils/buyerMapMarket';
 
@@ -268,8 +269,10 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
         if (!active || !editorOpen) return;
 
         const handlePointerDown = (event: PointerEvent) => {
-            const target = event.target as Node;
+            const target = event.target as Element;
             if (editorRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+            // An open explanation belongs to the editor, but is drawn on the page body.
+            if (target.closest?.('[data-info-tip-text]')) return;
             closeEditor(false);
         };
 
@@ -281,7 +284,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
         window.addEventListener('pointerdown', handlePointerDown);
         window.addEventListener('keydown', handleKeyDown);
         window.setTimeout(() => {
-            editorRef.current?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus();
+            editorRef.current?.querySelector<HTMLElement>('button:not([data-info-tip]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')?.focus();
         }, 0);
 
         return () => {
@@ -525,14 +528,12 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                     aria-describedby={helpId}
                     className="absolute left-0 top-full z-[80] mt-2 w-[min(calc(100vw-3rem),520px)] max-w-full rounded-lg border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-verdaxis-float"
                 >
-                    <div className="flex items-start justify-between gap-3">
-                        <div>
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-1">
                             <div id={titleId} className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-300">
                                 {t('marketWatch.configure')}
                             </div>
-                            <div id={helpId} className="mt-1 text-[11px] text-slate-500 dark:text-slate-300">
-                                {t('marketWatch.configureHelp')}
-                            </div>
+                            <InfoTip id={helpId} about={t('marketWatch.configure')}>{t('marketWatch.configureHelp')}</InfoTip>
                         </div>
                         <button
                             type="button"

@@ -99,7 +99,7 @@ describe('OrderPlaceModal reads the real catalog wire shape', () => {
 
         expect(await screen.findByText('200 MT')).toBeTruthy();
         fireEvent.click(screen.getByRole('checkbox', { name: /certification declaration/i }));
-        fireEvent.change(screen.getByLabelText(/carbon intensity.*gCO2e/i), { target: { value: '74.2' } });
+        fireEvent.change(screen.getByLabelText(/^(blend|fuel) carbon intensity.*gCO2e/i), { target: { value: '74.2' } });
         fireEvent.change(screen.getByLabelText('Carbon intensity method / basis'), { target: { value: 'RED lifecycle calculation' } });
         fireEvent.change(screen.getByLabelText('Feedstock'), { target: { value: 'Used cooking oil' } });
         fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Singapore' } });

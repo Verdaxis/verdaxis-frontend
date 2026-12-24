@@ -274,7 +274,7 @@ describe('customizable home', () => {
             await startCustomizing('BUYER');
             fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
             const picker = screen.getByRole('group', { name: 'Available widgets' });
-            const offered = within(picker).getAllByRole('button').map(button => button.getAttribute('data-picker-type'));
+            const offered = Array.from(picker.querySelectorAll('[data-picker-type]')).map(button => button.getAttribute('data-picker-type'));
             expect(offered).toEqual(['forward_curve', 'order_book', 'trade_tape', 'my_trades']);
             expect(offered).not.toContain('supplier_demand');
 
@@ -284,8 +284,8 @@ describe('customizable home', () => {
             expect(screen.queryByRole('group', { name: 'Available widgets' })).toBeNull();
 
             fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
-            const again = within(screen.getByRole('group', { name: 'Available widgets' })).getAllByRole('button');
-            expect(again.map(button => button.getAttribute('data-picker-type'))).not.toContain('forward_curve');
+            expect(screen.getByRole('group', { name: 'Available widgets' }).querySelector('[data-picker-type="trade_tape"]')).toBeTruthy();
+            expect(screen.getByRole('group', { name: 'Available widgets' }).querySelector('[data-picker-type="forward_curve"]')).toBeNull();
         });
 
         it('offers supplier demand to suppliers once it was removed', async () => {

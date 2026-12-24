@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { X, Ship, Gauge, Navigation, Calendar, BarChart3, AlertTriangle, CheckCircle2, Calculator, Droplets, Leaf, ArrowRight, Info } from 'lucide-react';
 import { Vessel } from '../../types';
-import { Tooltip } from '../ui/Tooltip';
+import { InfoTip } from '../ui/InfoTip';
 import { useTranslation } from 'react-i18next';
 
 interface VesselDetailModalProps {
@@ -191,7 +191,6 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                         <span>{t('detail.nextDryDock')}</span>
                                     </div>
                                     <div className="text-lg font-bold text-[#334155]">{dryDockDate}</div>
-                                    <div className="text-xs text-slate-500 mt-1">{t('detail.scheduledMaintenance')}</div>
                                 </div>
                             </div>
 
@@ -228,15 +227,13 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                         // --- CII OPTIMIZER TAB ---
                         <div className="p-6">
                             <div className="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-100 rounded-xl p-6 mb-8">
-                                <div className="flex items-start gap-4">
+                                <div className="flex items-center gap-4">
                                     <div className="bg-white p-3 rounded-full shadow-sm text-green-600">
                                         <Leaf size={24} />
                                     </div>
-                                    <div>
+                                    <div className="flex items-center gap-1">
                                         <h3 className="text-lg font-bold text-green-900">{t('detail.optimizer.title')}</h3>
-                                        <p className="text-green-800 text-sm mt-1 max-w-lg">
-                                            {t('detail.optimizer.description', { vessel: vessel.name })}
-                                        </p>
+                                        <InfoTip about={t('detail.optimizer.title')}>{t('detail.optimizer.description', { vessel: vessel.name })}</InfoTip>
                                     </div>
                                 </div>
                             </div>

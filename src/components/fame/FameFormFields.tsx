@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { InfoTip } from '../ui/InfoTip';
 import { VerdaxisSelect } from '../ui/VerdaxisSelect';
 
 const inputClass = 'w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[#5DADE2] focus:ring-1 focus:ring-[#5DADE2] disabled:opacity-60';
@@ -44,12 +45,18 @@ export function ChoiceField({ label, value, onChange, options, disabled, name }:
     );
 }
 
-export function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+/** A titled group of fields. The tip explains its fields together. */
+export function FormSection({ title, tip, children }: { title: string; tip?: string; children: React.ReactNode }) {
+    const id = useId();
     return (
-        <fieldset className="space-y-4 border-t border-slate-200 pt-5 dark:border-slate-700">
-            <legend className="pr-3 text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</legend>
+        <div role="group" aria-labelledby={id} aria-describedby={tip ? `${id}-tip` : undefined} className="space-y-4 pt-2">
+            <div className="flex items-center gap-1">
+                <span id={id} className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</span>
+                {tip && <InfoTip id={`${id}-tip`} about={title} className="-my-1">{tip}</InfoTip>}
+                <span aria-hidden="true" className="ml-2 flex-1 border-t border-slate-200 dark:border-slate-700" />
+            </div>
             {children}
-        </fieldset>
+        </div>
     );
 }
 

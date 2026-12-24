@@ -72,6 +72,14 @@ describe('order book bio-LNG terms', () => {
     expect(screen.getByText('Certified well-to-tank value. Excludes engine methane slip.')).toBeTruthy();
   });
 
+  it('says in plain sight that a price match is not enough, and lists the terms in the tip', async () => {
+    snapshot.mockResolvedValue(lngSnapshot([], [lngOrder('ASK', askTerms)]));
+    renderWithProviders(<OrderBook {...LNG_MARKET} />);
+
+    expect((await screen.findByText('A price match is not enough: the bio-LNG terms must also agree.')).closest('[hidden]')).toBeNull();
+    expect(screen.getByText(/must agree on certification, chain of custody.*and resellers/).closest('[hidden]')).toBeTruthy();
+  });
+
   it('keeps the caveat localized in Chinese', async () => {
     await i18n.changeLanguage('zh');
     snapshot.mockResolvedValue(lngSnapshot([], [lngOrder('ASK', askTerms)]));

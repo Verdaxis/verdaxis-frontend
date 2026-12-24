@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { Archive, Loader2, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import { ORDERBOOK_MARKET_PRODUCTS } from '../../../types';
 import { formatMarketProduct } from '../../../utils/marketProduct';
 import type { DeskApi } from '../api/deskApi';
@@ -11,6 +12,7 @@ import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, TermList, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
 import { useFieldProblem, type FieldProblem } from './fieldProblem';
+import { hintClass } from './formParts';
 
 /** Longest label or declaration text the server accepts. */
 const MAX_TEXT_FIELD_LENGTH = 120;
@@ -164,6 +166,7 @@ const SupplyProfileForm: React.FC<SupplyProfileFormProps> = ({ onCreate, onCance
         {t('supply.fields.msds_available')}
       </label>
       <div className="sm:col-span-2">
+        <p className={hintClass}>{t('supply.attachNote')}</p>
         <ErrorText message={errorKey ? t(errorKey) : null} />
       </div>
       <div className="flex justify-end gap-2 sm:col-span-2">
@@ -272,12 +275,12 @@ export const SupplyProfilesPanel: React.FC<{ api: DeskApi }> = ({ api }) => {
   return (
     <section aria-labelledby="desk-supply-profiles" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="flex min-w-0 items-center gap-1">
           <h2 id="desk-supply-profiles" className="text-base font-semibold">{t('supply.title')}</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{t('supply.description')}</p>
+          <InfoTip about={t('supply.title')} className="-my-1">{t('supply.description')}</InfoTip>
         </div>
         {!creating && (
-          <button type="button" className={secondaryButtonClass} onClick={() => setCreating(true)}>
+          <button type="button" className={`${secondaryButtonClass} shrink-0`} onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" className="h-4 w-4" />
             {t('supply.add')}
           </button>

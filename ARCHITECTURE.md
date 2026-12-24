@@ -132,6 +132,7 @@ src/
     CommandCenter.tsx               buyer/supplier home views (owns the home sections' data)
     dashboard/DashboardCanvas.tsx   12-column grid and the layout edit mode
     dashboard/widgets.tsx           lazy widgets wrapping Forward Curve, order book, trade tape, my trades
+    ui/InfoTip.tsx                  the "i" button that keeps an explanation behind hover, focus or tap; docs/design-system.md, "Fewer Words", says what may go behind it
     fame/                           shared UCOME B100 fields and readback
     lng/                            Bio-LNG ask/bid fields and readback
     rfq/                            shared FAME declaration readback

@@ -1,6 +1,7 @@
 import React, { useId, type Dispatch, type SetStateAction } from 'react';
 import { Forward, Loader2, Mic, Phone, Send, Square, Type } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import { EMPTY_DRAFT, type ComposerDraft, type ComposerMode } from '../hooks/useDeskDraft';
 import type { TurnRequest } from '../hooks/useDeskThread';
 
@@ -157,7 +158,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       onSubmit={submit}
       className="border-t border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div role="radiogroup" aria-label={t('composer.modeLabel')} className="flex gap-1">
           {modeButton('type', <Type aria-hidden="true" className="h-3.5 w-3.5" />, t('composer.modeType'))}
           {modeButton('forwarded', <Forward aria-hidden="true" className="h-3.5 w-3.5" />, t('composer.modeForwarded'))}
@@ -166,9 +167,12 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       </div>
       {mode === 'forwarded' && (
         <div className="mb-2">
-          <label htmlFor={forwardedId} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
-            {t('composer.forwardedLabel')}
-          </label>
+          <div className="mb-1 flex items-center gap-1">
+            <label htmlFor={forwardedId} className="text-xs text-slate-600 dark:text-slate-300">
+              {t('composer.forwardedLabel')}
+            </label>
+            <InfoTip about={t('composer.forwardedLabel')} className="-my-1">{t('composer.forwardedNotice')}</InfoTip>
+          </div>
           <textarea
             id={forwardedId}
             rows={4}
@@ -176,10 +180,8 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
             value={draft.attachedText}
             disabled={disabled}
             onChange={(event) => changeAttachedText(event.target.value)}
-            placeholder={t('composer.forwardedPlaceholder')}
             className={fieldClass}
           />
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('composer.forwardedNotice')}</p>
         </div>
       )}
       <label

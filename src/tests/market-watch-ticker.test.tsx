@@ -505,6 +505,11 @@ describe('MarketWatchTicker', () => {
     fireEvent.click(configureButton);
     expect(configureButton.getAttribute('aria-expanded')).toBe('true');
 
+    // The explanation is drawn on the page body: a press on it keeps the editor open.
+    fireEvent.click(screen.getByRole('button', { name: 'More about Configure market watch' }));
+    fireEvent.pointerDown(document.querySelector('[data-info-tip-text]')!);
+    expect(configureButton.getAttribute('aria-expanded')).toBe('true');
+
     const shanghaiButton = screen.getByRole('button', { name: 'Shanghai' }) as HTMLButtonElement;
     expect(shanghaiButton.disabled).toBe(false);
     expect(shanghaiButton.getAttribute('aria-pressed')).toBe('false');

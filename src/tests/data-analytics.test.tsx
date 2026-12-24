@@ -122,10 +122,10 @@ describe('DataAnalytics', () => {
       expect(screen.getByText('Unlock Full Supply & Demand Intelligence')).toBeTruthy();
     });
     expect((await screen.findAllByText('4/10 delivered')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Source: Fleet intelligence mock')).toBeTruthy();
-    expect(screen.getByText('Updated: 2026-05-14 08:00:00 UTC')).toBeTruthy();
-    expect(screen.getAllByText('Static dataset').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Estimate method: delivered vessels/)).toBeTruthy();
+    expect(screen.getByText(/^Source: Fleet intelligence mock\. Estimated demand: delivered vessels ×/)).toBeTruthy();
+    expect(screen.getByText(/Live fleet dataset · Updated: 2026-05-14 08:00:00 UTC/)).toBeTruthy();
+    expect(screen.getByText(/Static dataset · /)).toBeTruthy();
+    expect(screen.queryByText('Verdaxis illustrative sample')).toBeNull();
   });
 
   it('offers a working way to upgrade', async () => {
@@ -169,9 +169,9 @@ describe('DataAnalytics', () => {
 
     renderWithProviders(<DataAnalytics />);
 
-    expect((await screen.findAllByText('Live fleet dataset returned zero entries')).length).toBeGreaterThan(0);
-    expect(screen.getByText('The live dataset reported no fleet demand entries for this update.')).toBeTruthy();
-    expect(screen.getByText('Source: Fleet intelligence live')).toBeTruthy();
+    expect(await screen.findByText(/Live fleet dataset returned zero entries · Updated: 2026-05-15/)).toBeTruthy();
+    expect(screen.getByText('No fleet demand entries in this update.')).toBeTruthy();
+    expect(screen.getByText(/^Source: Fleet intelligence live\./)).toBeTruthy();
     expect(screen.queryByText(/Live fleet data is unavailable/)).toBeNull();
   });
 
@@ -181,9 +181,10 @@ describe('DataAnalytics', () => {
 
     renderWithProviders(<DataAnalytics />);
 
-    expect((await screen.findAllByText('Live fleet data is unavailable; the values below are an illustrative sample.')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Source: Verdaxis illustrative sample')).toBeTruthy();
-    expect(screen.getByText('Updated: No live update time')).toBeTruthy();
+    expect((await screen.findByRole('status')).textContent).toContain('Live fleet data is unavailable; the values below are an illustrative sample.');
+    // The status stays in plain sight beside the figures, not only in an explanation.
+    expect(screen.getByText('Verdaxis illustrative sample').closest('[hidden], [data-info-tip-text]')).toBeNull();
+    expect(screen.queryByText(/Updated:/)).toBeNull();
     expect(contentReadyMock).toHaveBeenLastCalledWith('DATA_ANALYTICS', true);
   });
 

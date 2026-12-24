@@ -31,6 +31,8 @@ describe('MarketSupportFinalConfirmation', () => {
       fameTerms: { side: 'ASK', schema_version: 1, neat_fame: true, nomination_status: 'PENDING', uco_mass_pct: 100, standard: 'EN_14214', standard_edition: '2019', sustainability_scheme: 'ISCC_EU', certificate_reference: 'DRAFT-CERT', certificate_holder: 'Declared operator', certificate_valid_until: '2027-12-31', evidence_status: 'DECLARED', document_references: [], evidence_due: 'BEFORE_LOADING', ci_gco2e_mj: null },
     }} />);
     expect(await screen.findByText('DRAFT-CERT')).toBeTruthy();
+    expect(screen.getByText(/Verdaxis has not verified/).closest('[hidden]')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText('External instruction reference'));
     expect(screen.getByText('Declared carbon intensity').nextElementSibling?.textContent).toBe('Not supplied');
     expect(screen.queryByText('Stale generic specification')).toBeNull();
     expect(screen.queryByText('Stale generic feedstock')).toBeNull();

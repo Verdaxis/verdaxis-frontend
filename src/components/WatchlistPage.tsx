@@ -13,6 +13,7 @@ import i18n from '../i18n';
 import { foldAway } from './motion/effects';
 import { Odometer } from './motion/Odometer';
 import { ConfirmModal } from './ui/ConfirmModal';
+import { InfoTip } from './ui/InfoTip';
 import { useToast } from './Toast';
 
 interface Removal {
@@ -106,15 +107,10 @@ export const WatchlistPage: React.FC = () => {
         <div className="px-4 pb-8 pt-4 lg:px-10 lg:pt-8">
             <div className="mx-auto max-w-6xl space-y-6">
                 <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-emerald-600 dark:text-emerald-400">
-                        <Star size={14} />
-                        {t('watchlist.title')}
-                    </div>
-                    <div>
-                        <h1 ref={headingRef} tabIndex={-1} className="motion-reveal text-3xl font-black text-slate-900 dark:text-white">{t('watchlist.hero')}</h1>
-                        <p className="mt-2 max-w-prose text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-                            {t('watchlist.description')}
-                        </p>
+                    <div className="flex items-center gap-2">
+                        <Star size={22} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <h1 ref={headingRef} tabIndex={-1} className="motion-reveal text-3xl font-black text-slate-900 dark:text-white">{t('watchlist.title')}</h1>
+                        <InfoTip about={t('watchlist.title')} className="-ml-1">{t('watchlist.description')}</InfoTip>
                     </div>
                     {radar && (
                         <div className="grid gap-3 sm:grid-cols-3">

@@ -3,6 +3,7 @@ import { AlertCircle, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { AggregateCell, MetricValue, AnalyticsMeta } from '../../../types/productAnalytics';
+import { InfoTip } from '../../ui/InfoTip';
 
 // Shared telemetry-console atoms (plan §1.2): quiet, one-level panels,
 // explicit empty/suppressed/unavailable states, stable heights.
@@ -34,10 +35,12 @@ export const EmptyNote: React.FC<{ label: string }> = ({ label }) => (
   <p className="text-sm text-verdaxis-text-muted py-6 text-center">{label}</p>
 );
 
-export const SectionHeading: React.FC<{ title: string; hint?: string }> = ({ title, hint }) => (
-  <div className="flex items-baseline gap-2 mb-3">
+/** `hint` explains the section behind a tip; `value` is a figure or status that stays visible. */
+export const SectionHeading: React.FC<{ title: string; hint?: string; value?: string }> = ({ title, hint, value }) => (
+  <div className="flex items-center gap-1 mb-3">
     <h3 className="text-xs font-semibold uppercase tracking-wide text-verdaxis-text-muted">{title}</h3>
-    {hint && <span className="text-xs text-verdaxis-text-muted/70">{hint}</span>}
+    {hint && <InfoTip about={title} className="-my-1">{hint}</InfoTip>}
+    {value && <span className="ml-1 text-xs text-verdaxis-text-muted">{value}</span>}
   </div>
 );
 

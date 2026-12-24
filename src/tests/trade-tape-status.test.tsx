@@ -33,7 +33,7 @@ describe('TradeTape status copy', () => {
     renderWithProviders(<TradeTape marketProduct="BIO_METHANOL" region="Singapore" availability="SPOT" />);
 
     await waitFor(() => {
-      expect(screen.getByText('24h market · 7D region history')).toBeTruthy();
+      expect(screen.getByText(/last 7 days in this region. The market is open 24 hours a day/)).toBeTruthy();
     });
 
     expect(screen.getByText('No confirmed trades in the last 7 days')).toBeTruthy();
@@ -60,7 +60,7 @@ describe('TradeTape status copy', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('24h market · 7D delivery-point history')).toBeTruthy();
+      expect(screen.getByText(/last 7 days at this delivery point. The market is open 24 hours a day/)).toBeTruthy();
       expect(tradeTapeList).toHaveBeenCalledWith({
         fuel_type: undefined,
         market_product: 'BIO_METHANOL',
@@ -165,7 +165,7 @@ describe('TradeTape status copy', () => {
     renderWithProviders(<TradeTape marketProduct="BIO_METHANOL" region="Singapore" availability="SPOT" />);
 
     await waitFor(() => {
-      expect(screen.getByText('24h market · 7D region history')).toBeTruthy();
+      expect(screen.getByText(/last 7 days in this region. The market is open 24 hours a day/)).toBeTruthy();
     });
 
     expect(screen.getByText('Demo')).toBeTruthy();

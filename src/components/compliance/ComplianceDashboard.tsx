@@ -343,7 +343,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                     <div className="flex justify-between items-start mb-6">
                         <div>
                             <h2 className="font-['Montserrat'] font-bold text-lg text-[#334155] dark:text-white">{t('ets.title')}</h2>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">{allEtsInputsKnown ? t('ets.period') : t('ets.unpriced')}</p>
+                            {!allEtsInputsKnown && <p className="text-xs text-slate-500 dark:text-slate-400">{t('ets.unpriced')}</p>}
                         </div>
                         <div className="bg-blue-50 dark:bg-blue-900/20 p-2 rounded-lg text-[#5DADE2] dark:text-blue-400">
                             <PieChart size={20} />
@@ -406,7 +406,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                     <div className="flex justify-between items-start mb-6">
                         <div>
                             <h2 className="font-['Montserrat'] font-bold text-lg text-[#334155] dark:text-white">{t('fuelEu.title')}</h2>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">{t('fuelEu.intensityVsTarget', { target: fuelTarget })}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{t('fuelEu.intensity')}</p>
                         </div>
                         <div className="bg-green-50 dark:bg-green-900/20 p-2 rounded-lg text-[#4CAF50] dark:text-green-400">
                             <TrendingUp size={20} />

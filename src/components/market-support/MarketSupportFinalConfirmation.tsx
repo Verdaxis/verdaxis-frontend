@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { useTranslation } from 'react-i18next';
 import { formatAvailabilityWindow } from '../../utils/availabilityWindow';
@@ -54,6 +54,9 @@ export const MarketSupportFinalConfirmation: React.FC<MarketSupportFinalConfirma
   const { t: rfq, ready: rfqReady } = useNamespace('rfq');
   const { ready: tradingReady } = useNamespace('trading');
   const [externalReference, setExternalReference] = useState(supportReference);
+  const referenceRef = useRef<HTMLInputElement>(null);
+  // The dialog focuses its first control, which can be an info tip in the terms above.
+  useEffect(() => { referenceRef.current?.focus(); }, []);
   const [instructionTime, setInstructionTime] = useState(() => {
     const date = new Date();
     return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -124,7 +127,7 @@ export const MarketSupportFinalConfirmation: React.FC<MarketSupportFinalConfirma
       <div className="space-y-3.5">
         <label className="block text-xs font-bold uppercase text-slate-500">
           {t('marketSupport.confirm.externalReference')}
-          <input autoFocus aria-label={t('marketSupport.confirm.externalReference')} value={externalReference} onChange={(event) => setExternalReference(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm normal-case dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
+          <input ref={referenceRef} aria-label={t('marketSupport.confirm.externalReference')} value={externalReference} onChange={(event) => setExternalReference(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm normal-case dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
         </label>
         <label className="block text-xs font-bold uppercase text-slate-500">
           {t('marketSupport.confirm.instructionTime')}

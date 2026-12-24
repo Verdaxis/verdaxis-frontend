@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { useMarketSupport } from '../../context/MarketSupportContext';
 import { useTradeAlertPrompt } from '../../hooks/useTradeAlertPrompt';
+import { InfoTip } from '../ui/InfoTip';
 
 const CARD_CLASS = 'absolute bottom-4 left-4 z-30 w-[min(calc(100%-2rem),20rem)] rounded-lg border border-slate-200 bg-white p-4 text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 const BUTTON_FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#24558A] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900';
@@ -38,8 +39,10 @@ export const TradeAlertPrompt: React.FC = () => {
       <div className="flex items-start gap-3">
         <Bell size={18} className="mt-0.5 shrink-0 text-[#24558A] dark:text-sky-400" aria-hidden="true" />
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold">{t('tradeAlertPrompt.title')}</h2>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{t('tradeAlertPrompt.body')}</p>
+          <div className="flex items-center gap-1">
+            <h2 className="text-sm font-semibold">{t('tradeAlertPrompt.title')}</h2>
+            <InfoTip about={t('tradeAlertPrompt.title')} className="-my-1">{t('tradeAlertPrompt.body')}</InfoTip>
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"

@@ -67,7 +67,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         const focusable = () => Array.from(
             dialog?.querySelectorAll<HTMLElement>(focusableSelector) ?? []
         );
-        focusable()[0]?.focus();
+        // A focused info tip would open over the dialog.
+        focusable().find(element => !element.hasAttribute('data-info-tip'))?.focus();
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape' && !loadingRef.current) {
                 event.preventDefault();

@@ -15,7 +15,7 @@
   },
   "empty": {
     "title": "未找到船舶",
-    "body": "请先将船舶添加到船队，以查看合规评分、EU ETS 风险和 FuelEU 表现数据。请前往“我的船队”登记船舶。"
+    "body": "将船舶添加到船队后，即可查看合规评分、EU ETS 风险和 FuelEU 表现。"
   },
   "overview": {
     "title": "船队规划情景",
@@ -26,7 +26,6 @@
   "ets": {
     "unpriced": "未定价：尚未提供适用范围内的燃烧排放量。",
     "title": "EU ETS 敞口示例",
-    "period": "假定年度排放量与 EUA 价格",
     "totalCo2": "假定船队 CO₂",
     "tonnes": "{{value}} 吨",
     "euaPrice": "假定 EUA 价格",
@@ -37,7 +36,7 @@
   },
   "fuelEu": {
     "title": "FuelEU 规划比较",
-    "intensityVsTarget": "温室气体强度（gCO2eq/MJ）与目标值对比：{{target}}",
+    "intensity": "温室气体强度（gCO2eq/MJ）",
     "target": "目标：{{target}} gCO2eq/MJ"
   },
   "vessels": {
@@ -60,7 +59,7 @@
   },
   "scenario": {
     "title": "燃料情景分析",
-    "subtitle": "比较假定燃料配比；此计算不核实年度合规或节省金额",
+    "subtitle": "不核实年度合规或节省金额",
     "vessel": "船舶",
     "fuelMix": "燃料组合（比例之和应为 1.0）",
     "total": "合计：{{total}}",
@@ -69,7 +68,7 @@
     "invalidTotal": "燃料比例之和必须为 1.0（当前为 {{total}}）。",
     "score": "评分：{{score}}",
     "penalty": "FuelEU 缺口罚金示例：{{amount}}",
-    "help": "配置燃料组合并选择“计算”，即可查看预计合规评分。"
+    "help": "设置燃料组合并选择“计算”，即可查看预计评分。"
   },
   "recommendations": {
     "fuelMix": "建议提高生物燃料或甲醇的混合比例，以达到 FuelEU 目标。",
@@ -91,7 +90,7 @@
   },
   "upload": {
     "title": "燃料单据流程演示",
-    "description": "浏览 BDN 示例流程。本演示不读取文件、核实燃料或保存合规记录。",
+    "description": "BDN 示例流程。不读取文件、不核实燃料，也不保存合规记录。",
     "select": "运行示例",
     "processing": "准备示例...",
     "processingDescription": "未读取或核实任何单据。",

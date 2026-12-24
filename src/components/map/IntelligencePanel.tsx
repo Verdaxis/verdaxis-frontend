@@ -201,9 +201,6 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                             <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
                                 {curvePriceLabel(item)}
                             </div>
-                            <div className="mt-0.5 text-[9px] text-slate-400 dark:text-slate-500">
-                                {t(`intelligencePanel.${deliveryPointId ? 'portLevelReference' : 'productLevelReference'}`)}
-                            </div>
                         </div>
                         {item.change !== null && (
                             <div className="text-right">
@@ -218,7 +215,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                     </div>
                 ))}
             </div>
-            <div className="mt-2 text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
+            <div className="mt-2 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
                 {deliveryPointId
                     ? t('intelligencePanel.selectedDeliveryPointFilter', { port: selectedPort?.name })
                     : t('intelligencePanel.noDeliveryPointFilter')}

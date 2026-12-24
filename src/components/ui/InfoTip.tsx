@@ -132,7 +132,7 @@ export const InfoTip: React.FC<InfoTipProps> = ({ about, children, id, className
                     data-info-tip-text
                     onPointerEnter={show}
                     onPointerLeave={leave}
-                    className="fixed z-[12500] w-max max-w-[min(300px,calc(100vw-24px))] rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-slate-700 shadow-xl dark:border-slate-700 dark:bg-verdaxis-float dark:text-slate-200"
+                    className="fixed z-[13100] w-max max-w-[min(300px,calc(100vw-24px))] rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-slate-700 shadow-xl dark:border-slate-700 dark:bg-verdaxis-float dark:text-slate-200"
                     style={place ?? { left: 0, top: 0, visibility: 'hidden' }}
                 >
                     {children}

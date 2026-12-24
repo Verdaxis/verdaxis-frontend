@@ -298,10 +298,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     const locale = i18n.resolvedLanguage ?? i18n.language ?? 'en';
     const containerClass = embedded ? 'min-w-0' : 'max-w-7xl mx-auto p-4 lg:p-10 pb-24';
     const pageHeading = !embedded && (
-        <div className="mb-6 lg:mb-8">
-            <h1 className="text-2xl lg:text-3xl v-heading">{t('myTrades.title')}</h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-1 lg:mt-2 text-sm lg:text-base">{t('myTrades.subtitle')}</p>
-        </div>
+        <h1 className="mb-6 text-2xl v-heading lg:mb-8 lg:text-3xl">{t('myTrades.title')}</h1>
     );
 
     // Statuses come from the backend, so an unknown value must still fall back to CANCELLED.
@@ -441,10 +438,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
     return (
         <div className={containerClass}>
             <div className={embedded ? 'mb-3 flex justify-end' : 'mb-6 lg:mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4'}>
-                {!embedded && <div>
-                    <h1 className="text-2xl lg:text-3xl v-heading">{t('myTrades.title')}</h1>
-                    <p className="text-slate-500 dark:text-slate-400 mt-1 lg:mt-2 text-sm lg:text-base">{t('myTrades.subtitle.full')}</p>
-                </div>}
+                {!embedded && <h1 className="text-2xl lg:text-3xl v-heading">{t('myTrades.title')}</h1>}
                 <button
                     onClick={() => fetchTrades(true)}
                     disabled={isRefreshing}

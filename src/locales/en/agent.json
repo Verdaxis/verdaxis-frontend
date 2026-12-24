@@ -10,7 +10,7 @@
   "send": "Send",
   "pending": "Waiting for the assistant…",
   "loading": "Loading your conversation…",
-  "empty": "Tell the assistant what you want to buy, for example: 500 MT of B30 in Singapore for next month, limit 750 USD/MT. It prepares a draft for you to check and confirm.",
+  "empty": "Tell the assistant what you want to buy, for example: 500 MT of B30 in Singapore for next month, limit 750 USD/MT.",
   "needsMessage": "Write in Message what the assistant should do with the forwarded text, then send.",
   "retry": "Try again",
   "resend": "Resend message",
@@ -104,7 +104,7 @@
     "start": "Start a call",
     "end": "End the call",
     "connecting": "Connecting the call…",
-    "live": "In a call. Speak freely; the assistant stops when you speak.",
+    "live": "In a call. Speak to interrupt.",
     "timeLeft": "{{time}} left",
     "mark": "Spoken in a call",
     "ended": {

@@ -135,7 +135,7 @@ describe('OrderPlaceModal', () => {
     expect((screen.getByLabelText(/price.*MT/i) as HTMLInputElement).value).toBe('700');
     expect((document.getElementById('order-quantity') as HTMLInputElement).value).toBe('375');
     fireEvent.click(screen.getByRole('checkbox', { name: /certification declaration/i }));
-    fireEvent.change(screen.getByLabelText(/carbon intensity.*gCO2e/i), { target: { value: String(ci) } });
+    fireEvent.change(screen.getByLabelText(/^(blend|fuel) carbon intensity.*gCO2e/i), { target: { value: String(ci) } });
     fireEvent.change(screen.getByLabelText('Feedstock'), { target: { value: 'Used cooking oil' } });
     fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'Singapore' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /MSDS available/i }));
@@ -276,6 +276,15 @@ describe('OrderPlaceModal', () => {
       price_per_mt_usd: 700,
       expires_at: '2099-12-31T23:59:59.000Z',
     })));
+  });
+
+  it.each(['BID', 'ASK'] as const)('keeps the instant match warning of an %s in plain sight and leaves the first focus off the tips', async (side) => {
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side={side} />);
+    await waitFor(() => expect(productsMock).toHaveBeenCalled());
+    expect(screen.getByText(/auto-matches instantly/).closest('[hidden]')).toBeNull();
+    // An info tip opens on focus, so the dialog must not start on one.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+    expect(document.querySelector('[data-info-tip-text]')).toBeNull();
   });
 
   it('fails closed when required catalog execution metadata is invalid or missing', async () => {

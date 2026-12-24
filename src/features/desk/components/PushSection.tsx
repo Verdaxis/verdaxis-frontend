@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, BellOff, Loader2, Share, Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
 import {
@@ -192,11 +193,13 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
 
   return (
     <section aria-labelledby="desk-push" className={sectionClass}>
-      <h2 id="desk-push" className="flex items-center gap-1.5 text-sm font-semibold">
-        <Bell aria-hidden="true" className="h-4 w-4" />
-        {t('push.title')}
-      </h2>
-      <p className="text-xs text-slate-600 dark:text-slate-300">{t('push.description')}</p>
+      <div className="flex items-center gap-1">
+        <h2 id="desk-push" className="flex items-center gap-1.5 text-sm font-semibold">
+          <Bell aria-hidden="true" className="h-4 w-4" />
+          {t('push.title')}
+        </h2>
+        <InfoTip about={t('push.title')} className="-my-1">{t('push.description')}</InfoTip>
+      </div>
       {support === 'ios_install_required' && (
         <p role="status" className="text-xs font-medium text-amber-800 dark:text-amber-200">{t('push.iosRequired')}</p>
       )}
@@ -224,7 +227,9 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
           )}
         </div>
       )}
-      {capabilities.has_push && <p className={hintClass}>{t('push.otherDevices')}</p>}
+      {capabilities.has_push && (support !== 'supported' || subscribed === false) && (
+        <p className={hintClass}>{t('push.otherDevices')}</p>
+      )}
       <ErrorText message={errorKey ? t(errorKey) : null} />
       <details open={support === 'ios_install_required' || support === 'unsupported'} className="text-xs">
         <summary className="cursor-pointer text-slate-600 dark:text-slate-300">{t('push.phoneHelp')}</summary>

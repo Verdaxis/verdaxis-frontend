@@ -106,6 +106,17 @@ describe('MandatesPanel', () => {
     expect(screen.queryByRole('form')).toBeNull();
   });
 
+  it('says in plain sight what a mandate lets the Desk do, and keeps the explanation of its limits in a tip', async () => {
+    const { api } = fakeApi([]);
+    render(<MandatesPanel api={api} capabilities={capabilities({ proactive_enabled: true, has_passkey: true })} />);
+
+    expect((await screen.findByText(/without asking each time/)).closest('[hidden]')).toBeNull();
+    expect(screen.getByText(/Your passkey signs/).closest('[hidden]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'New buyer mandate' }));
+    expect(screen.getByText(/never buys above the highest price/).closest('[hidden]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'More about New buyer mandate' })).toBeTruthy();
+  });
+
   it('offers supplier quote rules to a supplier, with a spread and a last look', async () => {
     const { api, mandates } = fakeApi([]);
     render(<MandatesPanel api={api} capabilities={capabilities({ role: 'SUPPLIER', proactive_enabled: true })} />);

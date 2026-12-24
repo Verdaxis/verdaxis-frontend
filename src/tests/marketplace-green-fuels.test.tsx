@@ -255,7 +255,7 @@ describe('Marketplace green fuels surface', () => {
     expect(edition).toHaveProperty('value', '2012+A2:2019');
     fireEvent.click(screen.getByRole('button', { name: 'Submit Trade' }));
     expect(tradesInitiate).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Review both sides/)).toBeTruthy();
+    expect(await screen.findByText(/review both sides/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Trade' }));
     await waitFor(() => expect(tradesInitiate).toHaveBeenCalledWith(expect.objectContaining({
       order_id: 'b100-ask', expected_order_version: 3, fame_terms: expect.objectContaining({ side: 'BID', standard: 'EN_14214', standard_edition: '2012+A2:2019', max_ci_gco2e_mj: null }),
@@ -515,22 +515,22 @@ describe('Marketplace green fuels surface', () => {
   it('keeps valid listings visible after a refresh error and resets them for a new filter', async () => {
     renderWithProviders(<Marketplace />);
     expect(await screen.findByRole('button', { name: /lift ask/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /more filters/i }));
-    expect(screen.getByText('Current slice').parentElement?.textContent).toContain('1 matching order');
+    expect(screen.getByText('1 order · All products · All ports · Any window')).toBeTruthy();
 
     listAsksPaged.mockRejectedValueOnce(new Error('Refresh unavailable'));
     fireEvent.click(screen.getByRole('button', { name: /^refresh$/i }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Listings could not be loaded.');
     expect(screen.getByRole('button', { name: /lift ask/i })).toBeTruthy();
-    expect(screen.getByText('Current slice').parentElement?.textContent).toContain('1 matching order');
+    expect(screen.getByText('1 order · All products · All ports · Any window')).toBeTruthy();
 
     listAsksPaged.mockRejectedValueOnce(new Error('Changed filter unavailable'));
     fireEvent.click(screen.getByRole('button', { name: /^e-Methanol/i }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Listings could not be loaded.');
     expect(screen.queryByRole('button', { name: /lift ask/i })).toBeNull();
-    expect(screen.getByText('Current slice').parentElement?.textContent).toContain('0 matching orders');
+    // The number is not known, so none is shown.
+    expect(screen.getByText('e-Methanol · All ports · Any window')).toBeTruthy();
   });
 
   describe('pre-Query route re-entry at +5 seconds', () => {
@@ -730,8 +730,8 @@ describe('Marketplace green fuels surface', () => {
       });
     });
 
-    expect(screen.getByText(/one exact product, port, and availability window/i)).toBeTruthy();
-    expect(screen.getByText(/delivery-point trade tape history/i)).toBeTruthy();
+    expect(screen.getByText(/one exact product, port and availability window/i)).toBeTruthy();
+    expect(screen.getByText(/last 7 days at this delivery point/i)).toBeTruthy();
     expect(await screen.findByText('Trade Tape')).toBeTruthy();
   });
 
@@ -818,7 +818,6 @@ describe('Marketplace green fuels surface', () => {
     fireEvent.click(screen.getByRole('button', { name: /^orderbook$/i }));
 
     expect(screen.getByText(/select a fuel, port, and window to show orderbook/i)).toBeTruthy();
-    expect(screen.getByText(/choose a specific fuel, port, and availability window above/i)).toBeTruthy();
     const marketScope = screen.getByLabelText(/market scope/i);
     labels.forEach((label) => expect(within(marketScope).getByText(label)).toBeTruthy());
     states.forEach((state) => expect(within(marketScope).getByLabelText(state)).toBeTruthy());

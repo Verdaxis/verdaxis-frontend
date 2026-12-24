@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Activity, Clock3, Loader2 } from 'lucide-react';
+import { Activity, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
 import type { TradeTapeEntry } from '../types';
 import { useNamespace } from '../hooks/useNamespace';
 import { formatMarketProduct } from '../utils/marketProduct';
 import { describeMarketActivity } from '../utils/marketActivity';
 import { MarketActivityBadge } from './trading/MarketActivityBadge';
+import { InfoTip } from './ui/InfoTip';
 import type { TFunction } from 'i18next';
 import i18n from '../i18n';
 import { usePublicMarketRefresh } from '../hooks/usePublicMarketRefresh';
@@ -174,22 +175,19 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
     return (
         <div className="v-glass mb-0 overflow-hidden h-full flex flex-col" data-tour="trade-tape">
             {/* Header bar */}
-            <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                <div className="flex items-center gap-2">
-                    <Activity size={14} className="text-slate-400" />
+            <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+                <Activity size={14} className="text-slate-400" />
+                <div className="flex items-center gap-0.5">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide">
                         {t('tradeTape.title')}
                     </span>
-                    {!failed && <span className="text-[10px] text-slate-400 font-medium">
-                        {t('tradeTape.count', { count: total })}
-                    </span>}
+                    <InfoTip about={t('tradeTape.title')} className="-my-1">
+                        {t(deliveryPointId ? 'tradeTape.status.deliveryPointHistory' : 'tradeTape.status.regionHistory')}
+                    </InfoTip>
                 </div>
-                <div className="flex items-center gap-1.5">
-                    <Clock3 size={11} className="text-slate-400" aria-hidden="true" />
-                    <span className="text-[10px] text-slate-400 font-medium">
-                        {deliveryPointId ? t('tradeTape.status.deliveryPointHistory') : t('tradeTape.status.regionHistory')}
-                    </span>
-                </div>
+                {!failed && <span className="text-[10px] text-slate-400 font-medium">
+                    {t('tradeTape.count', { count: total })}
+                </span>}
             </div>
 
             {/* Trade entries */}

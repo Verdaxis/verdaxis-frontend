@@ -1,12 +1,15 @@
 import React, { useId } from 'react';
 import { useNamespace } from '../../hooks/useNamespace';
 import i18n from '../../i18n';
+import { InfoTip } from '../ui/InfoTip';
 import type { FameOfferTerms, FameQualityProperty } from '../../types/fameRfq';
 import type { SupplierOfferPublicFuelTerms } from '../../types/fameSupplierOffer';
 
 const gridClass = 'grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3';
 const sectionClass = 'border-t border-slate-200 pt-4 dark:border-slate-700';
-const headingClass = 'mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100';
+const headingRowClass = 'mb-3 flex items-center gap-1';
+const headingTextClass = 'text-sm font-semibold text-slate-800 dark:text-slate-100';
+const headingClass = `mb-3 ${headingTextClass}`;
 
 // The property determines its unit. These values do not establish a pass or fail.
 const qualityUnits: Record<FameQualityProperty, string> = {
@@ -57,8 +60,10 @@ export function FameDeclarationDetails({ terms }: { terms: SupplierOfferPublicFu
 
     return <div className="space-y-4 text-left">
         <section className={sectionClass} aria-labelledby={`${id}-specification`}>
-            <h3 id={`${id}-specification`} className={headingClass}>{t('form.specification')}</h3>
-            <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{t('declaration.composition')}</p>
+            <div className={headingRowClass}>
+                <h3 id={`${id}-specification`} className={headingTextClass}>{t('form.specification')}</h3>
+                <InfoTip className="-my-1" about={t('form.specification')}>{t('declaration.composition')}</InfoTip>
+            </div>
             <dl className={gridClass}>
                 <Detail label={t('fields.standard')}>{t(`standard.${terms.standard}`)} · {text(terms.standard_edition)}</Detail>
                 {terms.standard === 'ASTM_D6751'
@@ -89,7 +94,10 @@ export function FameDeclarationDetails({ terms }: { terms: SupplierOfferPublicFu
         </section>
 
         <section className={sectionClass} aria-labelledby={`${id}-operator`}>
-            <h3 id={`${id}-operator`} className={headingClass}>{t('declaration.operatorCertificate')}</h3>
+            <div className={headingRowClass}>
+                <h3 id={`${id}-operator`} className={headingTextClass}>{t('declaration.operatorCertificate')}</h3>
+                <InfoTip className="-my-1" about={t('declaration.operatorCertificate')}>{t('evidenceTip')}</InfoTip>
+            </div>
             <dl className={gridClass}>
                 <Detail label={t('fields.scheme')}>{t(`scheme.${terms.sustainability_scheme}`)}</Detail>
                 <Detail label={t('fields.certificateReference')}>{privateText(terms, 'certificate_reference', terms.certificate_reference)}</Detail>

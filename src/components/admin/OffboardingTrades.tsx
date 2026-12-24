@@ -9,6 +9,7 @@ import {
 } from '../../services/api';
 import type { OffboardingTradeItem, TradeSide } from '../../services/api';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { InfoTip } from '../ui/InfoTip';
 import { offboardingError } from './adminErrors';
 import type { OffboardTarget } from './OffboardMemberDialog';
 import { useOffboardingAdmin } from './offboardingAccess';
@@ -326,7 +327,10 @@ export const OffboardingTrades: React.FC<OffboardingTradesProps> = ({ target, on
           )}
 
           <div className="text-sm text-verdaxis-text-muted">
-            <label htmlFor="handover-case-ref">{t('handover.reassign.caseRef')}</label>
+            <div className="flex items-center gap-1">
+              <label htmlFor="handover-case-ref">{t('handover.reassign.caseRef')}</label>
+              <InfoTip about={t('handover.reassign.caseRef')} id="handover-case-ref-hint" className="-my-1">{t('offboard.caseRefHint')}</InfoTip>
+            </div>
             <input
               id="handover-case-ref"
               value={caseRef}
@@ -334,13 +338,16 @@ export const OffboardingTrades: React.FC<OffboardingTradesProps> = ({ target, on
               disabled={submitting}
               autoComplete="off"
               maxLength={80}
+              aria-describedby="handover-case-ref-hint handover-case-ref-note"
               aria-invalid={caseRefValue !== '' && !isValidCaseReference(caseRefValue)}
               className={`${fieldClass} font-mono`}
             />
-            <p className="mt-1 text-xs">{t('offboard.caseRefHint')}</p>
-            {caseRefValue !== '' && !isValidCaseReference(caseRefValue) && (
-              <p className="mt-1 text-xs text-red-400">{t('offboard.caseRefInvalid')}</p>
-            )}
+            <p id="handover-case-ref-note" className="mt-1 text-xs">
+              {t('offboard.caseRefPrivacy')}
+              {caseRefValue !== '' && !isValidCaseReference(caseRefValue) && (
+                <span className="mt-1 block text-red-400">{t('offboard.caseRefInvalid')}</span>
+              )}
+            </p>
           </div>
 
           <label className="flex items-start gap-2 text-sm font-semibold text-verdaxis-text">

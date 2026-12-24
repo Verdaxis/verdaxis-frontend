@@ -255,6 +255,10 @@ describe('reliability tab', () => {
     render(<ReliabilityTab data={data()} compare onSelectTab={noop} />);
     expect((screen.getByTestId('reliability-status')).textContent).toContain('partial');
     expect(screen.getByText('All destinations')).toBeTruthy();
+    // Explanations wait behind a tip; totals and the sampling stay visible.
+    expect(screen.getByText(/^Sampled at 10% of sessions/).closest('[hidden]')).not.toBeNull();
+    expect(screen.getByText('10% sample').closest('[hidden]')).toBeNull();
+    expect(screen.getByText('total 6').closest('[hidden]')).toBeNull();
     const audit = screen.getByTestId('audit-activity');
     expect(within(audit).getByText('User approved')).toBeTruthy();
     expect(audit.textContent).not.toMatch(/@|\d+\.\d+\.\d+\.\d+/); // no emails or IPs
