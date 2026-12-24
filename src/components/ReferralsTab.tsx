@@ -66,19 +66,19 @@ export const ReferralsTab = () => {
       .catch((error) => { console.error('Failed to load referral code', error); setLinkFailed(true); });
   };
 
-  const readList = async (path: string) => {
-    const response = await fetch(`${API_URL}/referrals/${path}`, { headers });
+  const readList = async (request: Promise<Response>) => {
+    const response = await request;
     if (!response.ok) throw new Error(`Referral read failed: ${response.status}`);
     return response.json();
   };
 
   const loadLists = () => {
     setListsFailed(false);
-    readList('my-referrals')
+    readList(fetch(`${API_URL}/referrals/my-referrals`, { headers }))
       .then(setStats)
       .catch((error) => { console.error('Failed to load referral stats', error); setListsFailed(true); });
 
-    readList('leaderboard')
+    readList(fetch(`${API_URL}/referrals/leaderboard`, { headers }))
       .then(setLeaderboard)
       .catch((error) => { console.error('Failed to load referral leaderboard', error); setListsFailed(true); });
   };
