@@ -107,7 +107,7 @@ Shared effects live in `src/components/motion/`. Use them; do not add a motion l
 6. **Selected states.** More than colour alone, and `aria-pressed`, `aria-selected` or `aria-current`.
 7. **Destructive actions stand apart.** Red, away from the main button, and `ConfirmModal` asks first when the loss is real. No `window.confirm`. The dialog's way out never reads "Cancel" when the action itself is a cancellation.
 8. **Empty states teach.** What will appear here, and one next step as a button where one exists.
-9. **Disabled buttons say why,** in visible text linked with `aria-describedby`. In a `ConfirmModal`, use `confirmDisabledReason`.
+9. **Disabled buttons say why,** in visible text linked with `aria-describedby` (a toolbar action may use an `InfoTip`). In a `ConfirmModal`, use `confirmDisabledReason`.
 10. **Readable lines.** Running text uses `max-w-prose leading-relaxed`. Not for tables, labels or data.
 
 An unknown outcome of an order or trade is never called a failure or a success: say that it is unknown and where to check.
@@ -123,6 +123,17 @@ An unknown outcome of an order or trade is never called a failure or a success: 
 8. **Dark depth.** Page slate-900, card slate-800, menu, picker or tooltip `verdaxis-float`. Text on `verdaxis-float` is slate-400 or lighter.
 9. **Full height.** `min-h-screen` for a page and `h-screen` for a fixed shell. Both leave room for a phone browser's bars. No inline `100vh`.
 10. **Multiply blending.** Only for a logo on a white box. No current logo has one.
+
+## Fewer Words (2026-12, owner request)
+A screen shows names, values and actions. Explanations wait behind an `InfoTip` ("i") beside the heading or label they explain.
+
+- **Behind the tip:** what a page, section, column or field is, how to use it, where a figure comes from, how it is calculated. This includes page subtitles inside the platform.
+- **In plain sight, in one short sentence:** errors and their fix, what a form still needs, what an action will do to money, orders, access or data, declarations and consent, and "demo", "estimate" or "not verified". An empty state keeps one sentence and its button.
+- **Gone:** text that repeats what is already on the screen.
+- A tip is plain text under about 50 words, without links or controls. A field keeps `aria-describedby` with the tip's `id`.
+- Put the tip beside a `<label>`, never in it. One tip for each heading or label at most; if most fields of a form have one, merge them into one at the section heading.
+- A secondary toolbar action that is off may explain itself in a tip. A form's main button says it in plain sight.
+- The public site, legal pages, sign-in pages and emails keep their text.
 
 ## Anti-Patterns
 - No stars, hearts, or consumer "saved items" language.

@@ -4,6 +4,7 @@ import { ViewMode } from '../../../types';
 
 import type { TFunction } from 'i18next';
 import { AbilityDenialNote } from '../../../components/ui/AbilityDenialNote';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import type { AbilityDenial } from '../../../types/abilities';
 
 interface MarketplaceTabsProps {
@@ -20,7 +21,7 @@ interface MarketplaceTabsProps {
 export function MarketplaceTabs({ t, setMarketTab, marketTab, role, hitListingDenial, primaryActionDenial }: MarketplaceTabsProps) {
     return <>
                     {/* Tab Switcher: Market | Orderbook | My Listings */}
-                    <><div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2"><div className="relative grid w-full max-w-[420px] grid-cols-3 rounded-lg border border-white/20 bg-white/30 p-0.5 backdrop-blur-sm dark:border-slate-700/40 dark:bg-slate-800/30">
+                    <><div className="mb-3 flex items-center gap-1"><div className="relative grid min-w-0 flex-1 max-w-[420px] grid-cols-3 rounded-lg border border-white/20 bg-white/30 p-0.5 backdrop-blur-sm dark:border-slate-700/40 dark:bg-slate-800/30">
                         <div
                             className="absolute top-0.5 bottom-0.5 rounded-md bg-white/90 dark:bg-slate-700/90 shadow-md backdrop-blur-sm border border-white/30 dark:border-slate-600/30 transition-all duration-300 ease-in-out"
                             style={{
@@ -73,13 +74,13 @@ export function MarketplaceTabs({ t, setMarketTab, marketTab, role, hitListingDe
                         </button>
                     </div>
 
-                    <p className="max-w-prose text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    <InfoTip about={t(marketTab === 'market' ? 'marketplace.tab.market' : marketTab === 'orderbook' ? 'marketplace.tab.listings' : 'marketplace.tab.myOrders')}>
                         {marketTab === 'market'
                             ? t(role === 'BUYER' ? 'marketplace.viewHint.listings.buyer' : 'marketplace.viewHint.listings.supplier')
                             : marketTab === 'orderbook'
                                 ? t('marketplace.viewHint.orderbook')
                                 : t('marketplace.viewHint.myOrders')}
-                    </p></div>
+                    </InfoTip></div>
                     {marketTab === 'market' && hitListingDenial && hitListingDenial.message !== primaryActionDenial?.message && (
                         <AbilityDenialNote denial={hitListingDenial} className="mb-3" />
                     )}</>

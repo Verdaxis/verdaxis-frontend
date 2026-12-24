@@ -10,6 +10,7 @@ import {
 } from '../../services/api';
 import type { AdminOffboardPreview, AdminOffboardResult, OffboardReasonCode } from '../../services/api';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { InfoTip } from '../ui/InfoTip';
 import { offboardingError } from './adminErrors';
 import { useOffboardingAdmin } from './offboardingAccess';
 
@@ -328,9 +329,12 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
         {showForm && previewState === 'ready' && preview && (
           <>
             <section aria-labelledby="offboard-counts-title" className="rounded-lg border border-verdaxis-border p-3">
-              <h4 id="offboard-counts-title" className="text-xs font-semibold uppercase text-verdaxis-text-muted">
-                {t('offboard.counts.title')}
-              </h4>
+              <div className="flex items-center gap-1">
+                <h4 id="offboard-counts-title" className="text-xs font-semibold uppercase text-verdaxis-text-muted">
+                  {t('offboard.counts.title')}
+                </h4>
+                <InfoTip about={t('offboard.counts.title')} className="-my-1">{t('offboard.counts.note')}</InfoTip>
+              </div>
               <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                 {COUNT_ROWS.map(([key, field, informational]) => (
                   <React.Fragment key={key}>
@@ -343,7 +347,6 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
                   </React.Fragment>
                 ))}
               </dl>
-              <p className="mt-2 text-xs text-verdaxis-text-muted">{t('offboard.counts.note')}</p>
             </section>
 
             {frozenBlocked && (
@@ -361,9 +364,12 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
             )}
 
             <section aria-labelledby="offboard-warning-title" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
-              <h4 id="offboard-warning-title" className="text-xs font-semibold uppercase text-amber-500">
-                {t('offboard.warning.title')}
-              </h4>
+              <div className="flex items-center gap-1">
+                <h4 id="offboard-warning-title" className="text-xs font-semibold uppercase text-amber-500">
+                  {t('offboard.warning.title')}
+                </h4>
+                <InfoTip about={t('offboard.warning.title')} className="-my-1">{t('offboard.messageHint')}</InfoTip>
+              </div>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-verdaxis-text">
                 <li>{t('offboard.warning.access')}</li>
                 <li>{t('offboard.warning.pending')}</li>
@@ -389,7 +395,10 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
                 </select>
               </div>
               <div className="text-sm text-verdaxis-text-muted">
-                <label htmlFor="offboard-case-ref">{t('offboard.caseRef')}</label>
+                <div className="flex items-center gap-1">
+                  <label htmlFor="offboard-case-ref">{t('offboard.caseRef')}</label>
+                  <InfoTip about={t('offboard.caseRef')} id="offboard-case-ref-hint" className="-my-1">{t('offboard.caseRefHint')}</InfoTip>
+                </div>
                 <input
                   id="offboard-case-ref"
                   value={caseRef}
@@ -397,29 +406,33 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
                   disabled={stage === 'submitting'}
                   autoComplete="off"
                   maxLength={80}
-                  aria-describedby="offboard-case-ref-hint"
+                  aria-describedby="offboard-case-ref-hint offboard-case-ref-note"
                   aria-invalid={caseRefValue !== '' && !caseRefValid}
                   className={`${fieldClass} font-mono`}
                 />
               </div>
-              <p id="offboard-case-ref-hint" className="text-xs text-verdaxis-text-muted sm:col-span-2">
-                {t('offboard.caseRefHint')}
+              <p id="offboard-case-ref-note" className="text-xs text-verdaxis-text-muted sm:col-span-2">
+                {t('offboard.caseRefPrivacy')}
                 {caseRefValue !== '' && !caseRefValid && (
                   <span className="mt-1 block text-red-400">{t('offboard.caseRefInvalid')}</span>
                 )}
               </p>
             </div>
 
-            <label className="flex items-start gap-2 text-sm text-verdaxis-text">
-              <input
-                type="checkbox"
-                checked={urgent}
-                onChange={(event) => setUrgent(event.target.checked)}
-                disabled={stage === 'submitting'}
-                className="mt-0.5"
-              />
-              <span>{t('offboard.urgent')}</span>
-            </label>
+            <div className="flex items-center gap-1">
+              <label className="flex items-start gap-2 text-sm text-verdaxis-text">
+                <input
+                  type="checkbox"
+                  checked={urgent}
+                  onChange={(event) => setUrgent(event.target.checked)}
+                  disabled={stage === 'submitting'}
+                  aria-describedby="offboard-urgent-hint"
+                  className="mt-0.5"
+                />
+                <span>{t('offboard.urgent')}</span>
+              </label>
+              <InfoTip about={t('offboard.urgent')} id="offboard-urgent-hint" className="-my-1">{t('offboard.urgentHint')}</InfoTip>
+            </div>
 
             <label className="flex items-start gap-2 text-sm font-semibold text-verdaxis-text">
               <input

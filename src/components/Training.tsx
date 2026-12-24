@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { COURSES } from '../data';
 import { Course } from '../types';
 import { GraduationCap, Clock, CheckCircle2, BookOpen, ArrowLeft, Award } from 'lucide-react';
+import { InfoTip } from './ui/InfoTip';
 import { useNamespace } from '../hooks/useNamespace';
 import type { TFunction } from 'i18next';
 
@@ -107,9 +108,9 @@ export const Training: React.FC = () => {
 
     return (
         <div className="max-w-7xl mx-auto p-6 lg:p-10">
-            <div className="mb-8">
+            <div className="mb-8 flex items-center gap-1">
                 <h1 className="text-3xl font-['Montserrat'] font-bold text-[#334155] dark:text-white">{t('training.pageTitle')}</h1>
-                <p className="text-slate-500 dark:text-slate-400 mt-2">{t('training.pageSubtitle')}</p>
+                <InfoTip about={t('training.pageTitle')}>{t('training.pageSubtitle')}</InfoTip>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

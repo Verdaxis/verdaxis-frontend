@@ -56,6 +56,7 @@ describe('SupplyProfilesPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
     const form = screen.getByRole('form', { name: 'New supply profile' });
+    expect(within(form).getByText('The Desk attaches these declarations to your ASK orders.')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Save profile' }));
     expect(within(form).getByRole('alert').textContent).toBe('Enter a label of 1 to 120 characters.');
 

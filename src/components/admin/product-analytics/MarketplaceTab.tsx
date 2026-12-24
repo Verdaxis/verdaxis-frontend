@@ -132,7 +132,7 @@ const ActivitySection: React.FC<{
             />
           </div>
           <div>
-            <SectionHeading title={t('pa.section.matrix')} />
+            <SectionHeading title={t('pa.section.matrix')} hint={t('pa.matrix.legend')} />
             <MarketActivityMatrix cells={section.product_port_matrix} />
           </div>
         </>

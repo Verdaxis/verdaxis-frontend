@@ -48,7 +48,10 @@ describe('ComplianceEstimatorCard', () => {
   it('renders expanded planning controls with voyage segments by default', () => {
     renderWithProviders(<ComplianceEstimatorCard selectedPort={PORTS[0]} onOpenMarketplace={vi.fn()} />);
 
-    expect(screen.getByText(/indicative planning estimate only/i)).toBeTruthy();
+    const warning = screen.getByText(/indicative planning estimate only, not verified/i);
+    // A warning is never kept behind an explanation button.
+    expect(warning.className).not.toContain('sr-only');
+    expect(warning.closest('[hidden], .hidden')).toBeNull();
     expect(screen.getByText('Voyage segments')).toBeTruthy();
     expect(screen.getByLabelText('Segment 1')).toBeTruthy();
     expect(screen.getByLabelText('Days')).toBeTruthy();
@@ -86,8 +89,6 @@ describe('ComplianceEstimatorCard', () => {
 
     expect(within(resultRegion).getByText('€402,500')).toBeTruthy();
     expect(within(resultRegion).getByText('€272,475')).toBeTruthy();
-    expect(screen.getByText(/conventional fuel \$500\/MT/i)).toBeTruthy();
-    expect(screen.getByText(/EUA €100\/tCO2/i)).toBeTruthy();
     expect(screen.getAllByText(/ETS coverage 100%/i).length).toBeGreaterThan(0);
   });
 

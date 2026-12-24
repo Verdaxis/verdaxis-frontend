@@ -108,7 +108,7 @@ async function openTradeAndConfirm() {
 }
 
 async function openMyListingsRow() {
-    fireEvent.click(await screen.findByRole('button', { name: /my listings/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'My Listings' }));
     const row = (await screen.findByText('Cancel Harbour')).closest('tr')!;
     fireEvent.click(within(row).getByRole('button', { name: /cancel/i }));
     return row;
@@ -423,7 +423,7 @@ describe('Marketplace cancellation execution', () => {
     it('shows a My Listings unit price with two decimal places', async () => {
         mocks.myOrders.mockResolvedValue([{ ...ownOrder, price_per_mt_usd: 1109.1 }]);
         renderWithProviders(<Marketplace />, { route: '/app/marketplace?product=B30' });
-        fireEvent.click(await screen.findByRole('button', { name: /my listings/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'My Listings' }));
 
         expect(await screen.findByText('$1,109.10')).toBeTruthy();
     });
@@ -547,7 +547,7 @@ describe('Marketplace cancellation execution', () => {
     it('reads my orders under the new private key when the session is replaced in place', async () => {
         mocks.myOrders.mockResolvedValue([ownOrder]);
         const view = renderWithProviders(<Marketplace />, { route: '/app/marketplace?product=B30' });
-        fireEvent.click(await screen.findByRole('button', { name: /my listings/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'My Listings' }));
         expect(await screen.findByText('Cancel Harbour')).toBeTruthy();
         expect(mocks.myOrders).toHaveBeenCalledTimes(1);
 
@@ -555,7 +555,7 @@ describe('Marketplace cancellation execution', () => {
         // belongs to the replaced session and must not be read again.
         setAccessToken(`replacement-${getAuthGeneration() + 1}`);
         view.rerender(<Marketplace />);
-        fireEvent.click(await screen.findByRole('button', { name: /my listings/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'My Listings' }));
         await waitFor(() => expect(mocks.myOrders).toHaveBeenCalledTimes(2));
         expect(await screen.findByText('Cancel Harbour')).toBeTruthy();
     });
@@ -572,7 +572,7 @@ describe('Marketplace cancellation execution', () => {
         const nextOrder = { ...ownOrder, id: 'own-b', delivery_point_name: 'Next Harbour' };
         mocks.myOrders.mockResolvedValue([nextOrder]);
         view.rerender(<Marketplace />);
-        fireEvent.click(await screen.findByRole('button', { name: /my listings/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'My Listings' }));
         expect(await screen.findByText('Next Harbour')).toBeTruthy();
 
         await act(async () => { resolveCancel(); });

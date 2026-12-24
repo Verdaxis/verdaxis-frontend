@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { AlarmClock, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskTrigger, DeskTriggerInput, TriggerKind } from '../api/deskTypes';
 import { MARKET_PRODUCT_LABELS, formatMarketProduct } from '../../../utils/marketProduct';
@@ -238,7 +239,6 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
         </label>
       </div>
       {draft.kind === 'morning_brief' && <p className={hintClass}>{t('triggers.morningBriefHint')}</p>}
-      {draft.kind === 'match_approval' && <p className={hintClass}>{t('triggers.matchApprovalHint')}</p>}
       <ErrorText message={errorKey ? t(errorKey) : null} />
       <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>{t('actions.cancel')}</button>
@@ -415,11 +415,13 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
 
   return (
     <section aria-labelledby="desk-triggers" className={sectionClass}>
-      <h2 ref={headingRef} tabIndex={-1} id="desk-triggers" className="flex items-center gap-1.5 text-sm font-semibold">
-        <AlarmClock aria-hidden="true" className="h-4 w-4" />
-        {t('triggers.title')}
-      </h2>
-      <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.description')}</p>
+      <div className="flex items-center gap-1">
+        <h2 ref={headingRef} tabIndex={-1} id="desk-triggers" className="flex items-center gap-1.5 text-sm font-semibold">
+          <AlarmClock aria-hidden="true" className="h-4 w-4" />
+          {t('triggers.title')}
+        </h2>
+        <InfoTip about={t('triggers.title')} className="-my-1">{t('triggers.description')}</InfoTip>
+      </div>
       {triggers.state === 'loading' && triggers.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}

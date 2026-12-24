@@ -48,15 +48,15 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('OrderBook pre-move DOM contract', () => {
   it.each([
-    ['empty', '8fee055f6f387154b465d5c5435cd074c72e88f33110939f01afc99676a34798'],
-    ['loaded', '0fa8e6b1ead270de295977b878a5b124ee7d9bbd1eb0b958cb072d8eaf97f76f'],
+    ['empty', '1790ec6eacdf3a9e3c656010b978ed734ce2001d161987cb0e8113df3852a138'],
+    ['loaded', 'ab30a63665a7e181648d57736031dab7646dda67688a06489ab6b109be539ca7'],
     ['rfq', '17239a0c6ef3e46f9a993f39d4a8e919b3fef9fa8121bbeb78dea4b567f471b5'],
     ['loading', '803432997a57499efe1cc50d9c97a89240908650d8e58d2afda8941a72f44a07'],
     ['error', '8262a1bf9549fb9d5f0d80e56a5d2ff6ae589ceb04ba54ebd510ad38f71b0a62'],
-    ['fame', '561ef36f514a6ba4969ea147f79e680514723072ce8c8f7f4a2b5a0655c966d9'],
-    ['lng', 'b83cb91d80ccfdc3dda0687e64551b54d1a2cb5465995b74dae054f472cf77ec'],
-    ['demo-tooltip', '0ab461f378208ffc680078e6de9528f07fa8aa36a36c4e6c5b3058d8d9ff01e7'],
-    ['lng-tooltip', '584146a3564750b1fb4b27b898ca434839853220b67443bf457d4c3a681c6b2d'],
+    ['fame', 'b37d7e6df70c794fcf54d936ba617dba9cfb89d61c8c9a6282a18034d6f539dd'],
+    ['lng', '0276c49509c576bbb68a989b56a64ba002d66871c4006afd9755ecacabd3b538'],
+    ['demo-tooltip', '301e3f148e13aa895c39becc9ff41ccbcf7c87d61044abed8e99e618a12c6a85'],
+    ['lng-tooltip', 'a5698c725ecab5363b4a6be18e9419e119127f723b06ed0a1e90d645a5762b04'],
   ])('preserves the complete %s tree', async (state, expected) => {
     const props = { ...MARKET, actionableSide: 'ASK' as const, onLevelClick: vi.fn(), onInstantTrade: vi.fn() };
     if (state === 'loading') snapshot.mockReturnValue(new Promise(() => {}));

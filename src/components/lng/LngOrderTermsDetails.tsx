@@ -1,11 +1,15 @@
 import React, { useId } from 'react';
 import { useNamespace } from '../../hooks/useNamespace';
 import i18n from '../../i18n';
+import { InfoTip } from '../ui/InfoTip';
 import { lngAskRecognition, type LngOrderTermsView } from '../../types/lngOrder';
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function Detail({ label, tip, children }: { label: string; tip?: string; children: React.ReactNode }) {
     return <div className="min-w-0">
-        <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+        <dt className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+            {label}
+            {tip && <InfoTip about={label} className="-my-1">{tip}</InfoTip>}
+        </dt>
         <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800 dark:text-slate-100">{children}</dd>
     </div>;
 }
@@ -50,10 +54,7 @@ export function LngOrderTermsDetails({ terms }: { terms: LngOrderTermsView }) {
             <Detail label={t('lngTerms.field.bioShare')}>{number(terms.bio_share_pct, '%')}</Detail>
             <Detail label={t('lngTerms.field.feedstock')}>{t(`lngTerms.feedstock.${terms.feedstock}`)}{terms.feedstock_detail ? ` · ${terms.feedstock_detail}` : ''}</Detail>
             <Detail label={t('lngTerms.field.productionCountry')}>{text(terms.production_country)}</Detail>
-            <Detail label={t('lngTerms.field.wtt')}>
-                {number(terms.wtt_ghg_gco2e_mj, 'gCO₂e/MJ')}
-                <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{t('lngTerms.wttNote')}</span>
-            </Detail>
+            <Detail label={t('lngTerms.field.wtt')} tip={t('lngTerms.wttNote')}>{number(terms.wtt_ghg_gco2e_mj, 'gCO₂e/MJ')}</Detail>
             <Detail label={t('lngTerms.field.methaneNumber')}>{number(terms.min_methane_number, '')}</Detail>
             <Detail label={t('lngTerms.field.deliveryMethod')}>{t(`lngTerms.deliveryMethod.${terms.delivery_method}`)}</Detail>
             <Detail label={t('lngTerms.field.posTiming')}>{t(`lngTerms.posTiming.${terms.pos_timing}`)}</Detail>

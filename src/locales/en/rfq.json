@@ -5,7 +5,8 @@
   "create": "Create request",
   "empty": "No B100 requests yet. Published requests will appear here.",
   "page": "{{page}} of {{pages}}",
-  "evidenceNotice": "Declared, pending and available describe supplier-provided evidence. None means that Verdaxis has verified the fuel, certificate or claim. A document reference does not upload or verify a document.",
+  "evidenceNotice": "Declared by the supplier. Verdaxis has not verified the fuel, certificates or claims.",
+  "evidenceTip": "Declared, pending and available describe the evidence the supplier provides. A document reference does not upload or verify a document.",
   "supplier": "Supplier",
   "revision": "Revision {{revision}}",
   "notSupplied": "Not supplied",
@@ -70,7 +71,7 @@
       "BEFORE_LOADING": "Before loading",
       "BEFORE_DELIVERY": "Before delivery"
     },
-    "declarationNotice": "These are participant declarations. Verdaxis does not verify fuel quality, sustainability certificates or supporting documents.",
+    "declarationNotice": "Participant declarations. Verdaxis does not verify fuel quality, sustainability certificates or documents.",
     "shippingLocation": "Shipping location",
     "batchReference": "Batch or parcel reference",
     "producingSite": "Producing site",
@@ -79,7 +80,7 @@
     "cfpp": "Declared CFPP (°C)",
     "ci": "Declared CI (gCO₂e/MJ)",
     "ciMethodology": "CI methodology",
-    "ciMethodologyHint": "Required when CI is declared. State the calculation basis or supporting document.",
+    "ciMethodologyHint": "Required when CI is declared.",
     "lhv": "Lower heating value (MJ/kg, optional)",
     "certificateReference": "Scheme certificate reference",
     "certificateHolder": "Certificate holder",
@@ -92,7 +93,7 @@
       "AVAILABLE": "Documents available"
     },
     "documentReferences": "Document references",
-    "documentReferencesHint": "One reference per line, up to 20 references of 200 characters each. Required when documents are available. References do not upload documents."
+    "documentReferencesHint": "Required when documents are available. Nothing is uploaded."
   },
   "validation": {
     "requiredFields": "Complete all required fields with meaningful text.",
@@ -119,6 +120,9 @@
   "audience": "Buyer identity is hidden from suppliers. Quote details are visible to the requesting buyer, the quoting supplier and authorized administrators.",
   "declaration": {
     "composition": "Neat UCOME B100. 100% UCO describes the feedstock inputs; it does not state the measured ester content.",
+    "specificationHint": "Neat UCOME B100. 100% UCO describes the feedstock inputs; it does not state the measured ester content. For the CI methodology, state the calculation basis or a supporting document.",
+    "certificateHint": "Document references: one per line, up to 20 of 200 characters each.",
+    "certificateListingHint": "The availability window is not a delivery schedule. Document references: one per line, up to 20 of 200 characters each.",
     "astmGrade": "ASTM D6751 grade",
     "selectGrade": "Select the declared grade",
     "enClimateClass": "EN national or climate designation (optional)",
@@ -135,11 +139,11 @@
       "PENDING": "Batch to be nominated",
       "IDENTIFIED": "Identified batch"
     },
-    "nominationHint": "For a future batch, leave unknown details blank. Identify the batch, producing site and origins when available.",
+    "nominationHint": "For a future batch, leave unknown details blank and add them when available.",
     "operatorCertificate": "Operator certification",
     "certificateScope": "Certificate scope (optional)",
     "qualityEvidence": "Batch quality and laboratory results (optional)",
-    "qualityHint": "Enter measured results from the stated batch evidence. Units are fixed by property. These entries do not confirm that the fuel meets a standard.",
+    "qualityHint": "These results do not confirm that the fuel meets a standard.",
     "qualityStatus": "Batch quality evidence status",
     "coaReference": "Certificate of analysis reference",
     "coaBatch": "Analysed batch reference",
@@ -152,7 +156,7 @@
     "removeResult": "Remove result",
     "addResult": "Add measured result",
     "sustainabilityEvidence": "Consignment sustainability evidence (optional)",
-    "sustainabilityHint": "A consignment document is separate from the operator certificate. Add its reference when available; this form does not upload or verify documents.",
+    "sustainabilityHint": "Separate from the operator certificate. Nothing is uploaded or verified.",
     "sustainabilityStatus": "Consignment evidence status",
     "documentType": "Document type",
     "documentTypes": {
@@ -186,7 +190,8 @@
   },
   "orderFields": {
     "requirements": "B100 fuel requirements",
-    "requirementsHint": "These requirements are used to match compatible UCOME B100 supply. Leave optional limits blank when you have no limit.",
+    "requirementsHint": "Only compatible UCOME B100 supply can match.",
+    "requirementsTip": "Leave a limit blank if you have none.",
     "maxCloudPoint": "Maximum cloud point (°C)",
     "evidenceRequirements": "Evidence requirements",
     "requireQualityEvidence": "Require available batch quality evidence.",
@@ -198,7 +203,7 @@
     "unavailableTitle": "B100 orders are not available",
     "unavailableBody": "This catalog does not yet enable B100 orderbook trading. Refresh the marketplace after the catalog is updated.",
     "unavailableAction": "Return to Marketplace",
-    "certificateValidityHint": "The certificate must be valid today in Singapore. The availability window is not a delivery schedule."
+    "certificateValidityHint": "The certificate must be valid today in Singapore."
   },
   "orderTerms": {
     "title": "Buyer fuel requirements",

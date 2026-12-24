@@ -93,14 +93,14 @@ describe('authenticated Chinese i18n contracts', () => {
     const navigateBuyer = vi.fn();
     renderWithProviders(<CommandCenter viewMode="BUYER" onNavigate={navigateBuyer} />);
 
-    const postBid = await screen.findByRole('button', { name: /发布买盘.*按您的价格采购绿色燃料/ });
+    const postBid = await screen.findByRole('button', { name: /^发布买盘/ });
     fireEvent.click(postBid);
     expect(await screen.findByRole('dialog', { name: 'order-BID' })).toBeTruthy();
 
     cleanup();
     const navigateSupplier = vi.fn();
     renderWithProviders(<CommandCenter viewMode="SUPPLIER" onNavigate={navigateSupplier} />);
-    fireEvent.click(await screen.findByRole('button', { name: /浏览需求.*查看买方的有效买盘/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^浏览需求/ }));
     expect(navigateSupplier).toHaveBeenCalledWith('MARKETPLACE');
   });
 

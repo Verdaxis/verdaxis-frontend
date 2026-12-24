@@ -2,6 +2,7 @@ import { formatQuantity } from '../../../utils/numberFormat';
 import React, { useRef } from 'react';
 import { MapPin, Shield, AlertCircle, Star, Ship } from 'lucide-react';
 import { OrderBookOrder, ViewMode, ListingComplianceOverlay, ComplianceOverlayAssumptions } from '../../../types';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import { Pagination } from '../../../components/ui/Pagination';
 import { getFuelRowClasses, getFuelBadgeClasses, getFuelStickyBg, getStatusConfig, formatExpiry, formatDeliveryWindow } from '../../../utils/fuel';
 import { getOrderDisplayName } from '../../../utils/marketProduct';
@@ -291,7 +292,12 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
                                                     col === 'action' ? 'sticky right-0 z-40 min-w-[108px] bg-slate-100 text-right shadow-[-12px_0_18px_-18px_rgba(15,23,42,0.55)] dark:bg-slate-800' : ''
                                                 }`}
                                             >
-                                                {COLUMN_HEADERS[col]}
+                                                {col === 'price' ? (
+                                                    <span className="inline-flex items-center gap-0.5">
+                                                        {COLUMN_HEADERS[col]}
+                                                        <InfoTip about={COLUMN_HEADERS[col]} className="-my-1">{t('marketplace.legend.body')}</InfoTip>
+                                                    </span>
+                                                ) : COLUMN_HEADERS[col]}
                                             </th>
                                         ))}
                                     </tr>

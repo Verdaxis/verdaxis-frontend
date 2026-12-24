@@ -350,7 +350,7 @@ describe('admin onboarding review', () => {
     // The reload failed, so the case state is untrusted: the review dialog
     // closes and the stale approve action is gone.
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve account' })).toBeNull());
-    expect(screen.queryByText(/complete each independent onboarding check/i)).toBeNull();
+    expect(screen.queryByText('Complete the checks in order.')).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('The decision was saved, but its notification email failed.');
   });
 
@@ -388,7 +388,7 @@ describe('admin onboarding review', () => {
     mocks.users.mockResolvedValue({ total: 0, items: [] });
     fireEvent.click(reject);
     fireEvent.click(screen.getByRole('button', { name: 'Reject account' }));
-    expect(await screen.findByText('No accounts are waiting for review. New sign-ups appear here.')).toBeTruthy();
+    expect(await screen.findByText('No new sign-ups are waiting for review.')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(mocks.rejectUser).toHaveBeenCalledTimes(1);
     expect(mocks.rejectUser).toHaveBeenCalledWith('user-1');
@@ -519,7 +519,7 @@ describe('admin onboarding review', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Could not load feedback.');
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText(/Messages sent with the Feedback button appear here/)).toBeTruthy();
+    expect(await screen.findByText('No messages from the Feedback button yet.')).toBeTruthy();
   });
 
   it('does not expose unknown organization or outreach enums in Chinese', async () => {

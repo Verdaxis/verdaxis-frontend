@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AcquisitionResponse, AnalyticsTab, RankedRow } from '../../../types/productAnalytics';
 import { CoverageNote, EmptyNote, SectionHeading, metricText } from './AnalyticsStates';
 import { MetricStrip } from './MetricStrip';
+import { InfoTip } from '../../ui/InfoTip';
 import { LazyTrendChart } from './LazyTrendChart';
 
 const RankedTable: React.FC<{
@@ -61,9 +62,10 @@ export const AcquisitionTab: React.FC<{
           { label: t('pa.kpi.ctaClicks'), metric: data.kpis.cta_clicks },
         ]}
       />
-      <p className="text-sm text-verdaxis-text-muted">
-        {t('pa.acquisition.sessionDuration', { seconds: duration.value ?? '—' })}
-      </p>
+      <div className="flex items-center gap-1 text-sm text-verdaxis-text-muted">
+        <p>{t('pa.acquisition.sessionDuration', { seconds: duration.value ?? '—' })}</p>
+        <InfoTip about={t('pa.acquisition.sessionDurationLabel')} className="-my-1">{t('pa.acquisition.sessionDurationHint')}</InfoTip>
+      </div>
       <div>
         <SectionHeading title={t('pa.section.visitorsTrend')} />
         <LazyTrendChart

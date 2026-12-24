@@ -69,12 +69,12 @@ interface FrozenConfirmRequest {
 
 const CTA_CONFIG = {
     BUYER: {
-        primary: { icon: Gavel, labelKey: 'common:commandCenter.actions.postBid', descKey: 'common:commandCenter.actions.postBidDescription', side: 'BID' as const },
-        secondary: { icon: Search, labelKey: 'common:commandCenter.actions.browseSupply', descKey: 'common:commandCenter.actions.browseSupplyDescription' },
+        primary: { icon: Gavel, labelKey: 'common:commandCenter.actions.postBid', side: 'BID' as const },
+        secondary: { icon: Search, labelKey: 'common:commandCenter.actions.browseSupply' },
     },
     SUPPLIER: {
-        primary: { icon: HandCoins, labelKey: 'common:commandCenter.actions.postSupply', descKey: 'common:commandCenter.actions.postSupplyDescription', side: 'ASK' as const },
-        secondary: { icon: Search, labelKey: 'common:commandCenter.actions.browseDemand', descKey: 'common:commandCenter.actions.browseDemandDescription' },
+        primary: { icon: HandCoins, labelKey: 'common:commandCenter.actions.postSupply', side: 'ASK' as const },
+        secondary: { icon: Search, labelKey: 'common:commandCenter.actions.browseDemand' },
     },
 };
 
@@ -356,34 +356,31 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                                 onClick={openOrderModal}
                                 title={placeOrderDenial?.message}
                                 aria-describedby={placeOrderDenial ? 'command-center-place-order-denial' : undefined}
-                                className="flex flex-1 items-center gap-3 rounded-md bg-emerald-600 px-4 py-3 text-left text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                                className="flex flex-1 items-center gap-3 rounded-md md:min-h-[62px] bg-emerald-600 px-4 py-3 text-left text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
                             >
                                 <cta.primary.icon className="h-5 w-5 shrink-0" />
                                 <span className="min-w-0">
                                     <span className="block text-sm font-semibold">{t(cta.primary.labelKey)}</span>
-                                    <span className="block text-xs text-emerald-50">{t(cta.primary.descKey)}</span>
                                 </span>
                                 <ArrowRight className="ml-auto h-4 w-4 shrink-0" />
                             </button>
                             <button
                                 onClick={() => onNavigate('MARKETPLACE')}
-                                className="flex flex-1 items-center gap-3 rounded-md border border-slate-200 dark:border-slate-700 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+                                className="flex flex-1 items-center gap-3 rounded-md md:min-h-[62px] border border-slate-200 dark:border-slate-700 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                             >
                                 <cta.secondary.icon className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400" />
                                 <span className="min-w-0">
                                     <span className="block text-sm font-semibold text-slate-800 dark:text-white">{t(cta.secondary.labelKey)}</span>
-                                    <span className="block text-xs text-slate-500 dark:text-slate-400">{t(cta.secondary.descKey)}</span>
                                 </span>
                                 <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-slate-400" />
                             </button>
                             {!isMarketSupportActive && <button
                                 onClick={() => onNavigate('TRADES')}
-                                className="flex flex-1 items-center gap-3 rounded-md border border-slate-200 dark:border-slate-700 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
+                                className="flex flex-1 items-center gap-3 rounded-md md:min-h-[62px] border border-slate-200 dark:border-slate-700 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2"
                             >
                                 <FileText className="h-5 w-5 shrink-0 text-slate-500" />
                                 <span className="min-w-0">
                                     <span className="block text-sm font-semibold text-slate-800 dark:text-white">{t('common:commandCenter.actions.viewDeals')}</span>
-                                    <span className="block text-xs text-slate-500 dark:text-slate-400">{t('common:commandCenter.actions.viewDealsDescription')}</span>
                                 </span>
                                 <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-slate-400" />
                             </button>}
@@ -395,28 +392,27 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                 );
             case 'trade_summary':
                 return (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3" aria-label={t('commandCenter.metrics.scope', { count: summary.total_count })}>
-                        {[
-                            ['commandCenter.metrics.awaitingYourConfirmation', summary.action_required_count, 'text-amber-600 dark:text-amber-400'],
-                            ['commandCenter.metrics.awaitingCounterparty', summary.awaiting_counterparty_count, 'text-sky-600 dark:text-sky-400'],
-                            ['commandCenter.metrics.confirmedTrades', summary.confirmed_count, 'text-emerald-600 dark:text-emerald-400'],
-                        ].map(([labelKey, value, color]) => (
-                            <div key={labelKey} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
-                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t(String(labelKey))}</div>
-                                <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}><Odometer value={value} /></div>
-                                <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{t('commandCenter.metrics.scope', { count: summary.total_count })}</div>
-                            </div>
-                        ))}
+                    <div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            {[
+                                ['commandCenter.metrics.awaitingYourConfirmation', summary.action_required_count, 'text-amber-600 dark:text-amber-400'],
+                                ['commandCenter.metrics.awaitingCounterparty', summary.awaiting_counterparty_count, 'text-sky-600 dark:text-sky-400'],
+                                ['commandCenter.metrics.confirmedTrades', summary.confirmed_count, 'text-emerald-600 dark:text-emerald-400'],
+                            ].map(([labelKey, value, color]) => (
+                                <div key={labelKey} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
+                                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t(String(labelKey))}</div>
+                                    <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}><Odometer value={value} /></div>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t('commandCenter.metrics.scope', { count: summary.total_count })}</p>
                     </div>
                 );
             case 'needs_attention':
                 return (
                     <div>
                         <div className="mb-3 flex items-end justify-between gap-4">
-                            <div>
-                                <h2 ref={queueHeadingRef} tabIndex={-1} className="text-lg font-bold text-slate-800 dark:text-white">{t('supplierDashboard.table.actionRequired')}</h2>
-                                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('commandCenter.metrics.queueScope', { limit: ACTIONABLE_LIMIT })}</p>
-                            </div>
+                            <h2 ref={queueHeadingRef} tabIndex={-1} className="text-lg font-bold text-slate-800 dark:text-white">{t('supplierDashboard.table.actionRequired')}</h2>
                             <button onClick={() => onNavigate('TRADES')} className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
                                 {t('commandCenter.metrics.viewAll')}
                             </button>
@@ -463,16 +459,13 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
 
     return (
         <div className="p-6 max-w-7xl mx-auto">
-            <div className="flex items-start justify-between gap-4">
-                <div>
-                    <h1
-                        className={`${titleRevealed.current ? '' : 'motion-reveal '}text-3xl font-bold text-slate-800 dark:text-white mb-2`}
-                        onAnimationEnd={() => { titleRevealed.current = true; }}
-                    >
-                        {t('commandCenter.title')}
-                    </h1>
-                    <p className="text-slate-500 dark:text-slate-400 mb-4">{t('commandCenter.subtitle')}</p>
-                </div>
+            <div className="mb-4 flex items-start justify-between gap-4">
+                <h1
+                    className={`${titleRevealed.current ? '' : 'motion-reveal '}text-3xl font-bold text-slate-800 dark:text-white`}
+                    onAnimationEnd={() => { titleRevealed.current = true; }}
+                >
+                    {t('commandCenter.title')}
+                </h1>
                 {dashboardLayout.canCustomize && isDesktop && !editingLayout && (
                     <button
                         type="button"

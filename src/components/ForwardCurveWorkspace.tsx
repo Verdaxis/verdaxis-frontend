@@ -26,6 +26,7 @@ import type { MarketSlice } from '../utils/sliceUrl';
 import { useNamespace } from '../hooks/useNamespace';
 import { usePublicMarketRefresh } from '../hooks/usePublicMarketRefresh';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
+import { InfoTip } from './ui/InfoTip';
 import type { TFunction } from 'i18next';
 import { formatUsd } from '../utils/numberFormat';
 import i18n from '../i18n';
@@ -551,9 +552,6 @@ const ForwardCurveChart: React.FC<{
                     ))}
                 </div>
             </div>
-            {curveRow?.market_product === 'UCOME_B100' && (
-                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-amber-700 dark:text-amber-300">{t('forwardCurve.specificationScope')}</p>
-            )}
             {selectionOutsideHorizon && (
                 <p className="forward-curve-console__muted mt-1" role="status">{t('forwardCurve.chart.outsideHorizon')}</p>
             )}
@@ -1016,9 +1014,9 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
     return (
         <div className="forward-curve-console forward-curve-console--fit min-h-full">
             <header className="forward-curve-console__gutter flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pb-3 pt-4">
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                <div className="flex min-w-0 items-center gap-1">
                     <h1 className="forward-curve-console__ink text-lg font-semibold leading-7">{t('forwardCurve.title')}</h1>
-                    <p className="forward-curve-console__muted">{t('forwardCurve.subtitle')}</p>
+                    <InfoTip about={t('forwardCurve.title')}>{t('forwardCurve.subtitle')}</InfoTip>
                 </div>
                 <div className="flex items-center gap-2">
                     <button
@@ -1166,9 +1164,9 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                     <div className="forward-curve-console__lower forward-curve-console__gutter forward-curve-console__rule border-t xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-x-12 2xl:grid-cols-[340px_minmax(0,1fr)]">
                         <section data-tour="forward-latest-signals" className="forward-curve-console__signals flex min-w-0 flex-col pb-4 pt-4">
                             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 pb-2">
-                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                                <div className="flex min-w-0 items-center gap-1">
                                     <h2 className="forward-curve-console__ink text-base font-semibold">{t('forwardCurve.signals.title')}</h2>
-                                    <p className="forward-curve-console__dim">{t('forwardCurve.signals.subtitle')}</p>
+                                    <InfoTip about={t('forwardCurve.signals.title')}>{t('forwardCurve.signals.subtitle')}</InfoTip>
                                 </div>
                                 <div className="forward-curve-console__muted">{ageLabel(table.generated_at, t)}</div>
                             </div>
@@ -1215,9 +1213,9 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                         </section>
                         <section data-tour="forward-market-matrix" className="forward-curve-console__matrix forward-curve-console__rule flex min-w-0 flex-col border-t pt-4 xl:border-t-0">
                             <div data-tour="forward-market-matrix-header" className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 pb-2">
-                                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                                <div className="flex min-w-0 items-center gap-1">
                                     <h2 className="forward-curve-console__ink text-base font-semibold">{t('forwardCurve.matrix.title')}</h2>
-                                    <p className="forward-curve-console__dim">{t('forwardCurve.matrix.subtitle')}</p>
+                                    <InfoTip about={t('forwardCurve.matrix.title')}>{t('forwardCurve.matrix.subtitle')}</InfoTip>
                                 </div>
                                 <div className="forward-curve-console__muted flex flex-wrap items-center gap-x-4">
                                     {matrixTones.map(tone => (
@@ -1330,9 +1328,6 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                                     </tbody>
                                 </table>
                             </div>
-                            <p className="forward-curve-console__dim pt-2">
-                                {t('forwardCurve.chart.midPrimary')} · {t('forwardCurve.layer.bid')} / {t('forwardCurve.layer.ask')} · USD/MT
-                            </p>
                         </section>
                     </div>
                 </>

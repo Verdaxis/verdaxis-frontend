@@ -104,7 +104,6 @@ describe('IntelligencePanel market references', () => {
     expect(screen.getByText('$1,109.40')).toBeTruthy();
     expect(screen.getByText('+10.0%')).toBeTruthy();
     expect(screen.getByText('Filtered to Singapore')).toBeTruthy();
-    expect(screen.getByText('Selected port reference')).toBeTruthy();
     expect(screen.getByText(i18n.t('buyerMap.specificationScope', { ns: 'dashboard' }))).toBeTruthy();
     expect(api.curves.forward).toHaveBeenCalledExactlyOnceWith({ product_id: ucomeProduct.id, delivery_point_id: 'dp-singapore' });
     expect(screen.queryByText('Bio Methanol')).toBeNull();
@@ -132,8 +131,8 @@ describe('IntelligencePanel market references', () => {
     openPanel({ ...singapore, catalogDeliveryPointId: undefined }, 'UCOME_B100');
 
     expect(await screen.findByText('Spot ref $1,000.00/MT')).toBeTruthy();
-    expect(screen.getByText('Product-level reference')).toBeTruthy();
-    expect(screen.queryByText('Selected port reference')).toBeNull();
+    expect(screen.getByText('Product-level references across delivery points; not a port quote.')).toBeTruthy();
+    expect(screen.queryByText(/^Filtered to/)).toBeNull();
     expect(screen.queryByText(/\+0.0%|Contango/)).toBeNull();
     expect(api.curves.forward).toHaveBeenCalledExactlyOnceWith({ product_id: ucomeProduct.id });
   });

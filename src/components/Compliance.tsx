@@ -3,6 +3,7 @@ import { ComplianceDashboard } from './compliance/ComplianceDashboard';
 import { ComplianceTracing } from './compliance/ComplianceTracing';
 import { ComplianceDataInput } from './compliance/ComplianceDataInput';
 import { ComplianceLedgerModal } from './compliance/ComplianceLedgerModal';
+import { InfoTip } from './ui/InfoTip';
 import { useNamespace } from '../hooks/useNamespace';
 
 type ComplianceTab = 'DASHBOARD' | 'TRACING' | 'DATA_INPUT';
@@ -17,9 +18,9 @@ export const Compliance: React.FC = () => {
     return (
         <div className="max-w-7xl mx-auto p-6 lg:p-10">
             <div className="mb-8 flex flex-col md:flex-row md:justify-between md:items-end gap-4">
-                <div>
+                <div className="flex items-center gap-1">
                     <h1 className="text-3xl font-['Montserrat'] font-bold text-[#334155] dark:text-white">{t('title')}</h1>
-                    <p className="text-slate-500 dark:text-slate-400 mt-2">{t('subtitle')}</p>
+                    <InfoTip about={t('title')}>{t('subtitle')}</InfoTip>
                 </div>
                 
                 {/* Tab Switcher */}

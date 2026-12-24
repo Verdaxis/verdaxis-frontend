@@ -310,7 +310,7 @@ describe('admin member offboarding', () => {
       expect(within(screen.getByRole('dialog')).getByText('Northstar Shipping')).toBeTruthy();
       fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'SECURITY_CONCERN' } });
       fireEvent.change(screen.getByLabelText('Case reference'), { target: { value: ' SEC-2026-11-0001 ' } });
-      fireEvent.click(screen.getByLabelText(/Mark as urgent/));
+      fireEvent.click(screen.getByLabelText('Mark as urgent'));
       tickConfirmation();
       fireEvent.click(confirmButton());
 
@@ -322,11 +322,33 @@ describe('admin member offboarding', () => {
       }));
     });
 
+    it('keeps the consequences and the personal data rule in plain sight', async () => {
+      renderUsers();
+      await openOffboardDialog();
+      const dialog = screen.getByRole('dialog');
+      for (const text of [
+        "This ends the person's access to Verdaxis.",
+        /^Access ends: the person is signed out everywhere/,
+        /pending confirmation are cancelled/,
+        /open remainder of their orders is withdrawn/,
+        /Confirmed and delivered trades stay in place/,
+        'Do not enter personal details.',
+      ]) {
+        expect(within(dialog).getByText(text).closest('[hidden]')).toBeNull();
+      }
+      const described = screen.getByLabelText('Case reference').getAttribute('aria-describedby')!.split(' ');
+      expect(described.map(id => document.getElementById(id)?.textContent)).toEqual([
+        expect.stringContaining('CASE-2026/0042'),
+        'Do not enter personal details.',
+      ]);
+    });
+
     it('preview_counts_are_advisory', async () => {
       renderUsers();
 
       await openOffboardDialog();
       const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText('Advisory counts').closest('[hidden]')).toBeNull();
       expect(within(dialog).getByText(/These counts are advisory/)).toBeTruthy();
       expect(within(dialog).getByText(/can change when you confirm/)).toBeTruthy();
       expect(within(dialog).getByTestId('offboard-count-openOrders').textContent).toBe('3');

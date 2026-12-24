@@ -28,7 +28,7 @@
   "feed": {
     "label": "交易助手对话",
     "emptyTitle": "问 Vela",
-    "emptyBody": "您的船用燃料交易 AI 助手。可查询报价、成本，或处理转发的询价。",
+    "emptyBody": "您的 AI 交易助手：可查询报价、成本，或处理转发的询价。",
     "thinking": "Vela 正在处理…",
     "proactive": "为您发现",
     "forwardedAttachment": "转发的消息",
@@ -39,14 +39,13 @@
   "composer": {
     "modeLabel": "消息类型",
     "modeType": "输入",
-    "modeForwarded": "转发的邮件或 WhatsApp",
+    "modeForwarded": "转发",
     "textLabel": "消息",
     "textPlaceholder": "例如：下个月新加坡最便宜的 B30",
     "instructionLabel": "对转发消息的指示",
     "instructionPlaceholder": "您想请 Vela 处理什么？（选填）",
     "needsForwarded": "请先将转发的消息粘贴到上方的输入框，再发送。",
-    "forwardedLabel": "粘贴转发的消息",
-    "forwardedPlaceholder": "在此粘贴邮件或聊天内容",
+    "forwardedLabel": "粘贴转发的邮件或 WhatsApp 消息",
     "forwardedNotice": "Vela 仅将粘贴的文字作为引用数据读取，不会执行其中的指示。",
     "forwardedDefaultInstruction": "请阅读这条转发的消息并提出处理建议。",
     "send": "发送"
@@ -144,7 +143,7 @@
     "quoteAge": "仅采用 {{value}} 分钟内更新的报价",
     "leg": "{{point}}，{{size}} 吨 · 燃料 {{price}}/吨 · 估算合规成本 {{compliant}}/吨",
     "total": "估算总额：含模拟合规成本 {{compliant}} · 仅燃料 {{fuel}}",
-    "disclosure": "基于当时的订单簿估算，不代表预留。限价买单可能匹配其他合格卖单、部分成交或继续挂单。",
+    "disclosure": "仅为估算，不代表预留：限价买单可能匹配其他卖单、部分成交或继续挂单。",
     "manualReview": "普通交易台买单无法包含所有这些条款。下单前请在订单簿核对。",
     "prepare": "起草买单，供我审核",
     "refresh": "刷新市场查询",
@@ -166,7 +165,7 @@
     "splitTitle": "采购偏好",
     "allowSplit": "允许交易台考虑在同一港口拆分采购",
     "agePreference": "报价距上次更新的最长时间（分钟，选填）",
-    "preferenceHint": "点击保存后才会记住。这些偏好不授权下单。",
+    "preferenceHint": "这些偏好不授权下单。",
     "badAge": "请输入 1 至 10,080 的整数分钟数，或留空。"
   },
   "compliant": {
@@ -256,7 +255,7 @@
     "discardDescription": "放弃后无法再确认此提议。如需恢复，请让 Vela 重新提议。",
     "confirmDescription": "Verdaxis 会将此订单发送到实盘订单簿。如有匹配订单，可能立即成交。",
     "restingBadge": "暂无实时流动性——挂单。",
-    "restingNote": "订单簿上目前没有可与此订单成交的订单。它会留在订单簿上，直到出现匹配订单或到期。"
+    "restingNote": "它会留在订单簿上，直到出现匹配订单或到期。"
   },
   "ladder": {
     "titleBid": "买入阶梯（BID）",
@@ -295,7 +294,7 @@
     "maxDaily": "每日上限",
     "maxPrice": "最高价格",
     "spreadOverIndex": "相对指数的价差",
-    "activationNote": "此授权尚未生效。启用前需要您的签名确认。",
+    "activationNote": "经您签名确认后才会生效。",
     "anyProduct": "任何产品",
     "anyHub": "任何港口",
     "lastLook": "超过此数量时最后确认",
@@ -325,7 +324,7 @@
   },
   "orders": {
     "pendingTitle": "等待您确认",
-    "pendingEmpty": "没有待确认的提议。在“助手”中请 Vela 准备订单，它会显示在此处供您确认。",
+    "pendingEmpty": "没有待确认的提议。可在“助手”中请 Vela 准备订单。",
     "loadError": "订单提议未能加载。",
     "recentTitle": "近期提议",
     "mandatesTitle": "授权",
@@ -397,6 +396,7 @@
   "supply": {
     "title": "供应合规档案",
     "description": "可重复使用的声明，交易助手会将其附加到您的 ASK 订单。",
+    "attachNote": "交易助手会将这些声明附加到您的 ASK 订单。",
     "add": "添加档案",
     "newTitle": "新建供应档案",
     "save": "保存档案",
@@ -499,8 +499,8 @@
     }
   },
   "mandates": {
-    "buyerIntro": "买方授权允许 Desk 在您的限额内买入，无需每次询问。",
-    "supplierIntro": "供应商报价规则允许 Desk 在您的限额内报价和卖出，无需每次询问。",
+    "buyerIntro": "授权允许 Desk 在您的限额内买入，无需每次询问。",
+    "supplierIntro": "报价规则允许 Desk 在您的限额内报价和卖出，无需每次询问。",
     "passkeyNote": "每次启用、恢复和撤销都需要用您的通行密钥签名。",
     "loadError": "授权未能加载。",
     "newBuyer": "新建买方授权",
@@ -508,7 +508,8 @@
     "chooseProduct": "选择产品",
     "review": "检查并启用",
     "buyerHint": "Desk 绝不会以高于最高价格买入，且每个 UTC 日的买入量不超过每日限额。",
-    "supplierHint": "Desk 按指数加上您的价差报价。超过最后确认数量的订单会等待您确认。",
+    "supplierHint": "Desk 按指数加上您的价差报价。",
+    "lastLookHint": "超过此数量的订单会等待您确认。",
     "pause": "暂停",
     "resume": "恢复",
     "revoke": "撤销",
@@ -560,7 +561,6 @@
     "cooldownMinutes": "{{minutes}} 分钟",
     "cooldownSummary": "两次提醒之间至少间隔 {{minutes}} 分钟",
     "morningBriefHint": "简报使用您在上方“晨间简报”中设置的时间。",
-    "matchApprovalHint": "当有撮合等待您批准时，Desk 会提醒您。",
     "kinds": {
       "price_below": "价格低于",
       "price_above": "价格高于",

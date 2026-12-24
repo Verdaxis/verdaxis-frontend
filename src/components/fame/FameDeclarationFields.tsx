@@ -142,8 +142,7 @@ export function FameDeclarationFields({ initial, deliveryEnd = '', certificateVa
     const evidenceOptions = ['', 'PENDING', 'AVAILABLE'].map(value => ({ value, label: value ? t(`form.evidenceStatusOptions.${value}`) : t('notSupplied') }));
 
     return <div className="space-y-5">
-        <FormSection title={t('form.specification')}>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t('declaration.composition')}</p>
+        <FormSection title={t('form.specification')} tip={t('declaration.specificationHint')}>
             <div className={gridClass}>
                 <ChoiceField name="standard" label={t('form.standard')} value={standard} onChange={value => { setStandard(value as typeof standard); setGrade(''); }} disabled={pending} options={['EN_14214', 'ASTM_D6751'].map(value => ({ value, label: t(`form.standardOptions.${value}`) }))} />
                 <TextField name="standard_edition" label={t('form.standardEdition')} defaultValue={initial?.standard_edition ?? ''} maxLength={200} required />
@@ -157,9 +156,8 @@ export function FameDeclarationFields({ initial, deliveryEnd = '', certificateVa
                 <TextField name="lhv" label={t('form.lhv')} type="number" min="0.01" max={50} step="any" defaultValue={initial?.lhv_mj_kg ?? ''} />
             </div>
         </FormSection>
-        <FormSection title={t('declaration.traceability')}>
+        <FormSection title={t('declaration.traceability')} tip={listing ? t('declaration.nominationHint') : undefined}>
             {listing && <ChoiceField name="nomination_status" label={t('declaration.nomination')} value={nomination} onChange={value => setNomination(value as typeof nomination)} disabled={pending} options={['PENDING', 'IDENTIFIED'].map(value => ({ value, label: t(`declaration.nominationOptions.${value}`) }))} />}
-            {listing && <p className="text-xs text-slate-500 dark:text-slate-400">{t('declaration.nominationHint')}</p>}
             <div className={gridClass}>
                 <TextField name="batch_reference" label={t('form.batchReference')} defaultValue={initial?.batch_reference ?? ''} maxLength={200} required={identified} />
                 <TextField name="producing_site" label={t('form.producingSite')} defaultValue={initial?.producing_site ?? ''} maxLength={200} required={identified} />
@@ -168,7 +166,7 @@ export function FameDeclarationFields({ initial, deliveryEnd = '', certificateVa
                 <TextField name="shipping_location" label={t('form.shippingLocation')} defaultValue={initial?.shipping_location ?? ''} maxLength={200} required={identified} />
             </div>
         </FormSection>
-        <FormSection title={t('declaration.operatorCertificate')}>
+        <FormSection title={t('declaration.operatorCertificate')} tip={t(listing ? 'declaration.certificateListingHint' : 'declaration.certificateHint')}>
             <div className={gridClass}>
                 <ChoiceField name="scheme" label={t('form.scheme')} value={scheme} onChange={value => setScheme(value as typeof scheme)} disabled={pending} options={['ISCC_EU', 'REDCERT_EU'].map(value => ({ value, label: t(`form.schemeOptions.${value}`) }))} />
                 <TextField name="certificate_reference" label={t('form.certificateReference')} defaultValue={initial?.certificate_reference ?? ''} maxLength={200} required />

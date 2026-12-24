@@ -189,23 +189,22 @@ function LngAskFields({ initial, pending, acknowledgements }: {
     const [posTiming, setPosTiming] = useState(initial?.pos_timing ?? 'WITH_DELIVERY');
     const [physicalSupplier, setPhysicalSupplier] = useState(initial?.seller_is_physical_supplier ?? true);
     return <>
-        <FormSection title={t('lngTerms.ask.sustainability')}>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t('lngTerms.ask.sustainabilityHint')}</p>
+        <FormSection title={t('lngTerms.ask.sustainability')} tip={t('lngTerms.ask.sustainabilityHint')}>
             <div className={gridClass}>
                 <ChoiceField name="lng_scheme" label={t('lngTerms.field.scheme')} value={scheme} onChange={value => setScheme(value as LngSustainabilityScheme)} disabled={pending} options={LNG_SCHEMES.map(value => ({ value, label: t(`lngTerms.scheme.${value}`) }))} />
-                <TextField name="lng_certificate_number" label={t('lngTerms.field.certificateNumber')} defaultValue={initial?.scheme_certificate_number ?? ''} minLength={CERTIFICATE_NUMBER_MIN} maxLength={CERTIFICATE_NUMBER_MAX} required hint={t('lngTerms.ask.certificateNumberHint')} />
+                <TextField name="lng_certificate_number" label={t('lngTerms.field.certificateNumber')} defaultValue={initial?.scheme_certificate_number ?? ''} minLength={CERTIFICATE_NUMBER_MIN} maxLength={CERTIFICATE_NUMBER_MAX} required hint={t('lngTerms.ask.certificatePrivate')} />
                 <ChoiceField name="lng_custody" label={t('lngTerms.field.custody')} value={custody} onChange={value => setCustody(value as LngChainOfCustody)} disabled={pending} options={LNG_CUSTODY.map(value => ({ value, label: t(`lngTerms.custody.${value}`) }))} />
                 <ChoiceField name="lng_feedstock" label={t('lngTerms.field.feedstock')} value={feedstock} onChange={value => setFeedstock(value as LngFeedstock)} disabled={pending} options={LNG_FEEDSTOCKS.map(value => ({ value, label: t(`lngTerms.feedstock.${value}`) }))} />
                 <TextField name="lng_feedstock_detail" label={t('lngTerms.field.feedstockDetail')} defaultValue={initial?.feedstock_detail ?? ''} maxLength={FEEDSTOCK_DETAIL_MAX} />
-                <TextField name="lng_production_country" label={t('lngTerms.field.productionCountry')} defaultValue={initial?.production_country ?? ''} minLength={2} maxLength={2} required hint={t('lngTerms.ask.productionCountryHint')} />
+                <TextField name="lng_production_country" label={t('lngTerms.field.productionCountry')} defaultValue={initial?.production_country ?? ''} minLength={2} maxLength={2} required placeholder={t('lngTerms.ask.productionCountryPlaceholder')} />
                 <TextField name="lng_bio_share" label={t('lngTerms.field.bioShare')} type="number" min={BIO_SHARE_MIN} max={BIO_SHARE_MAX} step="any" defaultValue={initial?.bio_share_pct ?? ''} required />
-                <TextField name="lng_wtt" label={t('lngTerms.field.wtt')} type="number" min={WTT_MIN} max={WTT_MAX} step="any" defaultValue={initial?.wtt_ghg_gco2e_mj ?? ''} required hint={t('lngTerms.ask.wttHint')} />
+                <TextField name="lng_wtt" label={t('lngTerms.field.wtt')} type="number" min={WTT_MIN} max={WTT_MAX} step="any" defaultValue={initial?.wtt_ghg_gco2e_mj ?? ''} required />
                 <TextField name="lng_min_methane" label={t('lngTerms.field.methaneNumber')} type="number" min={METHANE_NUMBER_MIN} max={METHANE_NUMBER_MAX} step="any" defaultValue={initial?.min_methane_number ?? ''} />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">{t('lngTerms.ask.standardNotice', { standard: LNG_SPECIFICATION_STANDARD })}</p>
             <CheckField name="lng_union_database" defaultChecked={initial?.union_database_registered ?? true} disabled={pending}>{t('lngTerms.ask.unionDatabase')}</CheckField>
         </FormSection>
-        <FormSection title={t('lngTerms.ask.logistics')}>
+        <FormSection title={t('lngTerms.ask.logistics')} tip={t('lngTerms.ask.supplierNameHint')}>
             <div className={gridClass}>
                 <ChoiceField name="lng_delivery_method" label={t('lngTerms.field.deliveryMethod')} value={deliveryMethod} onChange={value => setDeliveryMethod(value as LngDeliveryMethod)} disabled={pending} options={LNG_DELIVERY_METHODS.map(value => ({ value, label: t(`lngTerms.deliveryMethod.${value}`) }))} />
                 <ChoiceField name="lng_pos_timing" label={t('lngTerms.field.posTiming')} value={posTiming} onChange={value => setPosTiming(value as LngPosTiming)} disabled={pending} options={LNG_POS_TIMINGS.map(value => ({ value, label: t(`lngTerms.posTiming.${value}`) }))} />
@@ -228,7 +227,6 @@ function LngAskFields({ initial, pending, acknowledgements }: {
                 minLength={SUPPLIER_NAME_MIN}
                 maxLength={SUPPLIER_NAME_MAX}
                 required
-                hint={t(physicalSupplier ? 'lngTerms.ask.supplierNameHint' : 'lngTerms.ask.physicalSupplierNameHint')}
             />
         </FormSection>
         <FormSection title={t('lngTerms.ask.declarations')}>

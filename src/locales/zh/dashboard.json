@@ -1,13 +1,11 @@
 {
   "commandCenter": {
     "title": "指挥中心",
-    "subtitle": "查看您的交易活动和下一步操作",
     "metrics": {
       "awaitingYourConfirmation": "等待您确认",
       "awaitingCounterparty": "等待交易对手方",
       "confirmedTrades": "已确认交易",
       "scope": "您的交易 · 共 {{count}} 笔",
-      "queueScope": "显示最多 {{limit}} 项操作 · 您的交易",
       "viewAll": "查看全部交易",
       "loadError": "交易操作暂时无法加载，请重试。",
       "refreshError": "此列表未能刷新，内容可能不是最新。请重试。"
@@ -131,7 +129,7 @@
     },
     "modal": {
       "confirmTitle": "确认交易",
-      "confirmMessage": "您确定要确认此交易吗？这将生成具有约束力的确认书。",
+      "confirmMessage": "此操作将生成具有约束力的交易确认书。",
       "successTitle": "交易已确认",
       "successMessage": "交易确认成功！",
       "errorTitle": "操作失败",
@@ -207,9 +205,10 @@
       "choosePort": "前往港口",
       "allPorts": "所有港口"
     },
-    "specificationScope": "B100 价格可能涉及不同牌号、低温性能限值和认证。交易前请核对订单规格。",
+    "specificationScope": "B100 的牌号、低温性能限值和认证各有不同：交易前请核对订单规格。",
     "webgl": {
-      "basicMode": "基础地图：您的浏览器关闭了图形加速，地名不够清晰且只显示英文。开启后可使用完整地图。",
+      "basicMode": "基础地图：您的浏览器关闭了图形加速。",
+      "basicLimits": "基础地图的地名不够清晰，且只显示英文。开启图形加速后可使用完整地图。",
       "how": "如何开启？",
       "hideHow": "收起",
       "stepRestart": "完全退出浏览器后重新打开（Mac：Cmd+Q）。图形多次崩溃后，浏览器会在本次会话中关闭图形加速。",
@@ -265,7 +264,7 @@
       "averageConsumption": "平均消耗：每艘船 {{amount}} MT/yr",
       "estimatedDemand": "预计需求：{{amount}}",
       "pendingDeliveries": "等待交付",
-      "empty": "本次更新的实时数据集未报告船队需求条目。"
+      "empty": "本次更新没有船队需求条目。"
     },
     "provenance": {
       "staticDataset": "静态数据集",
@@ -278,7 +277,7 @@
       "sourceUnknown": "API 未提供来源",
       "sampleSource": "Verdaxis 示例样本",
       "noLiveUpdate": "无实时更新时间",
-      "demandMethod": "估算方法：已交付船舶数 × 每艘船的年均消耗量。",
+      "fleetAbout": "来源：{{source}}。预计需求 = 已交付船舶数 × 每艘船的年均消耗量。",
       "fleetState": {
         "loading": "正在加载实时船队数据；以下数值为示例样本。",
         "live": "实时船队数据集",
@@ -659,9 +658,8 @@
     "forwardCurvesQ4": "远期曲线（Q4）",
     "indicativeForwardReferences": "参考性远期价格",
     "loadingIndicativeCurveReferences": "正在加载参考性曲线...",
-    "productLevelReference": "产品级参考",
     "spotReference": "现货参考",
-    "noDeliveryPointFilter": "此参考数据汇总多个交付点，不代表所选港口的报价。",
+    "noDeliveryPointFilter": "汇总多个交付点的产品级参考；并非港口报价。",
     "contango": "正价差 (Contango)",
     "backwardation": "逆价差 (Backwardation)",
     "noPortHistory": "暂无港口情报历史。",
@@ -697,8 +695,8 @@
     },
     "estimator": {
       "title": "FuelEU / EU ETS 估算器",
-      "subtitle": "示例航次成本与等能量燃料规划",
-      "disclaimer": "仅为规划参考估算。价格和燃料 CI 为示例情景。法规收益尚未定价；实际资格和年度消耗量须核实。",
+      "about": "示例航次成本与等能量燃料规划。法规收益尚未定价；实际资格和年度消耗量须核实。",
+      "disclaimer": "仅为规划参考估算，未经核实。价格和燃料 CI 为示例。",
       "voyageSegments": "航次分段",
       "segmentSummary": "{{days}} 天航次 · 加权 ETS 覆盖 {{coverage}}%",
       "segmentType": "分段 {{index}}",
@@ -711,7 +709,6 @@
       "marketplacePort": "市场港口",
       "selectMarketplacePort": "选择支持该补油类型的港口",
       "portBunkerDescription": "{{product}} 补油市场 · {{availability}} 参考供应",
-      "selectedPortSync": "{{port}} 已在地图上选中。",
       "portSelectionHelp": "在这里选择港口也会在地图上高亮。",
       "voyageDays": "航次天数",
       "dailyBurn": "每日燃耗（MT）",
@@ -726,7 +723,8 @@
       "blend": "绿色能量占比",
       "greenVolume": "绿色燃料量",
       "resultsSummary": "估算结果：燃料成本 {{fuelCost}}，燃料加假定 ETS {{total}}，化石 CO₂ ETS 情景 {{ets}}，单独的 FuelEU 罚金估算代理 {{shortfall}}，绿色能量占比 {{blend}}，绿色燃料量 {{volume}}。",
-      "assumptions": "示例输入：{{product}}，假定 CI {{fuelCi}} gCO2e/MJ，燃料价格 ${{fuelPrice}}/MT，传统燃料 {{conventionalPrice}}/MT，EUA {{euaPrice}}/tCO2，ETS 覆盖 {{etsCoverage}}，规划目标 {{target}} gCO2e/MJ，传统 CO₂ 系数 {{emissionFactor}} tCO2/MT。2026 年排放纳入比例为 100%。未计入 CH₄ 和 N₂O。FuelEU 使用简化缺口系数，并非年度合规计算。未扣除法规节省或合规池收入。",
+      "results": "估算结果",
+      "method": "假定燃料 CI {{fuelCi}} gCO2e/MJ，燃料价格 ${{fuelPrice}}/MT，传统 CO₂ 系数 {{emissionFactor}} tCO2/MT。2026 年排放纳入比例为 100%。未计入 CH₄ 和 N₂O。FuelEU 使用简化缺口系数，并非年度合规计算。未扣除法规节省或合规池收入。",
       "messages": {
         "voyageDurationNonPositive": "航次时长必须大于零",
         "dailyConsumptionNonPositive": "传统燃料每日消耗必须大于零",
@@ -751,7 +749,6 @@
     "noCurveData": "无数据",
     "curveUnavailable": "曲线数据不可用",
     "noSpotReference": "暂无双边即期参考价格",
-    "portLevelReference": "所选港口参考价格",
     "selectedDeliveryPointFilter": "已筛选至 {{port}}",
     "noCurveProducts": "暂无可用的订单簿产品。"
   },

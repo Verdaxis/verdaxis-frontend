@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { KeyRound, Pause, Play, Plus, ShieldOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMandate, MandateKind } from '../api/deskTypes';
 import { MARKET_PRODUCT_LABELS } from '../../../utils/marketProduct';
@@ -25,7 +26,6 @@ import {
   PRODUCT_CODES,
   SIGNED_DECIMAL,
   fieldLabelClass,
-  hintClass,
   inputClass,
   isPositiveDecimalUpTo,
   sectionClass,
@@ -169,7 +169,7 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
     }
   };
 
-  const text = (field: keyof MandateDraft, decimal = false) => (
+  const text = (field: keyof MandateDraft, decimal = false, hint?: string) => (
     <div>
       <label className={fieldLabelClass}>
         {t(`mandates.fields.${field}`)}
@@ -178,9 +178,11 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
           value={draft[field]}
           inputMode={decimal ? 'decimal' : undefined}
           onChange={(event) => setField(field, event.target.value)}
+          aria-describedby={hint && `mandate-${field}-hint`}
           {...invalidProps(field)}
         />
       </label>
+      {hint && <p id={`mandate-${field}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
       {problemText(field)}
     </div>
   );
@@ -189,7 +191,10 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
 
   return (
     <form ref={formRef} onSubmit={submit} aria-label={title} className={sectionClass}>
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="flex items-center gap-1">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <InfoTip about={title} className="-my-1">{t(isBuyer ? 'mandates.buyerHint' : 'mandates.supplierHint')}</InfoTip>
+      </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {text('label')}
         <div>
@@ -213,7 +218,7 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
         {text('maxOrder', true)}
         {text('maxDaily', true)}
         {isBuyer ? text('maxPrice', true) : text('spread', true)}
-        {!isBuyer && text('lastLook', true)}
+        {!isBuyer && text('lastLook', true, t('mandates.lastLookHint'))}
         <div>
           <label className={fieldLabelClass}>
             {t('mandates.fields.expiresOn')}
@@ -228,7 +233,6 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, actions, onCreated, onC
           {problemText('expiresOn')}
         </div>
       </div>
-      <p className={hintClass}>{t(isBuyer ? 'mandates.buyerHint' : 'mandates.supplierHint')}</p>
       <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>{t('actions.cancel')}</button>
         <button type="submit" className={primaryButtonClass}>{t('mandates.review')}</button>

@@ -185,6 +185,15 @@ describe('Filters and empty states', () => {
         expect(view.container.textContent).not.toContain('marketplace.filter.');
     });
 
+    it('shows the number of orders only on the tabs where it is known', async () => {
+        open('/app/marketplace');
+        expect(await screen.findByText('20 orders · All products · All ports · Any window')).toBeTruthy();
+        fireEvent.click(button('Orderbook'));
+        expect(await screen.findByText('All products · All ports · Any window')).toBeTruthy();
+        fireEvent.click(button('My Listings'));
+        expect(await screen.findByText('1 order · All products · All ports · Any window')).toBeTruthy();
+    });
+
     it('opens the port and window filters from the empty Orderbook', async () => {
         open('/app/marketplace?view=orderbook');
         fireEvent.click(await screen.findByRole('button', { name: 'Choose port and window' }));

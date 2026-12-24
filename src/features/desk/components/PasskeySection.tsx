@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskPasskeyCredential } from '../api/deskTypes';
 import { createPasskey, isPasskeySupported } from '../api/webauthn';
@@ -96,13 +97,15 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
 
   return (
     <section aria-labelledby="desk-passkey" className={sectionClass}>
-      <h2 ref={headingRef} tabIndex={-1} id="desk-passkey" className="flex items-center gap-1.5 text-sm font-semibold">
-        <KeyRound aria-hidden="true" className="h-4 w-4" />
-        {t('passkey.title')}
-      </h2>
-      <p className="text-xs text-slate-600 dark:text-slate-300">
-        {capabilities.has_passkey ? t('passkey.registered') : t('passkey.notRegistered')}
-      </p>
+      <div className="flex items-center gap-1">
+        <h2 ref={headingRef} tabIndex={-1} id="desk-passkey" className="flex items-center gap-1.5 text-sm font-semibold">
+          <KeyRound aria-hidden="true" className="h-4 w-4" />
+          {t('passkey.title')}
+        </h2>
+        <InfoTip about={t('passkey.title')} className="-my-1">
+          {capabilities.has_passkey ? t('passkey.registered') : t('passkey.notRegistered')}
+        </InfoTip>
+      </div>
       {credentials.state === 'loading' && credentials.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}

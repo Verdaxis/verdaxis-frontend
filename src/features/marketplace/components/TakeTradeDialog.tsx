@@ -171,15 +171,11 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                         </div>
                                     </div>
                                 )}
-                                <p className="text-xs text-slate-400 dark:text-slate-500 mt-3">
-                                    {tradeResult?.status === 'PENDING_CONFIRMATION'
-                                        ? role === 'BUYER'
-                                            ? t('marketplace.modal.tradeInitiated.buyer')
-                                            : t('marketplace.modal.tradeInitiated.supplier')
-                                        : t('marketplace.modal.tradeRecorded.body', {
-                                            status: statusLabel,
-                                        })}
-                                </p>
+                                {tradeResult?.status === 'PENDING_CONFIRMATION' && <p className="text-xs text-slate-400 dark:text-slate-500 mt-3">
+                                    {role === 'BUYER'
+                                        ? t('marketplace.modal.tradeInitiated.buyer')
+                                        : t('marketplace.modal.tradeInitiated.supplier')}
+                                </p>}
                                 <button type="button" onClick={closeTradeModal} className={`mt-6 self-end ${mainButtonClass}`}>
                                     {t('common.close')}
                                 </button>

@@ -45,7 +45,7 @@ export const ReliabilityTab: React.FC<{
       <div>
         <SectionHeading
           title={t('pa.section.loginFailures')}
-          hint={t('pa.reliability.total', { total: metricText(data.login_failures.total, suppressed) })}
+          value={t('pa.reliability.total', { total: metricText(data.login_failures.total, suppressed) })}
         />
         <div className="grid md:grid-cols-2 gap-6">
           <CellList cells={data.login_failures.categories} labelGroup="login" />
@@ -60,7 +60,7 @@ export const ReliabilityTab: React.FC<{
         <div>
           <SectionHeading
             title={t('pa.section.frontendErrors')}
-            hint={t('pa.reliability.total', { total: metricText(data.frontend_errors.total, suppressed) })}
+            value={t('pa.reliability.total', { total: metricText(data.frontend_errors.total, suppressed) })}
           />
           <CellList cells={data.frontend_errors.by_category} labelGroup="error" />
           <div className="mt-2">
@@ -70,13 +70,17 @@ export const ReliabilityTab: React.FC<{
         <div>
           <SectionHeading
             title={t('pa.section.backendUnavailable')}
-            hint={t('pa.reliability.total', { total: metricText(data.backend_unavailable.total, suppressed) })}
+            value={t('pa.reliability.total', { total: metricText(data.backend_unavailable.total, suppressed) })}
           />
           <CellList cells={data.backend_unavailable.by_route_family} labelGroup="route" />
         </div>
       </div>
       <div>
-        <SectionHeading title={t('pa.section.navigationLatency')} hint={t('pa.reliability.latencyHint')} />
+        <SectionHeading
+          title={t('pa.section.navigationLatency')}
+          hint={t('pa.reliability.latencyHint')}
+          value={t('pa.reliability.latencySample')}
+        />
         {data.navigation_latency.length === 0 ? (
           <EmptyNote label={t('pa.state.sparse')} />
         ) : (

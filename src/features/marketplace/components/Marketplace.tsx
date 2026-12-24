@@ -175,9 +175,6 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
         )
         : '';
     const isCurrentSliceTracked = Boolean(currentSliceTarget) && trackedSliceKeys.has(currentSliceKey);
-    const marketScopeReadyCopyKey = resolvedDeliveryPointId
-        ? 'marketScope.ready'
-        : 'marketScope.readyRegionTape';
 
     // ─── Server-side sorting ──────────────────────────────────────
     const [highlightedOrderId, setHighlightedOrderId] = useState<string | null>(null);
@@ -201,15 +198,6 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
 
     const filteredListings = listings;
 
-    const totalMarketProductCount = useMemo(
-        () => Object.values(marketProductCounts).reduce((sum, count) => sum + count, 0),
-        [marketProductCounts],
-    );
-    const currentSliceCount = marketTab === 'market'
-        ? totalCount
-        : marketProduct === ALL_MARKET_PRODUCTS
-            ? totalMarketProductCount
-            : marketProductCounts[marketProduct] || 0;
     const hasActiveSliceFilters = marketProduct !== ALL_MARKET_PRODUCTS || Boolean(resolvedPort) || Boolean(availability);
 
     // The buttons that call these can disappear with the change, so the focus moves on.
@@ -299,6 +287,11 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
         return true;
     }), [availability, marketProduct, outstandingMyOrders, resolvedDeliveryPointId, resolvedPort]);
 
+    // The Orderbook shows both sides, so it has no single number of orders.
+    const currentSliceCount = marketTab === 'market' && hasLoadedListings ? totalCount
+        : marketTab === 'my_orders' && hasLoadedMyOrders ? filteredMyOrders.length
+            : null;
+
     if (!ready) return null;
 
     // ─── Render ───────────────────────────────────────────────────
@@ -322,7 +315,6 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 currentSkip={currentSkip}
                 fetchMyOrders={fetchMyOrders}
                 refreshing={marketTab === 'my_orders' ? myOrdersRefreshing : refreshing}
-                showWatchHint={!isMarketSupportActive && !currentSliceTarget && !(marketTab === 'market' && loading)}
                 isMarketSupportActive={isMarketSupportActive}
                 currentSliceTarget={currentSliceTarget}
                 toggleSlice={toggleSlice}
@@ -394,7 +386,6 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 marketTab={marketTab}
                 t={t}
                 orderbookRequiresExactSlice={orderbookRequiresExactSlice}
-                marketScopeReadyCopyKey={marketScopeReadyCopyKey}
                 orderbookSliceRequirements={orderbookSliceRequirements}
                 isCatalogScopeResolving={isCatalogScopeResolving}
                 marketProduct={marketProduct}

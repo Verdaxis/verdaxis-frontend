@@ -7,6 +7,7 @@ import { formatMarketProduct } from '../../../utils/marketProduct';
 import { formatAvailabilityWindow } from '../../../utils/availabilityWindow';
 import { isDemoMarketActivity } from '../../../utils/marketActivity';
 import { getLivePriceCrossState } from '../api/livePriceCrossState';
+import { InfoTip } from '../../../components/ui/InfoTip';
 import { SnapshotFreshness } from './SnapshotFreshness';
 import { OrderBookTooltip, type OrderBookHoverTooltip } from './OrderBookTooltip';
 
@@ -101,12 +102,10 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
                 <div className="flex items-center gap-1.5 px-4 py-2 bg-emerald-50 dark:bg-emerald-950/20">
                     <TrendingUp size={14} className="text-emerald-500" />
                     <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">{t('orderBook.bids')} ({bids.length})</span>
-                    <span className="ml-auto text-[11px] text-slate-400 font-medium">{t('orderBook.buyPressure')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 px-4 py-2 bg-red-50 dark:bg-red-950/20">
                     <TrendingDown size={14} className="text-red-500" />
                     <span className="text-xs font-bold text-red-600 dark:text-red-400 uppercase tracking-wider">{t('orderBook.asks')} ({asks.length})</span>
-                    <span className="ml-auto text-[11px] text-slate-400 font-medium">{t('orderBook.sellOffers')}</span>
                 </div>
             </div>
 
@@ -278,14 +277,8 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
                                         </span>
                                     )}
                                     {ask.lng_terms?.side === 'ASK' && Number.isFinite(ask.lng_terms.wtt_ghg_gco2e_mj) && (
-                                        <span className="ml-1.5 inline-flex flex-col items-start">
-                                            <span className="inline-flex items-center text-[11px] font-bold px-1 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400">
-                                                {t('lngTerms.summary.wtt', { value: ask.lng_terms.wtt_ghg_gco2e_mj.toLocaleString(locale, { maximumFractionDigits: 2 }) })}
-                                            </span>
-                                            {/* The caveat qualifies the value, so it is read, not hovered. */}
-                                            <span className="text-[11px] leading-tight text-slate-500 dark:text-slate-400">
-                                                {t('lngTerms.wttNote')}
-                                            </span>
+                                        <span className="ml-1.5 inline-flex items-center text-[11px] font-bold px-1 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400">
+                                            {t('lngTerms.summary.wtt', { value: ask.lng_terms.wtt_ghg_gco2e_mj.toLocaleString(locale, { maximumFractionDigits: 2 }) })}
                                         </span>
                                     )}
                                 </span>
@@ -321,7 +314,11 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
                     </span>
                 </span>
                 {b100Visible && <p className="w-full text-slate-500 dark:text-slate-400"><span className="block max-w-prose leading-relaxed">{t('orderBook.b100Compatibility')}</span></p>}
-                {bioLngVisible && <p className="w-full text-sky-600 dark:text-sky-400"><span className="block max-w-prose leading-relaxed">{t('orderBook.bioLngCompatibility')}</span></p>}
+                {bioLngVisible && <div className="flex w-full flex-wrap items-center gap-x-1 text-sky-600 dark:text-sky-400">
+                    <p>{t('orderBook.bioLngCompatibility')}</p>
+                    <InfoTip about={t('marketplace.bioLng.orderTerms')} className="-my-1">{t('orderBook.bioLngCompatibilityDetail')}</InfoTip>
+                    {asks.some(ask => ask.lng_terms?.side === 'ASK') && <p className="w-full text-slate-500 dark:text-slate-400">{t('lngTerms.wttNote')}</p>}
+                </div>}
             </div>
         </>
     );

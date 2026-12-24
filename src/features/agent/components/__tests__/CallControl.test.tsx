@@ -41,7 +41,7 @@ const anyTurnId = expect.stringMatching(LOWERCASE_UUID);
 
 const startText = 'Start a call';
 const endText = 'End the call';
-const liveText = 'In a call. Speak freely; the assistant stops when you speak.';
+const liveText = 'In a call. Speak to interrupt.';
 const timeLimitText = 'The call reached its time limit. Start a new call to continue.';
 const lostText = 'The call was lost.';
 const sessionEndedText = 'The call session has ended. Start a new call to continue.';

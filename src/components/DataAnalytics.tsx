@@ -5,6 +5,7 @@ import { api, ApiError } from '../services/api';
 import { Subscription } from '../types';
 import { ACTIVE_MARKETPLACE_PRODUCT_OPTIONS } from '../utils/marketProducts';
 import { useAuth } from '../context/AuthContext';
+import { InfoTip } from './ui/InfoTip';
 import { useNamespace } from '../hooks/useNamespace';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
 
@@ -154,33 +155,42 @@ export const DataAnalytics: React.FC = () => {
     const fleetSource = fleetDataState === 'live' || fleetDataState === 'empty'
         ? fleetSources.join(', ') || t('dataAnalytics.provenance.sourceUnknown')
         : t('dataAnalytics.provenance.sampleSource');
-    const fleetUpdatedAt = (fleetDataState === 'live' || fleetDataState === 'empty') && fleetLastUpdated
+    const fleetUpdatedAt = fleetLastUpdated
         ? formatObservedAt(fleetLastUpdated)
         : t('dataAnalytics.provenance.noLiveUpdate');
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-6">
             {/* Header */}
-            <div>
+            <div className="flex items-center gap-1">
                 <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100 font-['Montserrat'] flex items-center gap-2">
                     <Database size={20} className="text-verdaxis" />
                     {t('dataAnalytics.title')}
                 </h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    {t('dataAnalytics.subtitle')}
-                </p>
+                <InfoTip about={t('dataAnalytics.title')}>{t('dataAnalytics.subtitle')}</InfoTip>
             </div>
 
             <div className="grid gap-2 text-xs text-slate-600 dark:text-slate-400 md:grid-cols-2">
-                <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/40">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">{t('dataAnalytics.provenance.producerMetrics')}:</span>
-                    {' '}{t('dataAnalytics.provenance.staticDataset')} · {t('dataAnalytics.provenance.vintage', { date: PRODUCER_DATASET_VINTAGE })}
+                <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900/40">
+                    <span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">{t('dataAnalytics.provenance.producerMetrics')}:</span>
+                        {' '}{t('dataAnalytics.provenance.staticDataset')} · {t('dataAnalytics.provenance.vintage', { date: PRODUCER_DATASET_VINTAGE })}
+                    </span>
+                    <InfoTip about={t('dataAnalytics.provenance.producerMetrics')} className="-my-1">
+                        {t('dataAnalytics.provenance.source', { source: t('dataAnalytics.provenance.projectSource') })}
+                    </InfoTip>
                 </div>
-                <div className={`rounded border px-3 py-2 ${fleetDataState === 'sample'
+                <div role={fleetDataState === 'sample' ? 'status' : undefined} className={`flex items-center gap-1 rounded border px-3 py-2 ${fleetDataState === 'sample'
                     ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-700/40 dark:bg-amber-950/30 dark:text-amber-300'
                     : 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-700/40 dark:bg-blue-950/30 dark:text-blue-300'}`}>
-                    <span className="font-semibold">{t('dataAnalytics.provenance.fleetMetrics')}:</span>
-                    {' '}{t(`dataAnalytics.provenance.fleetState.${fleetDataState}`)}
+                    <span>
+                        <span className="font-semibold">{t('dataAnalytics.provenance.fleetMetrics')}:</span>
+                        {' '}{t(`dataAnalytics.provenance.fleetState.${fleetDataState}`)}
+                        {(fleetDataState === 'live' || fleetDataState === 'empty') && ` · ${t('dataAnalytics.provenance.updated', { date: fleetUpdatedAt })}`}
+                    </span>
+                    <InfoTip about={t('dataAnalytics.provenance.fleetMetrics')} className="-my-1">
+                        {t('dataAnalytics.provenance.fleetAbout', { source: fleetSource })}
+                    </InfoTip>
                 </div>
             </div>
 
@@ -213,11 +223,6 @@ export const DataAnalytics: React.FC = () => {
                         <Factory size={14} className="text-emerald-600 dark:text-emerald-400" />
                         <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">{t('dataAnalytics.supply.title')}</span>
                         <span className="ml-auto text-xs text-slate-500">{t('dataAnalytics.projectsCount', { count: producerProjects.length })}</span>
-                    </div>
-                    <div className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-[11px] text-slate-600 dark:border-slate-700/50 dark:bg-slate-900/40 dark:text-slate-400">
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">{t('dataAnalytics.provenance.staticDataset')}</span>
-                        {' · '}{t('dataAnalytics.provenance.projectSource')}
-                        {' · '}{t('dataAnalytics.provenance.vintage', { date: PRODUCER_DATASET_VINTAGE })}
                     </div>
                     <div className="overflow-x-auto fade-edges-x max-h-80 overflow-y-auto">
                         <table className="w-full text-xs">
@@ -279,21 +284,9 @@ export const DataAnalytics: React.FC = () => {
                         <span className="ml-auto text-xs text-slate-500">{t('dataAnalytics.deliveredCount', { delivered: totalDelivered, ordered: totalOrderedVessels })}</span>
                     </div>
                     <div className="p-4 space-y-4">
-                        <div
-                            className={`rounded border px-3 py-2 text-[11px] ${fleetDataState === 'sample'
-                                ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-700/40 dark:bg-amber-950/30 dark:text-amber-300'
-                                : fleetDataState === 'empty'
-                                    ? 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400'
-                                    : 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-700/40 dark:bg-blue-950/30 dark:text-blue-300'}`}
-                            role={fleetDataState === 'sample' ? 'status' : undefined}
-                        >
-                            <div className="font-semibold">
-                                {t(`dataAnalytics.provenance.fleetState.${fleetDataState}`)}
-                            </div>
-                            <div>{t('dataAnalytics.provenance.source', { source: fleetSource })}</div>
-                            <div>{t('dataAnalytics.provenance.updated', { date: fleetUpdatedAt })}</div>
-                            <div>{t('dataAnalytics.provenance.demandMethod')}</div>
-                        </div>
+                        {(fleetDataState === 'sample' || fleetDataState === 'loading') && (
+                            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{t('dataAnalytics.provenance.sampleSource')}</p>
+                        )}
                         {fleetDataState === 'empty' ? (
                             <div className="rounded border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
                                 {t('dataAnalytics.demand.empty')}

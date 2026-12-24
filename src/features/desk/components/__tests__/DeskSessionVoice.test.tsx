@@ -410,8 +410,8 @@ describe('DeskSession dictation', () => {
     const { api, sendTurn } = fakeApi();
     const turn = holdNextTurn(sendTurn);
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded email or WhatsApp' }));
-    const pasted = screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement;
+    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded' }));
+    const pasted = screen.getByLabelText('Paste the forwarded email or WhatsApp') as HTMLTextAreaElement;
     fireEvent.change(pasted, { target: { value: 'Offer: 500 MT B30 at 748' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -426,9 +426,9 @@ describe('DeskSession dictation', () => {
     const { api, sendTurn } = fakeApi();
     const turn = holdNextTurn(sendTurn);
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded' }));
     const instruction = screen.getByLabelText('Instruction for the forwarded message') as HTMLTextAreaElement;
-    const pasted = screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement;
+    const pasted = screen.getByLabelText('Paste the forwarded email or WhatsApp') as HTMLTextAreaElement;
     fireEvent.change(instruction, { target: { value: 'Accept this quote' } });
     fireEvent.change(pasted, { target: { value: 'Quote A: 500 MT B30 at 748' } });
 
@@ -447,10 +447,10 @@ describe('DeskSession dictation', () => {
     const { api, sendTurn } = fakeApi();
     const turn = holdNextTurn(sendTurn);
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded email or WhatsApp' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Forwarded' }));
     const instruction = screen.getByLabelText('Instruction for the forwarded message') as HTMLTextAreaElement;
     fireEvent.change(instruction, { target: { value: 'Accept this quote' } });
-    fireEvent.change(screen.getByLabelText('Paste the forwarded message'), {
+    fireEvent.change(screen.getByLabelText('Paste the forwarded email or WhatsApp'), {
       target: { value: 'Quote A: 500 MT B30 at 748' },
     });
 
@@ -471,8 +471,8 @@ describe('DeskSession dictation', () => {
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
     const draft = await screen.findByLabelText('Message') as HTMLTextAreaElement;
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Forwarded email or WhatsApp' }));
-    const pasted = screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole('radio', { name: 'Forwarded' }));
+    const pasted = screen.getByLabelText('Paste the forwarded email or WhatsApp') as HTMLTextAreaElement;
     fireEvent.change(pasted, { target: { value: 'Offer: 500 MT B30 at 748' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Type' }));
     fireEvent.change(draft, { target: { value: 'What is the cheapest B30?' } });
@@ -482,8 +482,8 @@ describe('DeskSession dictation', () => {
     expect(sendTurn.mock.calls[0][1]).toMatchObject({ text: 'What is the cheapest B30?', mode: 'type' });
     expect(sendTurn.mock.calls[0][1]).not.toHaveProperty('attached_untrusted_text');
     await waitFor(() => expect(draft.value).toBe(''));
-    fireEvent.click(screen.getByRole('radio', { name: 'Forwarded email or WhatsApp' }));
-    expect((screen.getByLabelText('Paste the forwarded message') as HTMLTextAreaElement).value)
+    fireEvent.click(screen.getByRole('radio', { name: 'Forwarded' }));
+    expect((screen.getByLabelText('Paste the forwarded email or WhatsApp') as HTMLTextAreaElement).value)
       .toBe('Offer: 500 MT B30 at 748');
   });
 

@@ -10,7 +10,6 @@ interface MarketDepthPanelProps {
     marketTab: 'market' | 'orderbook' | 'my_orders';
     t: TFunction;
     orderbookRequiresExactSlice: boolean;
-    marketScopeReadyCopyKey: string;
     orderbookSliceRequirements: { key: string; label: string; value: string; complete: boolean }[];
     isCatalogScopeResolving: boolean;
     marketProduct: 'All' | MarketProduct;
@@ -24,24 +23,20 @@ interface MarketDepthPanelProps {
     openFilters: () => void;
 }
 
-export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, marketScopeReadyCopyKey, orderbookSliceRequirements, isCatalogScopeResolving, marketProduct, resolvedDeliveryPointId, availability, resolvedPort, role, b100Product, bioLngProduct, handleOrderbookLevelClick, openFilters }: MarketDepthPanelProps) {
+export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, orderbookSliceRequirements, isCatalogScopeResolving, marketProduct, resolvedDeliveryPointId, availability, resolvedPort, role, b100Product, bioLngProduct, handleOrderbookLevelClick, openFilters }: MarketDepthPanelProps) {
     return <>
             {marketTab === 'orderbook' && (
                 <div className="flex-1 min-h-0 px-4 lg:px-10 pb-4">
-                    <div className="h-full min-h-0 max-w-[1600px] mx-auto flex flex-col">
-                        <div
+                    <div className="h-full min-h-0 max-w-[1600px] mx-auto flex flex-col" data-tour={orderbookRequiresExactSlice ? undefined : 'marketplace-market-scope'}>
+                        {/* Only while something is missing: the filters and the ladder heading name a chosen slice. */}
+                        {orderbookRequiresExactSlice && <div
                             data-tour="marketplace-market-scope"
                             className="mb-3 flex-none rounded-xl border border-slate-200 bg-white/90 p-3 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/80"
                             aria-label={t('marketScope.title')}
                         >
                             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                                <div className="min-w-0">
-                                    <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
-                                        {t('marketScope.title')}
-                                    </div>
-                                    <div className="mt-1 text-sm font-medium text-slate-600 dark:text-slate-300">
-                                        {orderbookRequiresExactSlice ? t('marketScope.body') : t(marketScopeReadyCopyKey)}
-                                    </div>
+                                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                                    {t('marketScope.title')}
                                 </div>
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:min-w-[720px]">
                                     {orderbookSliceRequirements.map((requirement) => {
@@ -73,8 +68,8 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, ma
                                     })}
                                 </div>
                             </div>
-                        </div>
-                        <div className="min-h-0 flex-1 overflow-hidden" data-tour="marketplace-orderbook-panel">
+                        </div>}
+                        <div className="min-h-0 flex-1 overflow-y-auto" data-tour="marketplace-orderbook-panel">
                             {isCatalogScopeResolving ? (
                                 <div className="v-card p-8 flex h-full min-h-0 items-center justify-center text-slate-400">
                                     <Loader2 size={24} className="animate-spin" />
@@ -82,8 +77,7 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, ma
                             ) : orderbookRequiresExactSlice ? (
                                 <div className="v-card p-8 flex h-full min-h-0 flex-col items-center justify-center text-center">
                                     <Ship size={44} className="text-slate-300 dark:text-slate-600 mb-4" />
-                                    <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200 mb-2">{t('orderBook.selectProduct.title')}</h3>
-                                    <p className="max-w-md text-sm text-slate-500 dark:text-slate-400">{t('orderBook.selectProduct.body')}</p>
+                                    <h3 className="text-lg font-bold text-slate-700 dark:text-slate-200">{t('orderBook.selectProduct.title')}</h3>
                                     {(!resolvedDeliveryPointId || !availability) && <button
                                         type="button"
                                         onClick={openFilters}
@@ -93,7 +87,7 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, ma
                                     </button>}
                                 </div>
                             ) : (
-                                <div className="grid h-full min-h-0 grid-cols-1 gap-4 overflow-hidden xl:grid-cols-[minmax(0,0.62fr)_minmax(360px,0.38fr)]">
+                                <div className="grid h-full auto-rows-[minmax(360px,1fr)] grid-cols-1 gap-4 xl:grid-cols-[minmax(0,62fr)_minmax(320px,38fr)]">
                                     <OrderBook
                                         key={`${marketProduct}:${resolvedDeliveryPointId}:${availability}`}
                                         marketProduct={marketProduct}

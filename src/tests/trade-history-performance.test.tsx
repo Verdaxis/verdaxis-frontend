@@ -53,6 +53,7 @@ describe('trade performance references', () => {
       });
     }
     expect(await screen.findByText('+0.00 (0.0%)')).toBeTruthy();
-    expect(screen.getByText(/Latest daily reference dates/).textContent).toContain('2026');
+    expect(screen.getByText(/Current benchmarks \(UTC\)/).textContent).toContain('2026');
+    expect(screen.getByText(/not the price at the time of each trade/)).toBeTruthy();
   });
 });

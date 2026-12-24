@@ -15,7 +15,7 @@
   },
   "empty": {
     "title": "No Vessels Found",
-    "body": "Add vessels to your fleet to see compliance scores, EU ETS exposure, and FuelEU performance data. Navigate to My Fleet to register your vessels."
+    "body": "Add vessels to your fleet to see compliance scores, EU ETS exposure and FuelEU performance."
   },
   "overview": {
     "title": "Fleet Planning Scenarios",
@@ -26,7 +26,6 @@
   "ets": {
     "unpriced": "Unpriced: in-scope combustion emissions are not provided.",
     "title": "Illustrative EU ETS Exposure",
-    "period": "Assumed annual emissions and EUA price",
     "totalCo2": "Assumed Fleet CO₂",
     "tonnes": "{{value}} tonnes",
     "euaPrice": "Assumed EUA Price",
@@ -37,7 +36,7 @@
   },
   "fuelEu": {
     "title": "FuelEU Planning Comparison",
-    "intensityVsTarget": "GHG Intensity (gCO2eq/MJ) vs Target: {{target}}",
+    "intensity": "GHG intensity (gCO2eq/MJ)",
     "target": "Target: {{target}} gCO2eq/MJ"
   },
   "vessels": {
@@ -60,7 +59,7 @@
   },
   "scenario": {
     "title": "What-If Fuel Scenario",
-    "subtitle": "Compare assumed fuel mixes; this does not verify annual compliance or savings",
+    "subtitle": "Does not verify annual compliance or savings",
     "vessel": "Vessel",
     "fuelMix": "Fuel Mix (fractions, sum to 1.0)",
     "total": "Total: {{total}}",
@@ -69,7 +68,7 @@
     "invalidTotal": "Fuel fractions must sum to 1.0 (currently {{total}}).",
     "score": "Score: {{score}}",
     "penalty": "Illustrative FuelEU deficit penalty: {{amount}}",
-    "help": "Configure a fuel mix and select Calculate to see projected compliance scores."
+    "help": "Set a fuel mix and select Calculate to see projected scores."
   },
   "recommendations": {
     "fuelMix": "Consider increasing the biofuel or methanol blend to meet FuelEU targets.",
@@ -91,7 +90,7 @@
   },
   "upload": {
     "title": "Bunker Document Workflow Demo",
-    "description": "Explore a sample BDN workflow. This demo does not read a file, verify fuel or save a compliance record.",
+    "description": "Sample BDN workflow. No file is read, no fuel is verified and no compliance record is saved.",
     "select": "Run Example",
     "processing": "Preparing Example...",
     "processingDescription": "No document is being read or verified.",

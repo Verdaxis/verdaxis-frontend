@@ -3,13 +3,13 @@ import { ArrowRight, Calculator, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 
 import { useNamespace } from '../../hooks/useNamespace';
 import type { Port } from '../../types';
-import { formatMarketProduct } from '../../utils/marketProduct';
 import { writeMarketplaceSlice } from '../../utils/marketplaceSelection';
 import {
     DEFAULT_COMPLIANCE_ESTIMATOR_INPUT,
     GREEN_FUEL_ASSUMPTIONS,
     estimateCompliancePlanning,
 } from '../../utils/complianceEstimator';
+import { InfoTip } from '../ui/InfoTip';
 import { VerdaxisSelect } from '../ui/VerdaxisSelect';
 import { analytics } from '../../services/analytics';
 
@@ -32,7 +32,6 @@ const numberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 
 const oneDecimalFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 
 const eur = (value: number) => `€${numberFormatter.format(value)}`;
-const usd = (value: number) => `$${numberFormatter.format(value)}`;
 const tonnes = (value: number) => `${oneDecimalFormatter.format(value)} MT`;
 const pct = (value: number | null) => value == null ? '--' : `${Math.round(value * 100)}%`;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -169,20 +168,14 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
 
     return (
         <section data-testid="compliance-estimator-card" className="rounded-lg border border-slate-100 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50">
-            <div className="flex w-full items-center justify-between gap-3 rounded-t-lg px-3 py-3 text-left">
-                <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
-                        <Calculator size={16} aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0">
-                        <span className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200">
-                            {t('intelligencePanel.estimator.title')}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                            {t('intelligencePanel.estimator.subtitle')}
-                        </span>
-                    </span>
+            <div className="flex w-full items-center gap-2 rounded-t-lg px-3 py-3 text-left">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
+                    <Calculator size={16} aria-hidden="true" />
                 </span>
+                <span className="min-w-0 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200">
+                    {t('intelligencePanel.estimator.title')}
+                </span>
+                <InfoTip about={t('intelligencePanel.estimator.title')} className="-ml-1">{t('intelligencePanel.estimator.about')}</InfoTip>
             </div>
 
             <div className="space-y-4 border-t border-slate-200 px-3 py-3 dark:border-slate-700">
@@ -273,8 +266,11 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                         </div>
 
                         <div>
-                            <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                {t('intelligencePanel.estimator.marketplacePort')}
+                            <div className="mb-1 flex items-center gap-1">
+                                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    {t('intelligencePanel.estimator.marketplacePort')}
+                                </div>
+                                <InfoTip about={t('intelligencePanel.estimator.marketplacePort')} className="-my-1">{t('intelligencePanel.estimator.portSelectionHelp')}</InfoTip>
                             </div>
                             <VerdaxisSelect
                                 value={selectedPort?.id ?? ''}
@@ -285,11 +281,6 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                 triggerClassName="rounded-md px-2 py-2 text-xs font-semibold shadow-none"
                                 menuClassName="rounded-lg"
                             />
-                            <div className="mt-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
-                                {selectedPort
-                                    ? t('intelligencePanel.estimator.selectedPortSync', { port: selectedPort.name })
-                                    : t('intelligencePanel.estimator.portSelectionHelp')}
-                            </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
@@ -352,32 +343,46 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
 
                     </div>
 
-                    <div role="status" aria-live="polite" aria-atomic="true" className="grid grid-cols-2 gap-2">
-                        <span className="sr-only">{resultSummary}</span>
-                        <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.fuelCost')}</div>
-                            <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.conventionalFuelCostEur)}</div>
+                    <div>
+                        <div className="mb-2 flex items-center gap-1">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                {t('intelligencePanel.estimator.results')}
+                            </div>
+                            <InfoTip about={t('intelligencePanel.estimator.results')} className="-my-1">
+                                {t('intelligencePanel.estimator.method', {
+                                    fuelCi: selectedFuel.carbonIntensityGco2ePerMj,
+                                    fuelPrice: selectedFuel.referencePriceUsdPerMt,
+                                    emissionFactor: DEFAULT_COMPLIANCE_ESTIMATOR_INPUT.conventionalEmissionFactorTco2PerMt,
+                                })}
+                            </InfoTip>
                         </div>
-                        <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.totalEstimate')}</div>
-                            <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.totalConventionalEstimateEur)}</div>
-                        </div>
-                        <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.etsExposure')}</div>
-                            <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.indicativeEtsExposureEur)}</div>
-                        </div>
-                        <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.shortfall')}</div>
-                            <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.fuelEuStyleShortfallEur)}</div>
-                        </div>
-                        <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.blend')}</div>
-                            <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">{pct(result.blend.ratio)}</div>
-                        </div>
-                        <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.greenVolume')}</div>
-                            <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                                {result.blend.feasible ? tonnes(result.blend.greenFuelMt) : '--'}
+                        <div role="status" aria-live="polite" aria-atomic="true" className="grid grid-cols-2 gap-2">
+                            <span className="sr-only">{resultSummary}</span>
+                            <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.fuelCost')}</div>
+                                <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.conventionalFuelCostEur)}</div>
+                            </div>
+                            <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.totalEstimate')}</div>
+                                <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.totalConventionalEstimateEur)}</div>
+                            </div>
+                            <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.etsExposure')}</div>
+                                <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.indicativeEtsExposureEur)}</div>
+                            </div>
+                            <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.shortfall')}</div>
+                                <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.fuelEuStyleShortfallEur)}</div>
+                            </div>
+                            <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.blend')}</div>
+                                <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">{pct(result.blend.ratio)}</div>
+                            </div>
+                            <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
+                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.greenVolume')}</div>
+                                <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                                    {result.blend.feasible ? tonnes(result.blend.greenFuelMt) : '--'}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -389,19 +394,6 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                 : null}
                         </div>
                     )}
-
-                    <div className="rounded-md bg-white px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-                        {t('intelligencePanel.estimator.assumptions', {
-                            product: formatMarketProduct(selectedFuel.marketProduct),
-                            fuelCi: selectedFuel.carbonIntensityGco2ePerMj,
-                            fuelPrice: selectedFuel.referencePriceUsdPerMt,
-                            conventionalPrice: usd(conventionalPrice),
-                            euaPrice: eur(euaPrice),
-                            etsCoverage: `${etsCoveragePct}%`,
-                            target: planningTarget,
-                            emissionFactor: DEFAULT_COMPLIANCE_ESTIMATOR_INPUT.conventionalEmissionFactorTco2PerMt,
-                        })}
-                    </div>
 
                     <button
                         type="button"
