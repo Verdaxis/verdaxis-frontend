@@ -74,7 +74,10 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
           capabilities={current}
           onCapabilitiesChanged={() => void capabilities.reload()}
           onClose={() => {
-            returnFocus.current = true;
+            // Escape also closes the drawer from the page behind it; focus then stays there.
+            const focused = document.activeElement;
+            returnFocus.current = !focused || focused === document.body
+              || focused.closest('[data-testid="desktop-side-desk"]') !== null;
             setOpen(false);
           }}
           onNavigate={onNavigate}

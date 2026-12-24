@@ -171,7 +171,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                         <span>{t('detail.currentCii')}</span>
                                     </div>
                                     <div className="flex items-center justify-between">
-                                        <div className="text-3xl font-bold text-[#334155]">{vessel.ciiGrade}</div>
+                                        <div className="text-3xl font-bold text-[#334155]">{vessel.ciiGrade ?? '--'}</div>
                                         <div className={`text-xs font-bold px-2 py-1 rounded ${vessel.ciiGrade === 'A' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                                             {t(vessel.ciiGrade === 'A' ? 'detail.excellent' : 'detail.reviewNeeded')}
                                         </div>
@@ -260,7 +260,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                         </div>
                                         <div className="mt-2 text-xs text-slate-400 flex items-center gap-1">
                                             <Info size={12} />
-                                            <span>{t('detail.optimizer.currentRating', { grade: vessel.ciiGrade, score: calculation.currentScore })}</span>
+                                            <span>{t('detail.optimizer.currentRating', { grade: vessel.ciiGrade ?? '--', score: calculation.currentScore })}</span>
                                         </div>
                                     </div>
 

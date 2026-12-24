@@ -51,7 +51,7 @@ export const Header: React.FC<HeaderProps> = ({ action, agentButton, viewMode, o
 
             </div>
 
-            <div className="flex items-center space-x-3 lg:space-x-6 ml-4">
+            <div className="flex items-center space-x-3 xl:space-x-6 ml-4">
                 {action}
 
                 {/* Live-connection state of the SSE streams */}
@@ -95,7 +95,7 @@ export const Header: React.FC<HeaderProps> = ({ action, agentButton, viewMode, o
                         className="flex items-center space-x-3 hover:bg-[#2A3344] p-2 rounded-lg transition-colors"
                     >
                         <div className="text-right hidden lg:block">
-                            <div className="text-sm font-bold text-white">
+                            <div className="max-w-[9rem] truncate text-sm font-bold text-white xl:max-w-[14rem]">
                                 {user ? `${user.first_name} ${user.last_name}` : t('header.guestUser')}
                             </div>
                             <div className="text-xs text-slate-400">

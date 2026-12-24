@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PORTS } from '../data';
-import { portTooltipHtml } from '../components/map/mapMarkup';
+import { portPopupHtml, portTooltipHtml } from '../components/map/mapMarkup';
 import { mapPortResponse } from '../services/api';
 import type { DeliveryPoint, MapCompactMarket, Product } from '../types';
 import { computePortMarketData, getMarketProductMapPorts } from '../utils/buyerMapMarket';
@@ -78,7 +78,7 @@ describe('BuyerMap market data', () => {
         });
 
         expect(computePortMarketData([market], 'Singapore', 'UCOME_B100')).toEqual({
-            totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null,
+            totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null, source: 'MARKET',
         });
         expect(computePortMarketData([market], 'Singapore', 'BIO_METHANOL').reference?.price).toBe(975);
     });
@@ -124,6 +124,7 @@ describe('BuyerMap market data', () => {
                 bestAsk: 990,
                 orderCount: 10,
                 spreadPct: ((990 - 960) / 975) * 100,
+                source: 'MIXED',
             }],
             spreadPct: ((990 - 960) / 975) * 100,
             reference: {
@@ -131,6 +132,7 @@ describe('BuyerMap market data', () => {
                 price: 975.1,
                 source: 'MIXED',
             },
+            source: 'MIXED',
         });
     });
 
@@ -367,6 +369,20 @@ describe('BuyerMap market data', () => {
         expect(tooltip('DEMO')).toContain('buyerMap.demoTag');
         expect(tooltip('MIXED')).toContain('buyerMap.mixedTag');
         expect(tooltip('MARKET')).not.toContain('Tag');
+    });
+
+    it('names demo orders that have no SPOT price in the port hover text and pop-up', () => {
+        const market = computePortMarketData([compactMarket({
+            evidence_class: 'DEMO', source_kind: 'DEMO_SEED', demo_status: 'DEMO_ONLY',
+            bid_max_price: 900, bid_total_quantity: 500, bid_order_count: 1,
+        })], 'Singapore');
+        expect(market.reference).toBeNull();
+
+        const translate = (key: string) => key;
+        expect(portPopupHtml({ port: PORTS[0], market, isDark: false, selectedProduct: undefined, translate })).toContain('buyerMap.demoTag');
+        expect(portTooltipHtml({
+            name: 'Singapore', referencePrice: 0, referenceProduct: '', totalVolume: market.totalVolume, volumeSource: market.source,
+        }, translate)).toContain('buyerMap.demoTag');
     });
 
     it('does not restore legacy static prices when live port intelligence is empty', () => {

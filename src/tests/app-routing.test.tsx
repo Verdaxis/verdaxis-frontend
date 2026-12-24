@@ -433,7 +433,8 @@ describe('app routing', () => {
     it('maps the legacy ORDERBOOK value to the marketplace', async () => {
       sessionStorage.setItem('verdaxis_currentPage', 'ORDERBOOK');
       renderApp('/app');
-      await waitFor(() => expect(currentPathname()).toBe('/app/marketplace'));
+      // The first load of the marketplace code takes most of the default second.
+      await waitFor(() => expect(currentPathname()).toBe('/app/marketplace'), { timeout: 5000 });
     });
 
     it('maps INVENTORY, junk, and missing values to home', async () => {

@@ -52,7 +52,8 @@ export const Training: React.FC = () => {
                             <span className="inline-block px-3 py-1 rounded-full bg-[#5DADE2] text-white text-xs font-bold mb-3 uppercase tracking-wider">
                                 {course.category}
                             </span>
-                            <h1 className="text-3xl font-['Montserrat'] font-bold text-white">{course.title}</h1>
+                            <h1 className="mb-3 text-3xl font-['Montserrat'] font-bold text-white">{course.title}</h1>
+                            <DemoBadge>{t('training.demo')}</DemoBadge>
                          </div>
                     </div>
 

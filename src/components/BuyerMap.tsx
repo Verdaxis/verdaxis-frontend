@@ -16,7 +16,7 @@ import { VerdaxisSelect } from './ui/VerdaxisSelect';
 import { MapLegend } from './map/MapLegend';
 import { useNamespace } from '../hooks/useNamespace';
 import { useTheme } from '../context/ThemeContext';
-import { computePortMarketData, getMarketProductMapPorts, marketSource, PortMarketData } from '../utils/buyerMapMarket';
+import { computePortMarketData, EMPTY_PORT_MARKET, getMarketProductMapPorts, marketSource, PortMarketData } from '../utils/buyerMapMarket';
 import { resolveApprovedMapPorts } from '../utils/marketPorts';
 import { PORTS as APPROVED_MAP_PORTS } from '../data';
 import { ACTIVE_MARKETPLACE_PRODUCT_OPTIONS } from '../utils/marketProducts';
@@ -479,7 +479,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
     const basicPortMarkers = useMemo<BasicPortMarker[]>(() => {
         if (!webglUnavailable) return [];
         return visiblePorts.map(port => {
-            const market = portMarketMap[port.id] || { totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null };
+            const market = portMarketMap[port.id] || EMPTY_PORT_MARKET;
             return {
                 port,
                 radius: getPortRadius(market.totalVolume, maxVolume),
@@ -491,6 +491,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                     referenceProduct: market.reference?.productLabel ?? '',
                     referenceSource: market.reference?.source,
                     totalVolume: market.totalVolume,
+                    volumeSource: market.source,
                 }, t),
             };
         });
@@ -501,7 +502,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
         setIsPanelOpen(true);
         return portPopupHtml({
             port,
-            market: portMarketRef.current[port.id] || { totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null },
+            market: portMarketRef.current[port.id] || EMPTY_PORT_MARKET,
             isDark: isDarkRef.current,
             selectedProduct: selectedProductRef.current,
             translate: translateRef.current,
@@ -728,7 +729,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
 
             // Build GeoJSON for ports
             const portFeatures = visiblePorts.map(port => {
-                const mkt = portMarketMap[port.id] || { totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null };
+                const mkt = portMarketMap[port.id] || EMPTY_PORT_MARKET;
                 const radius = getPortRadius(mkt.totalVolume, maxVolume);
                 const spreadColor = getSpreadColor(mkt.spreadPct);
                 return {
@@ -744,6 +745,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                         referenceProduct: mkt.reference?.productLabel ?? '',
                         referenceSource: mkt.reference?.source ?? '',
                         totalVolume: mkt.totalVolume,
+                        volumeSource: mkt.source,
                         selected: port.id === selectedPortId,
                     },
                 };
@@ -796,6 +798,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                         referenceProduct: props.referenceProduct,
                         referenceSource: props.referenceSource,
                         totalVolume: props.totalVolume,
+                        volumeSource: props.volumeSource,
                     }, translate);
                     hoverPopup.setLngLat(coords).setHTML(tooltipHtml).addTo(map);
                 });
@@ -821,7 +824,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                     // Show popup
                     if (popupRef.current) popupRef.current.remove();
 
-                    const mkt = portMarketRef.current[portId] || { totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null };
+                    const mkt = portMarketRef.current[portId] || EMPTY_PORT_MARKET;
                     const html = portPopupHtml({
                         port,
                         market: mkt,

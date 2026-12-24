@@ -55,18 +55,22 @@ export interface PortTooltipFields {
     referenceProduct: string;
     referenceSource?: string;
     totalVolume: number;
+    volumeSource?: string;
 }
+
+/** A visible tag for demo or mixed data; nothing for real orders. */
+const sourceTagHtml = (source: string | undefined, translate: Translate): string => {
+    const key = source === 'DEMO' ? 'buyerMap.demoTag' : source === 'MIXED' ? 'buyerMap.mixedTag' : null;
+    return key ? ' <span style="color:#FCD34D;font-size:10px;font-weight:700">' + escapeHtml(translate(key)) + '</span>' : '';
+};
 
 export const portTooltipHtml = (props: PortTooltipFields, translate: Translate): string => {
     const pricePart = props.referencePrice
         ? ' <span style="color:#94A3B8">' + escapeHtml(props.referenceProduct) + '</span> <span style="color:#10B981;font-family:\'IBM Plex Mono\',monospace">$' + Number(props.referencePrice).toFixed(0) + '</span>'
         : '';
-    const sourceTag = props.referenceSource === 'DEMO' ? 'buyerMap.demoTag' : props.referenceSource === 'MIXED' ? 'buyerMap.mixedTag' : null;
-    const sourcePart = props.referencePrice && sourceTag
-        ? ' <span style="color:#FCD34D;font-size:10px;font-weight:700">' + escapeHtml(translate(sourceTag)) + '</span>'
-        : '';
+    const sourcePart = props.referencePrice ? sourceTagHtml(props.referenceSource, translate) : '';
     const volumePart = props.totalVolume > 0
-        ? '<div style="font-size:10px;color:#94A3B8;margin-top:2px">' + escapeHtml(translate('buyerMap.openVolume', { volume: Math.round(props.totalVolume).toLocaleString() })) + '</div>'
+        ? '<div style="font-size:10px;color:#94A3B8;margin-top:2px">' + escapeHtml(translate('buyerMap.openVolume', { volume: Math.round(props.totalVolume).toLocaleString() })) + sourceTagHtml(props.volumeSource, translate) + '</div>'
         : '';
     const tooltipHtml = '<div style="background:#1E293B;color:#F8FAFC;border-radius:6px;padding:6px 10px;font-family:\'DM Sans\',\'Inter\',sans-serif;font-size:12px;white-space:nowrap">'
         + '<span style="font-weight:700">' + escapeHtml(props.name) + '</span>'
@@ -97,7 +101,7 @@ export const portPopupHtml = ({ port, market, isDark, selectedProduct, translate
             + '<th style="text-align:right;padding:3px 0;color:#94A3B8;font-weight:600;font-size:10px">#</th>'
             + '</tr></thead><tbody>'
             + market.fuelRows.map((row, i) =>'<tr style="border-bottom:' + (i < market.fuelRows.length - 1 ? '1px solid rgba(148,163,184,0.1)' : 'none') + '">'
-                + '<td style="padding:4px 0;font-weight:600;color:#E2E8F0">' + escapeHtml(row.label) + '</td>'
+                + '<td style="padding:4px 0;font-weight:600;color:#E2E8F0">' + escapeHtml(row.label) + sourceTagHtml(row.source, translate) + '</td>'
                 + '<td style="text-align:right;padding:4px 4px;font-family:\'IBM Plex Mono\',monospace;color:#10B981;font-weight:600">' + (row.bestBid !== null ? '$' + row.bestBid.toFixed(0) : '--') + '</td>'
                 + '<td style="text-align:right;padding:4px 4px;font-family:\'IBM Plex Mono\',monospace;color:#EF4444;font-weight:600">' + (row.bestAsk !== null ? '$' + row.bestAsk.toFixed(0) : '--') + '</td>'
                 + '<td style="text-align:right;padding:4px 0;color:#94A3B8">' + row.orderCount + '</td>'

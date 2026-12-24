@@ -68,6 +68,20 @@ describe('DeskLauncher', () => {
     expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('');
   });
 
+  it('leaves focus in the page when Escape there closes the drawer', async () => {
+    deskApiMock.capabilities.mockResolvedValue(capabilities());
+    render(<><button type="button">Page filter</button><DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} /></>);
+    fireEvent.click(await screen.findByTestId('desk-launcher'));
+    await screen.findByTestId('desktop-side-desk');
+
+    const filter = screen.getByRole('button', { name: 'Page filter' });
+    filter.focus();
+    fireEvent.keyDown(filter, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
+    expect(document.activeElement).toBe(filter);
+  });
+
   it('keeps an unsent message through Escape, a tab change and a closed drawer', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities());
     render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);

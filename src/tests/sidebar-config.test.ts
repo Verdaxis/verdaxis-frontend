@@ -66,6 +66,7 @@ describe('sidebar config', () => {
     expect(screen.queryByText('Partners')).toBeNull();
     expect(screen.queryByText('Compliance')).toBeNull();
     expect(screen.queryByText('Education')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Feedback' })).toBeTruthy();
   });
 
   it.each([
