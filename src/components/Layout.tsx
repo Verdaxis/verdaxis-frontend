@@ -13,7 +13,6 @@ import { ActingOrganizationBanner } from './market-support/ActingOrganizationBan
 import { KycDeadlineBanner } from './layout/KycDeadlineBanner';
 import { useMarketSupport } from '../context/MarketSupportContext';
 import { ServerStatusBanner } from './layout/ServerStatusBanner';
-import { FeedbackButton } from './FeedbackButton';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { useTranslation } from 'react-i18next';
 
@@ -31,6 +30,7 @@ interface LayoutProps {
     onNavigate: (page: Page) => void;
     onPrefetchPage?: (page: Page) => void;
     onPrimaryAction?: () => void;
+    headerAction?: React.ReactNode;
 }
 
 export const Layout: React.FC<LayoutProps> = ({
@@ -40,7 +40,8 @@ export const Layout: React.FC<LayoutProps> = ({
     currentPage,
     onNavigate,
     onPrefetchPage,
-    onPrimaryAction
+    onPrimaryAction,
+    headerAction,
 }) => {
     const { user } = useAuth();
     const { status, abilities } = useAbilities();
@@ -106,6 +107,7 @@ export const Layout: React.FC<LayoutProps> = ({
             {/* Main Content */}
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
                 <Header
+                    action={headerAction}
                     agentButton={userOrgKey ? { ref: agentButton, open: panelOpen, toggle: toggleAgent } : undefined}
                     viewMode={viewMode}
                     onSwitchView={onSwitchView}
@@ -150,7 +152,6 @@ export const Layout: React.FC<LayoutProps> = ({
                     </Suspense>
                 )}
                 </div>
-                <FeedbackButton />
                 <Suspense fallback={null}><TradeAlertPrompt /></Suspense>
             </div>
         </div>

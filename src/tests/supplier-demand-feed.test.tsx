@@ -63,6 +63,17 @@ describe('SupplierDemandFeed', () => {
     expect(screen.queryByText('Other grade')).toBeNull();
   });
 
+  it.each([['DEMO_ONLY', 'Demo'], ['MIXED', 'Mixed'], ['REAL_ONLY', null]])('shows where a %s bid comes from', async (demo_status, label) => {
+    listBidsMock.mockResolvedValue({ items: [{
+      id: 'bid', side: 'BID', market_product: 'B30', fuel_type: 'Biofuel', fuel_grade: 'B30', demo_status,
+      region: 'Singapore', quantity_mt: 2500, price_per_mt_usd: 1105,
+      availability_window: 'SPOT', status: 'OPEN', created_at: '2026-09-25T00:00:00Z',
+    }], total: 1, skip: 0, limit: 5 });
+    renderWithProviders(<SupplierDemandFeed onNavigate={vi.fn()} />);
+    await screen.findByText('B30');
+    expect(['Demo', 'Mixed'].filter(text => screen.queryByText(text))).toEqual(label ? [label] : []);
+  });
+
   it('shows the empty buyer demand state when no open bids are visible', async () => {
     listBidsMock.mockResolvedValueOnce({ items: [], total: 0, skip: 0, limit: 5 });
 

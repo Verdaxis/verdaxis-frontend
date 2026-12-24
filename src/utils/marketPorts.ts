@@ -26,15 +26,9 @@ export const resolveApprovedMapPorts = (
 
     return approvedPorts.map(canonicalPort => {
         const livePort = portsById.get(canonicalPort.id) || portsByName.get(normalizePortName(canonicalPort.name));
-        if (!livePort) {
-            return {
-                ...canonicalPort,
-                priceMethanol: 0,
-                priceTrend: undefined,
-                methanolSupply: 'Unknown',
-                biofuelSupply: 'Unknown',
-            };
-        }
+        // The approved list holds no prices or port conditions, so a port the
+        // server did not return shows empty states instead of invented figures.
+        if (!livePort) return canonicalPort;
 
         return {
             ...canonicalPort,
@@ -43,21 +37,7 @@ export const resolveApprovedMapPorts = (
             priceTrend: livePort.priceTrend,
             methanolSupply: livePort.methanolSupply,
             biofuelSupply: livePort.biofuelSupply,
-            // Live intelligence wins; the approved port supplies the rest. The final
-            // values only apply when neither source has details, which the approved
-            // set always does, and keep the merged object a complete `PortDetails`.
-            details: {
-                ...canonicalPort.details,
-                ...livePort.details,
-                congestionLevel: livePort.details?.congestionLevel ?? canonicalPort.details?.congestionLevel ?? 'Unknown',
-                avgWaitingTime: livePort.details?.avgWaitingTime ?? canonicalPort.details?.avgWaitingTime ?? 0,
-                activeBarges: livePort.details?.activeBarges ?? canonicalPort.details?.activeBarges ?? 0,
-                forecastSupply: livePort.details?.forecastSupply ?? canonicalPort.details?.forecastSupply ?? 'Unknown',
-                priceHistory: livePort.details?.priceHistory?.length
-                    ? livePort.details.priceHistory
-                    : canonicalPort.details?.priceHistory ?? [],
-                upcomingProjects: canonicalPort.details?.upcomingProjects,
-            },
+            details: livePort.details,
         };
     });
 };

@@ -26,7 +26,7 @@ describe('ComplianceEstimatorCard', () => {
     renderWithProviders(
       <ComplianceEstimatorCard
         selectedPort={PORTS[0]}
-        portOptions={[PORTS[0], unknownPort]}
+        portOptions={[{ ...PORTS[0], methanolSupply: 'High' }, unknownPort]}
         onOpenMarketplace={vi.fn()}
       />,
     );

@@ -8,6 +8,7 @@ export interface PortMarketRow {
     bestAsk: number | null;
     orderCount: number;
     spreadPct: number;
+    source: PortMarketReference['source'];
 }
 
 export interface PortMarketData {
@@ -15,7 +16,11 @@ export interface PortMarketData {
     fuelRows: PortMarketRow[];
     spreadPct: number;
     reference: PortMarketReference | null;
+    /** Where the open orders behind `totalVolume` come from. */
+    source: PortMarketReference['source'];
 }
+
+export const EMPTY_PORT_MARKET: PortMarketData = { totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null, source: 'MARKET' };
 
 export interface PortMarketReference {
     productLabel: string;
@@ -48,13 +53,20 @@ const resolveCanonicalProductLabel = (row: MapCompactMarket): string | null => {
 };
 
 const normalizeLocation = (value?: string | null) => (value ?? '').trim().toLowerCase();
-const isDemo = (row: MapCompactMarket) => (
+/** The fields that say whether a map row is real or demo. */
+export interface MarketSourceRow {
+    source_kind?: string | null;
+    demo_status?: string | null;
+    evidence_class?: string | null;
+}
+
+const isDemo = (row: MarketSourceRow) => (
     row.source_kind === 'DEMO_SEED'
     || row.demo_status === 'DEMO_ONLY'
     || row.evidence_class === 'DEMO'
 );
 
-const referenceSource = (rows: MapCompactMarket[]): PortMarketReference['source'] => {
+export const marketSource = (rows: MarketSourceRow[]): PortMarketReference['source'] => {
     const hasDemo = rows.some(isDemo);
     const hasNonDemo = rows.some(row => !isDemo(row));
     const explicitlyMixed = rows.some(row => (
@@ -122,6 +134,7 @@ export const computePortMarketData = (
         byProduct[productLabel].push(row);
     });
 
+    const hasOrders = (row: MapCompactMarket) => row.bid_order_count + row.ask_order_count > 0;
     let totalVolume = 0;
     const references: PortMarketReference[] = [];
     const fuelRows = Object.entries(byProduct).map(([label, rows]) => {
@@ -146,7 +159,7 @@ export const computePortMarketData = (
             references.push({
                 productLabel: label,
                 price: spotPrice,
-                source: referenceSource(spotRows),
+                source: marketSource(spotRows),
             });
         }
 
@@ -156,7 +169,7 @@ export const computePortMarketData = (
             if (mid > 0) spreadPct = ((bestAsk - bestBid) / mid) * 100;
         }
 
-        return { key: label, label, bestBid, bestAsk, orderCount, spreadPct };
+        return { key: label, label, bestBid, bestAsk, orderCount, spreadPct, source: marketSource(rows.filter(hasOrders)) };
     }).filter(row => row.orderCount > 0);
 
     const spreadPct = fuelRows.length > 0
@@ -167,5 +180,7 @@ export const computePortMarketData = (
         ?? references[0]
         ?? null;
 
-    return { totalVolume, fuelRows, spreadPct, reference };
+    const source = marketSource(Object.values(byProduct).flat().filter(hasOrders));
+
+    return { totalVolume, fuelRows, spreadPct, reference, source };
 };

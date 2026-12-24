@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PORTS } from '../data';
+import { portPopupHtml, portTooltipHtml } from '../components/map/mapMarkup';
 import { mapPortResponse } from '../services/api';
 import type { DeliveryPoint, MapCompactMarket, Product } from '../types';
 import { computePortMarketData, getMarketProductMapPorts } from '../utils/buyerMapMarket';
@@ -77,7 +78,7 @@ describe('BuyerMap market data', () => {
         });
 
         expect(computePortMarketData([market], 'Singapore', 'UCOME_B100')).toEqual({
-            totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null,
+            totalVolume: 0, fuelRows: [], spreadPct: 999, reference: null, source: 'MARKET',
         });
         expect(computePortMarketData([market], 'Singapore', 'BIO_METHANOL').reference?.price).toBe(975);
     });
@@ -123,6 +124,7 @@ describe('BuyerMap market data', () => {
                 bestAsk: 990,
                 orderCount: 10,
                 spreadPct: ((990 - 960) / 975) * 100,
+                source: 'MIXED',
             }],
             spreadPct: ((990 - 960) / 975) * 100,
             reference: {
@@ -130,6 +132,7 @@ describe('BuyerMap market data', () => {
                 price: 975.1,
                 source: 'MIXED',
             },
+            source: 'MIXED',
         });
     });
 
@@ -340,6 +343,46 @@ describe('BuyerMap market data', () => {
         expect(singapore?.id).toBe('sg-sin');
         expect(singapore?.catalogDeliveryPointId).toBe('11111111-1111-1111-1111-111111111111');
         expect(singapore?.priceMethanol).toBe(615);
+    });
+
+    it.each([
+        ['the server returned no ports', []],
+        ['the server returned a port without conditions', [mapPortResponse({
+            id: 'sg-sin', name: 'Singapore', country: 'Singapore', lat: 1.26, lng: 103.82, intelligence: null,
+        })]],
+    ])('shows no invented port conditions or prices when %s', (_, livePorts) => {
+        for (const port of resolveApprovedMapPorts(PORTS, livePorts)) {
+            expect(port.priceMethanol).toBe(0);
+            expect(port.details?.priceHistory ?? []).toEqual([]);
+            expect(port.details?.plattsPrice).toBeUndefined();
+            expect(port.details?.swapPrice).toBeUndefined();
+            expect(port.details?.avgWaitingTime ?? 0).toBe(0);
+            expect(port.details?.activeBarges ?? 0).toBe(0);
+            expect(port.details?.congestionLevel ?? 'Unknown').toBe('Unknown');
+        }
+    });
+
+    it('names a demo or mixed price in the port hover text', () => {
+        const tooltip = (referenceSource: string) => portTooltipHtml(
+            { name: 'Singapore', referencePrice: 700, referenceProduct: 'B30', referenceSource, totalVolume: 0 }, (key: string) => key,
+        );
+        expect(tooltip('DEMO')).toContain('buyerMap.demoTag');
+        expect(tooltip('MIXED')).toContain('buyerMap.mixedTag');
+        expect(tooltip('MARKET')).not.toContain('Tag');
+    });
+
+    it('names demo orders that have no SPOT price in the port hover text and pop-up', () => {
+        const market = computePortMarketData([compactMarket({
+            evidence_class: 'DEMO', source_kind: 'DEMO_SEED', demo_status: 'DEMO_ONLY',
+            bid_max_price: 900, bid_total_quantity: 500, bid_order_count: 1,
+        })], 'Singapore');
+        expect(market.reference).toBeNull();
+
+        const translate = (key: string) => key;
+        expect(portPopupHtml({ port: PORTS[0], market, isDark: false, selectedProduct: undefined, translate })).toContain('buyerMap.demoTag');
+        expect(portTooltipHtml({
+            name: 'Singapore', referencePrice: 0, referenceProduct: '', totalVolume: market.totalVolume, volumeSource: market.source,
+        }, translate)).toContain('buyerMap.demoTag');
     });
 
     it('does not restore legacy static prices when live port intelligence is empty', () => {

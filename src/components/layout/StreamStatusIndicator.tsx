@@ -17,7 +17,7 @@ const STATE_STYLE: Record<VisibleState, { text: string; Icon: React.ElementType;
 
 /**
  * Live-connection indicator for the dashboard header. The text label is always
- * in the DOM: visible from the md breakpoint up, screen-reader-only below it.
+ * in the DOM: visible from the xl breakpoint up, screen-reader-only below it.
  */
 export const StreamStatusIndicator: React.FC = () => {
     const { t } = useTranslation('common');
@@ -34,7 +34,7 @@ export const StreamStatusIndicator: React.FC = () => {
             className={`flex items-center gap-1.5 text-xs font-semibold ${text}`}
         >
             <Icon size={14} aria-hidden="true" className={spin ? 'motion-safe:animate-spin' : undefined} />
-            <span className="sr-only md:not-sr-only">{t(`streamStatus.${connection}.label`)}</span>
+            <span className="sr-only whitespace-nowrap xl:not-sr-only">{t(`streamStatus.${connection}.label`)}</span>
         </div>
     );
 };

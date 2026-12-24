@@ -17,11 +17,6 @@ export interface PortDetails {
     ffaPrice?: number;
     swapPrice?: number;
     lastDone?: string; // e.g., "500MT @ $540"
-    upcomingProjects?: { 
-        year: string; 
-        project: string; 
-        capacity: string; 
-    }[];
 }
 
 export interface Port {
@@ -66,7 +61,7 @@ export interface Vessel {
     status: 'At Sea' | 'In Port' | 'Dry Dock';
     complianceEUETS: 'Compliant' | 'Warning' | 'Non-Compliant';
     complianceFuelEU: 'Compliant' | 'Warning' | 'Non-Compliant';
-    ciiGrade: 'A' | 'B' | 'C' | 'D' | 'E';
+    ciiGrade: 'A' | 'B' | 'C' | 'D' | 'E' | null;
     nextVoyage: string;
     nextDryDock: string;
     location?: GeoLocation; // Live position

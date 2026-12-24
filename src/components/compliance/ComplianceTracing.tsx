@@ -1,7 +1,8 @@
 import React from 'react';
-import { CheckCircle2, ScanLine, FileCheck } from 'lucide-react';
+import { ScanLine, FileCheck } from 'lucide-react';
 import { TRACE_EVENTS } from '../../data';
 import { useTranslation } from 'react-i18next';
+import { DemoBadge } from '../ui/DemoBadge';
 
 export const ComplianceTracing: React.FC = () => {
     const { t } = useTranslation('compliance');
@@ -12,9 +13,7 @@ export const ComplianceTracing: React.FC = () => {
                     <h2 className="text-xl font-['Montserrat'] font-bold text-[#334155] dark:text-white">{t('tracing.title')}</h2>
                     <p className="text-sm text-slate-500 dark:text-slate-400">{t('tracing.subtitle')}</p>
                 </div>
-                <div className="px-3 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full flex items-center gap-1">
-                    <CheckCircle2 size={14} /> {t('tracing.verified')}
-                </div>
+                <DemoBadge>{t('demo')}</DemoBadge>
             </div>
 
             <div className="relative border-l-2 border-slate-200 dark:border-slate-600 ml-3 space-y-10 pb-4">

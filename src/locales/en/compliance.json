@@ -1,6 +1,7 @@
 {
   "title": "Compliance Hub",
   "subtitle": "Monitor EU ETS exposure, trace green fuels, and manage reporting.",
+  "demo": "Demo data",
   "tabs": {
     "dashboard": "Dashboard",
     "fuelTracing": "Fuel Tracing",
@@ -79,6 +80,7 @@
   },
   "filings": {
     "title": "Regulatory Filings",
+    "demoNote": "These are examples. No report was filed for you.",
     "submission": "Submission",
     "receipt": "Receipt",
     "report": "Report",
@@ -108,7 +110,6 @@
   "tracing": {
     "title": "Example Fuel Trace",
     "subtitle": "Illustrative chain of custody; no consignment has been verified.",
-    "verified": "Demo Data",
     "nanolumi": "Illustrative tracer reference",
     "events": {
       "tr-1": { "stage": "Origin", "description": "UCO Biomass Collection" },
@@ -118,6 +119,7 @@
   },
   "ledger": {
     "title": "Transaction Ledger",
+    "demoNote": "These are examples, not your transactions.",
     "close": "Close transaction ledger",
     "date": "Date",
     "type": "Transaction Type",

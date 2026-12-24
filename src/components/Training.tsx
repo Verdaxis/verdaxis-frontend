@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { COURSES } from '../data';
 import { Course } from '../types';
-import { GraduationCap, Clock, CheckCircle2, BookOpen, ArrowLeft, Award } from 'lucide-react';
-import { InfoTip } from './ui/InfoTip';
+import { GraduationCap, Clock, BookOpen, ArrowLeft, Award } from 'lucide-react';
+import { DemoBadge } from './ui/DemoBadge';
 import { useNamespace } from '../hooks/useNamespace';
 import type { TFunction } from 'i18next';
 
@@ -52,7 +52,8 @@ export const Training: React.FC = () => {
                             <span className="inline-block px-3 py-1 rounded-full bg-[#5DADE2] text-white text-xs font-bold mb-3 uppercase tracking-wider">
                                 {course.category}
                             </span>
-                            <h1 className="text-3xl font-['Montserrat'] font-bold text-white">{course.title}</h1>
+                            <h1 className="mb-3 text-3xl font-['Montserrat'] font-bold text-white">{course.title}</h1>
+                            <DemoBadge>{t('training.demo')}</DemoBadge>
                          </div>
                     </div>
 
@@ -89,17 +90,16 @@ export const Training: React.FC = () => {
                         <div className="space-y-3 mb-8">
                             {course.syllabus.map((item, idx) => (
                                 <div key={idx} className="flex items-start space-x-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/50 border border-slate-100 dark:border-slate-700">
-                                    <div className="mt-0.5">
-                                        <CheckCircle2 size={18} className="text-[#4CAF50]" />
-                                    </div>
+                                    <span className="font-bold tabular-nums text-slate-500 dark:text-slate-400" aria-hidden="true">{idx + 1}</span>
                                     <span className="text-slate-700 dark:text-slate-300 font-medium">{item}</span>
                                 </div>
                             ))}
                         </div>
 
-                        <button className="w-full bg-[#334155] text-white py-4 rounded-xl font-bold text-lg hover:bg-slate-800 shadow-lg transition-all">
+                        <button type="button" disabled aria-describedby="training-not-open" className="w-full cursor-not-allowed rounded-xl bg-slate-200 py-4 text-lg font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                             {t('training.enrollNow')}
                         </button>
+                        <p id="training-not-open" className="mt-3 text-center text-sm text-slate-600 dark:text-slate-300">{t('training.notOpen')}</p>
                     </div>
                 </div>
             </div>
@@ -108,9 +108,12 @@ export const Training: React.FC = () => {
 
     return (
         <div className="max-w-7xl mx-auto p-6 lg:p-10">
-            <div className="mb-8 flex items-center gap-1">
-                <h1 className="text-3xl font-['Montserrat'] font-bold text-[#334155] dark:text-white">{t('training.pageTitle')}</h1>
-                <InfoTip about={t('training.pageTitle')}>{t('training.pageSubtitle')}</InfoTip>
+            <div className="mb-8">
+                <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-3xl font-['Montserrat'] font-bold text-[#334155] dark:text-white">{t('training.pageTitle')}</h1>
+                    <DemoBadge>{t('training.demo')}</DemoBadge>
+                </div>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('training.notOpen')}</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

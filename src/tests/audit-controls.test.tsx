@@ -75,7 +75,8 @@ describe('audited UI controls', () => {
     expect(screen.getByRole('button', { name: 'Expand navigation' }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: 'Post a Bid' })).toBeTruthy();
     for (const link of screen.getAllByRole('link')) expect(link.getAttribute('aria-label')).toBeTruthy();
-    renderWithProviders(<Header viewMode="BUYER" onSwitchView={vi.fn()} onOpenMobileSidebar={vi.fn()} />);
+    renderWithProviders(<Header viewMode="BUYER" onSwitchView={vi.fn()} onOpenMobileSidebar={vi.fn()} action={<button type="button">Desk</button>} />);
+    expect(screen.getByRole('button', { name: 'Desk' })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Profile' }));
     expect(screen.getByRole('button', { name: 'Profile' }).getAttribute('aria-expanded')).toBe('true');

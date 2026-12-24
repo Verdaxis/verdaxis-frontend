@@ -30,8 +30,8 @@ index.html
            -> /app guard chain
               -> ProtectedRoute -> RequireOrganization -> RequireProfile
               -> MobileDesktopGate -> DashboardLayout (lazy shell)
-                 -> Layout -> Sidebar + Header
-                 -> lazy DeskLauncher (desktop Side-Desk drawer when the Desk is enabled)
+                 -> Layout -> Sidebar (with Feedback) + Header
+                    -> Header row starts with the lazy DeskLauncher (desktop Side-Desk drawer when the Desk is enabled)
                  -> retained BuyerMap or nested Outlet workspace
                  -> Marketplace / ForwardCurveWorkspace / other views
                     -> services/api.ts -> readCache/authToken
