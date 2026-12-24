@@ -549,6 +549,9 @@ describe('BuyerMap failure localization', () => {
       await Promise.resolve();
     });
     expect((await screen.findByRole('alert')).textContent).toContain('Market prices did not load.');
+    // It shares the toolbar's flow, so the price bar and the fuel buttons cannot cover it.
+    const toolbar = screen.getByRole('button', { name: /Layers/ }).parentElement!.parentElement!;
+    expect(toolbar.contains(screen.getByRole('alert'))).toBe(true);
 
     await act(async () => {
       resolveOlderRequest(olderSummary);
