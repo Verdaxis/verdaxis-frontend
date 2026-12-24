@@ -34,7 +34,7 @@ export default function LanguageSelector({ onLanguageChange, variant = 'dark' }:
           {t(`lang.${currentLang}`)}
         </span>
       </button>
-      <div className="absolute right-0 top-full mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50 min-w-[120px]">
+      <div className="absolute right-0 top-full mt-1 bg-white dark:bg-verdaxis-float border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all z-50 min-w-[120px]">
         {SUPPORTED_LANGS.map((lang) => (
           <button
             key={lang}

@@ -14,7 +14,7 @@ export const MarketActivityMatrix: React.FC<{ cells: ProductPortCell[] }> = ({ c
   const ports = [...new Map(cells.map(cell => [cell.delivery_point_key, cell.delivery_point_label]))];
   const byKey = new Map(cells.map(cell => [`${cell.product_key}|${cell.delivery_point_key}`, cell]));
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto fade-edges-x">
       <table className="text-sm tabular-nums" data-testid="market-matrix">
         <thead>
           <tr className="text-left text-xs text-verdaxis-text-muted">

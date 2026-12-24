@@ -112,6 +112,18 @@ Shared effects live in `src/components/motion/`. Use them; do not add a motion l
 
 An unknown outcome of an order or trade is never called a failure or a success: say that it is unknown and where to check.
 
+## Design Details (2026-12, owner request)
+1. **Corners line up.** Outer radius = inner radius + the padding between them. A `p-2` box around a `rounded-xl` card is `rounded-[20px]`; `p-1` tabs in a `rounded-lg` rail are `rounded`.
+2. **See-through hairlines.** `border-slate-200` and `dark:border-slate-700` are translucent (set in `tailwind.config.js`), so they suit any surface.
+3. **Even colour steps.** Work out hover and press colours in OKLCH, with the same lightness step for each accent, and write them as hex. The brand colours, and the green and red of buy and sell, do not change.
+4. **Brand blend.** `linear-gradient(135deg, var(--brand-blend))`, or `--brand-blend-soft` behind content. Turn the angle by 180 degrees to reverse it.
+5. **Icon weight.** Set centrally in `index.css`: heavier beside bold text, finer from 32 px. Pass `strokeWidth` only for a real exception.
+6. **Faded edges.** `.fade-edges-x` on an area that scrolls sideways and has no border of its own.
+7. **Icon swaps.** Two states of one control use `IconSwap`.
+8. **Dark depth.** Page slate-900, card slate-800, menu, picker or tooltip `verdaxis-float`. Text on `verdaxis-float` is slate-400 or lighter.
+9. **Full height.** `min-h-screen` for a page and `h-screen` for a fixed shell. Both leave room for a phone browser's bars. No inline `100vh`.
+10. **Multiply blending.** Only for a logo on a white box. No current logo has one.
+
 ## Anti-Patterns
 - No stars, hearts, or consumer "saved items" language.
 - No isolated watchlist page that is disconnected from Marketplace and Command Center.

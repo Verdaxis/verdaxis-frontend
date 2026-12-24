@@ -203,7 +203,7 @@ export const PartnerLandingPage: React.FC = () => {
             width: 120,
             height: 3,
             borderRadius: 2,
-            background: 'linear-gradient(90deg, #5DADE2, #4CAF50)',
+            background: 'linear-gradient(90deg, var(--brand-blend))',
           }}
         />
 
@@ -364,7 +364,7 @@ export const PartnerLandingPage: React.FC = () => {
             width: 80,
             height: 3,
             borderRadius: 2,
-            background: 'linear-gradient(90deg, #4CAF50, #5DADE2)',
+            background: 'linear-gradient(270deg, var(--brand-blend))',
           }}
         />
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -472,11 +472,10 @@ export const PartnerLandingPage: React.FC = () => {
         }}
       >
         <div
-          className="how-track"
+          className="how-track min-h-screen"
           style={{
             display: 'flex',
             alignItems: 'center',
-            minHeight: '100vh',
             padding: '0 100px',
             gap: 0,
           }}
@@ -913,7 +912,7 @@ export const PartnerLandingPage: React.FC = () => {
                   to={localePath('/pilot')}
                   className="cta-gradient"
                   style={{
-                    background: 'linear-gradient(135deg, #4CAF50, #5DADE2)',
+                    background: 'linear-gradient(315deg, var(--brand-blend))',
                     color: '#FFFFFF',
                     padding: '15px 36px',
                     borderRadius: 10,

@@ -422,7 +422,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
             <p className="text-slate-500 dark:text-slate-400 text-sm">{t('myTrades.error.message')}</p>
             <button
                 onClick={() => fetchTrades(true)}
-                className="mt-4 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white font-bold text-sm rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2"
+                className="mt-4 px-4 py-2 bg-[#5DADE2] hover:bg-[#4394C8] text-white font-bold text-sm rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2"
             >
                 {t('myTrades.btn.tryAgain')}
             </button>
@@ -461,7 +461,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                         key={tab}
                         aria-pressed={filterTab === tab}
                         onClick={() => showTab(tab)}
-                        className={`px-4 py-2 text-sm font-bold rounded-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2 ${
+                        className={`px-4 py-2 text-sm font-bold rounded transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5DADE2] focus-visible:ring-offset-2 ${
                             filterTab === tab
                                 ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
@@ -541,7 +541,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                 </div>
             ) : (
                 <div aria-busy={isChangingView} className={`v-card overflow-hidden ${isChangingView ? 'opacity-60' : ''}`}>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto fade-edges-x">
                         <table className="w-full text-left">
                             <thead>
                                 <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider">

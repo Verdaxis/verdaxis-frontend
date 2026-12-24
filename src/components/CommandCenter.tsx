@@ -350,7 +350,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
             case 'quick_actions':
                 return (
                     <div>
-                        <div className="flex flex-col md:flex-row md:items-stretch gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2">
+                        <div className="flex flex-col md:flex-row md:items-stretch gap-2 rounded-[14px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2">
                             <button
                                 data-tour="command-center-primary-action"
                                 onClick={openOrderModal}

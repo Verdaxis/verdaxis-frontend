@@ -112,7 +112,7 @@ export function FameDeclarationDetails({ terms }: { terms: SupplierOfferPublicFu
                     <Detail label={copy('sampledOn')}>{privateText(quality, 'sampled_on', quality.sampled_on)}</Detail>
                     <Detail label={t('declaration.testedOn')}>{privateText(quality, 'tested_on', quality.tested_on)}</Detail>
                 </dl>
-                {quality.results.length > 0 ? <div className="overflow-x-auto">
+                {quality.results.length > 0 ? <div className="overflow-x-auto fade-edges-x">
                     <table className="w-full min-w-[480px] text-left text-xs">
                         <caption className="mb-2 text-left text-xs text-slate-500 dark:text-slate-400">{copy('resultsNotice')}</caption>
                         <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr>

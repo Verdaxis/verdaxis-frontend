@@ -94,7 +94,7 @@ const PhaseCardContent: React.FC<{ phase: Phase; currentLabel: string }> = ({ ph
             fontSize: 11,
             fontWeight: 700,
             color: '#FFFFFF',
-            background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+            background: 'linear-gradient(135deg, var(--brand-blend))',
             padding: '2px 10px',
             borderRadius: 20,
             letterSpacing: 0.5,
@@ -186,7 +186,7 @@ const PhaseCard: React.FC<{ phase: Phase; index: number; totalPhases: number; cu
 
   const activeMarker: React.CSSProperties = {
     ...markerBase,
-    background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+    background: 'linear-gradient(135deg, var(--brand-blend))',
     color: '#FFFFFF',
     animation: 'roadmap-pulse 2s ease-in-out infinite',
   };
@@ -292,7 +292,7 @@ const MobilePhaseCard: React.FC<{ phase: Phase; index: number; totalPhases: numb
 
   const activeMarker: React.CSSProperties = {
     ...markerBase,
-    background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+    background: 'linear-gradient(135deg, var(--brand-blend))',
     color: '#FFFFFF',
     animation: 'roadmap-pulse 2s ease-in-out infinite',
   };
@@ -580,7 +580,7 @@ export const RoadmapPage: React.FC = () => {
                     height: 56,
                     borderRadius: 14,
                     background:
-                      'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                      'linear-gradient(135deg, var(--brand-blend-soft))',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -645,7 +645,7 @@ export const RoadmapPage: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
-                background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+                background: 'linear-gradient(135deg, var(--brand-blend))',
                 color: '#FFFFFF',
                 padding: '14px 36px',
                 borderRadius: 8,

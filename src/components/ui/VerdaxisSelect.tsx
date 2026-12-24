@@ -195,7 +195,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                     id={listId}
                     role="listbox"
                     tabIndex={-1}
-                    className={`fixed z-[12000] max-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl shadow-slate-900/10 dark:border-slate-700 dark:bg-slate-950 ${menuClassName}`}
+                    className={`fixed z-[12000] max-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl shadow-slate-900/10 dark:border-slate-700 dark:bg-verdaxis-float ${menuClassName}`}
                     style={{
                         top: menuPosition.top,
                         left: menuPosition.left,
@@ -221,18 +221,18 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                                     if (currentEnabledIndex >= 0) setHighlightedIndex(currentEnabledIndex);
                                 }}
                                 onClick={() => !option.disabled && commitSelection(option.value)}
-                                className={`flex w-full items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                                className={`flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition ${
                                     option.disabled
                                         ? 'cursor-not-allowed opacity-50'
                                         : isHighlighted
                                             ? 'bg-[#5DADE2]/12 text-slate-900 dark:bg-[#5DADE2]/20 dark:text-slate-50'
-                                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700'
                                 }`}
                             >
                                 <span className="min-w-0">
                                     <span className="block font-medium">{option.label}</span>
                                     {option.description && (
-                                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">
                                             {option.description}
                                         </span>
                                     )}

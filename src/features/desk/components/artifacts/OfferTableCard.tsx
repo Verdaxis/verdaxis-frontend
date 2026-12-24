@@ -39,7 +39,7 @@ export const OfferTableCard: React.FC<{ artifact: OfferTableArtifact }> = ({ art
       {artifact.rows.length === 0 ? (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('offers.empty')}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto fade-edges-x">
           <table className={tableClass}>
             <thead>
               <tr>

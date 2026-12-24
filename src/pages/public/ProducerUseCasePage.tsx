@@ -334,7 +334,7 @@ export const ProducerUseCasePage: React.FC = () => {
                 to={localePath('/pilot')}
                 style={{
                   display: 'inline-block',
-                  background: `linear-gradient(135deg, ${ACCENT}, #5DADE2)`,
+                  background: `linear-gradient(315deg, var(--brand-blend))`,
                   color: '#FFFFFF',
                   padding: '14px 36px',
                   borderRadius: 8,

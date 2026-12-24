@@ -245,7 +245,7 @@ export const PartnersPage: React.FC = () => {
                   width: 56,
                   height: 56,
                   borderRadius: 14,
-                  background: 'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                  background: 'linear-gradient(135deg, var(--brand-blend-soft))',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -279,7 +279,7 @@ export const PartnersPage: React.FC = () => {
               <span
                 style={{
                   display: 'inline-block',
-                  background: 'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                  background: 'linear-gradient(135deg, var(--brand-blend-soft))',
                   color: '#5DADE2',
                   fontSize: 14,
                   fontWeight: 600,

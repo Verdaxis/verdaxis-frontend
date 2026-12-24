@@ -52,9 +52,8 @@ export const PublicLayout: React.FC = () => {
 
   return (
     <div
-      className={showMobileCta ? 'public-layout-with-mobile-cta' : undefined}
+      className={`min-h-screen${showMobileCta ? ' public-layout-with-mobile-cta' : ''}`}
       style={{
-        minHeight: '100vh',
         display: 'flex',
         flexDirection: 'column',
         background: '#F8FAFC',

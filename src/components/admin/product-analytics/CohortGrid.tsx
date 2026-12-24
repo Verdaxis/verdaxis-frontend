@@ -26,7 +26,7 @@ export const CohortGrid: React.FC<{ rows: CohortRow[]; emptyLabel: string }> = (
           {mode === 'count' ? t('pa.cohort.showPct') : t('pa.cohort.showCount')}
         </button>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto fade-edges-x">
         <table className="text-sm tabular-nums" data-testid="cohort-grid">
           <thead>
             <tr className="text-left text-xs text-verdaxis-text-muted">

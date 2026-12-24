@@ -55,8 +55,8 @@ describe('OrderBook pre-move DOM contract', () => {
     ['error', '8262a1bf9549fb9d5f0d80e56a5d2ff6ae589ceb04ba54ebd510ad38f71b0a62'],
     ['fame', '561ef36f514a6ba4969ea147f79e680514723072ce8c8f7f4a2b5a0655c966d9'],
     ['lng', 'b83cb91d80ccfdc3dda0687e64551b54d1a2cb5465995b74dae054f472cf77ec'],
-    ['demo-tooltip', '2657726c4708b3decdce2a80a4b0168ed41850098f1db3d8a50c46a4eaa05012'],
-    ['lng-tooltip', 'b78f6fb0d33b63360be2312a56177a00cba2a4b11c79da59fe12fad91e46e5d1'],
+    ['demo-tooltip', '0ab461f378208ffc680078e6de9528f07fa8aa36a36c4e6c5b3058d8d9ff01e7'],
+    ['lng-tooltip', '584146a3564750b1fb4b27b898ca434839853220b67443bf457d4c3a681c6b2d'],
   ])('preserves the complete %s tree', async (state, expected) => {
     const props = { ...MARKET, actionableSide: 'ASK' as const, onLevelClick: vi.fn(), onInstantTrade: vi.fn() };
     if (state === 'loading') snapshot.mockReturnValue(new Promise(() => {}));

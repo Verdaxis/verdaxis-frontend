@@ -46,7 +46,7 @@ export const AnalyticsTabRail: React.FC<{
       role="tablist"
       aria-label={t('pa.rail.label')}
       onKeyDown={onKeyDown}
-      className="flex gap-1 border-b border-verdaxis-border overflow-x-auto"
+      className="flex gap-1 border-b border-verdaxis-border overflow-x-auto fade-edges-x"
     >
       {ANALYTICS_TABS.map(tab => (
         <button

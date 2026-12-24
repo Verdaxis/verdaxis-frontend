@@ -94,7 +94,7 @@ const ProactiveCard: React.FC<{ event: DeskEvent }> = ({ event }) => {
   return (
     <div
       data-testid="desk-proactive-card"
-      className="rounded-2xl border border-amber-300 bg-amber-50/60 p-2 dark:border-amber-700 dark:bg-amber-950/30"
+      className="rounded-[20px] border border-amber-300 bg-amber-50/60 p-2 dark:border-amber-700 dark:bg-amber-950/30"
     >
       <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-200">
         <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />

@@ -1081,7 +1081,7 @@ const UsersTab: React.FC = () => {
                       organization_id: '',
                       new_organization: { name: '', type: '', country_code: '', tax_id: '' },
                     })}
-                    className={`rounded-md px-3 py-2 text-sm font-semibold transition-colors ${
+                    className={`rounded px-3 py-2 text-sm font-semibold transition-colors ${
                       inviteForm.organizationMode === mode
                         ? 'bg-verdaxis text-[#07101E]'
                         : 'text-verdaxis-text-muted hover:text-verdaxis-text'

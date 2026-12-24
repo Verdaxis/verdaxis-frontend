@@ -101,12 +101,12 @@ const LayerSwitch: React.FC<LayerSwitchProps> = ({ checked, description, label, 
         role="switch"
         aria-checked={checked}
         onClick={onChange}
-        className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+        className="flex w-full items-start gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-700"
     >
-        <span className="mt-0.5 text-slate-400 dark:text-slate-500">{children}</span>
+        <span className="mt-0.5 text-slate-400">{children}</span>
         <span className="min-w-0 flex-1">
             <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">{label}</span>
-            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-slate-400">{description}</span>
+            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-slate-300">{description}</span>
         </span>
         <span
             aria-hidden="true"
@@ -1201,9 +1201,9 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                             <div
                                 role="dialog"
                                 aria-label={t('buyerMap.layers.dialogLabel')}
-                                className="absolute left-0 top-full z-[40] mt-2 w-72 rounded-lg border border-slate-200 bg-white/95 p-2 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95"
+                                className="absolute left-0 top-full z-[40] mt-2 w-72 rounded-[14px] border border-slate-200 bg-white/95 p-2 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-verdaxis-float"
                             >
-                                <div className="px-2 pb-1 pt-1 text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500">
+                                <div className="px-2 pb-1 pt-1 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-300">
                                     {t('buyerMap.layers.section')}
                                 </div>
                                 <LayerSwitch
@@ -1231,13 +1231,13 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                                     <Shield size={16} />
                                 </LayerSwitch>
 
-                                <div className="mx-2 mb-2 flex items-center gap-3 pl-7 text-[9px] font-semibold text-slate-500 dark:text-slate-400">
+                                <div className="mx-2 mb-2 flex items-center gap-3 pl-7 text-[9px] font-semibold text-slate-500 dark:text-slate-300">
                                     <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-sky-400" />{t('buyerMap.layers.active')}</span>
                                     <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-amber-400" />{t('buyerMap.layers.transition')}</span>
                                     <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-violet-500" />{t('buyerMap.layers.adopted')}</span>
                                 </div>
 
-                                <div className="border-t border-slate-100 px-2 pt-2 dark:border-slate-800">
+                                <div className="border-t border-slate-100 px-2 pt-2 dark:border-slate-700">
                                     <button
                                         type="button"
                                         onClick={focusEuropeanEcaZones}

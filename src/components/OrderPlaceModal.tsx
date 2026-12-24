@@ -1104,7 +1104,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                 disabled={modalState === 'submitting' || submitDenial !== null}
                                 title={submitDenial?.message}
                                 className={`flex-1 py-2.5 font-bold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 text-white disabled:cursor-not-allowed disabled:opacity-60 ${
-                                    side === 'BID' ? 'bg-emerald-500 hover:bg-emerald-400' : 'bg-[#5DADE2] hover:bg-[#4A9BD9]'
+                                    side === 'BID' ? 'bg-emerald-500 hover:bg-emerald-400' : 'bg-[#5DADE2] hover:bg-[#4394C8]'
                                 }`}
                             >
                                 {modalState === 'submitting' ? (
@@ -1592,7 +1592,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                     isValid && modalState !== 'submitting' && !submitDenial
                                         ? side === 'BID'
                                             ? 'bg-emerald-500 hover:bg-emerald-400 text-white'
-                                            : 'bg-[#5DADE2] hover:bg-[#4A9BD9] text-white'
+                                            : 'bg-[#5DADE2] hover:bg-[#4394C8] text-white'
                                         : 'bg-slate-200 dark:bg-slate-600 text-slate-400 cursor-not-allowed border border-slate-300 dark:border-transparent'
                                 }`}
                             >

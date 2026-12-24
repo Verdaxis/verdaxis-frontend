@@ -186,7 +186,7 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
           />
         )}
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto fade-edges-x">
         <table className={tableClass}>
           <thead>
             <tr>

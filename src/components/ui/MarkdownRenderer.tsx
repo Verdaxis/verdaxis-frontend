@@ -40,7 +40,7 @@ const MarkdownRenderer: React.FC<{ content: string }> = ({ content }) => {
             const bodyRows = bodyLines.map(row => row.split('|').map(c => c.trim()).filter(Boolean));
 
             elements.push(
-                <div key={index} className="my-2 w-full overflow-x-auto">
+                <div key={index} className="my-2 w-full overflow-x-auto fade-edges-x">
                     <table className="w-full text-left text-xs border-collapse">
                         <thead>
                             <tr className="border-b-2 border-slate-300 dark:border-slate-600">

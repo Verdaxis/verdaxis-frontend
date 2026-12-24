@@ -189,7 +189,7 @@ export const HeroSection: React.FC = () => {
           <br />
           <span
             style={{
-              background: 'linear-gradient(135deg, #4CAF50, #5DADE2)',
+              background: 'linear-gradient(315deg, var(--brand-blend))',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               backgroundClip: 'text',

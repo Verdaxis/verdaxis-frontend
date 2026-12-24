@@ -243,8 +243,8 @@ export const PartnerShowcasePage: React.FC = () => {
 
   return (
     <div
+      className="min-h-screen"
       style={{
-        minHeight: '100vh',
         background: '#F8FAFC',
         color: '#0F172A',
         fontFamily: '"Montserrat", system-ui, -apple-system, sans-serif',
@@ -267,7 +267,7 @@ export const PartnerShowcasePage: React.FC = () => {
               width: 28,
               height: 28,
               borderRadius: 6,
-              background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+              background: 'linear-gradient(135deg, var(--brand-blend))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -349,7 +349,7 @@ export const PartnerShowcasePage: React.FC = () => {
             {t('partnerShowcase.hero.title1')}{' '}
             <span
               style={{
-                background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+                background: 'linear-gradient(135deg, var(--brand-blend))',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
                 backgroundClip: 'text',
