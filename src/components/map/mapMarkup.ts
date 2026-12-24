@@ -53,6 +53,7 @@ export interface PortTooltipFields {
     name: string;
     referencePrice: number;
     referenceProduct: string;
+    referenceSource?: string;
     totalVolume: number;
 }
 
@@ -60,12 +61,17 @@ export const portTooltipHtml = (props: PortTooltipFields, translate: Translate):
     const pricePart = props.referencePrice
         ? ' <span style="color:#94A3B8">' + escapeHtml(props.referenceProduct) + '</span> <span style="color:#10B981;font-family:\'IBM Plex Mono\',monospace">$' + Number(props.referencePrice).toFixed(0) + '</span>'
         : '';
+    const sourceTag = props.referenceSource === 'DEMO' ? 'buyerMap.demoTag' : props.referenceSource === 'MIXED' ? 'buyerMap.mixedTag' : null;
+    const sourcePart = props.referencePrice && sourceTag
+        ? ' <span style="color:#FCD34D;font-size:10px;font-weight:700">' + escapeHtml(translate(sourceTag)) + '</span>'
+        : '';
     const volumePart = props.totalVolume > 0
         ? '<div style="font-size:10px;color:#94A3B8;margin-top:2px">' + escapeHtml(translate('buyerMap.openVolume', { volume: Math.round(props.totalVolume).toLocaleString() })) + '</div>'
         : '';
     const tooltipHtml = '<div style="background:#1E293B;color:#F8FAFC;border-radius:6px;padding:6px 10px;font-family:\'DM Sans\',\'Inter\',sans-serif;font-size:12px;white-space:nowrap">'
         + '<span style="font-weight:700">' + escapeHtml(props.name) + '</span>'
         + pricePart
+        + sourcePart
         + volumePart
         + '</div>';
     return tooltipHtml;

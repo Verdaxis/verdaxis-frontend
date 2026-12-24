@@ -165,7 +165,7 @@ Cookie preferences in the authenticated desktop app use an in-flow sidebar foote
 
 The workspace has no permanent floating buttons, because they cover table rows and page numbers. The Desk button is the first item of the header row, and Feedback is a side menu entry above Cookie settings. Short windows scroll the side menu below its main button.
 
-Invented data carries `compliance/DemoBadge.tsx` (or the existing market demo labels) beside its heading, with one short visible sentence that says what the data is not. Never put that label behind an info tip.
+Invented data carries `ui/DemoBadge.tsx` (or the existing market demo labels) beside its heading, with one short visible sentence that says what the data is not. Never put that label behind an info tip.
 
 Use one centered loading mark from the HTML startup shell through route, session, and full-page data loading. Match the logo: marine blue `#24558A`, leaf green `#78AA36`, and silver `#AEB7C2`. The mark is a fuel droplet with two slow liquid flows and a small silver ripple. Keep the existing font stack, a 96px mark, a 16px gap, and a 14px status label. Use existing light/dark surfaces and readable muted text.
 

@@ -73,7 +73,6 @@ export const mapPortResponse = (p: any): Port => ({
         avgWaitingTime: p.details?.avgWaitingTime ?? 0,
         activeBarges: p.details?.activeBarges ?? 0,
         forecastSupply: p.details?.forecastSupply ?? 'Unknown',
-        upcomingProjects: Array.isArray(p.details?.upcomingProjects) ? p.details.upcomingProjects : [],
         swapPrice: p.details?.swapPrice ?? undefined,
         lastDone: p.details?.lastDone ?? undefined,
     }
@@ -1026,7 +1025,7 @@ export const api = {
                     status: meta.status as Vessel['status'],
                     complianceEUETS: v.eu_ets_status || 'Non-Compliant',
                     complianceFuelEU: v.fueleu_status || 'Non-Compliant',
-                    ciiGrade: v.cii_rating || 'C',
+                    ciiGrade: v.cii_rating ?? null,
                     nextVoyage: meta.nextVoyage,
                     nextDryDock: meta.nextDryDock,
                     location: v.lat && v.lng ? { lat: v.lat, lng: v.lng } : undefined,

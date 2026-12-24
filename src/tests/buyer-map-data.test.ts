@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PORTS } from '../data';
+import { portTooltipHtml } from '../components/map/mapMarkup';
 import { mapPortResponse } from '../services/api';
 import type { DeliveryPoint, MapCompactMarket, Product } from '../types';
 import { computePortMarketData, getMarketProductMapPorts } from '../utils/buyerMapMarket';
@@ -340,6 +341,32 @@ describe('BuyerMap market data', () => {
         expect(singapore?.id).toBe('sg-sin');
         expect(singapore?.catalogDeliveryPointId).toBe('11111111-1111-1111-1111-111111111111');
         expect(singapore?.priceMethanol).toBe(615);
+    });
+
+    it.each([
+        ['the server returned no ports', []],
+        ['the server returned a port without conditions', [mapPortResponse({
+            id: 'sg-sin', name: 'Singapore', country: 'Singapore', lat: 1.26, lng: 103.82, intelligence: null,
+        })]],
+    ])('shows no invented port conditions or prices when %s', (_, livePorts) => {
+        for (const port of resolveApprovedMapPorts(PORTS, livePorts)) {
+            expect(port.priceMethanol).toBe(0);
+            expect(port.details?.priceHistory ?? []).toEqual([]);
+            expect(port.details?.plattsPrice).toBeUndefined();
+            expect(port.details?.swapPrice).toBeUndefined();
+            expect(port.details?.avgWaitingTime ?? 0).toBe(0);
+            expect(port.details?.activeBarges ?? 0).toBe(0);
+            expect(port.details?.congestionLevel ?? 'Unknown').toBe('Unknown');
+        }
+    });
+
+    it('names a demo or mixed price in the port hover text', () => {
+        const tooltip = (referenceSource: string) => portTooltipHtml(
+            { name: 'Singapore', referencePrice: 700, referenceProduct: 'B30', referenceSource, totalVolume: 0 }, (key: string) => key,
+        );
+        expect(tooltip('DEMO')).toContain('buyerMap.demoTag');
+        expect(tooltip('MIXED')).toContain('buyerMap.mixedTag');
+        expect(tooltip('MARKET')).not.toContain('Tag');
     });
 
     it('does not restore legacy static prices when live port intelligence is empty', () => {

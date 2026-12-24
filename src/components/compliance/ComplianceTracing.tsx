@@ -2,7 +2,7 @@ import React from 'react';
 import { ScanLine, FileCheck } from 'lucide-react';
 import { TRACE_EVENTS } from '../../data';
 import { useTranslation } from 'react-i18next';
-import { DemoBadge } from './DemoBadge';
+import { DemoBadge } from '../ui/DemoBadge';
 
 export const ComplianceTracing: React.FC = () => {
     const { t } = useTranslation('compliance');
@@ -13,7 +13,7 @@ export const ComplianceTracing: React.FC = () => {
                     <h2 className="text-xl font-['Montserrat'] font-bold text-[#334155] dark:text-white">{t('tracing.title')}</h2>
                     <p className="text-sm text-slate-500 dark:text-slate-400">{t('tracing.subtitle')}</p>
                 </div>
-                <DemoBadge />
+                <DemoBadge>{t('demo')}</DemoBadge>
             </div>
 
             <div className="relative border-l-2 border-slate-200 dark:border-slate-600 ml-3 space-y-10 pb-4">

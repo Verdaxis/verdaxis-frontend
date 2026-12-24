@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 
 import { IntelligencePanel } from '../components/map/IntelligencePanel';
 import { PORTS } from '../data';
@@ -245,12 +245,28 @@ describe('IntelligencePanel localization', () => {
     });
   });
 
+  it('marks the example projects and a demo price as demo data in plain sight', async () => {
+    await act(async () => { await i18n.changeLanguage('en'); });
+    renderWithProviders(
+      <IntelligencePanel isOpen onClose={vi.fn()} onPortSelect={vi.fn()} priceSource="DEMO"
+        selectedPort={{ ...PORTS[0], priceMethanol: 700 }} />,
+    );
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'ECA Voyage Estimator' })); });
+
+    const projects = (await screen.findByText('Jurong Green Methanol')).closest('.rounded-lg') as HTMLElement;
+    expect(within(projects).getByText('Demo data')).toBeTruthy();
+    expect(within(projects).getByText('These are examples, not confirmed projects.')).toBeTruthy();
+    expect(screen.getByText(/^\$700/).textContent).toContain('Demo');
+    expect(screen.getByText('No port intelligence history yet.')).toBeTruthy();
+    expect(screen.queryByText(/active barges/)).toBeNull();
+  });
+
   it('uses localized fallbacks for unknown market enums', async () => {
     const port = {
       ...PORTS[0],
       methanolSupply: 'Unexpected availability',
       details: {
-        ...PORTS[0].details!,
+        priceHistory: [],
         avgWaitingTime: 1,
         activeBarges: 1,
         congestionLevel: 'Unexpected congestion',

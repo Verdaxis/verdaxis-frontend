@@ -302,6 +302,7 @@ describe('BuyerMap failure localization', () => {
         price_per_mt_usd: 999,
         remaining_quantity_mt: 1234,
         created_at: '2026-09-08T00:00:00Z',
+        evidence_class: 'DEMO',
       }, {
         product_id: 'ucome-b100',
         product_name: 'UCOME B100',
@@ -335,6 +336,9 @@ describe('BuyerMap failure localization', () => {
         expect.objectContaining({ market_product: 'UCOME_B100', min_price: 777 }),
       ]);
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bio Methanol' }));
+    expect((await screen.findByText('$999')).parentElement?.textContent).toContain('演示');
   });
 
   it.each(['B30', 'B100'])('hides methanol intelligence for %s, including the All-products reference', async product => {

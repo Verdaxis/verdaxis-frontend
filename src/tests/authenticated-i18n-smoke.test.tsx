@@ -57,7 +57,12 @@ describe('authenticated Chinese i18n smoke coverage', () => {
     expect(screen.getByText('中级')).toBeTruthy();
     expect(screen.queryByText('Methanol Bunkering Safety L2')).toBeNull();
 
+    expect(screen.getByText('示例课程')).toBeTruthy();
+    expect(screen.getByText('以下为示例，目前还不能报名。')).toBeTruthy();
+
     fireEvent.click(screen.getAllByRole('button', { name: '查看课程' })[0]);
+    expect((screen.getByRole('button', { name: '立即报名' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('以下为示例，目前还不能报名。')).toBeTruthy();
     expect(screen.getByText('船员使用甲醇燃料时所需的核心安全与操作规程。')).toBeTruthy();
     expect(screen.getByText('材料安全数据表（MSDS）审查')).toBeTruthy();
     expect(screen.queryByText('Material Safety Data Sheet (MSDS) Review')).toBeNull();

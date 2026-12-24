@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useTranslation } from 'react-i18next';
-import { DemoBadge } from './DemoBadge';
+import { DemoBadge } from '../ui/DemoBadge';
 
 // Recharts is the FuelEU bar chart's only dependency, so it must not sit in
 // this route chunk's static imports. The chart body loads on mount inside the
@@ -636,7 +636,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 transition-colors">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <h2 className="font-['Montserrat'] font-bold text-lg text-[#334155] dark:text-white">{t('filings.title')}</h2>
-                    <DemoBadge />
+                    <DemoBadge>{t('demo')}</DemoBadge>
                 </div>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t('filings.demoNote')}</p>
                 <p id="filings-download-note" className="mt-1 mb-4 text-xs text-slate-500 dark:text-slate-400">{t('filings.downloadUnavailable')}</p>

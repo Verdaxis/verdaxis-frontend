@@ -4,6 +4,9 @@ import i18n from '../../i18n';
 import { formatUsd } from '../../utils/numberFormat';
 import { Port, Product, ForwardCurvePoint } from '../../types';
 import { api } from '../../services/api';
+import { DEMO_PORT_PROJECTS } from '../../data';
+import { DemoBadge } from '../ui/DemoBadge';
+import type { PortMarketReference } from '../../utils/buyerMapMarket';
 import { useNamespace } from '../../hooks/useNamespace';
 import { NewsFeed } from '../NewsFeed';
 import { ComplianceEstimatorCard } from './ComplianceEstimatorCard';
@@ -74,6 +77,8 @@ interface IntelligencePanelProps {
     onMapPortSelect?: (port: Port) => void;
     onPortSelect: (port: Port) => void;
     selectedProduct?: string;
+    /** Where the market price of the selected port comes from. */
+    priceSource?: PortMarketReference['source'];
 }
 
 export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
@@ -85,6 +90,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
     onMapPortSelect,
     onPortSelect,
     selectedProduct,
+    priceSource,
 }) => {
     const { t, ready } = useNamespace('dashboard');
     const [activeTab, setActiveTab] = useState<'PRIMARY' | 'NEWS'>('NEWS');
@@ -118,6 +124,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
             : availabilityValue === 'Low'
                 ? 'bg-red-500'
                 : 'bg-slate-400';
+    const demoProjects = selectedPort ? DEMO_PORT_PROJECTS[selectedPort.id] ?? [] : [];
     const hasPriceHistory = Boolean(selectedPort?.details?.priceHistory?.length);
     const congestionValue = selectedPort?.details?.congestionLevel && selectedPort.details.congestionLevel !== 'Unknown'
         ? selectedPort.details.congestionLevel
@@ -229,8 +236,11 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
             <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/50">
                     <div className="mb-1 text-xs font-bold uppercase text-slate-500 dark:text-slate-400">{t('intelligencePanel.marketPrice')}</div>
-                    <div className="flex items-center font-['Montserrat'] text-2xl font-bold text-slate-800 dark:text-slate-100">
+                    <div className="flex flex-wrap items-center gap-x-2 font-['Montserrat'] text-2xl font-bold text-slate-800 dark:text-slate-100">
                         {marketPriceLabel}
+                        {selectedPort.priceMethanol > 0 && priceSource && priceSource !== 'MARKET' && (
+                            <DemoBadge small>{t(priceSource === 'DEMO' ? 'buyerMap.demoTag' : 'buyerMap.mixedTag')}</DemoBadge>
+                        )}
                         {selectedPort.priceMethanol > 0 && selectedPort.priceTrend !== undefined && (
                             <span className={`ml-2 flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${selectedPort.priceTrend >= 0 ? 'bg-emerald-50 text-emerald-500 dark:bg-emerald-900/20' : 'bg-red-50 text-red-500 dark:bg-red-900/20'}`}>
                                 {selectedPort.priceTrend >= 0 ? <TrendingUp size={10} className="mr-0.5" /> : <TrendingDown size={10} className="mr-0.5" />}
@@ -284,13 +294,17 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
             )}
 
             {/* Compliance & Future Projects */}
-            {selectedPort.details?.upcomingProjects && selectedPort.details.upcomingProjects.length > 0 && (
+            {demoProjects.length > 0 && (
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-                    <h3 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                        <Shield size={16} className="text-blue-500" /> {t('intelligencePanel.futurePipeline')}
-                    </h3>
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                        <h3 className="flex items-center gap-2 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+                            <Shield size={16} className="text-blue-500" /> {t('intelligencePanel.futurePipeline')}
+                        </h3>
+                        <DemoBadge>{t('intelligencePanel.demoData')}</DemoBadge>
+                    </div>
+                    <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">{t('intelligencePanel.futurePipelineNote')}</p>
                     <div className="space-y-2">
-                        {selectedPort.details.upcomingProjects.map((project, idx) => (
+                        {demoProjects.map((project, idx) => (
                             <div key={idx} className="flex items-center justify-between rounded border border-slate-100 bg-white p-2 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-800">
                                 <div>
                                     <div className="font-bold text-verdaxis-dark dark:text-slate-200">{project.project}</div>

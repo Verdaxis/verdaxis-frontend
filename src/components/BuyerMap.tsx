@@ -6,6 +6,7 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import { PanelRightOpen, TrendingUp, History, BarChart3, Anchor, Layers, Shield, Fuel, LocateFixed } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Port, Page, AggregatedOrderbook, MapCompactMarket, Product, DeliveryPoint } from '../types';
+import { DemoBadge } from './ui/DemoBadge';
 import { InfoTip } from './ui/InfoTip';
 import { Tooltip } from './ui/Tooltip';
 import { IntelligencePanel } from './map/IntelligencePanel';
@@ -15,7 +16,7 @@ import { VerdaxisSelect } from './ui/VerdaxisSelect';
 import { MapLegend } from './map/MapLegend';
 import { useNamespace } from '../hooks/useNamespace';
 import { useTheme } from '../context/ThemeContext';
-import { computePortMarketData, getMarketProductMapPorts, PortMarketData } from '../utils/buyerMapMarket';
+import { computePortMarketData, getMarketProductMapPorts, marketSource, PortMarketData } from '../utils/buyerMapMarket';
 import { resolveApprovedMapPorts } from '../utils/marketPorts';
 import { PORTS as APPROVED_MAP_PORTS } from '../data';
 import { ACTIVE_MARKETPLACE_PRODUCT_OPTIONS } from '../utils/marketProducts';
@@ -488,6 +489,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                     name: port.name,
                     referencePrice: market.reference?.price ?? 0,
                     referenceProduct: market.reference?.productLabel ?? '',
+                    referenceSource: market.reference?.source,
                     totalVolume: market.totalVolume,
                 }, t),
             };
@@ -548,7 +550,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
 
     // Aggregate all eligible ASK volume by exact approved delivery point.
     const availsByRegion = useMemo(() => {
-        const regionMap: Record<string, number> = {};
+        const regionMap: Record<string, MapCompactMarket[]> = {};
         compactMarkets.forEach(market => {
             if (market.ask_order_count <= 0 || (selectedProduct && market.market_product !== selectedProduct)) return;
             const portName = resolveApprovedPortName(
@@ -557,11 +559,15 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                 market.delivery_point_name,
             );
             if (!portName) return;
-            regionMap[portName] = (regionMap[portName] || 0) + market.ask_total_quantity;
+            (regionMap[portName] ??= []).push(market);
         });
 
         return Object.entries(regionMap)
-            .map(([region, qty]) => ({ region, qty }))
+            .map(([region, markets]) => ({
+                region,
+                qty: markets.reduce((sum, market) => sum + market.ask_total_quantity, 0),
+                source: marketSource(markets),
+            }))
             .sort((a, b) => b.qty - a.qty)
             .slice(0, 6);
     }, [approvedListingLocationMap, compactMarkets, selectedProduct]);
@@ -570,7 +576,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
 
     // Recent listing indications come from the compact, eligible ASK summary.
     const recentListingsByRegion = useMemo(() => {
-        const regionMap: Record<string, { price: number; qty: number; date: string; fuel: string }> = {};
+        const regionMap: Record<string, { price: number; qty: number; date: string; fuel: string; source: ReturnType<typeof marketSource> }> = {};
         recentAsks.forEach(ask => {
             if (selectedProduct && ask.market_product !== selectedProduct) return;
             const region = resolveApprovedPortName(
@@ -584,6 +590,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                     qty: ask.remaining_quantity_mt,
                     date: ask.created_at,
                     fuel: ask.fuel_type,
+                    source: marketSource([ask]),
                 };
             }
         });
@@ -735,6 +742,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                         color: spreadColor,
                         referencePrice: mkt.reference?.price ?? 0,
                         referenceProduct: mkt.reference?.productLabel ?? '',
+                        referenceSource: mkt.reference?.source ?? '',
                         totalVolume: mkt.totalVolume,
                         selected: port.id === selectedPortId,
                     },
@@ -786,6 +794,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                         name: props.name,
                         referencePrice: props.referencePrice,
                         referenceProduct: props.referenceProduct,
+                        referenceSource: props.referenceSource,
                         totalVolume: props.totalVolume,
                     }, translate);
                     hoverPopup.setLngLat(coords).setHTML(tooltipHtml).addTo(map);
@@ -1125,8 +1134,13 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                                     {availsByRegion.length > 0 ? (
                                         availsByRegion.map((item) => (
                                             <div key={item.region}>
-                                                <div className="flex justify-between text-[10px] mb-1 font-bold text-slate-500 dark:text-slate-400">
-                                                    <span>{item.region}</span>
+                                                <div className="flex items-center justify-between text-[10px] mb-1 font-bold text-slate-500 dark:text-slate-400">
+                                                    <span className="flex items-center gap-1.5">
+                                                        {item.region}
+                                                        {item.source !== 'MARKET' && (
+                                                            <DemoBadge small>{t(item.source === 'DEMO' ? 'buyerMap.demoTag' : 'buyerMap.mixedTag')}</DemoBadge>
+                                                        )}
+                                                    </span>
                                                     <span className="font-mono">{item.qty.toLocaleString()} MT</span>
                                                 </div>
                                                 <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5">
@@ -1158,6 +1172,9 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                                                 <div className="flex items-center gap-1.5">
                                                     <div className="w-1 h-1 rounded-full bg-emerald-500"></div>
                                                     <span className="font-bold text-slate-700 dark:text-slate-300">{item.region}</span>
+                                                    {item.source !== 'MARKET' && (
+                                                    <DemoBadge small>{t(item.source === 'DEMO' ? 'buyerMap.demoTag' : 'buyerMap.mixedTag')}</DemoBadge>
+                                                )}
                                                 </div>
                                                 <span className="font-mono text-emerald-600 text-[11px]">${item.price.toFixed(0)}</span>
                                             </div>
@@ -1335,6 +1352,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                 selectedPort={selectedPort}
                 portOptions={visiblePorts}
                 selectedProduct={selectedProduct}
+                priceSource={selectedPort ? portMarketMap[selectedPort.id]?.reference?.source : undefined}
                 onMapPortSelect={handlePanelPortSelect}
                 onPortSelect={openMarketplaceAtPort}
             />

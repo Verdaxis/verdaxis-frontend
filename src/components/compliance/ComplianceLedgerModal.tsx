@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowUpRight, ArrowDownLeft, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { DemoBadge } from './DemoBadge';
+import { DemoBadge } from '../ui/DemoBadge';
 
 interface ComplianceLedgerModalProps {
     onClose: () => void;
@@ -18,7 +18,7 @@ export const ComplianceLedgerModal: React.FC<ComplianceLedgerModalProps> = ({ on
                     <div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <h3 id="compliance-ledger-title" className="text-xl font-['Montserrat'] font-bold text-[#334155]">{t('ledger.title')}</h3>
-                            <DemoBadge />
+                            <DemoBadge>{t('demo')}</DemoBadge>
                         </div>
                         <p id="compliance-ledger-note" className="mt-1 text-sm text-slate-600">{t('ledger.demoNote')}</p>
                     </div>

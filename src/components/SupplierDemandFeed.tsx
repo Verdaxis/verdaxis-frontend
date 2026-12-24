@@ -6,6 +6,8 @@ import type { MarketSlice } from '../utils/sliceUrl';
 import { useNamespace } from '../hooks/useNamespace';
 import { formatMarketProduct } from '../utils/marketProduct';
 import { formatAvailabilityWindow } from '../utils/availabilityWindow';
+import { describeMarketActivity, isDemoMarketActivity } from '../utils/marketActivity';
+import { DemoBadge } from './ui/DemoBadge';
 import i18n from '../i18n';
 
 interface SupplierDemandFeedProps {
@@ -122,6 +124,9 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
                                             {t(`grade.${bid.fuel_grade.toLowerCase()}`, { defaultValue: t('grade.other') })}
                                         </span>
                                     )}
+                                    {isDemoMarketActivity(bid)
+                                        ? <DemoBadge small>{t('marketActivity.demo.short')}</DemoBadge>
+                                        : describeMarketActivity(bid, t).tone === 'mixed' && <DemoBadge small>{t('marketActivity.mixed.short')}</DemoBadge>}
                                 </div>
                                 <div className="text-sm text-slate-700 dark:text-slate-300">
                                     <span className="font-medium">{bid.quantity_mt.toLocaleString()} MT</span>

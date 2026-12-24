@@ -48,13 +48,20 @@ const resolveCanonicalProductLabel = (row: MapCompactMarket): string | null => {
 };
 
 const normalizeLocation = (value?: string | null) => (value ?? '').trim().toLowerCase();
-const isDemo = (row: MapCompactMarket) => (
+/** The fields that say whether a map row is real or demo. */
+export interface MarketSourceRow {
+    source_kind?: string | null;
+    demo_status?: string | null;
+    evidence_class?: string | null;
+}
+
+const isDemo = (row: MarketSourceRow) => (
     row.source_kind === 'DEMO_SEED'
     || row.demo_status === 'DEMO_ONLY'
     || row.evidence_class === 'DEMO'
 );
 
-const referenceSource = (rows: MapCompactMarket[]): PortMarketReference['source'] => {
+export const marketSource = (rows: MarketSourceRow[]): PortMarketReference['source'] => {
     const hasDemo = rows.some(isDemo);
     const hasNonDemo = rows.some(row => !isDemo(row));
     const explicitlyMixed = rows.some(row => (
@@ -146,7 +153,7 @@ export const computePortMarketData = (
             references.push({
                 productLabel: label,
                 price: spotPrice,
-                source: referenceSource(spotRows),
+                source: marketSource(spotRows),
             });
         }
 
