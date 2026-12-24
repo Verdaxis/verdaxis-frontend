@@ -1104,22 +1104,6 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                         )}
                     </div>
                 )}
-                {mapNotes.length > 0 && (
-                    <div className="absolute left-1/2 top-16 z-[25] flex -translate-x-1/2 flex-col items-center gap-2">
-                        {mapNotes.map(note => (
-                            <div key={note.text} className="flex items-center gap-3 rounded-lg border border-amber-200 bg-white/95 px-4 py-2 text-center text-xs text-slate-600 shadow-lg backdrop-blur-sm dark:border-amber-800 dark:bg-slate-900/95 dark:text-slate-300" role="alert">
-                                <span>{note.text}</span>
-                                <button
-                                    type="button"
-                                    onClick={note.onClick}
-                                    className="shrink-0 rounded border border-amber-300 px-2 py-1 font-bold text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
-                                >
-                                    {note.action}
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                )}
 
                 {/* --- OVERLAY CONTROLS CONTAINER --- */}
                 {showMarketWidgets && (
@@ -1208,6 +1192,23 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
 
                 {/* Layer controls + fuel filter (Top-left) */}
                 <div ref={toolbarRef} className={`absolute ${showMarketWatch ? 'top-20' : 'top-6'} left-6 right-[var(--verdaxis-map-rail-offset)] z-[20] flex flex-wrap items-center gap-2`}>
+                    {/* In the toolbar's flow, so no control can cover a message or its button. */}
+                    {mapNotes.length > 0 && (
+                        <div className="flex w-full flex-col items-start gap-2">
+                            {mapNotes.map(note => (
+                                <div key={note.text} className="flex items-center gap-3 rounded-lg border border-amber-200 bg-white/95 px-4 py-2 text-xs text-slate-600 shadow-lg backdrop-blur-sm dark:border-amber-800 dark:bg-slate-900/95 dark:text-slate-300" role="alert">
+                                    <span>{note.text}</span>
+                                    <button
+                                        type="button"
+                                        onClick={note.onClick}
+                                        className="shrink-0 rounded border border-amber-300 px-2 py-1 font-bold text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
+                                    >
+                                        {note.action}
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <div ref={layersMenuRef} className="relative">
                         <button
                             type="button"
