@@ -53,10 +53,10 @@ describe('OrderBook pre-move DOM contract', () => {
     ['rfq', '17239a0c6ef3e46f9a993f39d4a8e919b3fef9fa8121bbeb78dea4b567f471b5'],
     ['loading', '803432997a57499efe1cc50d9c97a89240908650d8e58d2afda8941a72f44a07'],
     ['error', '8262a1bf9549fb9d5f0d80e56a5d2ff6ae589ceb04ba54ebd510ad38f71b0a62'],
-    ['fame', 'e5daf53f667a2c6b6300ce82fa73dd8c8e7167193156f9b36009eda3948b22f2'],
-    ['lng', 'febc76cf1e392c62d68a0adbbee00fcf654f6374267281409de8b3ef655ec4de'],
+    ['fame', '561ef36f514a6ba4969ea147f79e680514723072ce8c8f7f4a2b5a0655c966d9'],
+    ['lng', 'b83cb91d80ccfdc3dda0687e64551b54d1a2cb5465995b74dae054f472cf77ec'],
     ['demo-tooltip', '2657726c4708b3decdce2a80a4b0168ed41850098f1db3d8a50c46a4eaa05012'],
-    ['lng-tooltip', '5d8796ea80cd882c813be140ed6e6eb782f5f372aa9f8fde67c5828806bc2807'],
+    ['lng-tooltip', 'b78f6fb0d33b63360be2312a56177a00cba2a4b11c79da59fe12fad91e46e5d1'],
   ])('preserves the complete %s tree', async (state, expected) => {
     const props = { ...MARKET, actionableSide: 'ASK' as const, onLevelClick: vi.fn(), onInstantTrade: vi.fn() };
     if (state === 'loading') snapshot.mockReturnValue(new Promise(() => {}));

@@ -185,6 +185,29 @@ describe('ProducerMapPage', () => {
     expect(ctaLink.getAttribute('href')).toBe('/en/pilot');
   });
 
+  it('clears every map filter when nothing matches and returns to the search field', () => {
+    renderWithRouter(<ProducerMapPage />);
+    const search = screen.getByRole('textbox', { name: 'Search by name or company' });
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Operational' }));
+    expect(screen.getByRole('button', { name: 'Operational' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'From year' }), { target: { value: '2029' } });
+    expect(screen.getByText('No projects match your filters')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText(/Showing 7 of 7/)).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('clears the record list filters when nothing matches', () => {
+    renderWithRouter(<ProducerMapPage />);
+    fireEvent.click(screen.getByText('Non-operational Records'));
+    const search = screen.getByRole('textbox', { name: 'Search projects, companies, countries...' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fuel Type' }), { target: { value: 'Other Methanol' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('Triskelion')).toBeTruthy();
+    expect(document.activeElement).toBe(search);
+  });
+
   it('renders search input', () => {
     renderWithRouter(<ProducerMapPage />);
     expect(screen.getByPlaceholderText(/search.*name.*company/i)).toBeTruthy();

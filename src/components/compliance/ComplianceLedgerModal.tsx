@@ -58,10 +58,12 @@ export const ComplianceLedgerModal: React.FC<ComplianceLedgerModalProps> = ({ on
                     </table>
                 </div>
 
-                <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-end">
-                     <button 
-                        className="px-6 py-2 border border-slate-300 rounded-lg font-bold text-slate-600 hover:bg-white transition-colors"
-                        title={t('ledger.exportUnavailable')}
+                <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+                    <p id="ledger-export-note" className="text-xs text-slate-500">{t('ledger.exportUnavailable')}</p>
+                    <button
+                        disabled
+                        aria-describedby="ledger-export-note"
+                        className="px-6 py-2 border border-slate-300 rounded-lg font-bold text-slate-600 opacity-50 cursor-not-allowed"
                     >
                         {t('ledger.export')}
                     </button>

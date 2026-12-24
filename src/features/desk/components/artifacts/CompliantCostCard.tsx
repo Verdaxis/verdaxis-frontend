@@ -5,6 +5,7 @@ import type { CompliantCostArtifact, CompliantCostAssumptions } from '../../api/
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDecimal, formatUsdDecimal, formatUsdDifference } from '../../format';
 import { useDeskActions } from '../DeskActionsContext';
+import { useFieldProblem } from '../fieldProblem';
 import { ProcurementPlanPanel } from './ProcurementPlanPanel';
 import {
   ArtifactFrame,
@@ -36,11 +37,13 @@ const draftFrom = (assumptions: CompliantCostAssumptions): AssumptionDraft => ({
   eurToUsd: assumptions.eur_to_usd,
 });
 
-function isDraftValid(draft: AssumptionDraft): boolean {
-  return draft.fromPort.trim() !== ''
-    && draft.toPort.trim() !== ''
-    && POSITIVE_DECIMAL.test(draft.etsPrice.trim())
-    && POSITIVE_DECIMAL.test(draft.eurToUsd.trim());
+/** The first field that a recalculation cannot use, or null. */
+function invalidField(draft: AssumptionDraft): keyof AssumptionDraft | null {
+  if (draft.fromPort.trim() === '') return 'fromPort';
+  if (draft.toPort.trim() === '') return 'toPort';
+  if (!POSITIVE_DECIMAL.test(draft.etsPrice.trim())) return 'etsPrice';
+  if (!POSITIVE_DECIMAL.test(draft.eurToUsd.trim())) return 'eurToUsd';
+  return null;
 }
 
 const inputClass = 'mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm '
@@ -56,15 +59,17 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
   const { sendText, sending } = useDeskActions();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AssumptionDraft>(() => draftFrom(artifact.assumptions));
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof AssumptionDraft>();
   const { assumptions, recommendation } = artifact;
   const product = formatMarketProduct(artifact.market_product);
 
   const updateDraft = (field: keyof AssumptionDraft) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    setProblem(null);
     setDraft((current) => ({ ...current, [field]: event.target.value }));
   };
 
   const recalculate = async (selected: AssumptionDraft, splitFee?: string) => {
-    if (!isDraftValid(selected)) return;
+    if (invalidField(selected)) return;
     const vessel = selected.vesselName.trim() || t('compliant.noVessel');
     const message = t('compliant.requeryMessage', {
       product,
@@ -91,6 +96,13 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
     }) : '';
     const sent = await sendText(constraints ? `${message} ${constraints}` : message);
     if (sent) setEditing(false);
+  };
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const field = invalidField(draft);
+    setProblem(field && { field, key: 'compliant.errors.assumptions' });
+    if (!field) void recalculate(draft);
   };
 
   const fields: Array<{ field: keyof AssumptionDraft; label: string; inputMode?: 'decimal' }> = [
@@ -130,23 +142,30 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
           )}
         </div>
         {editing ? (
-          <form data-desk-busy onSubmit={(event) => { event.preventDefault(); void recalculate(draft); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <form ref={formRef} data-desk-busy onSubmit={submit} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {fields.map(({ field, label, inputMode }) => (
-              <label key={field} className="text-xs text-slate-600 dark:text-slate-300">
-                {label}
-                <input
-                  className={inputClass}
-                  value={draft[field]}
-                  inputMode={inputMode}
-                  onChange={updateDraft(field)}
-                />
-              </label>
+              <div key={field}>
+                <label className="text-xs text-slate-600 dark:text-slate-300">
+                  {label}
+                  <input
+                    className={inputClass}
+                    value={draft[field]}
+                    inputMode={inputMode}
+                    onChange={updateDraft(field)}
+                    {...invalidProps(field)}
+                  />
+                </label>
+                {problemText(field)}
+              </div>
             ))}
             <div className="flex items-end justify-end gap-2 sm:col-span-2">
-              <button type="button" className={secondaryButtonClass} onClick={() => setEditing(false)}>
+              <button type="button" className={secondaryButtonClass} onClick={() => {
+                setProblem(null);
+                setEditing(false);
+              }}>
                 {t('actions.cancel')}
               </button>
-              <button type="submit" className={primaryButtonClass} disabled={sending || !isDraftValid(draft)}>
+              <button type="submit" className={primaryButtonClass} disabled={sending}>
                 {t('compliant.recalculate')}
               </button>
             </div>

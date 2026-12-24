@@ -2,6 +2,7 @@
   "locale.back": "Back",
   "locale.close": "Close",
   "locale.last": "Done",
+  "locale.progress": "Step {{current}} of {{total}}",
   "locale.next": "Next →",
   "locale.skipStep": "Skip Step",
   "locale.skip": "Skip tour",

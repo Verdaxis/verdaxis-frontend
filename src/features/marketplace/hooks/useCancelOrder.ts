@@ -7,7 +7,7 @@ import { ApiError, ApiOutcomeUnknownError } from '../../../services/api';
 import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import { createIdempotencyKey } from '../../../utils/idempotencyKey';
-import i18n from '../../../i18n';
+import { refusalReason } from '../../../utils/refusalReason';
 import { marketplaceApi } from '../api/marketplaceApi';
 import { marketplaceKeys } from '../api/marketplaceKeys';
 
@@ -42,6 +42,7 @@ export function useCancelOrder({
     const [cancellationReason, setCancellationReason] = useState('');
     const [cancellationLoading, setCancellationLoading] = useState(false);
     const [cancellationOutcomeUnknown, setCancellationOutcomeUnknown] = useState(false);
+    const [cancellationError, setCancellationError] = useState<string | null>(null);
     const [myOrdersError, setMyOrdersError] = useState<string | null>(null);
     const cancellationRequestRef = useRef<FrozenCancelRequest | null>(null);
 
@@ -67,8 +68,7 @@ export function useCancelOrder({
     });
 
     useEffect(() => {
-        setMyOrdersError(readError ? (i18n.language.startsWith('zh') ? t('marketplace.myOrders.error')
-            : readError instanceof Error ? readError.message : t('marketplace.myOrders.error')) : null);
+        setMyOrdersError(readError ? t('marketplace.myOrders.error') : null);
     }, [readError, t]);
 
     useEffect(() => {
@@ -82,6 +82,7 @@ export function useCancelOrder({
     const handleCancelOrder = async (order: OrderBookOrder) => {
         cancellationRequestRef.current = null;
         setCancellationOutcomeUnknown(false);
+        setCancellationError(null);
         setPendingCancellation(order);
         setCancellationReason(isMarketSupportActive ? t('marketplace.cancel.reason.assisted') : t('marketplace.cancel.reason.user'));
         setMyOrdersError(null);
@@ -129,6 +130,7 @@ export function useCancelOrder({
         };
         cancellationRequestRef.current = request;
         setCancellationLoading(true);
+        setCancellationError(null);
         try {
             await cancelMutation.mutateAsync(request);
             if (!executionIsCurrent()) {
@@ -171,7 +173,14 @@ export function useCancelOrder({
                 setMyOrdersError(t('marketplace.cancel.stale'));
                 setPendingCancellation(null);
             } else {
-                setMyOrdersError(i18n.language.startsWith('zh') ? t('marketplace.cancel.error') : error instanceof Error ? error.message : t('marketplace.cancel.error'));
+                // A refused retry says nothing about the first request, which may have completed.
+                if (retainedRequest) {
+                    cancellationRequestRef.current = retainedRequest;
+                    setCancellationOutcomeUnknown(true);
+                }
+                const reason = refusalReason(error);
+                setCancellationError(t(retainedRequest ? 'marketplace.cancel.retryRefused' : 'marketplace.cancel.error')
+                    + (reason && ` ${t('refusal.reason', { reason })}`));
             }
         } finally {
             if (executionEpoch === cancellationEpochRef.current) setCancellationLoading(false);
@@ -187,7 +196,7 @@ export function useCancelOrder({
 
     return {
         pendingCancellation, cancellationReason, setCancellationReason,
-        cancellationLoading, cancellationOutcomeUnknown, myOrdersError,
+        cancellationLoading, cancellationOutcomeUnknown, cancellationError, myOrdersError,
         handleCancelOrder, confirmCancelOrder, closeCancellationModal,
     };
 }

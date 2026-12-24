@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { Check, CheckCircle2, CloudOff, XCircle, Loader2 } from 'lucide-react';
 import { API_URL } from '../services/config';
 import { useNamespace } from '../hooks/useNamespace';
 import { saveOnboardingSurvey } from '../services/onboardingSurvey';
 
-type VerifyState = 'loading' | 'success' | 'error';
+type VerifyState = 'loading' | 'success' | 'error' | 'unchecked';
 
 const ROLE_CARDS = [
   { id: 'buyer',           emoji: '⛽', labelKey: 'verifyEmail.role.buyer'          },
@@ -18,6 +18,7 @@ const VerifyEmailPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [state, setState] = useState<VerifyState>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
   const { t, ready } = useNamespace('auth');
 
@@ -33,6 +34,7 @@ const VerifyEmailPage: React.FC = () => {
       return;
     }
 
+    setState('loading');
     const verify = async () => {
       try {
         const res = await fetch(`${API_URL}/auth/verify-email?token=${encodeURIComponent(token)}`, {
@@ -54,15 +56,16 @@ const VerifyEmailPage: React.FC = () => {
           setVerifiedEmail(data.email ?? null);
           setState('success');
         } else {
-          setState('error');
+          // A busy or failing server says nothing about the link.
+          setState(res.status === 429 || res.status >= 500 ? 'unchecked' : 'error');
         }
       } catch {
-        setState('error');
+        setState('unchecked');
       }
     };
 
     verify();
-  }, [searchParams, navigate]);
+  }, [searchParams, navigate, attempt]);
 
   const handleSurveySubmit = () => {
     if (!selectedUseCase || !verifiedEmail) return;
@@ -131,13 +134,16 @@ const VerifyEmailPage: React.FC = () => {
                     {ROLE_CARDS.map(({ id, emoji, labelKey }) => (
                       <button
                         key={id}
+                        type="button"
+                        aria-pressed={selectedUseCase === id}
                         onClick={() => setSelectedUseCase(id)}
-                        className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-lg border transition-all duration-150 text-center ${
+                        className={`relative flex flex-col items-center gap-1.5 py-3 px-2 rounded-lg border transition-all duration-150 text-center ${
                           selectedUseCase === id
                             ? 'border-emerald-500 bg-emerald-500/10 text-white'
                             : 'border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white hover:scale-[1.03]'
                         }`}
                       >
+                        {selectedUseCase === id && <Check aria-hidden="true" size={14} className="absolute right-1.5 top-1.5 text-emerald-400" />}
                         <span className="text-xl">{emoji}</span>
                         <span className="text-xs font-medium leading-tight">{t(labelKey)}</span>
                       </button>
@@ -145,30 +151,37 @@ const VerifyEmailPage: React.FC = () => {
                   </div>
 
                   {/* Optional referral source */}
-                  <input
-                    type="text"
-                    placeholder={t('verifyEmail.referralPlaceholder')}
-                    value={referralSource}
-                    onChange={e => setReferralSource(e.target.value)}
-                    className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50 transition-all"
-                  />
+                  <div>
+                    <label htmlFor="verify-referral" className="block text-sm font-medium text-slate-400 mb-1.5">{t('verifyEmail.referralLabel')}</label>
+                    <input
+                      id="verify-referral"
+                      type="text"
+                      value={referralSource}
+                      onChange={e => setReferralSource(e.target.value)}
+                      className="w-full bg-slate-800/50 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50 transition-all"
+                    />
+                  </div>
 
                   {/* Actions */}
                   <div className="flex items-center gap-3">
                     <button
+                      onClick={() => setSurveyDone(true)}
+                      className="px-3 py-2.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+                    >
+                      {t('verifyEmail.skip')}
+                    </button>
+                    <button
                       onClick={handleSurveySubmit}
                       disabled={!selectedUseCase}
+                      aria-describedby={selectedUseCase ? undefined : 'verify-role-blocked'}
                       className="flex-1 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 text-sm"
                     >
                       {t('verifyEmail.continue')}
                     </button>
-                    <button
-                      onClick={() => setSurveyDone(true)}
-                      className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
-                    >
-                      {t('verifyEmail.skip')}
-                    </button>
                   </div>
+                  {!selectedUseCase && (
+                    <p id="verify-role-blocked" className="text-center text-xs text-slate-400">{t('verifyEmail.blocked')}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -185,18 +198,33 @@ const VerifyEmailPage: React.FC = () => {
               </p>
               <div className="flex items-center justify-center gap-4 pt-2">
                 <Link
-                  to="/login"
-                  className="inline-block bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold px-6 py-2.5 rounded-lg transition-all"
-                >
-                  {t('verifyEmail.error.signIn')}
-                </Link>
-                <Link
                   to="/forgot-password"
                   className="text-slate-400 hover:text-white text-sm transition-colors"
                 >
                   {t('verifyEmail.error.resetPassword')}
                 </Link>
+                <Link
+                  to="/login"
+                  className="inline-block bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold px-6 py-2.5 rounded-lg transition-all"
+                >
+                  {t('verifyEmail.error.signIn')}
+                </Link>
               </div>
+            </div>
+          )}
+
+          {state === 'unchecked' && (
+            <div role="alert" className="space-y-4">
+              <CloudOff aria-hidden="true" size={48} className="text-amber-400 mx-auto" />
+              <h2 className="text-2xl font-bold text-white">{t('linkCheck.title')}</h2>
+              <p className="text-slate-400">{t('linkCheck.message')}</p>
+              <button
+                type="button"
+                onClick={() => setAttempt(count => count + 1)}
+                className="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold px-6 py-2.5 rounded-lg transition-all"
+              >
+                {t('linkCheck.retry')}
+              </button>
             </div>
           )}
         </div>

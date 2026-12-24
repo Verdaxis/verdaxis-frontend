@@ -11,10 +11,9 @@ import {
     Trash2,
     AlertTriangle,
     CheckCircle2,
-    X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 import { subscribeToPriceAlertTriggers } from '../services/priceAlertEvents';
 import { Trade, Product, DeliveryPoint, PriceAlert } from '../types';
 import { useToast } from './Toast';
@@ -36,7 +35,10 @@ const TABS: { id: TabId; labelKey: string; icon: React.ElementType }[] = [
     { id: 'alerts', labelKey: 'tradeHistory.tab.alerts', icon: Bell },
 ];
 
-const SELECT_CLASS = 'w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5DADE2]';
+const FIELD_CLASS = 'w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5DADE2]';
+const LABEL_CLASS = 'block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5';
+const FIELD_ERROR_CLASS = 'mt-1 text-xs text-red-600 dark:text-red-400';
+const CREATE_CLASS = 'inline-flex items-center gap-1.5 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white text-sm font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 // ─── Performance Tab ─────────────────────────────────────────────
 const PerformanceTab: React.FC = () => {
@@ -297,6 +299,25 @@ const AlertsTab: React.FC = () => {
     const [formDpId, setFormDpId] = useState('');
     const [formDirection, setFormDirection] = useState<'above' | 'below'>('above');
     const [formThreshold, setFormThreshold] = useState<number>(0);
+    const [showMissing, setShowMissing] = useState(false);
+    const fuelMissing = showMissing && !formProductId;
+    const priceMissing = showMissing && formThreshold <= 0;
+    const fuelRef = useRef<HTMLSelectElement>(null);
+    const priceRef = useRef<HTMLInputElement>(null);
+    const createRef = useRef<HTMLButtonElement>(null);
+    const formWasOpen = useRef(false);
+
+    // The button that opened the form is not on the page while the form is.
+    useEffect(() => {
+        if (showForm) fuelRef.current?.focus();
+        else if (formWasOpen.current) createRef.current?.focus();
+        formWasOpen.current = showForm;
+    }, [showForm]);
+
+    const closeForm = () => {
+        setShowForm(false);
+        setShowMissing(false);
+    };
 
     const fetchAlerts = useCallback(async () => {
         const read = ++latestRead.current;
@@ -334,7 +355,11 @@ const AlertsTab: React.FC = () => {
     }, [fetchAlerts, fetchCatalog]);
 
     const handleCreate = async () => {
-        if (!formProductId || formThreshold <= 0) return;
+        if (!formProductId || formThreshold <= 0) {
+            setShowMissing(true);
+            (formProductId ? priceRef : fuelRef).current?.focus();
+            return;
+        }
         setCreating(true);
         try {
             await api.alerts.create({
@@ -344,14 +369,21 @@ const AlertsTab: React.FC = () => {
                 threshold_usd: formThreshold,
             });
             addToast({ type: 'success', title: t('tradeHistory.alert.createdTitle'), message: t('tradeHistory.alert.createdMessage') });
-            setShowForm(false);
+            closeForm();
             setFormProductId('');
             setFormDpId('');
             setFormDirection('above');
             setFormThreshold(0);
             await fetchAlerts();
-        } catch (err: any) {
-            addToast({ type: 'warning', title: t('tradeHistory.alert.failedTitle'), message: i18n.language.startsWith('zh') ? t('tradeHistory.alert.createFailed') : err.message || t('tradeHistory.alert.createFailed') });
+        } catch (error) {
+            const refused = error instanceof ApiError;
+            addToast({
+                type: 'warning',
+                title: t(refused ? 'tradeHistory.alert.failedTitle' : 'tradeHistory.alert.createUnknownTitle'),
+                message: t(refused ? 'tradeHistory.alert.createFailed' : 'tradeHistory.alert.createUnknown'),
+            });
+            // The alert may exist, and the message sends the user to the list.
+            if (!refused) void fetchAlerts();
         } finally {
             setCreating(false);
         }
@@ -365,8 +397,10 @@ const AlertsTab: React.FC = () => {
             addToast({ type: 'info', title: t('tradeHistory.alert.deletedTitle'), message: t('tradeHistory.alert.deletedMessage') });
             await foldAway(row, () => setAlerts((current) => current.filter((alert) => alert.id !== id)));
             await fetchAlerts();
-        } catch (err: any) {
-            addToast({ type: 'warning', title: t('tradeHistory.alert.failedTitle'), message: i18n.language.startsWith('zh') ? t('tradeHistory.alert.deleteFailed') : err.message || t('tradeHistory.alert.deleteFailed') });
+        } catch {
+            // This request does not tell a refusal from a lost answer, so the list decides.
+            addToast({ type: 'warning', title: t('tradeHistory.alert.deleteFailedTitle'), message: t('tradeHistory.alert.deleteFailed') });
+            void fetchAlerts();
         } finally {
             setDeleting((current) => new Set([...current].filter((entry) => entry !== id)));
         }
@@ -393,7 +427,10 @@ const AlertsTab: React.FC = () => {
         <div className="space-y-6">
             {(alertsFailed || catalogFailed) && (
                 <div role="alert" className="v-card flex items-center justify-between gap-3 p-4">
-                    <span>{t(alertsFailed ? 'tradeHistory.alert.readFailed' : 'tradeHistory.alert.catalogFailed')}</span>
+                    <div>
+                        {alertsFailed && <p>{t('tradeHistory.alert.readFailed')}</p>}
+                        {catalogFailed && <p id="alert-catalog-state">{t('tradeHistory.alert.catalogFailed')}</p>}
+                    </div>
                     <button type="button" className="font-bold underline" onClick={() => {
                         if (alertsFailed) void fetchAlerts();
                         if (catalogFailed) void fetchCatalog();
@@ -401,18 +438,28 @@ const AlertsTab: React.FC = () => {
                 </div>
             )}
             {/* Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                     {t('tradeHistory.alert.description')}
                 </p>
-                <button
-                    disabled={catalogState !== 'ready'}
-                    onClick={() => setShowForm(!showForm)}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white text-sm font-bold rounded-lg transition-colors"
-                >
-                    {showForm ? <X size={14} /> : <Plus size={14} />}
-                    {showForm ? t('common.cancel') : t('tradeHistory.alert.create')}
-                </button>
+                {!showForm && (
+                    <div className="flex shrink-0 items-center gap-3">
+                        {catalogState === 'loading' && (
+                            <span id="alert-catalog-state" className="text-xs text-slate-500 dark:text-slate-400">{t('tradeHistory.alert.catalogLoading')}</span>
+                        )}
+                        <button
+                            ref={createRef}
+                            type="button"
+                            disabled={catalogState !== 'ready'}
+                            aria-describedby={catalogState !== 'ready' ? 'alert-catalog-state' : undefined}
+                            onClick={() => setShowForm(true)}
+                            className={CREATE_CLASS}
+                        >
+                            <Plus size={14} />
+                            {t('tradeHistory.alert.create')}
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Inline Create Form */}
@@ -421,12 +468,15 @@ const AlertsTab: React.FC = () => {
                     <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4 uppercase tracking-wider">{t('tradeHistory.alert.new')}</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5">{t('tradeHistory.col.fuel')}</label>
+                            <label htmlFor="alert-fuel" className={LABEL_CLASS}>{t('tradeHistory.col.fuel')}</label>
                             <select
-                                aria-label={t('tradeHistory.alert.ariaFuel')}
+                                id="alert-fuel"
+                                ref={fuelRef}
                                 value={formProductId}
                                 onChange={(event) => setFormProductId(event.target.value)}
-                                className={SELECT_CLASS}
+                                aria-invalid={fuelMissing || undefined}
+                                aria-describedby={fuelMissing ? 'alert-fuel-error' : undefined}
+                                className={FIELD_CLASS}
                             >
                                 <option value="">{t('tradeHistory.alert.selectFuel')}</option>
                                 {products
@@ -435,14 +485,15 @@ const AlertsTab: React.FC = () => {
                                             <option key={product.id} value={product.id}>{getProductDisplayName(product)}</option>
                                         ))}
                             </select>
+                            {fuelMissing && <p id="alert-fuel-error" className={FIELD_ERROR_CLASS}>{t('tradeHistory.alert.fuelMissing')}</p>}
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5">{t('tradeHistory.col.port')}</label>
+                            <label htmlFor="alert-port" className={LABEL_CLASS}>{t('tradeHistory.col.port')}</label>
                             <select
-                                aria-label={t('tradeHistory.alert.ariaPort')}
+                                id="alert-port"
                                 value={formDpId}
                                 onChange={(event) => setFormDpId(event.target.value)}
-                                className={SELECT_CLASS}
+                                className={FIELD_CLASS}
                             >
                                 <option value="">{t('tradeHistory.alert.anyPort')}</option>
                                 {deliveryPoints.map((dp) => (
@@ -451,39 +502,53 @@ const AlertsTab: React.FC = () => {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5">{t('tradeHistory.col.direction')}</label>
+                            <label htmlFor="alert-direction" className={LABEL_CLASS}>{t('tradeHistory.col.direction')}</label>
                             <select
-                                aria-label={t('tradeHistory.alert.ariaDirection')}
+                                id="alert-direction"
                                 value={formDirection}
                                 onChange={(event) => setFormDirection(event.target.value as 'above' | 'below')}
-                                className={SELECT_CLASS}
+                                className={FIELD_CLASS}
                             >
                                 <option value="above">{t('tradeHistory.alert.above')}</option>
                                 <option value="below">{t('tradeHistory.alert.below')}</option>
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5">{t('tradeHistory.alert.targetPrice')}</label>
-                            <div className="flex gap-2">
-                                <input
-                                    type="number"
-                                    value={formThreshold || ''}
-                                    onChange={e => setFormThreshold(parseFloat(e.target.value) || 0)}
-                                    min={0}
-                                    step={1}
-                                    placeholder={t('tradeHistory.alert.pricePlaceholder')}
-                                    className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5DADE2]"
-                                />
-                                <button
-                                    onClick={handleCreate}
-                                    disabled={!formProductId || formThreshold <= 0 || creating}
-                                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                                >
-                                    {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                                    {t('tradeHistory.alert.set')}
-                                </button>
-                            </div>
+                            <label htmlFor="alert-price" className={LABEL_CLASS}>{t('tradeHistory.alert.targetPrice')}</label>
+                            <input
+                                id="alert-price"
+                                ref={priceRef}
+                                type="number"
+                                value={formThreshold || ''}
+                                onChange={e => setFormThreshold(parseFloat(e.target.value) || 0)}
+                                min={0}
+                                step={1}
+                                placeholder={t('tradeHistory.alert.pricePlaceholder')}
+                                aria-invalid={priceMissing || undefined}
+                                aria-describedby={priceMissing ? 'alert-price-error' : undefined}
+                                className={FIELD_CLASS}
+                            />
+                            {priceMissing && <p id="alert-price-error" className={FIELD_ERROR_CLASS}>{t('tradeHistory.alert.priceMissing')}</p>}
                         </div>
+                    </div>
+                    <div className="mt-4 flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={closeForm}
+                            disabled={creating}
+                            className="px-4 py-2 text-sm font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors disabled:opacity-50"
+                        >
+                            {t('common.cancel')}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleCreate}
+                            disabled={creating}
+                            className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                        >
+                            {creating ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                            {t(creating ? 'tradeHistory.alert.setting' : 'tradeHistory.alert.set')}
+                        </button>
                     </div>
                 </div>
             )}
@@ -494,6 +559,18 @@ const AlertsTab: React.FC = () => {
                     <Bell className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-600 mb-4" />
                     <h3 className="text-lg font-bold text-slate-500 dark:text-slate-400">{t('tradeHistory.alert.emptyTitle')}</h3>
                     <p className="text-slate-400 dark:text-slate-500 mt-1 text-sm">{t('tradeHistory.alert.emptyBody')}</p>
+                    {!showForm && (
+                        <button
+                            type="button"
+                            disabled={catalogState !== 'ready'}
+                            aria-describedby={catalogState !== 'ready' ? 'alert-catalog-state' : undefined}
+                            onClick={() => setShowForm(true)}
+                            className={`mt-4 ${CREATE_CLASS}`}
+                        >
+                            <Plus size={14} />
+                            {t('tradeHistory.alert.create')}
+                        </button>
+                    )}
                 </div>
             ) : (
                 <div className="v-card overflow-hidden">
@@ -578,14 +655,9 @@ const AlertsTab: React.FC = () => {
 export const TradeHistoryPage: React.FC = () => {
     const { t, ready } = useNamespace('trading');
     // A price alert notification opens the page with `?tab=alerts`.
-    const [searchParams] = useSearchParams();
-    const [activeTab, setActiveTab] = useState<TabId>(() => (
-        searchParams.get('tab') === 'alerts' ? 'alerts' : 'blotter'
-    ));
+    const [searchParams, setSearchParams] = useSearchParams();
     const requestedTab = searchParams.get('tab');
-    useEffect(() => {
-        if (requestedTab === 'alerts') setActiveTab('alerts');
-    }, [requestedTab]);
+    const activeTab = TABS.find((tab) => tab.id === requestedTab)?.id ?? 'blotter';
 
     if (!ready) return null;
 
@@ -617,7 +689,7 @@ export const TradeHistoryPage: React.FC = () => {
                     <button
                         key={tab.id}
                         aria-pressed={activeTab === tab.id}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => setSearchParams({ tab: tab.id }, { replace: true })}
                         className={`relative z-10 px-5 py-1.5 text-xs font-bold rounded-md transition-colors duration-200 w-28 flex items-center justify-center gap-1.5 ${
                             activeTab === tab.id
                                 ? 'text-slate-900 dark:text-white'

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { AlarmClock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlarmClock, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
 import type { DeskApi } from '../api/deskApi';
@@ -8,7 +8,10 @@ import { MARKET_PRODUCT_LABELS, formatMarketProduct } from '../../../utils/marke
 import { formatDateTime, formatDecimal } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey } from './DeskActionsContext';
+import { LoadError } from './LoadError';
+import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
+import { useFieldProblem, type FieldProblem } from './fieldProblem';
 import {
   PRODUCT_CODES,
   fieldLabelClass,
@@ -91,13 +94,13 @@ function draftFrom(trigger: DeskTrigger | null): TriggerDraft {
   };
 }
 
-/** The translation key of the first problem in the draft, or null when it is valid. */
-export function triggerDraftError(draft: TriggerDraft): string | null {
+/** The first problem in the draft, or null when it is valid. */
+function triggerDraftProblem(draft: TriggerDraft): FieldProblem<keyof TriggerDraft> | null {
   const shape = TRIGGER_SHAPES[draft.kind];
-  if (shape.product && draft.product === '') return 'triggers.errors.product';
-  if (shape.hub && draft.hub.trim() === '') return 'triggers.errors.hub';
+  if (shape.product && draft.product === '') return { field: 'product', key: 'triggers.errors.product' };
+  if (shape.hub && draft.hub.trim() === '') return { field: 'hub', key: 'triggers.errors.hub' };
   if (shape.threshold && !isPositiveDecimalUpTo(draft.threshold.trim(), MAX_THRESHOLD)) {
-    return 'triggers.errors.threshold';
+    return { field: 'threshold', key: 'triggers.errors.threshold' };
   }
   return null;
 }
@@ -124,18 +127,21 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
   const [draft, setDraft] = useState<TriggerDraft>(() => draftFrom(trigger));
   const [saving, setSaving] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof TriggerDraft>();
   const shape = TRIGGER_SHAPES[draft.kind];
   const cooldownOptions = COOLDOWN_MINUTES.map((minutes) => minutes * SECONDS_PER_MINUTE);
   if (!cooldownOptions.includes(draft.cooldownSeconds)) cooldownOptions.push(draft.cooldownSeconds);
 
   const setField = <K extends keyof TriggerDraft>(field: K, value: TriggerDraft[K]) => {
+    setProblem(null);
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const problem = triggerDraftError(draft);
-    setErrorKey(problem);
+    const problem = triggerDraftProblem(draft);
+    setProblem(problem);
+    setErrorKey(null);
     if (problem) return;
     setSaving(true);
     try {
@@ -151,6 +157,7 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
 
   return (
     <form
+      ref={formRef}
       onSubmit={submit}
       aria-label={title}
       className="flex flex-col gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60"
@@ -168,36 +175,52 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
           </select>
         </label>
         {shape.product && (
-          <label className={fieldLabelClass}>
-            {t('triggers.fields.product')}
-            <select
-              className={inputClass}
-              value={draft.product}
-              onChange={(event) => setField('product', event.target.value)}
-            >
-              <option value="">{t('mandates.chooseProduct')}</option>
-              {PRODUCT_CODES.map((product) => (
-                <option key={product} value={product}>{MARKET_PRODUCT_LABELS[product]}</option>
-              ))}
-            </select>
-          </label>
+          <div>
+            <label className={fieldLabelClass}>
+              {t('triggers.fields.product')}
+              <select
+                className={inputClass}
+                value={draft.product}
+                onChange={(event) => setField('product', event.target.value)}
+                {...invalidProps('product')}
+              >
+                <option value="">{t('mandates.chooseProduct')}</option>
+                {PRODUCT_CODES.map((product) => (
+                  <option key={product} value={product}>{MARKET_PRODUCT_LABELS[product]}</option>
+                ))}
+              </select>
+            </label>
+            {problemText('product')}
+          </div>
         )}
         {shape.hub && (
-          <label className={fieldLabelClass}>
-            {t('triggers.fields.hub')}
-            <input className={inputClass} value={draft.hub} onChange={(event) => setField('hub', event.target.value)} />
-          </label>
+          <div>
+            <label className={fieldLabelClass}>
+              {t('triggers.fields.hub')}
+              <input
+                className={inputClass}
+                value={draft.hub}
+                onChange={(event) => setField('hub', event.target.value)}
+                {...invalidProps('hub')}
+              />
+            </label>
+            {problemText('hub')}
+          </div>
         )}
         {shape.threshold && (
-          <label className={fieldLabelClass}>
-            {t(`triggers.thresholds.${shape.threshold}`)}
-            <input
-              className={inputClass}
-              inputMode="decimal"
-              value={draft.threshold}
-              onChange={(event) => setField('threshold', event.target.value)}
-            />
-          </label>
+          <div>
+            <label className={fieldLabelClass}>
+              {t(`triggers.thresholds.${shape.threshold}`)}
+              <input
+                className={inputClass}
+                inputMode="decimal"
+                value={draft.threshold}
+                onChange={(event) => setField('threshold', event.target.value)}
+                {...invalidProps('threshold')}
+              />
+            </label>
+            {problemText('threshold')}
+          </div>
         )}
         <label className={fieldLabelClass}>
           {t('triggers.fields.cooldown')}
@@ -219,7 +242,10 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
       <ErrorText message={errorKey ? t(errorKey) : null} />
       <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>{t('actions.cancel')}</button>
-        <button type="submit" className={primaryButtonClass} disabled={saving}>{t('triggers.save')}</button>
+        <button type="submit" className={primaryButtonClass} disabled={saving}>
+          {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+          {t('triggers.save')}
+        </button>
       </div>
     </form>
   );
@@ -247,7 +273,7 @@ interface TriggerItemProps {
   api: DeskApi;
   onChanged: (trigger: DeskTrigger) => void;
   onRemoved: (id: string) => void;
-  /** The removed trigger had the keyboard focus. */
+  /** The keyboard focus went away with the removed trigger. */
   onFocusLost: () => void;
 }
 
@@ -256,6 +282,7 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
   const summary = useTriggerSummary(trigger);
   const itemRef = useRef<HTMLLIElement>(null);
   const [editing, setEditing] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const kindLabel = t(`triggers.kinds.${trigger.kind}`);
@@ -276,16 +303,13 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
     onChanged(await api.triggers.update(trigger.id, { enabled: !trigger.enabled }));
   });
 
-  const remove = () => {
-    const item = itemRef.current;
-    const hadFocus = item?.contains(document.activeElement) === true;
-    return run(async () => {
-      await api.triggers.remove(trigger.id);
-      await foldAway(item, () => onRemoved(trigger.id));
-      const active = document.activeElement;
-      if (hadFocus && (active === document.body || item?.contains(active))) onFocusLost();
-    });
-  };
+  const remove = () => run(async () => {
+    await api.triggers.remove(trigger.id);
+    setRemoveOpen(false);
+    await foldAway(itemRef.current, () => onRemoved(trigger.id));
+    // The control that opened the dialog went away with the alert.
+    onFocusLost();
+  });
 
   const save = async (draft: TriggerDraft) => {
     const update = { config: triggerConfig(draft), cooldown_seconds: draft.cooldownSeconds };
@@ -334,7 +358,10 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
             type="button"
             aria-label={t('triggers.remove', { kind: kindLabel })}
             disabled={busy}
-            onClick={() => void remove()}
+            onClick={() => {
+              setErrorKey(null);
+              setRemoveOpen(true);
+            }}
             className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-red-700 dark:hover:bg-slate-700"
           >
             <Trash2 aria-hidden="true" className="h-4 w-4" />
@@ -342,7 +369,22 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
         </div>
       </div>
       {editing && <TriggerForm trigger={trigger} onSave={save} onCancel={() => setEditing(false)} />}
-      <ErrorText message={errorKey ? t(errorKey) : null} />
+      {!removeOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
+      {removeOpen && (
+        <ConfirmDialog
+          title={t('triggers.removeTitle')}
+          description={t('triggers.removeDescription')}
+          confirmLabel={t('triggers.removeConfirm')}
+          tone="danger"
+          busy={busy}
+          onCancel={() => setRemoveOpen(false)}
+          onConfirm={() => void remove()}
+        >
+          <p className="text-sm font-semibold">{kindLabel}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">{summary}</p>
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
+      )}
     </li>
   );
 };
@@ -378,14 +420,10 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
         {t('triggers.title')}
       </h2>
       <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.description')}</p>
-      {triggers.state === 'error' && (
-        <div role="alert" className="flex items-center gap-2 text-xs text-red-700 dark:text-red-300">
-          {t('errors.generic')}
-          <button type="button" className={secondaryButtonClass} onClick={() => void triggers.reload()}>
-            {t('actions.retry')}
-          </button>
-        </div>
+      {triggers.state === 'loading' && triggers.data === null && (
+        <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}
+      {triggers.state === 'error' && <LoadError message={t('triggers.loadError')} onRetry={triggers.reload} />}
       {triggers.state === 'ready' && triggers.data?.length === 0 && (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.empty')}</p>
       )}

@@ -91,6 +91,27 @@ describe('PublicLayout', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('marks the current page in the desktop and mobile menus', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/en/fuels/aviation']}>
+        <Routes><Route path="/:lang/fuels/:sector" element={<PublicLayout />} /></Routes>
+      </MemoryRouter>,
+    );
+    const nav = within(container.querySelector('nav')!);
+    expect(nav.getByRole('button', { name: 'Fuels' }).getAttribute('aria-current')).toBe('true');
+    expect(nav.getByRole('button', { name: 'Solutions' }).hasAttribute('aria-current')).toBe(false);
+    const menu = container.querySelector('.public-nav-hamburger')!;
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(menu);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    const group = nav.getAllByRole('button', { name: 'Fuels' }).at(-1)!;
+    fireEvent.click(group);
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    const mobile = within(container.querySelector<HTMLElement>('.public-nav-mobile-menu')!);
+    expect(mobile.getByRole('link', { name: 'Aviation' }).getAttribute('aria-current')).toBe('page');
+    expect(mobile.getByRole('link', { name: 'Maritime' }).hasAttribute('aria-current')).toBe(false);
+  });
+
   it('renders footer with copyright', () => {
     renderWithRouter('/');
     const currentYear = new Date().getFullYear();

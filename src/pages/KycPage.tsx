@@ -22,10 +22,7 @@ const KycPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!passportFile || !companyDocFile) {
-      setErrorMessage(t('kyc.error.missingDocuments'));
-      return;
-    }
+    if (!passportFile || !companyDocFile) return;
 
     setErrorMessage('');
     setSubmitState('submitting');
@@ -152,13 +149,6 @@ const KycPage: React.FC = () => {
                 </p>
               </div>
 
-              {(submitState === 'error' || errorMessage) && (
-                <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
-                  <AlertCircle size={20} className="shrink-0" />
-                  <span className="text-sm">{errorMessage}</span>
-                </div>
-              )}
-
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* Passport / Government ID */}
                 <div>
@@ -219,10 +209,20 @@ const KycPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!passportFile || !companyDocFile}
+                  aria-describedby={passportFile && companyDocFile ? undefined : 'kyc-blocked'}
                   className="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
                 >
                   {t('kyc.submit')}
                 </button>
+                {(!passportFile || !companyDocFile) && (
+                  <p id="kyc-blocked" className="text-center text-xs text-slate-400">{t('kyc.blocked')}</p>
+                )}
+                {submitState === 'error' && (
+                  <div role="alert" className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400">
+                    <AlertCircle size={20} className="shrink-0" />
+                    <span className="text-sm">{errorMessage}</span>
+                  </div>
+                )}
               </form>
             </>
           )}

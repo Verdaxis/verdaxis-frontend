@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { deskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
 import { feedStreamAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
+import type { DeskDraft } from '../hooks/useDeskDraft';
 import { useVelaScreen, type WorkspaceNavigation } from '../hooks/useVelaScreen';
 import { DeskPausedBanner } from './DeskPausedBanner';
 import { DESK_TABS, DeskTabContent, type DeskTab } from './DeskTabContent';
@@ -16,6 +17,7 @@ interface DesktopSideDeskProps extends WorkspaceNavigation {
   capabilities: DeskCapabilities;
   onCapabilitiesChanged: () => void;
   onClose: () => void;
+  draft: DeskDraft;
 }
 
 /**
@@ -28,6 +30,7 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
   onClose,
   onNavigate,
   onOpenMarket,
+  draft,
 }) => {
   const { t } = useTranslation('desk');
   const [tab, setTab] = useState<DeskTab>('desk');
@@ -54,6 +57,11 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
     const closeOnEscape = (event: KeyboardEvent) => {
       // An open confirmation dialog handles its own Escape first.
       if (event.key !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // Closing the drawer discards a form, so Escape in a field with text does nothing.
+      const field = event.target;
+      const isTextField = field instanceof HTMLTextAreaElement
+        || (field instanceof HTMLInputElement && field.type !== 'checkbox');
+      if (isTextField && field.value !== '') return;
       onClose();
     };
     window.addEventListener('keydown', closeOnEscape);
@@ -107,6 +115,7 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
           capabilities={capabilities}
           onCapabilitiesChanged={onCapabilitiesChanged}
           screen={screen}
+          draft={draft}
         />
       </div>
     </aside>,

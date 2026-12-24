@@ -95,7 +95,7 @@ describe('LngOrderFields', () => {
         fill(text('lngTerms.field.supplierName'), 'Supplier A');
         // The seller must choose the feedstock they declare.
         expect(terms('ASK')).toEqual(expect.objectContaining({ feedstock: '' }));
-        expect(validateLngOrderTerms(terms('ASK'))).toBe('lngTerms.validation.requiredFields');
+        expect(validateLngOrderTerms(terms('ASK'))).toBe('lngTerms.validation.feedstock');
         chooseFeedstock('FOOD_WASTE');
         expect(validateLngOrderTerms(terms('ASK'))).toBeNull();
     });

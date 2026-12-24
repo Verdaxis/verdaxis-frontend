@@ -1,8 +1,9 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
-import { renderWithProviders } from './test-utils';
+import { renderWithProviders as renderAt } from './test-utils';
 import { MyTrades } from '../components/MyTrades';
 import i18n from '../i18n';
 import { setAccessToken } from '../services/authToken';
@@ -88,6 +89,14 @@ vi.mock('../services/api', async importOriginal => {
     },
   };
 });
+
+// Every test has its own address, so none finds the filter or page another one left.
+let visit = 0;
+const renderWithProviders = (ui: React.ReactElement) => renderAt(ui, { route: `/trades-${visit += 1}` });
+const decline = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.decline' }));
+  fireEvent.click(screen.getByRole('button', { name: 'myTrades.decline.confirm' }));
+};
 
 describe('MyTrades lifecycle', () => {
   beforeEach(async () => {
@@ -256,7 +265,8 @@ describe('MyTrades lifecycle', () => {
       command.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
       renderWithProviders(<MyTrades />);
 
-      fireEvent.click(await screen.findByRole('button', { name: `myTrades.btn.${operation}` }));
+      if (operation === 'decline') await decline();
+      else fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.confirm' }));
 
       await waitFor(() => expect(command).toHaveBeenCalledTimes(1));
       // The stream event may arrive before the response: the record must exist already.
@@ -311,7 +321,7 @@ describe('MyTrades lifecycle', () => {
     myTradesPagedMock.mockResolvedValue(makeTradePage('declined-after-loss', 'Retry buyer', 'PENDING_CONFIRMATION'));
     declineMock.mockRejectedValueOnce(new TestApiOutcomeUnknownError('Outcome unknown')).mockResolvedValueOnce(undefined);
     renderWithProviders(<MyTrades />);
-    fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.decline' }));
+    await decline();
     const firstRequest = declineMock.mock.calls[0];
     await screen.findByRole('button', { name: 'myTrades.btn.retrySafely' });
     myTradesPagedMock.mockResolvedValue({ items: [], total: 0, skip: 0, limit: 20 });
@@ -326,7 +336,7 @@ describe('MyTrades lifecycle', () => {
     myTradesPagedMock.mockResolvedValue(makeTradePage('retry-decline', 'Retry buyer', 'PENDING_CONFIRMATION'));
     declineMock.mockRejectedValueOnce(new TestApiOutcomeUnknownError('Outcome unknown'));
     renderWithProviders(<MyTrades />);
-    fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.decline' }));
+    await decline();
     const retry = await screen.findByRole('button', { name: 'myTrades.btn.retrySafely' });
     setAccessToken('my-trades-session-b');
     fireEvent.click(retry);
@@ -436,7 +446,8 @@ describe('MyTrades lifecycle', () => {
     myTradesPagedMock.mockRejectedValueOnce(new Error('404 Not Found'));
     fireEvent.click(screen.getByRole('button', { name: 'myTrades.btn.refresh' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('404 Not Found');
+    expect((await screen.findByRole('alert')).textContent).toContain('无法加载交易，请重试。');
+    expect(screen.queryByText(/404 Not Found/)).toBeNull();
     expect(screen.getByText('Buy Corp')).toBeTruthy();
     expect(screen.getByRole('table')).toBeTruthy();
   });
@@ -457,5 +468,122 @@ describe('MyTrades lifecycle', () => {
     expect(screen.queryByText('Raw backend failure detail')).toBeNull();
     expect(myTradesPagedMock).toHaveBeenCalledTimes(1);
     expect(myTradesPagedMock).toHaveBeenCalledWith({ skip: 0, limit: 20, status_group: 'all' });
+  });
+
+  it('asks before it declines and names the trade', async () => {
+    myTradesPagedMock.mockResolvedValue(makeTradePage('ask-first', 'Ask buyer', 'PENDING_CONFIRMATION'));
+    renderWithProviders(<MyTrades />);
+    const button = await screen.findByRole('button', { name: 'myTrades.btn.decline' });
+    button.focus();
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'myTrades.decline.title' });
+    expect(within(dialog).getByText('Methanol · Asia · 100 MT · $700/MT')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'myTrades.decline.keep' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(declineMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dialog busy while it declines, then moves the focus to the current filter', async () => {
+    const page = makeTradePage('declined', 'Ask buyer', 'PENDING_CONFIRMATION');
+    myTradesPagedMock.mockResolvedValue(page);
+    let answer!: (value: unknown) => void;
+    declineMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWithProviders(<MyTrades />);
+    (await screen.findByRole('button', { name: 'myTrades.btn.decline' })).focus();
+    await decline();
+    expect(within(screen.getByRole('dialog')).getAllByRole('button').every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+    myTradesPagedMock.mockResolvedValue(makeTradePage('declined', 'Ask buyer', 'DECLINED'));
+    await act(async () => answer({ ...page.items[0], status: 'DECLINED' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(declineMock).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'myTrades.tab.all' }));
+  });
+
+  it('does not call a refused retry a failure, because the first request may have completed', async () => {
+    myTradesPagedMock.mockResolvedValue(makeTradePage('retry-refused', 'Retry buyer', 'PENDING_CONFIRMATION'));
+    confirmMock.mockRejectedValueOnce(new TestApiOutcomeUnknownError('Outcome unknown'))
+      .mockRejectedValueOnce(new Error('Trade is no longer pending'));
+    renderWithProviders(<MyTrades />);
+    fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.confirm' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.retrySafely' }));
+    await waitFor(() => expect(addToastMock).toHaveBeenLastCalledWith(expect.objectContaining({
+      title: 'myTrades.toast.retryRefused.title', message: 'myTrades.toast.retryRefused.message',
+    })));
+  });
+
+  it('keeps the controls and the old rows while another filter loads, and shows a failure in place of the rows', async () => {
+    const page = makeTradePage('first', 'First buyer', 'PENDING_CONFIRMATION');
+    myTradesPagedMock.mockResolvedValue({ ...page, total: 41 });
+    renderWithProviders(<MyTrades />);
+    await screen.findByText('First buyer');
+    let fail!: (reason: Error) => void;
+    myTradesPagedMock.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+    const active = screen.getByRole('button', { name: 'myTrades.tab.active' });
+    active.focus();
+    fireEvent.click(active);
+    expect(screen.getByText('First buyer').closest('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'myTrades.btn.confirm' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'myTrades.btn.decline' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeTruthy();
+    expect(document.activeElement).toBe(active);
+
+    await act(async () => fail(new Error('offline')));
+    expect(screen.getByRole('alert').textContent).toContain('myTrades.error.title');
+    expect(screen.queryByText('First buyer')).toBeNull();
+    expect(active.isConnected).toBe(true);
+
+    myTradesPagedMock.mockResolvedValue(makeTradePage('second', 'Second buyer', 'CONFIRMED'));
+    fireEvent.click(screen.getByRole('button', { name: 'myTrades.btn.tryAgain' }));
+    expect((await screen.findByText('Second buyer')).closest('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('reloads the filter on screen when a command ends after the user moved on', async () => {
+    myTradesPagedMock.mockResolvedValue(makeTradePage('moving', 'Moving buyer', 'PENDING_CONFIRMATION'));
+    let answer!: (value: undefined) => void;
+    confirmMock.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWithProviders(<MyTrades />);
+    fireEvent.click(await screen.findByRole('button', { name: 'myTrades.btn.confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'myTrades.tab.completed' }));
+    await waitFor(() => expect(myTradesPagedMock).toHaveBeenCalledTimes(2));
+    await act(async () => answer(undefined));
+    await waitFor(() => expect(myTradesPagedMock).toHaveBeenCalledTimes(3));
+    expect(myTradesPagedMock).toHaveBeenLastCalledWith({ skip: 0, limit: 20, status_group: 'completed' }, { force: true });
+    await waitFor(() => expect(screen.getByText('Moving buyer').closest('[aria-busy="true"]')).toBeNull());
+  });
+
+  it('offers a next step on an empty list', async () => {
+    myTradesPagedMock.mockResolvedValue({ items: [], total: 0, skip: 0, limit: 20 });
+    renderWithProviders(<MyTrades />);
+    expect((await screen.findByRole('link', { name: 'matchSuggestions.openMarketplace' })).getAttribute('href')).toBe('/app/marketplace');
+    fireEvent.click(screen.getByRole('button', { name: 'myTrades.tab.active' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'myTrades.empty.showAll' }));
+    const all = screen.getByRole('button', { name: 'myTrades.tab.all' });
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(all);
+    expect(await screen.findByRole('link', { name: 'matchSuggestions.openMarketplace' })).toBeTruthy();
+  });
+
+  it('comes back to the same filter and page', async () => {
+    myTradesPagedMock.mockResolvedValue({ ...makeTradePage('paged', 'Paged buyer', 'CONFIRMED'), total: 41 });
+    const Site = () => {
+      const navigate = useNavigate();
+      const away = useLocation().pathname === '/away';
+      return <>
+        <button onClick={() => navigate('/away')}>leave</button>
+        <button onClick={() => navigate(-1)}>back</button>
+        {!away && <MyTrades />}
+      </>;
+    };
+    renderWithProviders(<Site />);
+    await screen.findByText('Paged buyer');
+    fireEvent.click(screen.getByRole('button', { name: 'myTrades.tab.completed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(myTradesPagedMock).toHaveBeenLastCalledWith({ skip: 20, limit: 20, status_group: 'completed' }));
+    fireEvent.click(screen.getByText('leave'));
+    myTradesPagedMock.mockClear();
+    fireEvent.click(screen.getByText('back'));
+    await screen.findByText('Paged buyer');
+    expect(myTradesPagedMock.mock.calls).toEqual([[{ skip: 20, limit: 20, status_group: 'completed' }]]);
   });
 });

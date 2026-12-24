@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Database, TrendingUp, Ship, Factory, Lock, BarChart3 } from 'lucide-react';
 import { producerProjects, fuelTypeColors } from '../data/producerProjects';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 import { Subscription } from '../types';
 import { ACTIVE_MARKETPLACE_PRODUCT_OPTIONS } from '../utils/marketProducts';
 import { useAuth } from '../context/AuthContext';
@@ -49,8 +49,32 @@ export const DataAnalytics: React.FC = () => {
     const [fleetLastUpdated, setFleetLastUpdated] = useState<string>('');
     const [fleetLoaded, setFleetLoaded] = useState(false);
     const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
+    const [subscriptionFailed, setSubscriptionFailed] = useState(false);
+    const [subscriptionAttempt, setSubscriptionAttempt] = useState(0);
 
     useDashboardContentReady('DATA_ANALYTICS', ready && fleetLoaded && subscriptionLoaded);
+
+    useEffect(() => {
+        let cancelled = false;
+        setSubscriptionLoaded(user?.role === 'ADMIN');
+        setSubscriptionFailed(false);
+        setSubscription(null);
+        if (user?.role !== 'ADMIN') {
+            api.subscriptions.me(subscriptionAttempt > 0 ? { force: true } : undefined)
+                .catch((error: unknown) => {
+                    // A user without an organization has no subscription to check.
+                    if (error instanceof ApiError && error.status === 403 && error.code === 'ORGANIZATION_REQUIRED') return null;
+                    throw error;
+                })
+                .then(data => {
+                    if (cancelled) return;
+                    setSubscription(data);
+                    setSubscriptionLoaded(true);
+                })
+                .catch(() => { if (!cancelled) setSubscriptionFailed(true); });
+        }
+        return () => { cancelled = true; };
+    }, [user?.id, user?.organization_id, user?.role, subscriptionAttempt]);
 
     useEffect(() => {
         let cancelled = false;
@@ -59,19 +83,6 @@ export const DataAnalytics: React.FC = () => {
         setDemandFleet(DEMAND_FLEET_FALLBACK);
         setFleetSources([]);
         setFleetLastUpdated('');
-        setSubscriptionLoaded(user?.role === 'ADMIN');
-        setSubscription(null);
-        if (user?.role !== 'ADMIN') {
-            api.subscriptions.me()
-                .then(data => {
-                    if (cancelled) return;
-                    setSubscription(data);
-                    setSubscriptionLoaded(true);
-                })
-                .catch(() => {
-                    if (!cancelled) setSubscription({ id: '', org_id: '', tier: 'free', is_active: true });
-                });
-        }
 
         // Fetch live fleet demand data
         api.fleetIntelligence.get()
@@ -342,20 +353,31 @@ export const DataAnalytics: React.FC = () => {
                 </div>
             </div>
 
-            {/* Paywall overlay — only shown for free tier */}
+            {/* The data stays blurred until a paid plan is confirmed. */}
             {!hasPremiumAccess && (
             <div className="absolute inset-0 flex items-center justify-center z-10">
                 <div className="p-6 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm border border-verdaxis/30 shadow-xl text-center max-w-sm">
-                    <Lock size={24} className="mx-auto mb-3 text-verdaxis" />
-                    <p className="text-base font-bold text-slate-800 dark:text-slate-100 mb-1">
-                        {t('dataAnalytics.paywall.title')}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                        {t('dataAnalytics.paywall.body')}
-                    </p>
-                    <button className="px-5 py-2 bg-verdaxis hover:bg-verdaxis/90 text-white text-sm font-bold rounded-lg transition-colors shadow-sm">
-                        {t('dataAnalytics.paywall.cta')}
-                    </button>
+                    {subscriptionFailed ? (
+                        <div role="alert">
+                            <p className="mb-4 text-sm font-bold text-slate-800 dark:text-slate-100">{t('dataAnalytics.paywall.checkFailed')}</p>
+                            <button type="button" onClick={() => setSubscriptionAttempt(attempt => attempt + 1)} className="px-5 py-2 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-bold rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800">
+                                {t('dataAnalytics.paywall.retry')}
+                            </button>
+                        </div>
+                    ) : !subscriptionLoaded ? (
+                        <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{t('dataAnalytics.paywall.checking')}</p>
+                    ) : (<>
+                        <Lock size={24} className="mx-auto mb-3 text-verdaxis" />
+                        <p className="text-base font-bold text-slate-800 dark:text-slate-100 mb-1">
+                            {t('dataAnalytics.paywall.title')}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                            {t('dataAnalytics.paywall.body')}
+                        </p>
+                        <a href="mailto:sales@verdaxis.exchange" className="inline-block px-5 py-2 bg-verdaxis hover:bg-verdaxis/90 text-white text-sm font-bold rounded-lg transition-colors shadow-sm">
+                            {t('dataAnalytics.paywall.cta')}
+                        </a>
+                    </>)}
                 </div>
             </div>
             )}

@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import type { OrderBookOrder, Trade, TradeCreateInput } from '../../../types';
 import type { FameOrderBidTerms } from '../../../types/fameOrder';
 import type { LngOrderTerms } from '../../../types/lngOrder';
-import { ApiError, ApiOutcomeUnknownError, isKycRequiredError } from '../../../services/api';
+import { ApiError, isKycRequiredError } from '../../../services/api';
 import { analytics } from '../../../services/analytics';
 import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
@@ -12,9 +12,9 @@ import { createIdempotencyKey } from '../../../utils/idempotencyKey';
 import { getBiofuelSpecification } from '../../../utils/biofuelSpecification';
 import { isDemoMarketActivity } from '../../../utils/marketActivity';
 import { isOrderbookMarketProduct } from '../../../utils/marketProduct';
+import { refusalReason } from '../../../utils/refusalReason';
 import { readFameOrderTerms, readFameOrderAcknowledgements, validateFameOrderTerms } from '../../../components/fame/FameOrderFields';
 import { initialLngTakerTerms, readLngOrderTerms, readLngOrderAcknowledgements, validateLngOrderTerms } from '../../../components/lng/LngOrderFields';
-import i18n from '../../../i18n';
 import { marketplaceApi } from '../api/marketplaceApi';
 
 export type TradeState = 'idle' | 'confirming' | 'reviewing' | 'submitting' | 'success' | 'outcome_unknown' | 'error';
@@ -131,14 +131,6 @@ export function useTakeTrade({
         tradeRequestRef.current = null;
     }, [userId, organizationId, isMarketSupportActive]);
 
-    useEffect(() => {
-        if (tradeState !== 'success') return;
-        // Keep the success message visible briefly. The write's settlement
-        // invalidation is the only refresh; a read here would repeat it.
-        const timer = setTimeout(closeTradeModal, 2000);
-        return () => clearTimeout(timer);
-    }, [tradeState, closeTradeModal]);
-
     const openTradeModal = (order: OrderBookOrder) => {
         // A row marked as demo by its provenance fields is a preview, like a demo listing.
         const isDemo = order.is_demo_listing || isDemoMarketActivity(order);
@@ -176,8 +168,7 @@ export function useTakeTrade({
         if (!selectedOrder || tradeState === 'submitting') return null;
         const normalizedTradeQuantity = Number.isFinite(tradeQuantity) ? tradeQuantity : NaN;
         if (!Number.isFinite(normalizedTradeQuantity) || normalizedTradeQuantity <= 0 || normalizedTradeQuantity > selectedOrder.remaining_quantity_mt) {
-            setTradeError(t('marketplace.modal.invalidQuantity'));
-            setTradeState('error');
+            // The dialog explains the allowed range under the field.
             return null;
         }
         return normalizedTradeQuantity;
@@ -259,9 +250,9 @@ export function useTakeTrade({
             || retainedRequest.supportContextId !== getMarketSupportContextId()
         )) {
             tradeRequestRef.current = null;
+            // The first request may still have made a trade, so the outcome stays unknown.
             setTradeNeedsRefresh(true);
             setTradeError(t('marketplace.modal.contextChanged'));
-            setTradeState('error');
             return;
         }
         const normalizedTradeQuantity = retainedRequest ? retainedRequest.payload.quantity_mt : validateTradeQuantity();
@@ -278,6 +269,7 @@ export function useTakeTrade({
         if (!retainedRequest && selectedOrder.market_product === 'BIO_LNG'
             && (!bioLngTradingEnabled || !tradeLngInput?.lng_terms)) return;
         const executionEpoch = tradeEpochRef.current;
+        setTradeError('');
         setTradeState('submitting');
         tradeInFlightRef.current = true;
         // Until the frozen request exists, the epoch is the whole scope test.
@@ -321,8 +313,15 @@ export function useTakeTrade({
             setTradeState('success');
         } catch (err: unknown) {
             if (!executionIsCurrent()) { endStaleExecution(); return; }
-            if (err instanceof ApiOutcomeUnknownError) {
-                setTradeError(t('marketplace.modal.outcomeUnknown.body'));
+            // Only a server refusal proves that no trade was made. A refused
+            // repeat says nothing about the first attempt, so that stays unknown.
+            if (retainedRequest || (tradeRequestRef.current && !(err instanceof ApiError))) {
+                const refused = Boolean(retainedRequest) && err instanceof ApiError;
+                const reason = refusalReason(err);
+                setTradeKycBlocked(refused && isKycRequiredError(err));
+                setTradeError(refused
+                    ? t('marketplace.modal.outcomeUnknown.retryRefused') + (reason && ` ${t('refusal.reason', { reason })}`)
+                    : t('marketplace.modal.outcomeUnknown.body'));
                 setTradeState('outcome_unknown');
             } else if (err instanceof ApiError && err.code === 'ORDER_TERMS_REVIEW_REQUIRED') {
                 tradeRequestRef.current = null;
@@ -340,7 +339,8 @@ export function useTakeTrade({
                 setTradeState('error');
             } else {
                 tradeRequestRef.current = null;
-                setTradeError(i18n.language.startsWith('zh') ? t('marketplace.modal.tradeFailedFallback') : err instanceof Error ? err.message : t('marketplace.modal.tradeFailedFallback'));
+                const reason = refusalReason(err);
+                setTradeError(t('marketplace.modal.tradeFailedFallback') + (reason && ` ${t('refusal.reason', { reason })}`));
                 setTradeState('error');
             }
         } finally {
@@ -348,7 +348,11 @@ export function useTakeTrade({
         }
     };
 
-    const backToConfirming = useCallback(() => setTradeState('confirming'), []);
+    const backToConfirming = useCallback(() => {
+        setTradeError('');
+        setTradeKycBlocked(false);
+        setTradeState('confirming');
+    }, []);
 
     return {
         selectedOrder, tradeState, tradeError, tradeKycBlocked, tradeNeedsRefresh, tradeResult,

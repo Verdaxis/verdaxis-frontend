@@ -21,14 +21,16 @@ const UserMessage: React.FC<{ event: DeskEvent }> = ({ event }) => {
             {t(event.mode === 'call' ? 'feed.viaCall' : 'feed.viaDictation')}
           </span>
         )}
-        {event.content.text && <p className="whitespace-pre-wrap">{event.content.text}</p>}
+        {event.content.text && (
+          <p className="max-w-prose whitespace-pre-wrap leading-relaxed">{event.content.text}</p>
+        )}
         {attached && (
           <details className="mt-1 text-xs">
             <summary className="flex cursor-pointer items-center gap-1 opacity-90">
               <Forward aria-hidden="true" className="h-3 w-3" />
               {t('feed.forwardedAttachment')}
             </summary>
-            <p className="mt-1 whitespace-pre-wrap rounded bg-sky-700/60 p-2">{attached}</p>
+            <p className="mt-1 max-w-prose whitespace-pre-wrap rounded bg-sky-700/60 p-2 leading-relaxed">{attached}</p>
           </details>
         )}
       </div>
@@ -80,7 +82,7 @@ const AssistantMessage: React.FC<{ event: DeskEvent }> = ({ event }) => (
     {event.content.text && (
       <div className="max-w-[90%] rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-sm text-slate-900
         dark:bg-slate-800 dark:text-slate-100">
-        <p className="whitespace-pre-wrap">{event.content.text}</p>
+        <p className="max-w-prose whitespace-pre-wrap leading-relaxed">{event.content.text}</p>
       </div>
     )}
     <ArtifactList event={event} />
@@ -98,7 +100,7 @@ const ProactiveCard: React.FC<{ event: DeskEvent }> = ({ event }) => {
         <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
         {t('feed.proactive')}
       </p>
-      {event.content.text && <p className="text-sm">{event.content.text}</p>}
+      {event.content.text && <p className="max-w-prose text-sm leading-relaxed">{event.content.text}</p>}
       <ArtifactList event={event} />
     </div>
   );
@@ -161,7 +163,7 @@ const Caption: React.FC<{ from: 'user' | 'vela'; text: string }> = ({ from, text
       : `max-w-[90%] self-start rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-sm text-slate-900
         dark:bg-slate-800 dark:text-slate-100`}
   >
-    {text}
+    <span className="block max-w-prose leading-relaxed">{text}</span>
   </p>
 );
 

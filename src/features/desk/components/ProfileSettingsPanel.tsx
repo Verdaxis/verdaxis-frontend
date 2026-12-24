@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskMemoryItem, DeskProfile, DeskProfileUpdate } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey } from './DeskActionsContext';
+import { LoadError } from './LoadError';
 import { PasskeySection } from './PasskeySection';
 import { PushSection } from './PushSection';
 import { TriggersSection } from './TriggersSection';
-import { ErrorText, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
+import { ConfirmDialog } from './artifacts/ConfirmDialog';
+import { ErrorText, primaryButtonClass } from './artifacts/cardParts';
+import { useFieldProblem } from './fieldProblem';
 import { UNSIGNED_DECIMAL, inputClass, sectionClass, twoDigits } from './formParts';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -94,6 +97,7 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof ProfileDraft>();
 
   useEffect(() => {
     setDraft(draftFrom(profile));
@@ -101,6 +105,7 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
 
   const setField = <K extends keyof ProfileDraft>(field: K, value: ProfileDraft[K]) => {
     setSaved(false);
+    setProblem(null);
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
@@ -108,17 +113,17 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
     event.preventDefault();
     const quantity = draft.defaultQuantity.trim();
     if (quantity !== '' && !UNSIGNED_DECIMAL.test(quantity)) {
-      setErrorKey('profile.errors.quantity');
+      setProblem({ field: 'defaultQuantity', key: 'profile.errors.quantity' });
       return;
     }
     const savings = draft.minSplitSavings.trim();
     if (showProcurement && savings && (!/^\d+(\.\d{1,2})?$/.test(savings) || Number(savings) > 1_000_000)) {
-      setErrorKey('procurement.badSavings');
+      setProblem({ field: 'minSplitSavings', key: 'procurement.badSavings' });
       return;
     }
     const age = draft.maxQuoteAge.trim();
     if (showProcurement && age && (!/^\d+$/.test(age) || Number(age) < 1 || Number(age) > 10080)) {
-      setErrorKey('procurement.badAge');
+      setProblem({ field: 'maxQuoteAge', key: 'procurement.badAge' });
       return;
     }
     setSaving(true);
@@ -135,15 +140,19 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
   };
 
   const text = (field: 'vesselName' | 'defaultQuantity' | 'fromPort' | 'toPort' | 'hubs' | 'products') => (
-    <label className="text-xs text-slate-600 dark:text-slate-300">
-      {t(`profile.fields.${field}`)}
-      <input
-        className={inputClass}
-        value={draft[field]}
-        inputMode={field === 'defaultQuantity' ? 'decimal' : undefined}
-        onChange={(event) => setField(field, event.target.value)}
-      />
-    </label>
+    <div>
+      <label className="text-xs text-slate-600 dark:text-slate-300">
+        {t(`profile.fields.${field}`)}
+        <input
+          className={inputClass}
+          value={draft[field]}
+          inputMode={field === 'defaultQuantity' ? 'decimal' : undefined}
+          onChange={(event) => setField(field, event.target.value)}
+          {...invalidProps(field)}
+        />
+      </label>
+      {problemText(field)}
+    </div>
   );
 
   const hourSelect = (field: 'quietStart' | 'quietEnd' | 'briefHour') => (
@@ -160,7 +169,7 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
   );
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
+    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-3">
       <fieldset className={sectionClass}>
         <legend className="px-1 text-sm font-semibold">{t('profile.fleetTitle')}</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -189,13 +198,15 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
           <label className="block text-xs text-slate-600 dark:text-slate-300">
             {t('procurement.agePreference')}
             <input className={inputClass} value={draft.maxQuoteAge} inputMode="numeric"
-              onChange={(event) => setField('maxQuoteAge', event.target.value)} />
+              onChange={(event) => setField('maxQuoteAge', event.target.value)} {...invalidProps('maxQuoteAge')} />
           </label>
+          {problemText('maxQuoteAge')}
           <label className="block text-xs text-slate-600 dark:text-slate-300">
             {t('procurement.minSavings')}
             <input className={inputClass} value={draft.minSplitSavings} inputMode="decimal"
-              onChange={(event) => setField('minSplitSavings', event.target.value)} />
+              onChange={(event) => setField('minSplitSavings', event.target.value)} {...invalidProps('minSplitSavings')} />
           </label>
+          {problemText('minSplitSavings')}
           <p className="text-xs text-slate-500 dark:text-slate-400">{t('procurement.preferenceHint')}</p>
         </fieldset>
       )}
@@ -243,7 +254,10 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
         {saved && (
           <span role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{t('profile.saved')}</span>
         )}
-        <button type="submit" className={primaryButtonClass} disabled={saving}>{t('profile.save')}</button>
+        <button type="submit" className={primaryButtonClass} disabled={saving}>
+          {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+          {t('profile.save')}
+        </button>
       </div>
     </form>
   );
@@ -254,15 +268,21 @@ const memoryValue = (value: unknown) => (typeof value === 'string' ? value : JSO
 const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
   const { t } = useTranslation('desk');
   const memory = useDeskResource(api.memory.list);
+  const [forgetting, setForgetting] = useState<DeskMemoryItem | null>(null);
+  const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   const forget = async (item: DeskMemoryItem) => {
+    setBusy(true);
     setErrorKey(null);
     try {
       await api.memory.forget(item.id);
       memory.setData((current) => (current ?? []).filter((entry) => entry.id !== item.id));
+      setForgetting(null);
     } catch (error) {
       setErrorKey(actionErrorKey(error));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -270,7 +290,10 @@ const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
     <section aria-labelledby="desk-memory" className={sectionClass}>
       <h2 id="desk-memory" className="text-sm font-semibold">{t('memory.title')}</h2>
       <p className="text-xs text-slate-500 dark:text-slate-400">{t('memory.description')}</p>
-      {memory.state === 'error' && <p role="alert" className="text-xs text-red-700">{t('errors.generic')}</p>}
+      {memory.state === 'loading' && memory.data === null && (
+        <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
+      )}
+      {memory.state === 'error' && <LoadError message={t('memory.loadError')} onRetry={memory.reload} />}
       {memory.state === 'ready' && memory.data?.length === 0 && (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('memory.empty')}</p>
       )}
@@ -293,7 +316,10 @@ const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
             </div>
             <button
               type="button"
-              onClick={() => void forget(item)}
+              onClick={() => {
+                setErrorKey(null);
+                setForgetting(item);
+              }}
               aria-label={t('memory.forget', { key: item.fact_key })}
               className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-red-700 dark:hover:bg-slate-700"
             >
@@ -302,7 +328,21 @@ const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
           </li>
         ))}
       </ul>
-      <ErrorText message={errorKey ? t(errorKey) : null} />
+      {forgetting && (
+        <ConfirmDialog
+          title={t('memory.forgetTitle')}
+          description={t('memory.forgetDescription')}
+          confirmLabel={t('memory.forgetConfirm')}
+          tone="danger"
+          busy={busy}
+          onCancel={() => setForgetting(null)}
+          onConfirm={() => void forget(forgetting)}
+        >
+          <p className="text-sm font-semibold">{forgetting.fact_key}</p>
+          <p className="break-words text-xs text-slate-600 dark:text-slate-300">{memoryValue(forgetting.fact_value)}</p>
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
+      )}
     </section>
   );
 };
@@ -331,14 +371,7 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
       <section aria-labelledby="desk-profile" className="flex flex-col gap-2">
         <h2 id="desk-profile" className="text-base font-semibold">{t('profile.title')}</h2>
         {profile.state === 'loading' && <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>}
-        {profile.state === 'error' && (
-          <div role="alert" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
-            {t('errors.generic')}
-            <button type="button" className={secondaryButtonClass} onClick={() => void profile.reload()}>
-              {t('actions.retry')}
-            </button>
-          </div>
-        )}
+        {profile.state === 'error' && <LoadError message={t('profile.loadError')} onRetry={profile.reload} />}
         {profile.data && (
           <ProfileForm
             api={api}

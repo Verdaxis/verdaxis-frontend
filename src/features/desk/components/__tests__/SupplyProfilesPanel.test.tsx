@@ -86,7 +86,8 @@ describe('SupplyProfilesPanel', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
     expect(archive).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Archive profile' }));
+    const dialog = screen.getByRole('dialog', { name: 'Archive this supply profile?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive profile' }));
 
     await waitFor(() => expect(screen.queryByTestId('supply-profile')).toBeNull());
     expect(archive).toHaveBeenCalledWith('sp-1');

@@ -16,7 +16,7 @@ interface UseWatchlistResult {
     events: WatchlistEvent[];
     loading: boolean;
     refreshing: boolean;
-    error: string | null;
+    error: boolean;
     trackedSliceKeys: Set<string>;
     pinnedOrderIds: Set<string>;
     nextCursor: string | null;
@@ -45,12 +45,14 @@ export function useWatchlist(): UseWatchlistResult {
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState(false);
     const hasLoadedRef = useRef(false);
     const requestIdRef = useRef(0);
     const loadMoreRequestIdRef = useRef(0);
     const radarRef = useRef(radar);
     const nextCursorRef = useRef(nextCursor);
+    const eventsRef = useRef(events);
+    eventsRef.current = events;
     radarRef.current = radar;
     nextCursorRef.current = nextCursor;
 
@@ -61,7 +63,7 @@ export function useWatchlist(): UseWatchlistResult {
             setRadar(null);
             setEvents([]);
             setNextCursor(null);
-            setError(null);
+            setError(false);
             setLoading(false);
             setRefreshing(false);
             hasLoadedRef.current = true;
@@ -69,7 +71,7 @@ export function useWatchlist(): UseWatchlistResult {
         }
         if (hasLoadedRef.current) setRefreshing(true);
         else setLoading(true);
-        setError(null);
+        setError(false);
         try {
             const cacheOptions = forceRefresh ? { force: true } : undefined;
             const summary = await api.watchlists.getRadar(cacheOptions);
@@ -77,12 +79,20 @@ export function useWatchlist(): UseWatchlistResult {
             setRadar(summary);
             const page = await api.watchlists.listEvents(summary.id, { limit: 25 }, cacheOptions);
             if (requestId !== requestIdRef.current) return;
-            setEvents(page.items);
-            setNextCursor(page.next_cursor ?? null);
+            // Older pages that are already open stay, if they still follow the new first page.
+            const shown = eventsRef.current;
+            const lastId = page.items.at(-1)?.id;
+            const end = shown.findIndex((event) => event.id === lastId);
+            if (page.next_cursor && shown.length > page.items.length && end >= 0) {
+                setEvents([...page.items, ...shown.slice(end + 1)]);
+            } else {
+                setEvents(page.items);
+                setNextCursor(page.next_cursor ?? null);
+            }
             hasLoadedRef.current = true;
-        } catch (err) {
+        } catch {
             if (requestId !== requestIdRef.current) return;
-            setError(err instanceof Error ? err.message : 'Failed to load Watchlist');
+            setError(true);
         } finally {
             if (requestId === requestIdRef.current) {
                 setLoading(false);
@@ -161,6 +171,9 @@ export function useWatchlist(): UseWatchlistResult {
     const markEventRead = useCallback(async (eventId: string) => {
         if (isMarketSupportActive || !radar) return;
         await api.watchlists.markEventRead(radar.id, eventId);
+        // The refresh brings the counts, but not an event of an older page.
+        eventsRef.current = eventsRef.current.map((event) => (event.id === eventId ? { ...event, is_read: true } : event));
+        setEvents(eventsRef.current);
         await refresh();
     }, [isMarketSupportActive, radar, refresh]);
 

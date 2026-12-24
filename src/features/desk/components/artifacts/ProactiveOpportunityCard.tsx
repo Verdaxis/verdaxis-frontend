@@ -17,7 +17,7 @@ export const ProactiveOpportunityCard: React.FC<{ artifact: ProactiveOpportunity
     >
       <p className="flex gap-1.5">
         <Sparkles aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-        <span>{artifact.summary}</span>
+        <span className="max-w-prose leading-relaxed">{artifact.summary}</span>
       </p>
       {artifact.savings_usd_per_mt && (
         <p className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">

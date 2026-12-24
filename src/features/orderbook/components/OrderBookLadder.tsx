@@ -320,8 +320,8 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
                         {liveSpread == null ? '—' : liveSpread <= 0 ? t(b100Visible ? 'orderBook.priceOverlap' : 'orderBook.crossed') : `${formatPrice(liveSpread)} / MT`}
                     </span>
                 </span>
-                {b100Visible && <p className="w-full text-slate-500 dark:text-slate-400">{t('orderBook.b100Compatibility')}</p>}
-                {bioLngVisible && <p className="w-full text-sky-600 dark:text-sky-400">{t('orderBook.bioLngCompatibility')}</p>}
+                {b100Visible && <p className="w-full text-slate-500 dark:text-slate-400"><span className="block max-w-prose leading-relaxed">{t('orderBook.b100Compatibility')}</span></p>}
+                {bioLngVisible && <p className="w-full text-sky-600 dark:text-sky-400"><span className="block max-w-prose leading-relaxed">{t('orderBook.bioLngCompatibility')}</span></p>}
             </div>
         </>
     );

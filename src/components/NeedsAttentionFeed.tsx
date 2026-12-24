@@ -51,24 +51,24 @@ export const NeedsAttentionFeed: React.FC<NeedsAttentionFeedProps> = ({
         );
     }
 
-    if (error) {
-        return (
-            <div role="alert" className="flex items-center justify-between gap-4 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20 px-4 py-4">
-                <div className="flex items-center gap-3">
-                    <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <p className="text-sm text-amber-800 dark:text-amber-200">{error}</p>
-                </div>
-                {onRetry && (
-                    <button
-                        onClick={onRetry}
-                        className="shrink-0 rounded-md border border-amber-300 dark:border-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
-                    >
-                        {t('error.boundary.retry')}
-                    </button>
-                )}
+    const errorStrip = error ? (
+        <div role="alert" className="flex items-center justify-between gap-4 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20 px-4 py-4">
+            <div className="flex items-center gap-3">
+                <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <p className="text-sm text-amber-800 dark:text-amber-200">{error}</p>
             </div>
-        );
-    }
+            {onRetry && (
+                <button
+                    onClick={onRetry}
+                    className="shrink-0 rounded-md border border-amber-300 dark:border-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+                >
+                    {t('error.boundary.retry')}
+                </button>
+            )}
+        </div>
+    ) : null;
+
+    if (errorStrip && actionable.length === 0) return errorStrip;
 
     if (actionable.length === 0 && actionTotal === 0) {
         return (
@@ -91,6 +91,7 @@ export const NeedsAttentionFeed: React.FC<NeedsAttentionFeedProps> = ({
 
     return (
         <div className="space-y-2">
+            {errorStrip}
             {actionable.map(trade => {
                 const counterparty = viewMode === 'BUYER' ? trade.seller_name : trade.buyer_name;
                 // The trade boundary converted both to numbers.

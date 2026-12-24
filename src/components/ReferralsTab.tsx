@@ -54,23 +54,38 @@ export const ReferralsTab = () => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteMsg, setInviteMsg] = useState<{ type: string; text: string } | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
+  const [linkFailed, setLinkFailed] = useState(false);
+  const [listsFailed, setListsFailed] = useState(false);
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 
-  useEffect(() => {
+  const loadLink = () => {
+    setLinkFailed(false);
     api.referrals.getCode()
       .then(d => { setReferralCode(d.referral_code); setReferralLink(d.referral_link); })
-      .catch((error) => { console.error('Failed to load referral code', error); });
+      .catch((error) => { console.error('Failed to load referral code', error); setLinkFailed(true); });
+  };
 
-    fetch(`${API_URL}/referrals/my-referrals`, { headers })
-      .then(r => r.json())
+  const readList = async (path: string) => {
+    const response = await fetch(`${API_URL}/referrals/${path}`, { headers });
+    if (!response.ok) throw new Error(`Referral read failed: ${response.status}`);
+    return response.json();
+  };
+
+  const loadLists = () => {
+    setListsFailed(false);
+    readList('my-referrals')
       .then(setStats)
-      .catch((error) => { console.error('Failed to load referral stats', error); });
+      .catch((error) => { console.error('Failed to load referral stats', error); setListsFailed(true); });
 
-    fetch(`${API_URL}/referrals/leaderboard`, { headers })
-      .then(r => r.json())
+    readList('leaderboard')
       .then(setLeaderboard)
-      .catch((error) => { console.error('Failed to load referral leaderboard', error); });
+      .catch((error) => { console.error('Failed to load referral leaderboard', error); setListsFailed(true); });
+  };
+
+  useEffect(() => {
+    loadLink();
+    loadLists();
   }, []);
 
   useEffect(() => {
@@ -105,7 +120,7 @@ export const ReferralsTab = () => {
       } else {
         const err = await res.json().catch(() => null);
         console.error('Failed to send referral invitation', err);
-        setInviteMsg({ type: 'error', text: t('referrals.error.send') });
+        setInviteMsg({ type: 'error', text: t(res.status === 400 || res.status === 422 ? 'referrals.error.email' : 'referrals.error.send') });
       }
     } catch (error) {
       console.error('Referral invitation network error', error);
@@ -117,22 +132,35 @@ export const ReferralsTab = () => {
 
   if (!ready) return null;
 
+  const retryButton = (onClick: () => void) => (
+    <button type="button" onClick={onClick} className="shrink-0 rounded border border-slate-500 px-3 py-1 text-xs font-bold text-slate-200 transition-colors hover:bg-slate-700">
+      {t('referrals.retry')}
+    </button>
+  );
+
   return (
     <div className="space-y-6">
       {/* Referral Link */}
       <div className="bg-slate-800 rounded-lg p-5">
         <h3 className="text-white font-semibold mb-3">{t('referrals.link')}</h3>
         <div className="flex gap-2 mb-4">
-          <input readOnly value={referralLink} className="flex-1 bg-slate-700 text-slate-200 rounded px-3 py-2 text-sm" />
-          <button onClick={handleCopy} aria-label={copied ? t('referrals.copied') : t('referrals.copy')} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded transition-colors">
+          <input readOnly aria-label={t('referrals.link')} value={referralLink || (linkFailed ? '' : t('referrals.linkLoading'))} className="flex-1 bg-slate-700 text-slate-200 rounded px-3 py-2 text-sm" />
+          <button onClick={handleCopy} disabled={!referralLink} aria-describedby={linkFailed ? 'referral-link-error' : undefined} aria-label={copied ? t('referrals.copied') : t('referrals.copy')} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-600">
             <IconSwap on={copied} whenOn={<Check size={18} />} whenOff={<Copy size={18} />} />
           </button>
         </div>
+        {linkFailed && (
+          <div role="alert" className="-mt-2 mb-4 flex items-center gap-3 text-sm text-red-400">
+            <span id="referral-link-error">{t('referrals.error.link')}</span>
+            {retryButton(loadLink)}
+          </div>
+        )}
         {copyFailed && <p role="alert" className="-mt-2 mb-4 text-sm text-red-400">{t('referrals.error.copy')}</p>}
 
+        <label htmlFor="referral-invite-email" className="mb-1.5 block text-sm font-medium text-slate-200">{t('referrals.inviteLabel')}</label>
         <form onSubmit={handleInvite} className="flex gap-2">
           <input
-            type="email" required placeholder={t('referrals.emailPlaceholder')} value={inviteEmail}
+            id="referral-invite-email" type="email" required placeholder={t('referrals.emailPlaceholder')} value={inviteEmail}
             onChange={e => setInviteEmail(e.target.value)}
             className="flex-1 bg-slate-700 text-slate-200 rounded px-3 py-2 text-sm placeholder-slate-400"
           />
@@ -142,11 +170,18 @@ export const ReferralsTab = () => {
           </button>
         </form>
         {inviteMsg && (
-          <p className={`mt-2 text-sm ${inviteMsg.type === 'success' ? 'text-emerald-400' : 'text-red-400'}`}>
+          <p role={inviteMsg.type === 'success' ? 'status' : 'alert'} className={`mt-2 text-sm ${inviteMsg.type === 'success' ? 'text-emerald-400' : 'text-red-400'}`}>
             {inviteMsg.text}
           </p>
         )}
       </div>
+
+      {listsFailed && (
+        <div role="alert" className="flex items-center gap-3 rounded-lg bg-slate-800 p-4 text-sm text-red-400">
+          <span>{t('referrals.error.lists')}</span>
+          {retryButton(loadLists)}
+        </div>
+      )}
 
       {/* Stats */}
       {stats && (
@@ -167,6 +202,10 @@ export const ReferralsTab = () => {
             <p className="text-xs text-slate-400">{t('referrals.active')}</p>
           </div>
         </div>
+      )}
+
+      {stats?.referrals.length === 0 && (
+        <p className="max-w-prose text-sm leading-relaxed text-slate-600 dark:text-slate-400">{t('referrals.empty')}</p>
       )}
 
       {/* Referrals Table */}

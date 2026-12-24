@@ -9,7 +9,8 @@
       "scope": "您的交易 · 共 {{count}} 笔",
       "queueScope": "显示最多 {{limit}} 项操作 · 您的交易",
       "viewAll": "查看全部交易",
-      "loadError": "交易操作暂时无法加载，请重试。"
+      "loadError": "交易操作暂时无法加载，请重试。",
+      "refreshError": "此列表未能刷新，内容可能不是最新。请重试。"
     },
     "customize": {
       "button": "自定义",
@@ -139,7 +140,10 @@
   },
   "buyerMap": {
     "loading": "正在加载情报地图...",
-    "error": "无法加载情报地图，请稍后重试。",
+    "portsError": "部分港口或燃料未能加载。",
+    "pricesNotLoaded": "市场价格未能加载。",
+    "pricesNotUpdated": "市场价格未能更新。当前显示的价格可能已过时。",
+    "retry": "重试",
     "ecaOverlayError": "ECA / SECA 边界暂时不可用，地图仍可正常使用。",
     "ecaOverlayRetry": "重新加载地图",
     "mapLabel": "交互式市场情报地图",
@@ -290,7 +294,10 @@
     "paywall": {
       "title": "解锁完整供需情报",
       "body": "查看详细生产商资料、船舶级消耗数据、区域需求预测、CI 评分及可导出报告。",
-      "cta": "升级至高级版"
+      "cta": "联系销售升级",
+      "checking": "正在检查您的订阅方案…",
+      "checkFailed": "无法检查您的订阅方案。",
+      "retry": "重试"
     },
     "status": {
       "operational": "已投产",

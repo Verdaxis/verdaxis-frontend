@@ -222,6 +222,7 @@
   "marketSupport.confirm.message": "请核对即将为 {{organization}} 创建的{{side}}。",
   "marketSupport.confirm.submit": "确认并提交{{side}}",
   "marketSupport.confirm.back": "返回",
+  "marketSupport.confirm.missing": "请填写编号和时间，并勾选两项声明后继续。",
   "marketSupport.confirm.frozenTerms": "已冻结的订单条款",
   "marketSupport.confirm.side": "方向",
   "marketSupport.confirm.side.bid": "买单",

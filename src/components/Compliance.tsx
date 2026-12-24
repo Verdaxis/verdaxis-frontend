@@ -26,18 +26,21 @@ export const Compliance: React.FC = () => {
                 <div className="bg-white dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 flex">
                     <button 
                         onClick={() => setActiveTab('DASHBOARD')}
+                        aria-pressed={activeTab === 'DASHBOARD'}
                         className={`px-4 py-2 rounded-md text-sm font-bold transition-all ${activeTab === 'DASHBOARD' ? 'bg-[#334155] dark:bg-slate-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
                     >
                         {t('tabs.dashboard')}
                     </button>
                     <button 
                         onClick={() => setActiveTab('TRACING')}
+                        aria-pressed={activeTab === 'TRACING'}
                         className={`px-4 py-2 rounded-md text-sm font-bold transition-all ${activeTab === 'TRACING' ? 'bg-[#334155] dark:bg-slate-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
                     >
                         {t('tabs.fuelTracing')}
                     </button>
                     <button 
                         onClick={() => setActiveTab('DATA_INPUT')}
+                        aria-pressed={activeTab === 'DATA_INPUT'}
                         className={`px-4 py-2 rounded-md text-sm font-bold transition-all ${activeTab === 'DATA_INPUT' ? 'bg-[#334155] dark:bg-slate-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
                     >
                         {t('tabs.dataInput')}

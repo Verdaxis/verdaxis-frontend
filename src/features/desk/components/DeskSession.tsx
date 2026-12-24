@@ -6,6 +6,7 @@ import { getMarketSupportContextId } from '../../../services/marketSupportContex
 import type { DeskApi } from '../api/deskApi';
 import type { DeskArtifact, DeskCapabilities } from '../api/deskTypes';
 import { useDeskLive } from '../hooks/useDeskLive';
+import { useDeskDraft, type DeskDraft } from '../hooks/useDeskDraft';
 import { useDeskThread } from '../hooks/useDeskThread';
 import { useCallCards } from '../hooks/useCallCards';
 import type { VelaScreen } from '../hooks/useVelaScreen';
@@ -13,13 +14,7 @@ import { mergeFeedEvents } from '../liveUpdates';
 import { useDeskVoice, voiceStartBlock } from '../voice/useDeskVoice';
 import { voiceSocketUrl, type VoiceMode } from '../voice/voiceProtocol';
 import { DeskActionsProvider, actionErrorKey, createExecutionActions, type DeskActions } from './DeskActionsContext';
-import {
-  DeskComposer,
-  EMPTY_DRAFT,
-  MAX_TEXT_LENGTH,
-  type ComposerDraft,
-  type ComposerVoice,
-} from './DeskComposer';
+import { DeskComposer, MAX_TEXT_LENGTH, type ComposerVoice } from './DeskComposer';
 import { DeskFeed } from './DeskFeed';
 import { VoiceCallBar } from './VoiceCallBar';
 import { createMandateActions } from './mandateActions';
@@ -30,6 +25,8 @@ interface DeskSessionProps {
   capabilities: DeskCapabilities;
   /** The workspace that a call can move. The mobile Desk has none. */
   screen?: VelaScreen;
+  /** The unsent message, held by a parent that outlives this view. Without it, the message ends with the view. */
+  heldDraft?: DeskDraft;
 }
 
 /**
@@ -68,16 +65,17 @@ export function deepLinkedEventId(search: string): string | null {
 }
 
 /** The Desk conversation: the feed of the open thread, the voice status and the composer below it. */
-export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities, screen }) => {
+export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities, screen, heldDraft }) => {
   const { t } = useTranslation('desk');
-  const thread = useDeskThread(api);
+  const ownDraft = useDeskDraft();
+  // One state, so that every change applies to the newest text and dictated flag together.
+  const { draft, setDraft, pendingTurn } = heldDraft ?? ownDraft;
+  const thread = useDeskThread(api, pendingTurn);
   const { send, sending, ensureThread, refresh } = thread;
   // The proactive cards and receipts that the live feed stream delivered, shown in time order with the thread.
   const { feedEvents } = useDeskLive();
   const events = useMemo(() => mergeFeedEvents(thread.events, feedEvents), [thread.events, feedEvents]);
   const [linkedId] = useState(() => deepLinkedEventId(window.location.search));
-  // One state, so that every change applies to the newest text and dictated flag together.
-  const [draft, setDraft] = useState<ComposerDraft>(EMPTY_DRAFT);
   const callEndRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const savedTurnRetry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** Clears the captions of the saved turns that the thread does not show yet. */

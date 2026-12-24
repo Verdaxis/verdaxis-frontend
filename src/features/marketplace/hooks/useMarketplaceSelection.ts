@@ -9,6 +9,7 @@ import { getAvailabilityWindowOptions, normalizeAvailabilityWindow, formatAvaila
 import { isApprovedTradingPortName } from '../../../utils/tradingPorts';
 import { getMarketProductMapPorts } from '../../../utils/buyerMapMarket';
 import { isSlicePortAllowed, sliceToPath, type MarketSlice } from '../../../utils/sliceUrl';
+import { useEntryState } from '../../../hooks/useScrollMemory';
 import { analytics } from '../../../services/analytics';
 
 const ALL_MARKET_PRODUCTS = 'All';
@@ -65,7 +66,7 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
     });
     const availabilityOptions = useMemo(() => getAvailabilityWindowOptions({ locale }), [locale]);
     const [filtersExpanded, setFiltersExpanded] = useState(false);
-    const [page, setPage] = useState({ scope: '', skip: 0 });
+    const [page, setPage] = useEntryState('marketplace-page', { scope: '', skip: 0 });
 
     // ─── Resolved port name (best match as user types) ─────────
     const resolvedPort = useMemo(() => {
@@ -101,7 +102,7 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
     }, [catalogProducts, deliveryPoints, deliveryPointsStatus, marketProduct]);
 
     const defaultSort = role === 'SUPPLIER' ? 'price_desc' : 'price_asc';
-    const [sorting, setSorting] = useState<{ role: ViewMode; value: 'price_asc' | 'price_desc' | 'quantity_desc' | 'newest' }>(() => ({ role, value: defaultSort }));
+    const [sorting, setSorting] = useEntryState<{ role: ViewMode; value: 'price_asc' | 'price_desc' | 'quantity_desc' | 'newest' }>('marketplace-sort', { role, value: defaultSort });
     const sortBy = sorting.role === role ? sorting.value : defaultSort;
     const setSortBy = useCallback((value: typeof sortBy) => setSorting({ role, value }), [role]);
     const pageScope = JSON.stringify([role, resolvedPort, resolvedDeliveryPointId, marketProduct, availability, sortBy]);
@@ -114,7 +115,11 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
         next.delete('preview');
         navigate({ pathname: location.pathname, search: next.toString() });
     }, [location.pathname, location.search, navigate]);
+    const appliedSort = useRef(defaultSort);
     useEffect(() => {
+        // Not on arrival, where Back can have brought a sort and a page.
+        if (appliedSort.current === defaultSort) return;
+        appliedSort.current = defaultSort;
         setSortBy(defaultSort);
         setCurrentSkip(0);
     }, [defaultSort]);
@@ -124,10 +129,14 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
     // navigation must re-sync; the useState initializers only cover mount.
     // A step back from a slice to the marketplace restores its filters.
     const onSlice = useRef(Boolean(initialSlice));
+    const sliceKey = initialSlice ? sliceToPath(initialSlice) : '';
+    const appliedSlice = useRef(sliceKey);
     const filtersBeforeSlice = useRef<{ product: typeof selectedMarketProduct; port: string; deliveryPointId: string; window: typeof availability } | null>(null);
     useEffect(() => {
         const wasOnSlice = onSlice.current;
         onSlice.current = Boolean(initialSlice);
+        const sliceChanged = appliedSlice.current !== sliceKey;
+        appliedSlice.current = sliceKey;
         if (!initialSlice) {
             const before = filtersBeforeSlice.current;
             filtersBeforeSlice.current = null;
@@ -146,7 +155,7 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
         setPortInput(initialSlice.port);
         setStoredDeliveryPointId('');
         setAvailability(initialSlice.window);
-        setCurrentSkip(0);
+        if (sliceChanged) setCurrentSkip(0);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialSlice?.product, initialSlice?.port, initialSlice?.window]);
 
@@ -236,7 +245,8 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
                 tourId: port.name === 'Singapore' ? 'marketplace-port-option-singapore' : undefined,
             })),
         ];
-    }, [laneAllowedPortNames, t]);
+        // `t` stays the same function when its texts arrive.
+    }, [laneAllowedPortNames, ready, t]);
 
     const sliceSummary = useMemo(() => {
         const parts = [
@@ -245,7 +255,7 @@ export function useMarketplaceSelection({ initialPort, initialSlice, viewMode, u
             availability ? formatAvailabilityWindow(availability, locale) : t('marketplace.filter.anyWindow'),
         ];
         return parts.join(' · ');
-    }, [availability, locale, marketProduct, resolvedPort, t]);
+    }, [availability, locale, marketProduct, ready, resolvedPort, t]);
     const clearMarketFilters = useCallback(() => {
         setMarketProduct(ALL_MARKET_PRODUCTS);
         setPortInput('');

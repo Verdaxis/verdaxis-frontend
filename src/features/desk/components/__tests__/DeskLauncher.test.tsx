@@ -9,6 +9,7 @@ const { deskApiMock } = vi.hoisted(() => ({
   deskApiMock: {
     capabilities: vi.fn(),
     threads: { list: vi.fn(async () => []), events: vi.fn(async () => []) },
+    proposals: { list: vi.fn(async () => []) },
   },
 }));
 
@@ -65,6 +66,25 @@ describe('DeskLauncher', () => {
     await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
     expect(screen.getByTestId('desk-launcher')).toBeTruthy();
     expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('');
+  });
+
+  it('keeps an unsent message through Escape, a tab change and a closed drawer', async () => {
+    deskApiMock.capabilities.mockResolvedValue(capabilities());
+    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
+    fireEvent.click(await screen.findByTestId('desk-launcher'));
+    const field = await screen.findByLabelText('Message');
+    fireEvent.change(field, { target: { value: 'Cheapest B30' } });
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.getByTestId('desktop-side-desk')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Orders & Mandates' }));
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(await screen.findByTestId('desk-launcher'));
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Desk' }));
+    expect((await screen.findByLabelText('Message') as HTMLTextAreaElement).value).toBe('Cheapest B30');
   });
 
   it('keeps the drawer open while the capabilities load again', async () => {

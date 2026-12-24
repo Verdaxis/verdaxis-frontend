@@ -111,6 +111,7 @@ describe('Trade freeze presentation', () => {
     controls[operation].mockRejectedValueOnce(new ApiError('Server text', 409, 'TRADE_FROZEN'));
     renderWithProviders(<MyTrades />);
     fireEvent.click(await screen.findByRole('button', { name: operation === 'confirm' ? 'Confirm' : 'Decline' }));
+    if (operation === 'decline') fireEvent.click(screen.getByRole('button', { name: 'Decline trade' }));
     await waitFor(() => expect(controls.toast).toHaveBeenCalledWith(expect.objectContaining({
       type: 'warning', title: 'Trade frozen', message: 'This trade is frozen. No action was completed. Refresh the trade details before trying again.',
     })));
@@ -142,7 +143,8 @@ describe('Trade freeze presentation', () => {
     controls.confirm.mockRejectedValue(new ApiError('Ordinary conflict', 409, 'OTHER_CONFLICT'));
     mount(trade());
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(controls.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Confirm Failed', message: 'Ordinary conflict' })));
+    await waitFor(() => expect(controls.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Confirm Failed',
+      message: 'The trade was not confirmed. Refresh your trades and try again. Reason: Ordinary conflict' })));
     expect(controls.page).toHaveBeenCalledTimes(1);
   });
 });

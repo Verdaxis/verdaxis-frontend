@@ -1,19 +1,20 @@
 import type { TFunction } from 'i18next';
-import { ApiError } from '../../services/api';
+import { ApiError, ApiOutcomeUnknownError } from '../../services/api';
 
 /**
- * Operator-safe message for a failed admin call. A mapped error code wins;
- * otherwise Chinese always shows the translated fallback, and English may show
- * the server message. The raw error stays in the console only.
+ * Operator-safe message for a failed admin call. A mapped error code wins,
+ * then a write without a confirmed result says so. English may show the reason
+ * the server gave for a refused write, never for a failed read. Everything else
+ * is the translated fallback. The raw error stays in the console only.
  */
-export const safeAdminError = (error: unknown, t: TFunction, language: string, fallbackKey: string) => {
+export const safeAdminError = (error: unknown, t: TFunction, language: string, fallbackKey: string, isRead = false): string => {
   console.error(`[admin] ${fallbackKey}`, error);
-  const fallback = t(fallbackKey);
-  if (error instanceof ApiError && error.code) {
-    const mapped = t(`errors.code.${error.code}`, { defaultValue: fallback });
-    if (language.startsWith('zh') || mapped !== fallback) return mapped;
-  }
-  return language.startsWith('zh') ? fallback : error instanceof Error ? error.message : fallback;
+  const cause = error instanceof ApiOutcomeUnknownError ? error.cause : error;
+  const mapped = cause instanceof ApiError && cause.code ? t(`errors.code.${cause.code}`, { defaultValue: '' }) : '';
+  if (mapped) return mapped;
+  if (error instanceof ApiOutcomeUnknownError) return t('offboard.errorCode.COMMIT_OUTCOME_UNKNOWN');
+  if (error instanceof ApiError && !isRead && !language.startsWith('zh')) return error.message;
+  return t(fallbackKey);
 };
 
 /**

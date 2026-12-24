@@ -26,6 +26,7 @@ import {
 } from '../../components/public/motionUtils';
 import { useLocalePath } from '../../hooks/useLocalePath';
 import { useNamespace } from '../../hooks/useNamespace';
+import type { KeepScrollState } from '../../hooks/useScrollMemory';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                               */
@@ -351,6 +352,7 @@ const SectorTab: React.FC<{
 
   return (
     <motion.button
+      aria-pressed={isActive}
       onClick={onClick}
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.97 }}
@@ -457,7 +459,8 @@ export const FuelCoveragePage: React.FC = () => {
   const filteredFuels = localizedFuelTypes.filter((fuel) => fuel.sectors.includes(activeSector));
 
   const handleSectorChange = (sector: Sector) => {
-    navigate(`/fuels/${sector}`, { replace: true });
+    const state: KeepScrollState = { keepScroll: true };
+    navigate(localePath(`/fuels/${sector}`), { replace: true, state });
   };
 
   return (

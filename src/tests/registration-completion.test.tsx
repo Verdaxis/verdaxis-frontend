@@ -36,6 +36,17 @@ describe('registration completion', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('says why the button is disabled until the passwords are ready', async () => {
+    renderWithProviders(<RegisterPage />);
+    const submit = await screen.findByRole('button', { name: 'Create Account' });
+    const reason = () => document.getElementById(submit.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(reason()).toBe('Password requirement not met: at least 8 characters.');
+    fireEvent.change(screen.getByLabelText('Password', { exact: true }), { target: { value: 'Valid123' } });
+    expect(reason()).toBe('Confirm your password to continue.');
+    fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'Valid123' } });
+    expect(submit.hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('keeps the form and error visible when registration fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,
@@ -45,7 +56,10 @@ describe('registration completion', () => {
 
     await completeRegistrationForm();
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('An account with this email already exists.'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('We could not complete your registration.'));
+    expect(screen.getByRole('alert').textContent).not.toMatch(/exists|already registered/i);
+    const submit = screen.getByRole('button', { name: 'Create Account' });
+    expect(submit.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Continue' })).toBeNull();
     expect(screen.getByLabelText('Email Address')).toBeTruthy();
   });

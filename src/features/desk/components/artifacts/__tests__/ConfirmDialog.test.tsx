@@ -94,6 +94,37 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('moves the focus to the surrounding section when the opener went away with its card', () => {
+    const Page: React.FC = () => {
+      const [state, setState] = useState<'card' | 'dialog' | 'gone'>('card');
+      return (
+        <section aria-labelledby="page-heading">
+          <h2 id="page-heading">Cards</h2>
+          {state !== 'gone' && <button type="button" onClick={() => setState('dialog')}>Remove card</button>}
+          {state === 'dialog' && (
+            <ConfirmDialog
+              title="Remove it?"
+              description="You cannot undo this."
+              confirmLabel="Remove"
+              tone="danger"
+              busy={false}
+              onConfirm={() => setState('gone')}
+              onCancel={vi.fn()}
+            />
+          )}
+        </section>
+      );
+    };
+    render(<Page />);
+    const opener = screen.getByRole('button', { name: 'Remove card' });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cards' }));
+  });
+
   it('does not close on Escape while the order is being placed', () => {
     openDialog(true);
 

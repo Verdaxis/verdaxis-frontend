@@ -49,7 +49,7 @@ function applyConfirmResult(rows: LadderProposalRow[], result: LadderConfirmResu
     const outcome = outcomes.get(row.proposal_id);
     if (!outcome) return row;
     if (outcome.status === 'failed') {
-      return { ...row, error_message: outcome.error_message ?? null };
+      return { ...row, error_message: outcome.error_message ?? null, error_code: outcome.error_code ?? null };
     }
     return {
       ...row,
@@ -59,6 +59,16 @@ function applyConfirmResult(rows: LadderProposalRow[], result: LadderConfirmResu
     };
   });
 }
+
+/**
+ * The codes that prove that no order exists for a row. Any other failure, such
+ * as an order service that did not answer, leaves the outcome open.
+ */
+const NOT_PLACED_CODES = ['ORDER_REFUSED', 'PROPOSAL_EXPIRED', 'PROPOSAL_CHANGED'];
+
+const rowErrorKey = (row: LadderProposalRow) => (
+  NOT_PLACED_CODES.includes(row.error_code ?? '') ? 'ladder.rowNotPlaced' : 'ladder.rowUnknown'
+);
 
 /** The exact total of decimal strings, or a dash when a value is not a plain decimal. */
 const formatTotal = (values: string[], format: (total: string) => string): string => {
@@ -225,8 +235,8 @@ export const LadderProposalCard: React.FC<{ artifact: LadderProposalArtifact }> 
                 <td className={numberCellClass}>{formatUsdDecimal(row.value_usd)}</td>
                 <td className={cellClass}>
                   <StatusBadge status={row.status} />
-                  {row.error_message && (
-                    <span className="mt-0.5 block text-[10px] text-red-700 dark:text-red-300">{row.error_message}</span>
+                  {(row.error_message || (row.status === 'pending' && row.error_code)) && (
+                    <span className="mt-0.5 block text-[10px] text-red-700 dark:text-red-300">{t(rowErrorKey(row))}</span>
                   )}
                 </td>
               </tr>

@@ -109,6 +109,25 @@ describe('TradeTape status copy', () => {
     await waitFor(() => expect(tradeTapeList).toHaveBeenCalledTimes(2));
   }, 30_000);
 
+  it('says that a failed first load failed, and keeps the panel while it retries', async () => {
+    let finish!: (value: unknown) => void;
+    tradeTapeList
+      .mockRejectedValueOnce(new Error('Tape unavailable'))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    renderWithProviders(<TradeTape marketProduct="BIO_METHANOL" region="Singapore" availability="SPOT" />);
+
+    expect(await screen.findByText('Recent trades could not be loaded.')).toBeTruthy();
+    expect(screen.queryByText(/0 trades|No confirmed trades/)).toBeNull();
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    retry.focus();
+    act(() => { retry.click(); });
+    expect(document.activeElement).toBe(retry);
+    expect(retry.textContent).toBe('Loading trade tape...');
+    await act(async () => { finish({ items: [], total: 0 }); });
+    expect(screen.getByText('No confirmed trades in the last 7 days')).toBeTruthy();
+    expect(screen.queryByText('Recent trades could not be loaded.')).toBeNull();
+  });
+
   it('clears the prior scope total when a new scope fails to load', async () => {
     tradeTapeList
       .mockResolvedValueOnce({ items: [], total: 7, market_hours: false })
@@ -121,7 +140,7 @@ describe('TradeTape status copy', () => {
 
     view.rerender(<TradeTape marketProduct="E_METHANOL" region="Singapore" availability="SPOT" />);
 
-    expect(await screen.findByText('0 trades')).toBeTruthy();
+    expect(await screen.findByText('Recent trades could not be loaded.')).toBeTruthy();
     expect(screen.queryByText('7 trades')).toBeNull();
   }, 30_000);
 

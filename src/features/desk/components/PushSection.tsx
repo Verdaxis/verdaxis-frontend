@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, BellOff, Share, Smartphone } from 'lucide-react';
+import { Bell, BellOff, Loader2, Share, Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
@@ -213,12 +213,12 @@ export const PushSection: React.FC<PushSectionProps> = ({ api, capabilities, onC
           </span>
           {subscribed ? (
             <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void turnOff()}>
-              <BellOff aria-hidden="true" className="h-4 w-4" />
+              {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <BellOff aria-hidden="true" className="h-4 w-4" />}
               {t('push.turnOff')}
             </button>
           ) : (
             <button type="button" className={primaryButtonClass} disabled={busy} onClick={() => void turnOn()}>
-              <Bell aria-hidden="true" className="h-4 w-4" />
+              {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Bell aria-hidden="true" className="h-4 w-4" />}
               {errorKey ? t('actions.retry') : t('push.turnOn')}
             </button>
           )}

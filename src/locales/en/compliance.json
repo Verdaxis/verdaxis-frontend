@@ -10,6 +10,7 @@
   "error": {
     "title": "Could not load compliance data",
     "load": "Compliance data is temporarily unavailable.",
+    "retry": "Try again",
     "scenario": "Scenario calculation failed. Please try again."
   },
   "empty": {
@@ -85,6 +86,7 @@
     "mrv": "MRV Report 2025 — Final.pdf",
     "ets": "ETS Surrender Confirmation Q4.pdf",
     "fuelEu": "FuelEU Compliance Balance Statement.pdf",
+    "download": "Download {{name}}",
     "downloadUnavailable": "Download feature is under construction"
   },
   "upload": {

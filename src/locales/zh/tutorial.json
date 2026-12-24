@@ -2,6 +2,7 @@
   "locale.back": "上一步",
   "locale.close": "关闭",
   "locale.last": "完成",
+  "locale.progress": "第 {{current}} 步，共 {{total}} 步",
   "locale.next": "下一步 →",
   "locale.skipStep": "跳过此步",
   "locale.skip": "跳过导览",

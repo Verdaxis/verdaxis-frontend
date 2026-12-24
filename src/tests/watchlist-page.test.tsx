@@ -1,12 +1,18 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { renderWithProviders } from './test-utils';
 import { WatchlistPage } from '../components/WatchlistPage';
+import { ToastProvider } from '../components/Toast';
 import i18n, { loadNamespace } from '../i18n';
 
 const removeTarget = vi.hoisted(() => vi.fn());
+const markEventRead = vi.hoisted(() => vi.fn());
+const loadMoreEvents = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
+const feed = vi.hoisted(() => ({ error: false, nextCursor: null as string | null }));
+const renderPage = () => renderWithProviders(<ToastProvider><WatchlistPage /></ToastProvider>);
 
 vi.mock('../hooks/useWatchlist', () => ({
   useWatchlist: () => ({
@@ -81,27 +87,29 @@ vi.mock('../hooks/useWatchlist', () => ({
       },
     ],
     loading: false,
-    error: null,
+    error: feed.error,
     trackedSliceKeys: new Set(['BIO_METHANOL::dp-1::SPOT']),
     pinnedOrderIds: new Set(['ask-1']),
-    nextCursor: null,
-    refresh: vi.fn(),
-    loadMoreEvents: vi.fn(),
+    nextCursor: feed.nextCursor,
+    refresh,
+    loadMoreEvents,
     toggleSlice: vi.fn(),
     togglePin: vi.fn(),
     removeTarget,
-    markEventRead: vi.fn(),
+    markEventRead,
   }),
 }));
 
 describe('WatchlistPage', () => {
   beforeEach(async () => {
+    [removeTarget, markEventRead, loadMoreEvents, refresh].forEach((mock) => mock.mockReset());
+    Object.assign(feed, { error: false, nextCursor: null });
     await loadNamespace('trading');
     await i18n.changeLanguage('en');
   });
 
   it('renders market slices, pinned orders, and event feed', () => {
-    renderWithProviders(<WatchlistPage />);
+    renderPage();
 
     expect(screen.getByRole('heading', { name: /Everything you are watching, in one place\./i })).toBeTruthy();
     expect(screen.getAllByText(/Bio Methanol · Singapore · Spot/i).length).toBeGreaterThan(0);
@@ -112,28 +120,93 @@ describe('WatchlistPage', () => {
     expect(screen.getAllByRole('button', { name: /mark read/i }).length).toBeGreaterThan(0);
   });
 
-  it('keeps each control disabled until its own removal ends', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const ends: Array<() => void> = [];
-    removeTarget.mockImplementation(() => new Promise<void>((resolve) => { ends.push(resolve); }));
-    renderWithProviders(<WatchlistPage />);
-
-    const unpin = screen.getByRole('button', { name: 'Unpin' }) as HTMLButtonElement;
-    const untrack = screen.getByRole('button', { name: 'Untrack' }) as HTMLButtonElement;
-    fireEvent.click(unpin);
+  it('asks before a removal and sends nothing when the user goes back', () => {
+    renderPage();
+    const untrack = screen.getByRole('button', { name: 'Untrack' });
+    untrack.focus();
     fireEvent.click(untrack);
-    expect(removeTarget.mock.calls.map(([id]) => id)).toEqual(['pin-1', 'slice-1']);
-    expect([unpin.disabled, untrack.disabled]).toEqual([true, true]);
-    await act(async () => ends[1]());
-    expect([unpin.disabled, untrack.disabled]).toEqual([true, false]);
-    await act(async () => ends[0]());
+    const dialog = screen.getByRole('dialog', { name: 'Remove Bio Methanol · Singapore · Spot from Watchlist?' });
+    expect(dialog.textContent).toContain('Its pinned orders are removed from this page too.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(removeTarget).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(untrack);
+  });
+
+  it('keeps the dialog busy until the server accepts, then moves focus to the market', async () => {
+    let accept!: () => void;
+    let end!: () => void;
+    removeTarget.mockImplementation(async (_id: string, leave: (drop: () => void) => Promise<void>) => {
+      await new Promise<void>((resolve) => { accept = resolve; });
+      await leave(() => undefined);
+      await new Promise<void>((resolve) => { end = resolve; });
+    });
+    renderPage();
+    const unpin = screen.getByRole('button', { name: 'Unpin' }) as HTMLButtonElement;
+    unpin.focus();
+    fireEvent.click(unpin);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(removeTarget.mock.calls.map(([id]) => id)).toEqual(['pin-1']);
+    expect((screen.getByRole('button', { name: /processing/i }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => accept());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(unpin.disabled).toBe(true);
+    expect(document.activeElement?.tagName).toBe('H2');
+    await act(async () => end());
     expect(unpin.disabled).toBe(false);
+  });
+
+  it('does not claim an outcome when a removal fails, and reads the list again', async () => {
+    removeTarget.mockRejectedValue(new Error('Failed to fetch'));
+    renderPage();
+    const unpin = screen.getByRole('button', { name: 'Unpin' });
+    unpin.focus();
+    fireEvent.click(unpin);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect((await screen.findAllByText(/If Bio Methanol is still on your Watchlist, try again\./)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(unpin);
+  });
+
+  it('offers a retry when the Watchlist did not load', () => {
+    feed.error = true;
+    renderPage();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Your Watchlist did not load.');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try Again' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows that more events load, and says when they did not', async () => {
+    feed.nextCursor = 'cursor-2';
+    let fail!: () => void;
+    loadMoreEvents.mockImplementation(() => new Promise((_, reject) => { fail = () => reject(new Error('Offline')); }));
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more events' }));
+    expect((screen.getByRole('button', { name: 'Loading more…' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => fail());
+    expect(screen.getByRole('alert').textContent).toBe('More events did not load. Try again.');
+    expect((screen.getByRole('button', { name: 'Load more events' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('holds a Mark read button while its request runs, and reports a failure', async () => {
+    let fail!: () => void;
+    markEventRead.mockImplementation(() => new Promise((_, reject) => { fail = () => reject(new Error('Offline')); }));
+    renderPage();
+    const [first, second] = screen.getAllByRole('button', { name: 'Mark read' }) as HTMLButtonElement[];
+    fireEvent.click(first);
+    expect([first.disabled, second.disabled]).toEqual([true, false]);
+    await act(async () => fail());
+    await waitFor(() => expect(first.disabled).toBe(false));
+    expect(screen.getAllByText('Event may still be unread').length).toBeGreaterThan(0);
   });
 
   it('renders the watchlist workflow and event descriptions in Chinese', async () => {
     await i18n.changeLanguage('zh');
 
-    renderWithProviders(<WatchlistPage />);
+    renderPage();
 
     expect(screen.getByRole('heading', { name: '所有关注内容，尽在一处。' })).toBeTruthy();
     expect(screen.getAllByText(/Bio Methanol · Singapore · 现货/i).length).toBeGreaterThan(0);

@@ -50,6 +50,8 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
         [options],
     );
     const selectedOption = options.find(option => option.value === value);
+    const highlightedOption = enabledOptions[highlightedIndex];
+    const menuOpen = open && menuPosition !== null;
 
     useEffect(() => {
         if (!open) return;
@@ -111,6 +113,10 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
         };
     }, [open]);
 
+    useEffect(() => {
+        if (menuOpen) menuRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    }, [menuOpen]);
+
     const commitSelection = (nextValue: string) => {
         onChange(nextValue);
         setOpen(false);
@@ -134,6 +140,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
             const direction = event.key === 'ArrowDown' ? 1 : -1;
             const nextIndex = (highlightedIndex + direction + enabledOptions.length) % enabledOptions.length;
             setHighlightedIndex(nextIndex);
+            menuRef.current?.children[options.indexOf(enabledOptions[nextIndex])]?.scrollIntoView?.({ block: 'nearest' });
             return;
         }
 
@@ -144,8 +151,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                 return;
             }
 
-            const option = enabledOptions[highlightedIndex];
-            if (option) commitSelection(option.value);
+            if (highlightedOption) commitSelection(highlightedOption.value);
             return;
         }
 
@@ -165,6 +171,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                 role="combobox"
                 aria-controls={listId}
                 aria-expanded={open}
+                aria-activedescendant={menuOpen && highlightedOption ? `${listId}-${options.indexOf(highlightedOption)}` : undefined}
                 aria-haspopup="listbox"
                 aria-label={ariaLabel}
                 disabled={disabled}
@@ -182,7 +189,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                 />
             </button>
 
-            {open && menuPosition && createPortal(
+            {menuOpen && createPortal(
                 <div
                     ref={menuRef}
                     id={listId}
@@ -196,7 +203,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                         maxHeight: menuPosition.maxHeight,
                     }}
                 >
-                    {options.map(option => {
+                    {options.map((option, index) => {
                         const isSelected = option.value === value;
                         const currentEnabledIndex = enabledOptions.findIndex(item => item.value === option.value);
                         const isHighlighted = currentEnabledIndex >= 0 && currentEnabledIndex === highlightedIndex;
@@ -204,6 +211,7 @@ export const VerdaxisSelect: React.FC<VerdaxisSelectProps> = ({
                         return (
                             <button
                                 key={option.value}
+                                id={`${listId}-${index}`}
                                 type="button"
                                 role="option"
                                 aria-selected={isSelected}

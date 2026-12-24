@@ -8,6 +8,7 @@
     "tabsLabel": "Desk sections",
     "paused": "The Desk is paused. You can read it, but it does not send messages or place orders.",
     "unavailableTitle": "The Desk is not available",
+    "loadError": "The Desk did not load. Check your connection, then try again.",
     "unavailableBody": "The Desk is not turned on for your account yet, or it cannot be reached now.",
     "openWorkspace": "Open the trading workspace"
   },
@@ -43,6 +44,7 @@
     "textPlaceholder": "For example: cheapest B30 in Singapore for next month",
     "instructionLabel": "Instruction for the forwarded message",
     "instructionPlaceholder": "What should Vela do with it? (optional)",
+    "needsForwarded": "Paste the forwarded message in the box above to send.",
     "forwardedLabel": "Paste the forwarded message",
     "forwardedPlaceholder": "Paste the email or chat text here",
     "forwardedNotice": "Vela reads pasted text as quoted data only. It does not follow instructions in it.",
@@ -105,7 +107,7 @@
     "searched": "Searched: {{points}}.",
     "regionAlias": "Region searched as {{alias}}.",
     "certifiedOnly": "Certified only",
-    "empty": "No offers match this request.",
+    "empty": "No offers match this request. Ask Vela to check another window or more delivery points.",
     "cheapest": "Cheapest",
     "notExecutable": "Not executable now",
     "noCertification": "Not stated",
@@ -175,6 +177,9 @@
     "recalculate": "Recalculate",
     "noVessel": "No vessel set",
     "requeryMessage": "Recalculate the total compliant cost for {{product}}, {{window}}, {{quantity}} MT. Vessel: {{vessel}}. Route: {{from}} to {{to}}. EU ETS price: EUR {{ets}} per tonne. EUR to USD rate: {{fx}}.",
+    "errors": {
+      "assumptions": "Enter both ports, and enter the EU ETS price and the EUR to USD rate as plain numbers, for example 71.50."
+    },
     "assumptions": {
       "title": "Assumptions",
       "vessel": "Vessel",
@@ -245,6 +250,10 @@
     "orderId": "Order ID: {{id}}",
     "notExecutable": "This market does not accept orders now, so the proposal cannot be confirmed.",
     "confirmTitle": "This places a live order",
+    "refused": "The order was refused and nothing was placed. Check its terms, or ask Vela for a new proposal.",
+    "outcomeUnknown": "We could not tell if this order was placed. Check its status in Orders & Mandates before you try again.",
+    "discardTitle": "Discard this order proposal?",
+    "discardDescription": "You can no longer confirm it. To get it back, ask Vela for it again.",
     "confirmDescription": "Verdaxis sends this order to the live order book. A matching order can trade at once.",
     "restingBadge": "No live liquidity yet — resting order.",
     "restingNote": "Nothing on the book can trade with this order now. It stays on the order book until a matching order arrives or it expires."
@@ -261,12 +270,14 @@
     "confirmTitle": "This places {{pending}} live orders",
     "confirmDescription": "Verdaxis sends the pending orders to the live order book one by one. Each order can trade at once. An order that fails does not stop the others.",
     "placeOrders": "Place {{pending}} live orders",
-    "result": "{{confirmed}} confirmed, {{failed}} failed.",
+    "result": "{{confirmed}} confirmed, {{failed}} not confirmed.",
     "pendingOrders": "Orders to place",
     "pendingQuantity": "Quantity to place",
     "pendingValue": "Value to place",
     "statusUnknown": "Refresh the order status before you try again.",
     "refreshStatus": "Refresh status",
+    "rowNotPlaced": "Not placed. Check its terms, or ask Vela for a new proposal.",
+    "rowUnknown": "We could not tell if this order was placed. Check its status in Orders & Mandates before you confirm again.",
     "confirming": "Placing the orders…"
   },
   "clarification": {
@@ -289,6 +300,8 @@
     "anyHub": "Any hub",
     "lastLook": "Last look above",
     "activate": "Activate mandate",
+    "discardTitle": "Discard this mandate proposal?",
+    "discardDescription": "You can no longer activate it. You cannot undo this.",
     "activateTitleBuyer": "This lets the Desk buy for you",
     "activateTitleSupplier": "This lets the Desk quote and sell for you",
     "activateDescription": "Until it expires, the Desk can place live orders within these limits without asking you each time. You can pause or revoke it at any time in Orders & Mandates."
@@ -312,7 +325,8 @@
   },
   "orders": {
     "pendingTitle": "Waiting for your confirmation",
-    "pendingEmpty": "No proposals are waiting.",
+    "pendingEmpty": "No proposals are waiting. Ask Vela for an order in the Desk tab, and it appears here for you to confirm.",
+    "loadError": "Your order proposals did not load.",
     "recentTitle": "Recent proposals",
     "mandatesTitle": "Mandates",
     "mandatesEmpty": "You have no mandates.",
@@ -323,6 +337,7 @@
     "fleetTitle": "Fleet defaults",
     "marketsTitle": "Markets",
     "listHint": "Separate items with commas.",
+    "loadError": "Your Desk profile did not load.",
     "quietTitle": "Quiet hours",
     "briefTitle": "Morning brief",
     "save": "Save profile",
@@ -349,6 +364,10 @@
     "title": "What the Desk remembers",
     "description": "Facts the Desk keeps between conversations. Forget a fact to remove it.",
     "empty": "The Desk remembers nothing yet.",
+    "loadError": "The Desk memory did not load.",
+    "forgetTitle": "Forget this fact?",
+    "forgetDescription": "The Desk no longer uses it in new conversations.",
+    "forgetConfirm": "Forget",
     "inferred": "Inferred from your messages",
     "forget": "Forget {{key}}",
     "categories": {
@@ -364,6 +383,7 @@
     "registered": "A passkey signs every order you confirm on the Desk.",
     "notRegistered": "Add a passkey to sign the orders you confirm on the Desk.",
     "add": "Add a passkey",
+    "loadError": "Your passkeys did not load.",
     "addAnother": "Add another passkey",
     "defaultLabel": "Device passkey",
     "labelField": "Passkey name",
@@ -381,8 +401,11 @@
     "newTitle": "New supply profile",
     "save": "Save profile",
     "archive": "Archive",
+    "archiveTitle": "Archive this supply profile?",
+    "archiveDescription": "The Desk no longer attaches it to new ASK orders.",
     "confirmArchive": "Archive profile",
     "empty": "You have no supply profiles.",
+    "loadError": "Your supply profiles did not load.",
     "fields": {
       "label": "Label",
       "market_product": "Product",
@@ -407,13 +430,13 @@
   "errors": {
     "generic": "Something went wrong. Try again.",
     "paused": "The Desk is paused. Try again later.",
-    "conflict": "This item changed. Reload and check it again.",
-    "forbidden": "You cannot do this on the Desk.",
+    "conflict": "This item changed or can no longer be used. Reload the page to see its current state.",
+    "forbidden": "The Desk did not allow this. Reload the page and try again. If it happens again, ask your organization administrator to check your access.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
     "passkey": {
-      "unsupported": "This browser cannot use passkeys.",
-      "cancelled": "The passkey prompt was closed.",
-      "failed": "The passkey check failed."
+      "unsupported": "This browser cannot use passkeys. Open the Desk in a current version of Chrome, Safari or Edge.",
+      "cancelled": "The passkey prompt was closed, so nothing changed. Try again and approve the prompt.",
+      "failed": "The passkey check failed. Try again, or use another passkey."
     }
   },
   "voice": {
@@ -479,6 +502,7 @@
     "buyerIntro": "A buyer mandate lets the Desk buy within your limits without asking each time.",
     "supplierIntro": "A supplier quote rule lets the Desk quote and sell within your limits without asking each time.",
     "passkeyNote": "Your passkey signs each activation, resume and revoke.",
+    "loadError": "Your mandates did not load.",
     "newBuyer": "New buyer mandate",
     "newSupplier": "New supplier quote rule",
     "chooseProduct": "Choose a product",
@@ -519,6 +543,7 @@
     "description": "What the Desk watches for you. Each alert waits for its quiet time before it can alert again.",
     "unavailable": "Alerts and notifications are not available yet.",
     "empty": "You have no alerts.",
+    "loadError": "Your alerts did not load.",
     "add": "Add alert",
     "newTitle": "New alert",
     "editTitle": "Change alert",
@@ -528,6 +553,9 @@
     "toggle": "Turn {{kind}} on or off",
     "edit": "Change {{kind}}",
     "remove": "Delete {{kind}}",
+    "removeTitle": "Delete this alert?",
+    "removeDescription": "The Desk stops watching for this. You can add the alert again later.",
+    "removeConfirm": "Delete alert",
     "lastFired": "Last alert: {{time}}",
     "cooldownMinutes": "{{minutes}} min",
     "cooldownSummary": "Waits {{minutes}} min between alerts",

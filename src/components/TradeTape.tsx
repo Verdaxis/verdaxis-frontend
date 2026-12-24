@@ -77,6 +77,7 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
     const [trades, setTrades] = useState<TradeTapeEntry[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const requestGeneration = useRef(0);
     const latestRequest = useRef(0);
     const requestsInFlight = useRef(new Map<string, symbol>());
@@ -109,11 +110,13 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
             const items: TradeTapeEntry[] = data.items ?? [];
             setTrades(Array.isArray(items) ? items : []);
             setTotal(data.total ?? items.length ?? 0);
+            setFailed(false);
         } catch {
-            // Silently fail — tape is informational
-            if (!silent && generation === requestGeneration.current && requestId === latestRequest.current && requestScope === currentRequestScope.current) {
+            // A failed refresh keeps the last rows; only a failed first load has nothing to show.
+            if ((!silent || needsInitialLoad.current) && generation === requestGeneration.current && requestId === latestRequest.current && requestScope === currentRequestScope.current) {
                 setTrades([]);
                 setTotal(0);
+                setFailed(true);
             }
         } finally {
             if (requestsInFlight.current.get(requestScope) === requestToken) requestsInFlight.current.delete(requestScope);
@@ -128,6 +131,7 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
         requestGeneration.current += 1;
         needsInitialLoad.current = true;
         setLoading(true);
+        setFailed(false);
         if (!document.hidden) void fetchData(false);
         return () => {
             requestGeneration.current += 1;
@@ -157,7 +161,8 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
     if (!ready) return null;
     const locale = i18n.resolvedLanguage ?? i18n.language ?? 'en';
 
-    if (loading) {
+    // A retry keeps the panel, so its button keeps the focus.
+    if (loading && !failed) {
         return (
             <div className="v-glass px-4 py-2 mb-0 flex items-center gap-2 text-slate-400 text-xs">
                 <Loader2 size={14} className="animate-spin" />
@@ -175,9 +180,9 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide">
                         {t('tradeTape.title')}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-medium">
+                    {!failed && <span className="text-[10px] text-slate-400 font-medium">
                         {t('tradeTape.count', { count: total })}
-                    </span>
+                    </span>}
                 </div>
                 <div className="flex items-center gap-1.5">
                     <Clock3 size={11} className="text-slate-400" aria-hidden="true" />
@@ -188,7 +193,14 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
             </div>
 
             {/* Trade entries */}
-            {trades.length === 0 ? (
+            {failed ? (
+                <div className="px-4 py-3 text-center text-xs text-slate-500 dark:text-slate-400">
+                    <p role="status">{t('tradeTape.error')}</p>
+                    <button type="button" onClick={() => { void fetchData(false); }} className="mt-1 font-bold underline">
+                        {t(loading ? 'tradeTape.loading' : 'orderBook.retry')}
+                    </button>
+                </div>
+            ) : trades.length === 0 ? (
                 <div className="px-4 py-3 text-center text-xs text-slate-400">
                     {t('tradeTape.empty')}
                 </div>

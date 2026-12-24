@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { FeeSchedule, Subscription, ViewMode } from '../types';
 import { User, Bell, Shield, CreditCard, Sun, Moon, Monitor, Lock, Check, AlertCircle, Key, Eye, EyeOff, Share2 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
@@ -10,7 +11,6 @@ import { useNamespace } from '../hooks/useNamespace';
 import { useDashboardContentReady } from '../hooks/useDashboardContentReady';
 import { useServerPreference } from '../hooks/useServerPreference';
 import { useTradeAlertSettings } from '../hooks/useTradeAlertSettings';
-import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../services/api';
 
 interface SettingsProps {
@@ -24,7 +24,9 @@ interface ThemeOptionProps {
     onClick: React.MouseEventHandler<HTMLButtonElement>;
 }
 
-type SettingsTab = 'profile' | 'notifications' | 'security' | 'billing' | 'referrals';
+const SETTINGS_TABS = ['profile', 'notifications', 'security', 'billing', 'referrals'] as const;
+type SettingsTab = typeof SETTINGS_TABS[number];
+type PasswordField = 'current' | 'new' | 'confirm';
 const NOTIFICATION_PREFS_KEY = 'verdaxis_notif_prefs';
 const NOTIFICATION_PREF_KEYS = [
     'email_trade_updates',
@@ -129,15 +131,20 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
     const { user, token, login } = useAuth();
     const { t, ready } = useNamespace('settings');
     useDashboardContentReady('SETTINGS', ready);
-    const { i18n } = useTranslation();
-    const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = SETTINGS_TABS.find(tab => tab === searchParams.get('tab')) ?? 'profile';
+    const setActiveTab = (tab: SettingsTab) => setSearchParams({ tab }, { replace: true });
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showCurrentPw, setShowCurrentPw] = useState(false);
     const [showNewPw, setShowNewPw] = useState(false);
     const [pwLoading, setPwLoading] = useState(false);
-    const [pwMessage, setPwMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+    const [pwMessage, setPwMessage] = useState<{ type: 'success' | 'error'; text: string; field?: PasswordField } | null>(null);
+    const fieldError = (field: PasswordField) => (pwMessage?.field === field ? pwMessage.text : null);
+    useEffect(() => {
+        if (pwMessage?.field) document.getElementById(`settings-${pwMessage.field}-password`)?.focus();
+    }, [pwMessage]);
     const [notifPrefs, setNotifPrefs] = useServerPreference<NotificationPreferences>(
         'notifications',
         NOTIFICATION_PREFS_KEY,
@@ -159,11 +166,11 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
         e.preventDefault();
         setPwMessage(null);
         if (newPassword !== confirmPassword) {
-            setPwMessage({ type: 'error', text: t('security.errorMismatch') });
+            setPwMessage({ type: 'error', field: 'confirm', text: t('security.errorMismatch') });
             return;
         }
         if (newPassword.length < 8) {
-            setPwMessage({ type: 'error', text: t('security.errorTooShort') });
+            setPwMessage({ type: 'error', field: 'new', text: t('security.errorTooShort') });
             return;
         }
         setPwLoading(true);
@@ -183,13 +190,11 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
             } else {
                 const err = await res.json().catch(() => null);
                 console.error('Failed to change password', err);
-                const detail = typeof err?.detail === 'string' ? err.detail : '';
-                setPwMessage({
-                    type: 'error',
-                    text: detail === 'Current password is incorrect'
-                        ? t('security.errorCurrentPassword')
-                        : i18n.resolvedLanguage?.startsWith('zh') ? t('security.errorGeneric') : detail || t('security.errorGeneric'),
-                });
+                const wrongPassword = err?.detail?.code === 'AUTH_CURRENT_PASSWORD_INVALID'
+                    || err?.detail === 'Current password is incorrect';
+                setPwMessage(wrongPassword
+                    ? { type: 'error', field: 'current', text: t('security.errorCurrentPassword') }
+                    : { type: 'error', text: t('security.errorGeneric') });
             }
         } catch (error) {
             console.error('Password change network error', error);
@@ -374,17 +379,17 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
                         <div className="space-y-6">
                             <div className="v-card p-6">
                                 <h2 className="text-lg v-heading mb-4 border-b border-slate-100 dark:border-slate-800 pb-2">{t('security.changePassword')}</h2>
-                                <form onSubmit={handlePasswordChange} className="space-y-4 max-w-md">
-                                    {pwMessage && (
-                                        <div role={pwMessage.type === 'success' ? 'status' : 'alert'} className={`flex items-center gap-2 p-3 rounded-lg text-sm ${pwMessage.type === 'success' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400' : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'}`}>
+                                <form onSubmit={handlePasswordChange} className="space-y-1 max-w-md">
+                                    <div><label htmlFor="settings-current-password" className="v-label">{t('security.currentPassword')}</label><div className="relative"><input id="settings-current-password" autoComplete="current-password" type={showCurrentPw ? 'text' : 'password'} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} aria-invalid={fieldError('current') ? true : undefined} aria-describedby={fieldError('current') ? 'settings-current-password-error' : undefined} required className="w-full p-2 pr-10 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-sm dark:text-white" placeholder={t('security.currentPasswordPlaceholder')} /><button type="button" aria-label={t(showCurrentPw ? 'security.hidePassword' : 'security.showPassword')} onClick={() => setShowCurrentPw(!showCurrentPw)} className="absolute right-2 top-2 text-slate-400">{showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}</button></div><p id="settings-current-password-error" role="alert" className="mt-1 min-h-4 text-xs text-red-700 dark:text-red-400">{fieldError('current')}</p></div>
+                                    <div><label htmlFor="settings-new-password" className="v-label">{t('security.newPassword')}</label><div className="relative"><input id="settings-new-password" autoComplete="new-password" type={showNewPw ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} aria-invalid={fieldError('new') ? true : undefined} aria-describedby={fieldError('new') ? 'settings-new-password-error' : undefined} required minLength={8} className="w-full p-2 pr-10 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-sm dark:text-white" placeholder={t('security.newPasswordPlaceholder')} /><button type="button" aria-label={t(showNewPw ? 'security.hidePassword' : 'security.showPassword')} onClick={() => setShowNewPw(!showNewPw)} className="absolute right-2 top-2 text-slate-400">{showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}</button></div><p id="settings-new-password-error" role="alert" className="mt-1 min-h-4 text-xs text-red-700 dark:text-red-400">{fieldError('new')}</p></div>
+                                    <div><label htmlFor="settings-confirm-password" className="v-label">{t('security.confirmPassword')}</label><input id="settings-confirm-password" autoComplete="new-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} aria-invalid={fieldError('confirm') ? true : undefined} aria-describedby={fieldError('confirm') ? 'settings-confirm-password-error' : undefined} required className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-sm dark:text-white" placeholder={t('security.confirmPasswordPlaceholder')} /><p id="settings-confirm-password-error" role="alert" className="mt-1 min-h-4 text-xs text-red-700 dark:text-red-400">{fieldError('confirm')}</p></div>
+                                    <button type="submit" disabled={pwLoading} className="flex items-center gap-2 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD0] text-white rounded text-sm font-bold transition-colors disabled:opacity-50"><Lock size={14} />{pwLoading ? t('security.changingBtn') : t('security.changeBtn')}</button>
+                                    {pwMessage && !pwMessage.field && (
+                                        <div role={pwMessage.type === 'success' ? 'status' : 'alert'} className={`mt-3 flex items-center gap-2 p-3 rounded-lg text-sm ${pwMessage.type === 'success' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400' : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'}`}>
                                             {pwMessage.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
                                             {pwMessage.text}
                                         </div>
                                     )}
-                                    <div><label htmlFor="settings-current-password" className="v-label">{t('security.currentPassword')}</label><div className="relative"><input id="settings-current-password" autoComplete="current-password" type={showCurrentPw ? 'text' : 'password'} value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required className="w-full p-2 pr-10 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-sm dark:text-white" placeholder={t('security.currentPasswordPlaceholder')} /><button type="button" aria-label={t(showCurrentPw ? 'security.hidePassword' : 'security.showPassword')} onClick={() => setShowCurrentPw(!showCurrentPw)} className="absolute right-2 top-2 text-slate-400">{showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></div>
-                                    <div><label htmlFor="settings-new-password" className="v-label">{t('security.newPassword')}</label><div className="relative"><input id="settings-new-password" autoComplete="new-password" type={showNewPw ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} required minLength={8} className="w-full p-2 pr-10 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-sm dark:text-white" placeholder={t('security.newPasswordPlaceholder')} /><button type="button" aria-label={t(showNewPw ? 'security.hidePassword' : 'security.showPassword')} onClick={() => setShowNewPw(!showNewPw)} className="absolute right-2 top-2 text-slate-400">{showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></div>
-                                    <div><label htmlFor="settings-confirm-password" className="v-label">{t('security.confirmPassword')}</label><input id="settings-confirm-password" autoComplete="new-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-slate-800 text-sm dark:text-white" placeholder={t('security.confirmPasswordPlaceholder')} /></div>
-                                    <button type="submit" disabled={pwLoading} className="flex items-center gap-2 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD0] text-white rounded text-sm font-bold transition-colors disabled:opacity-50"><Lock size={14} />{pwLoading ? t('security.changingBtn') : t('security.changeBtn')}</button>
                                 </form>
                             </div>
                             <div className="v-card p-6">

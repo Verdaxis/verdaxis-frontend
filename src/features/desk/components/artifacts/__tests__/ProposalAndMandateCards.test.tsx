@@ -46,6 +46,11 @@ const activateFromDialog = async () => {
   return dialog;
 };
 
+const discardFromDialog = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
+};
+
 beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
@@ -180,7 +185,7 @@ describe('OrderProposalCard after a confirm', () => {
 
   it('marks nothing when the user discards the order', async () => {
     renderArtifact(orderProposal({ proposal_id: 'proposal-no' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    discardFromDialog();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
     expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
   });
@@ -229,7 +234,7 @@ describe('MandateProposalCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Activate mandate' }));
     let dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Activate mandate' }));
-    expect(await within(dialog).findByText('The passkey prompt was closed.')).toBeTruthy();
+    expect(await within(dialog).findByText(/^The passkey prompt was closed, so nothing changed/)).toBeTruthy();
 
     dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Activate mandate' }));
@@ -300,7 +305,7 @@ describe('MandateProposalCard', () => {
 
     view.unmount();
     renderArtifact(mandateProposal({ mandate_id: 'mandate-9' }), actions);
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    discardFromDialog();
     await waitFor(() => expect(mandates.revoke).toHaveBeenCalledWith('mandate-9', signed));
     expect(webauthn.stepUpStart).toHaveBeenLastCalledWith('activate_mandate', 'revoke-mandate:mandate-9');
     expect(mandates.create).not.toHaveBeenCalled();
@@ -309,7 +314,7 @@ describe('MandateProposalCard', () => {
   it('discards an unstored proposal without a request result', async () => {
     const actions = renderArtifact(mandateProposal());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    discardFromDialog();
 
     await waitFor(() => expect(actions.discardMandateProposal).toHaveBeenCalledTimes(1));
     const card = screen.getByTestId('artifact-mandate-proposal');
@@ -317,10 +322,22 @@ describe('MandateProposalCard', () => {
     expect(within(card).queryByRole('button', { name: 'Activate mandate' })).toBeNull();
   });
 
+  it('keeps the proposal when the discard question is closed', () => {
+    const actions = renderArtifact(mandateProposal());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    const dialog = screen.getByRole('dialog', { name: 'Discard this mandate proposal?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(actions.discardMandateProposal).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Activate mandate' })).toBeTruthy();
+  });
+
   it('revokes a stored proposal when it is discarded', async () => {
     const actions = renderArtifact(mandateProposal({ mandate_id: 'mandate-9' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    discardFromDialog();
 
     const card = screen.getByTestId('artifact-mandate-proposal');
     await waitFor(() => expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe('revoked'));

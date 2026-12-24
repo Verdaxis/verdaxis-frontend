@@ -9,7 +9,8 @@
       "scope": "Your trades · {{count}} total",
       "queueScope": "Showing up to {{limit}} actions · Your trades",
       "viewAll": "View all trades",
-      "loadError": "Trade actions are unavailable right now. Retry to load them."
+      "loadError": "Trade actions are unavailable right now. Retry to load them.",
+      "refreshError": "This list was not refreshed and may be out of date. Try again."
     },
     "customize": {
       "button": "Customize",
@@ -139,7 +140,10 @@
   },
   "buyerMap": {
     "loading": "Loading Intelligence Map...",
-    "error": "Unable to load the Intelligence Map. Please try again later.",
+    "portsError": "Some ports or fuels did not load.",
+    "pricesNotLoaded": "Market prices did not load.",
+    "pricesNotUpdated": "Market prices did not update. The prices shown may be old.",
+    "retry": "Try again",
     "ecaOverlayError": "ECA / SECA boundaries are unavailable. The map remains available.",
     "ecaOverlayRetry": "Reload map",
     "mapLabel": "Interactive market intelligence map",
@@ -290,7 +294,10 @@
     "paywall": {
       "title": "Unlock Full Supply & Demand Intelligence",
       "body": "Detailed producer profiles, vessel-level consumption data, regional demand forecasts, CI scoring, and exportable reports.",
-      "cta": "Upgrade to Premium"
+      "cta": "Contact sales to upgrade",
+      "checking": "Checking your plan…",
+      "checkFailed": "We could not check your plan.",
+      "retry": "Try again"
     },
     "status": {
       "operational": "Operational",

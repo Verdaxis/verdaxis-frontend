@@ -301,6 +301,68 @@ describe('OrderPlaceModal', () => {
     expect(createOrderMock).not.toHaveBeenCalled();
   });
 
+  const missingText = () => document.getElementById('order-place-missing')?.textContent;
+
+  it('names exactly what still blocks a new ask, as a hint and not as an error', async () => {
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="ASK" />);
+    const submit = screen.getByRole('button', { name: 'Review Ask' }) as HTMLButtonElement;
+    expect(submit.getAttribute('aria-describedby')).toBe('order-place-missing');
+    await waitFor(() => expect(missingText()).toBe('To continue, complete or correct: Price ($/MT), Certification declaration, Specification Standard, Carbon Intensity (gCO2e/MJ), Feedstock, Origin, MSDS available.'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('[aria-invalid="true"]')).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. 540'), { target: { value: '555' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /certification declaration/i }));
+    fireEvent.change(screen.getByPlaceholderText('e.g. IMPCA'), { target: { value: 'IMPCA' } });
+    fireEvent.change(screen.getByPlaceholderText('e.g. 40'), { target: { value: '42.5' } });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Waste residue'), { target: { value: 'Waste residue' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /MSDS available/i }));
+    expect(missingText()).toBe('To continue, complete or correct: Origin.');
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText('e.g. Singapore hub'), { target: { value: 'Singapore hub' } });
+    expect(submit.disabled).toBe(false);
+    expect(missingText()).toBe('');
+    expect(submit.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('explains an out-of-range price and quantity under the field', async () => {
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    await waitFor(() => expect(missingText()).toBe('To continue, complete or correct: Price ($/MT).'));
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^price/i }), { target: { value: '700.001' } });
+    expect(document.getElementById('order-price-error')?.textContent).toBe('Enter a price between $0.01 and $1,000,000, with at most two decimals.');
+    fireEvent.change(screen.getByRole('spinbutton', { name: /quantity/i }), { target: { value: '100001' } });
+    expect(document.getElementById('order-quantity-error')?.textContent).toBe('Enter a quantity of at most 100,000 MT, with at most two decimals.');
+    expect(missingText()).toBe('To continue, complete or correct: Quantity (MT), Price ($/MT).');
+  });
+
+  it('reports the chosen quantity preset, expiry type and advanced panel', async () => {
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    await waitFor(() => expect(missingText()).toContain('Price'));
+    expect(screen.getByRole('button', { name: '1,000 MT', pressed: true }).querySelector('svg')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '500 MT', pressed: false }).querySelector('svg')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /advanced options/i, expanded: false }));
+    expect(screen.getByRole('button', { name: /advanced options/i, expanded: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^GTC/, pressed: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Good-till-Date/, pressed: false }));
+    expect(screen.getByRole('button', { name: /^Good-till-Date/, pressed: true })).toBeTruthy();
+    expect(missingText()).toContain('Order Expiry');
+  });
+
+  it('announces the highlighted dropdown option', async () => {
+    productsMock.mockResolvedValue([...(await productsMock()), { id: 'prod-2', name: 'E Methanol', market_product: 'E_METHANOL', fuel_type: 'Methanol', fuel_grade: 'E', unit: 'MT', min_lot_size: 500, is_active: true }]);
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    const product = await screen.findByRole('combobox', { name: 'Order product' });
+    expect(product.hasAttribute('aria-activedescendant')).toBe(false);
+    fireEvent.click(product);
+    const options = screen.getAllByRole('option');
+    expect(product.getAttribute('aria-activedescendant')).toBe(options[0].id);
+    const scrolled = vi.fn();
+    options[1].scrollIntoView = scrolled;
+    fireEvent.keyDown(product, { key: 'ArrowDown' });
+    expect(product.getAttribute('aria-activedescendant')).toBe(options[1].id);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
   it('lets the user edit a review and freezes the final request against double confirmation', async () => {
     let resolveRequest!: (value: { trades: never[] }) => void;
     createOrderMock.mockReturnValue(new Promise(resolve => { resolveRequest = resolve; }));
@@ -1134,6 +1196,71 @@ describe('OrderPlaceModal', () => {
     await waitFor(() => expect(createOrderMock).toHaveBeenCalledTimes(2));
     expect(createOrderMock.mock.calls[1]?.[0]?.price_per_mt_usd).toBe(541);
     expect(createOrderMock.mock.calls[1]?.[0]?.idempotency_key).not.toBe(firstKey);
+  });
+
+  it('keeps the form after a refusal and sends the edited order with a new key', async () => {
+    createOrderMock.mockRejectedValueOnce(new ApiError('Price is outside the daily band', 400));
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    await waitFor(() => expect(productsMock).toHaveBeenCalled());
+    fireEvent.change(screen.getByPlaceholderText('e.g. 540'), { target: { value: '540' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /quantity/i }), { target: { value: '750' } });
+    await reviewAndConfirm('Bid');
+    expect(await screen.findByText('The order was not placed. Check the order details and try again. Reason: Price is outside the daily band')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit order' }));
+    expect(screen.getByRole('spinbutton', { name: /quantity/i })).toHaveProperty('value', '750');
+    fireEvent.change(screen.getByPlaceholderText('e.g. 540'), { target: { value: '541' } });
+    await reviewAndConfirm('Bid');
+    await waitFor(() => expect(createOrderMock).toHaveBeenCalledTimes(2));
+    const [[first], [second]] = createOrderMock.mock.calls;
+    expect(second).toEqual({ ...first, price_per_mt_usd: 541, idempotency_key: expect.any(String) });
+    expect(second.idempotency_key).not.toBe(first.idempotency_key);
+  });
+
+  it.each([
+    ['a validator list', () => new ApiError('Input should be a valid number Field required', 422)],
+    ['a proxy page', () => new ApiError('<html>Too Many Requests</html>', 429, null, null)],
+  ])('does not show %s as the refusal reason', async (_name, error) => {
+    createOrderMock.mockRejectedValueOnce(error());
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    await waitFor(() => expect(productsMock).toHaveBeenCalled());
+    fireEvent.change(screen.getByPlaceholderText('e.g. 540'), { target: { value: '540' } });
+    await reviewAndConfirm('Bid');
+    expect(await screen.findByText('The order was not placed. Check the order details and try again.')).toBeTruthy();
+  });
+
+  it('keeps an unknown outcome unknown when the repeat is refused, with the same key', async () => {
+    createOrderMock
+      // Not a server answer: the order may exist.
+      .mockRejectedValueOnce(new DOMException('Authentication session changed', 'AbortError'))
+      .mockRejectedValueOnce(new ApiError('Too many requests', 429))
+      .mockResolvedValueOnce({ trades: [] });
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    await waitFor(() => expect(productsMock).toHaveBeenCalled());
+    fireEvent.change(screen.getByPlaceholderText('e.g. 540'), { target: { value: '540' } });
+    await reviewAndConfirm('Bid');
+    fireEvent.click(await screen.findByRole('button', { name: /retry safely/i }));
+    await waitFor(() => expect(createOrderMock).toHaveBeenCalledTimes(2));
+
+    const retry = await screen.findByRole('button', { name: /retry safely/i });
+    expect(screen.getByText(/retry was refused.*still unknown\. Check My Listings and My Trades before you place it again/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit order' })).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(createOrderMock).toHaveBeenCalledTimes(3));
+    expect(createOrderMock.mock.calls[2]).toEqual(createOrderMock.mock.calls[0]);
+  });
+
+  it('warns about the unconfirmed first request when the account changed before the repeat', async () => {
+    createOrderMock.mockRejectedValueOnce(new TestApiOutcomeUnknownError('Request timed out.'));
+    renderWithProviders(<OrderPlaceModal isOpen onClose={() => undefined} side="BID" />);
+    await waitFor(() => expect(productsMock).toHaveBeenCalled());
+    fireEvent.change(screen.getByPlaceholderText('e.g. 540'), { target: { value: '540' } });
+    await reviewAndConfirm('Bid');
+    const retry = await screen.findByRole('button', { name: /retry safely/i });
+    setAccessToken('another-account');
+    fireEvent.click(retry);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/account changed.*still not confirmed\. Check My Listings and My Trades/);
+    expect(createOrderMock).toHaveBeenCalledTimes(1);
   });
 
   it('shows the KYC reason and the /kyc link when order creation is blocked', async () => {

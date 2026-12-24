@@ -222,6 +222,7 @@
   "marketSupport.confirm.message": "Review the exact {{side}} that will be created for {{organization}}.",
   "marketSupport.confirm.submit": "Confirm and submit {{side}}",
   "marketSupport.confirm.back": "Back",
+  "marketSupport.confirm.missing": "Enter the reference and time, and tick both statements to continue.",
   "marketSupport.confirm.frozenTerms": "Frozen order terms",
   "marketSupport.confirm.side": "Side",
   "marketSupport.confirm.side.bid": "bid",

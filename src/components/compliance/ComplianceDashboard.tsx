@@ -142,6 +142,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
     const [fuels, setFuels] = useState<FuelReference | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     // Scenario state
     const [scenarioVesselId, setScenarioVesselId] = useState<string>('');
@@ -180,7 +181,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
         };
         fetchData();
         return () => { cancelled = true; };
-    }, []);
+    }, [attempt]);
 
     // Run scenario
     const runScenario = useCallback(async () => {
@@ -246,6 +247,13 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                 <AlertTriangle size={40} className="text-amber-500 mb-4" />
                 <p className="text-slate-600 dark:text-slate-300 font-medium mb-2">{t('error.title')}</p>
                 <p className="text-sm text-slate-500 dark:text-slate-400">{t('error.load')}</p>
+                <button
+                    type="button"
+                    onClick={() => setAttempt(current => current + 1)}
+                    className="mt-4 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg font-bold text-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                >
+                    {t('error.retry')}
+                </button>
             </div>
         );
     }
@@ -377,8 +385,9 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
 
                     <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-700 flex space-x-4">
                         <button
-                            className="flex-1 bg-[#334155] dark:bg-slate-700 text-white py-2 rounded-lg font-bold text-sm hover:bg-slate-700 dark:hover:bg-slate-600 transition-colors"
-                            title={t('ets.brokerageUnavailable')}
+                            disabled
+                            aria-describedby="ets-brokerage-note"
+                            className="flex-1 bg-[#334155] dark:bg-slate-700 text-white py-2 rounded-lg font-bold text-sm opacity-50 cursor-not-allowed"
                         >
                             {t('ets.buyAllowances')}
                         </button>
@@ -389,6 +398,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                             {t('ets.viewLedger')}
                         </button>
                     </div>
+                    <p id="ets-brokerage-note" className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t('ets.brokerageUnavailable')}</p>
                 </div>
 
                 {/* FuelEU Widget */}
@@ -623,7 +633,8 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
 
             {/* Regulatory Filings (keep existing mock) */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 transition-colors">
-                <h2 className="font-['Montserrat'] font-bold text-lg text-[#334155] dark:text-white mb-4">{t('filings.title')}</h2>
+                <h2 className="font-['Montserrat'] font-bold text-lg text-[#334155] dark:text-white">{t('filings.title')}</h2>
+                <p id="filings-download-note" className="mt-1 mb-4 text-xs text-slate-500 dark:text-slate-400">{t('filings.downloadUnavailable')}</p>
                 <div className="space-y-3">
                     {[
                         { name: t('filings.mrv'), type: t('filings.submission'), date: '2026-01-15' },
@@ -641,9 +652,10 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                                 </div>
                             </div>
                             <button
-                                className="text-[#5DADE2] hover:text-[#4FA3D9]"
-                                title={t('filings.downloadUnavailable')}
-                                aria-label={`${t('filings.downloadUnavailable')}: ${doc.name}`}
+                                disabled
+                                className="text-[#5DADE2] opacity-50 cursor-not-allowed"
+                                aria-label={t('filings.download', { name: doc.name })}
+                                aria-describedby="filings-download-note"
                             >
                                 <Download size={18} />
                             </button>

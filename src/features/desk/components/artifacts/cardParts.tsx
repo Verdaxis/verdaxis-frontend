@@ -123,14 +123,22 @@ export const cellClass = 'border-b border-slate-100 px-1.5 py-1 align-top dark:b
 
 export const numberCellClass = `${cellClass} text-right font-mono tabular-nums`;
 
-export const primaryButtonClass = 'motion-press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-verdaxis px-3 '
-  + 'py-1.5 text-sm font-semibold text-slate-950 hover:bg-verdaxis-hover disabled:cursor-not-allowed '
-  + 'disabled:opacity-50';
+const buttonClass = 'motion-press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm '
+  + 'disabled:cursor-not-allowed disabled:opacity-50';
 
-export const secondaryButtonClass = 'motion-press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border '
-  + 'border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed '
-  + 'disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800';
+export const primaryButtonClass = `${buttonClass} bg-verdaxis font-semibold text-slate-950 hover:bg-verdaxis-hover`;
 
-export const ErrorText: React.FC<{ message: string | null }> = ({ message }) => (
-  message ? <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{message}</p> : null
+const outlineButtonClass = `${buttonClass} border border-slate-300 font-medium hover:bg-slate-100 dark:border-slate-600 `
+  + 'dark:hover:bg-slate-800';
+
+export const secondaryButtonClass = `${outlineButtonClass} text-slate-700 dark:text-slate-200`;
+
+/** Opens the question before a destructive action. It stands at the left end of its row, away from the main button. */
+export const dangerSecondaryButtonClass = `${outlineButtonClass} mr-auto text-red-700 dark:text-red-300`;
+
+/** Runs the destructive action, in its dialog. */
+export const dangerButtonClass = `${buttonClass} bg-red-600 font-semibold text-white hover:bg-red-700`;
+
+export const ErrorText: React.FC<{ message: string | null; id?: string }> = ({ message, id }) => (
+  message ? <p id={id} role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{message}</p> : null
 );

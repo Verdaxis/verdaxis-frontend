@@ -243,6 +243,7 @@ function clickIfPresent(selector: string): boolean {
 
 interface TooltipData {
     mode?: TutorialStepMode;
+    progress?: string;
     clickHint?: string;
     skipStepLabel?: string;
     onSkipStep?: () => void;
@@ -269,6 +270,7 @@ const GuidedTooltip: React.FC<TooltipRenderProps> = ({
             {...tooltipProps}
         >
             <div style={styles.tooltipContainer}>
+                <div style={{ marginBottom: 6, color: '#94a3b8', fontSize: 12 }}>{data?.progress}</div>
                 {step.title && (
                     <h1 style={styles.tooltipTitle}>{step.title}</h1>
                 )}
@@ -549,6 +551,7 @@ export const GuidedTutorial: React.FC<GuidedTutorialProps> = ({ viewMode }) => {
             placement,
             data: {
                 mode: definition.mode,
+                progress: t('locale.progress', { current: index + 1, total: definitions.length }),
                 clickHint: clickStep ? t('locale.clickTargetToContinue') : undefined,
                 skipStepLabel: clickStep ? t('locale.skipStep') : undefined,
                 onSkipStep: clickStep ? () => {

@@ -28,9 +28,11 @@ interface MarketplaceFiltersProps {
     handleSortChange: (value: string) => void;
     currentSliceCount: number;
     sliceSummary: string;
+    hasActiveSliceFilters: boolean;
+    clearMarketFilters: () => void;
 }
 
-export function MarketplaceFilters({ t, marketProduct, marketProductCounts, handleProductChipClick, filtersExpanded, setFiltersExpanded, portInput, handlePortChange, portOptions, availability, setAvailability, availabilityOptions, sortBy, handleSortChange, currentSliceCount, sliceSummary }: MarketplaceFiltersProps) {
+export function MarketplaceFilters({ t, marketProduct, marketProductCounts, handleProductChipClick, filtersExpanded, setFiltersExpanded, portInput, handlePortChange, portOptions, availability, setAvailability, availabilityOptions, sortBy, handleSortChange, currentSliceCount, sliceSummary, hasActiveSliceFilters, clearMarketFilters }: MarketplaceFiltersProps) {
     return <>
                     {/* Unified filter rail */}
                     <div className="v-glass p-3 mb-3 relative z-[90]">
@@ -66,7 +68,9 @@ export function MarketplaceFilters({ t, marketProduct, marketProductCounts, hand
                                         })}
                                     </div>
                                 </div>
+                            </div>
 
+                            <div className="flex flex-wrap items-center gap-3">
                                 <button
                                     type="button"
                                     data-tour="marketplace-filter-toggle"
@@ -78,6 +82,17 @@ export function MarketplaceFilters({ t, marketProduct, marketProductCounts, hand
                                     <span>{filtersExpanded ? t('marketplace.filter.hide') : t('marketplace.filter.more')}</span>
                                     <ChevronDown size={14} className={`transition-transform ${filtersExpanded ? 'rotate-180' : ''}`} />
                                 </button>
+                                <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                    {sliceSummary}
+                                </div>
+                                {hasActiveSliceFilters && <button
+                                    type="button"
+                                    onClick={clearMarketFilters}
+                                    className="text-xs font-bold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                                >
+                                    {t('marketplace.btn.clear')}
+                                </button>}
                             </div>
 
                             {filtersExpanded && (
@@ -140,17 +155,11 @@ export function MarketplaceFilters({ t, marketProduct, marketProductCounts, hand
                                         </div>
                                     </div>
 
-                                    <div className="flex flex-col gap-2">
-                                        <div className="flex flex-wrap items-center gap-3">
-                                            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                                {sliceSummary}
-                                            </div>
-                                        </div>
-                                        <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
+                                    <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
+                                        <p className="max-w-prose leading-relaxed">
                                             <span className="font-bold uppercase tracking-[0.14em]">{t('marketplace.legend.title')}</span>
                                             <span className="ml-2">{t('marketplace.legend.body')}</span>
-                                        </div>
+                                        </p>
                                     </div>
                                 </>
                             )}

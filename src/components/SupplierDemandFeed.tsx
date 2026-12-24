@@ -17,6 +17,7 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
     const { t, ready } = useNamespace('trading');
     const [bids, setBids] = useState<OrderBookOrder[]>([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
 
     // Slice-aware handoff when the bid pins down a full slice; otherwise
     // fall back to the generic Marketplace view.
@@ -36,8 +37,10 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
         try {
             const page = await api.orderbook.listBidsPaged({ skip: 0, limit: 5 });
             setBids(page.items);
+            setFailed(false);
         } catch {
-            // Silently fail — demand feed is non-critical
+            // Demand that is already shown stays until the next poll.
+            setFailed(true);
         } finally {
             setLoading(false);
         }
@@ -75,12 +78,33 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
                 )}
             </div>
 
-            {bids.length === 0 ? (
+            {failed && bids.length === 0 ? (
+                <div role="alert" className="text-center py-6">
+                    <p className="text-sm text-slate-600 dark:text-slate-300">{t('supplierDemand.error')}</p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setLoading(true);
+                            void fetchBids();
+                        }}
+                        className="mt-3 text-sm font-bold text-emerald-600 underline dark:text-emerald-400"
+                    >
+                        {t('myTrades.btn.tryAgain')}
+                    </button>
+                </div>
+            ) : bids.length === 0 ? (
                 <div className="text-center py-6">
                     <Handshake className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600 mb-2" />
                     <p className="text-sm text-slate-400 dark:text-slate-500">
                         {t('supplierDemand.empty')}
                     </p>
+                    <button
+                        type="button"
+                        onClick={() => onNavigate('MARKETPLACE')}
+                        className="mt-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+                    >
+                        {t('supplierDemand.viewAll')}
+                    </button>
                 </div>
             ) : (
                 <div className="space-y-2">

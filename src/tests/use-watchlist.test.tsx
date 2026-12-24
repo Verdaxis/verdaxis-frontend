@@ -66,6 +66,40 @@ describe('useWatchlist pagination', () => {
   });
 });
 
+describe('useWatchlist refresh with older pages open', () => {
+  const page = (ids: string[], next_cursor: string | null) => ({
+    items: ids.map((id) => ({ id, is_read: false })), next_cursor,
+  });
+  const opened = async () => {
+    vi.clearAllMocks();
+    apiMocks.getRadar.mockResolvedValue({ id: 'radar-1', slices: [] });
+    apiMocks.markEventRead.mockResolvedValue({});
+    apiMocks.listEvents.mockResolvedValueOnce(page(['e1', 'e2'], 'after-e2')).mockResolvedValueOnce(page(['e3', 'e4'], 'after-e4'));
+    const { result } = renderHook(() => useWatchlist());
+    await waitFor(() => expect(result.current.events).toHaveLength(2));
+    await act(() => result.current.loadMoreEvents());
+    return result;
+  };
+  const ids = (result: Awaited<ReturnType<typeof opened>>) => result.current.events.map((event) => event.id);
+
+  it('keeps them, and marks an event of an older page as read', async () => {
+    const result = await opened();
+    apiMocks.listEvents.mockResolvedValueOnce(page(['new', 'e1'], 'after-e1'));
+    await act(() => result.current.markEventRead('e4'));
+    expect(ids(result)).toEqual(['new', 'e1', 'e2', 'e3', 'e4']);
+    expect(result.current.events.filter((event) => event.is_read).map((event) => event.id)).toEqual(['e4']);
+    expect(result.current.nextCursor).toBe('after-e4');
+  });
+
+  it('starts again from page one when the pages no longer connect', async () => {
+    const result = await opened();
+    apiMocks.listEvents.mockResolvedValueOnce(page(['n1', 'n2'], 'after-n2'));
+    await act(() => result.current.refresh());
+    expect(ids(result)).toEqual(['n1', 'n2']);
+    expect(result.current.nextCursor).toBe('after-n2');
+  });
+});
+
 describe('useWatchlist removal', () => {
   const radar = {
     id: 'radar-1',

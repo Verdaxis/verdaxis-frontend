@@ -46,6 +46,35 @@ describe('pre-approved invitation acceptance', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/auth/invitations/resolve');
   });
 
+  it('offers the check again when the server could not answer it', async () => {
+    const details = await vi.mocked(fetch)('');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(details));
+    render(<MemoryRouter><AcceptInvitationPage /></MemoryRouter>);
+    expect(await screen.findByRole('heading', { name: 'We could not check your link' })).toBeTruthy();
+    expect(screen.queryByText(/invalid, expired/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Goldwind Green Methanol')).toBeTruthy();
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => init?.body)).toEqual(Array(3).fill('{"token":"claim-secret"}'));
+  });
+
+  it('does not show browser text or claim a refusal when acceptance gets no answer', async () => {
+    const details = await vi.mocked(fetch)('');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(details).mockRejectedValueOnce(new TypeError('Failed to fetch')));
+    render(<MemoryRouter><AcceptInvitationPage /></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText('Create password'), { target: { value: 'Accepted-password-9' } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Accepted-password-9' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept invitation' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/We got no answer from the server.*If the invitation was already accepted/);
+    expect(alert.textContent).not.toContain('Failed to fetch');
+  });
+
   it('shows the prepared account and accepts it only with password and consent', async () => {
     render(
       <MemoryRouter initialEntries={['/accept-invite']}>

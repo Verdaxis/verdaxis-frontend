@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useNavigate } from 'react-router-dom';
 
 const controls = vi.hoisted(() => ({
     summary: vi.fn(),
@@ -204,6 +205,63 @@ describe('Command Center trade summaries and action queue', () => {
         await waitFor(() => expect(controls.summary).toHaveBeenCalledTimes(2));
         expect(controls.myTradesPaged).toHaveBeenCalledTimes(2);
         expect(screen.getByText('21')).toBeTruthy();
+    });
+
+    it('keeps the page and the dialog while the list reloads after a confirmation', async () => {
+        renderWithProviders(<CommandCenter viewMode="BUYER" onNavigate={vi.fn()} />);
+        const opener = await screen.findByRole('button', { name: 'Confirm' });
+        opener.focus();
+        fireEvent.click(opener);
+        let answer!: (value: { items: never[]; total: number; skip: number; limit: number }) => void;
+        controls.summary.mockResolvedValueOnce(summary({ action_required_count: 0 }));
+        controls.myTradesPaged.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+        fireEvent.click(screen.getAllByRole('button', { name: 'Confirm' }).at(-1)!);
+        await waitFor(() => expect(controls.myTradesPaged).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('heading', { name: 'Command Center' })).toBeTruthy();
+        expect((within(screen.getByRole('dialog')).getByRole('button', { name: /processing/i }) as HTMLButtonElement).disabled).toBe(true);
+
+        await act(async () => answer({ items: [], total: 0, skip: 0, limit: 8 }));
+        const dialog = await screen.findByRole('dialog', { name: 'Trade Confirmed' });
+        const close = within(dialog).getByRole('button', { name: 'Close' });
+        expect(document.activeElement).toBe(close);
+        fireEvent.click(close);
+        expect(document.activeElement?.textContent).toBe('Action Required');
+    });
+
+    it('keeps the queue when a refresh fails, and says that it is old', async () => {
+        renderWithProviders(<CommandCenter viewMode="BUYER" onNavigate={vi.fn()} />);
+        await screen.findByRole('button', { name: 'Confirm' });
+        controls.summary.mockRejectedValueOnce(new Error('offline'));
+        await act(async () => controls.useSSE.mock.calls.at(-1)![1]('trade_created', {}));
+        expect(screen.getByRole('alert').textContent).toContain('This list was not refreshed');
+        expect(screen.getByRole('button', { name: 'Confirm' })).toBeTruthy();
+        expect(screen.getByText('20')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
+    it('scrolls to a requested order, but not on Back or Forward', async () => {
+        const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => undefined);
+        const Page = () => {
+            const navigate = useNavigate();
+            return (
+                <>
+                    <button onClick={() => navigate('/again')}>Go</button>
+                    <CommandCenter viewMode="BUYER" onNavigate={vi.fn()} openOrderId="trade-1" />
+                </>
+            );
+        };
+        renderWithProviders(<Page />);
+        await screen.findByRole('button', { name: 'Confirm' });
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        cleanup();
+
+        // Navigates before the data is there, so the first scroll sees a push.
+        renderWithProviders(<Page />);
+        fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+        await screen.findByRole('button', { name: 'Confirm' });
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        scrollIntoView.mockRestore();
     });
 
     it('shows the KYC reason and the /kyc link when a confirmation is blocked', async () => {

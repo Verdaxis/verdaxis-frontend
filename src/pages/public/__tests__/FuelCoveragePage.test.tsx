@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n, { loadNamespace } from '../../../i18n';
 import { FuelCoveragePage } from '../FuelCoveragePage';
 
@@ -28,6 +28,20 @@ describe('FuelCoveragePage', () => {
     expect(screen.getAllByText(/bio-lng/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/B30 \/ B100/i)).toBeTruthy();
     expect(screen.getAllByText(/ammonia/i).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('changes the sector in the current language without leaving the place on the page', () => {
+    const Location = () => <output>{JSON.stringify(useLocation())}</output>;
+    render(
+      <MemoryRouter initialEntries={['/zh/fuels/maritime']}>
+        <Routes><Route path="/:lang/fuels/:sector" element={<><FuelCoveragePage /><Location /></>} /></Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /aviation/i }));
+    expect(JSON.parse(screen.getByRole('status').textContent!)).toMatchObject({
+      pathname: '/zh/fuels/aviation', state: { keepScroll: true },
+    });
+    expect(screen.getByRole('button', { name: /aviation/i }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('renders CI ranges', () => {

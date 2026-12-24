@@ -346,10 +346,12 @@ describe('admin member offboarding', () => {
 
       await openOffboardDialog();
       expect(confirmButton().disabled).toBe(true);
+      expect(screen.getByText('Select a reason.').id).toBe(confirmButton().getAttribute('aria-describedby'));
 
       fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'COMPANY_REQUEST' } });
       tickConfirmation();
       expect(confirmButton().disabled).toBe(true);
+      expect(screen.getByText('Enter a valid case reference.')).toBeTruthy();
 
       fireEvent.change(screen.getByLabelText('Case reference'), { target: { value: 'has spaces and personal@mail.example' } });
       expect(confirmButton().disabled).toBe(true);
@@ -360,6 +362,7 @@ describe('admin member offboarding', () => {
 
       fireEvent.click(screen.getByLabelText(/I understand that access ends/));
       expect(confirmButton().disabled).toBe(true);
+      expect(screen.getByText('Tick the confirmation box.')).toBeTruthy();
       expect(mocks.offboardUser).not.toHaveBeenCalled();
     });
 
@@ -662,6 +665,7 @@ describe('admin member offboarding', () => {
       expect(await screen.findByText(/Only the responsible person changes/)).toBeTruthy();
       const submit = () => screen.getByRole('button', { name: 'Reassign' }) as HTMLButtonElement;
       expect(submit().disabled).toBe(true);
+      expect(screen.getByText('Select a replacement.')).toBeTruthy();
 
       // Only a member of the same company and side is offered.
       const replacement = screen.getByLabelText('Replacement') as HTMLSelectElement;

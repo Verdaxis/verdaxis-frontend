@@ -142,6 +142,11 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
     && reasonCode !== ''
     && caseRefValid
     && confirmed;
+  // The dialog body already explains a blocked or unread account.
+  const missing = stage !== 'form' || previewState !== 'ready' || alreadyOffboarded || frozenBlocked ? null
+    : reasonCode === '' ? 'reason'
+      : !caseRefValid ? 'caseRef'
+        : !confirmed ? 'confirmation' : null;
 
   // The offboarding preview is the single-user read: it carries the marker.
   const rereadUser = async () => {
@@ -281,6 +286,7 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
       variant={variant}
       isLoading={stage === 'submitting'}
       confirmDisabled={confirmDisabled}
+      confirmDisabledReason={missing ? t(`missing.${missing}`) : ''}
       maxWidth="lg"
       compact
     >

@@ -173,6 +173,11 @@ export const OffboardingTrades: React.FC<OffboardingTradesProps> = ({ target, on
     && isValidCaseReference(caseRefValue)
     && confirmed
     && !submitting;
+  // Without a candidate, the text under the list says why.
+  const missing = candidates.length === 0 ? null
+    : !candidates.some(candidate => candidate.id === replacementId) ? 'replacement'
+      : !isValidCaseReference(caseRefValue) ? 'caseRef'
+        : !confirmed ? 'confirmation' : null;
 
   const submit = async () => {
     if (submitInFlight.current || !selected || !canSubmit) return;
@@ -280,6 +285,7 @@ export const OffboardingTrades: React.FC<OffboardingTradesProps> = ({ target, on
         variant="warning"
         isLoading={submitting}
         confirmDisabled={!canSubmit}
+        confirmDisabledReason={missing ? t(`missing.${missing}`) : ''}
         maxWidth="lg"
         compact
       >

@@ -150,6 +150,31 @@ describe('Marketplace Bio-LNG take flow', () => {
         expect(screen.queryByRole('button', { name: new RegExp(text('marketplace.modal.refreshReview'), 'i') })).toBeNull();
     });
 
+    it('keeps the declared terms when the supplier goes back from a refusal', async () => {
+        mocks.initiate.mockRejectedValueOnce(new ApiError('Terms mismatch', 409, 'LNG_TERMS_INCOMPATIBLE'));
+        await renderMarketplace('SUPPLIER');
+        fireEvent.click(await screen.findByRole('button', { name: 'Hit Bid' }));
+        await screen.findByRole('form', { name: text('marketplace.bioLng.takerTerms') });
+        fireEvent.change(screen.getByLabelText(text('lngTerms.field.certificateNumber')), { target: { value: 'ISCC-EU-002' } });
+        fireEvent.change(screen.getByLabelText(text('lngTerms.field.productionCountry')), { target: { value: 'NL' } });
+        fireEvent.change(screen.getByLabelText(text('lngTerms.field.bioShare')), { target: { value: '97' } });
+        fireEvent.change(screen.getByLabelText(text('lngTerms.field.wtt')), { target: { value: '-30' } });
+        fireEvent.change(screen.getByLabelText(text('lngTerms.field.supplierName')), { target: { value: 'Taker Supplier' } });
+        fireEvent.click(screen.getByLabelText(text('lngTerms.ask.msdsAvailable')));
+        fireEvent.click(screen.getByRole('button', { name: 'Submit Trade' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm Trade' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByLabelText(text('lngTerms.field.certificateNumber'))).toHaveProperty('value', 'ISCC-EU-002');
+        expect(screen.getByLabelText(text('lngTerms.ask.msdsAvailable'))).toHaveProperty('checked', true);
+        fireEvent.click(screen.getByRole('button', { name: 'Submit Trade' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm Trade' }));
+        await waitFor(() => expect(mocks.initiate).toHaveBeenCalledTimes(2));
+        expect(mocks.initiate.mock.calls[1][0].lng_terms).toEqual(mocks.initiate.mock.calls[0][0].lng_terms);
+        expect(mocks.initiate.mock.calls[1][0].idempotency_key).not.toBe(mocks.initiate.mock.calls[0][0].idempotency_key);
+    });
+
     it('keeps the MSDS declaration required when a supplier declares the ask side', async () => {
         await renderMarketplace('SUPPLIER');
         fireEvent.click(await screen.findByRole('button', { name: 'Hit Bid' }));

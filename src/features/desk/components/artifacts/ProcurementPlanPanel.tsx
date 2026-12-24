@@ -4,6 +4,7 @@ import type { CompliantCostArtifact, ProcurementPlan } from '../../api/deskTypes
 import { formatDecimal, formatUsdDecimal, formatUsdDifference } from '../../format';
 import { useDeskActions } from '../DeskActionsContext';
 import { VelaFold } from '../VelaFold';
+import { useFieldProblem } from '../fieldProblem';
 import { primaryButtonClass, secondaryButtonClass } from './cardParts';
 
 const usd = (amount: string | null) => (amount === null ? '—' : formatUsdDecimal(amount));
@@ -18,6 +19,7 @@ export const ProcurementPlanPanel: React.FC<{
   const [clock, setClock] = React.useState(Date.now);
   const [requested, setRequested] = React.useState(false);
   const [splitFee, setSplitFee] = React.useState(plan.split_delivery_usd ?? '');
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<'fee'>();
   const verifiedFee = splitFee.trim();
   const validFee = /^\d+(\.\d{1,2})?$/.test(verifiedFee) && Number(verifiedFee) <= 1_000_000;
   const showSplitFee = plan.allow_split && (plan.max_split_delivery_for_savings_usd !== null
@@ -99,29 +101,36 @@ export const ProcurementPlanPanel: React.FC<{
         })}</p>
       )}
       {showSplitFee && (
-        <form className="flex items-end gap-2" onSubmit={(event) => {
+        <form ref={formRef} onSubmit={(event) => {
           event.preventDefault();
           if (validFee) void refresh(verifiedFee);
+          else setProblem({ field: 'fee', key: 'procurement.badSavings' });
         }}>
-          <label className="text-xs">{t('procurement.fee')}
-            <input inputMode="decimal" className="mt-1 block max-w-full rounded border border-slate-300 px-2 py-1 dark:bg-slate-900"
-              value={splitFee} onChange={(event) => setSplitFee(event.target.value)} />
-          </label>
-          <button type="submit" className={secondaryButtonClass} disabled={sending || !validFee}>
-            {t('procurement.checkFees')}
-          </button>
+          <div className="flex items-end gap-2">
+            <label className="text-xs">{t('procurement.fee')}
+              <input inputMode="decimal" className="mt-1 block max-w-full rounded border border-slate-300 px-2 py-1 dark:bg-slate-900"
+                value={splitFee} onChange={(event) => {
+                  setProblem(null);
+                  setSplitFee(event.target.value);
+                }} {...invalidProps('fee')} />
+            </label>
+            <button type="submit" className={secondaryButtonClass} disabled={sending}>
+              {t('procurement.checkFees')}
+            </button>
+          </div>
+          {problemText('fee')}
         </form>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={secondaryButtonClass} disabled={sending} onClick={() => void refresh()}>
+          {t('procurement.refresh')}
+        </button>
         {canReview && (
           <button type="button" className={primaryButtonClass} disabled={sending || requested}
             onClick={() => void requestReview()}>
             {t('procurement.prepare')}
           </button>
         )}
-        <button type="button" className={secondaryButtonClass} disabled={sending} onClick={() => void refresh()}>
-          {t('procurement.refresh')}
-        </button>
       </div>
     </section>
   );

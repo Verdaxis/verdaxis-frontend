@@ -14,7 +14,7 @@ export interface ConfirmModalProps {
     variant?: 'danger' | 'warning' | 'info' | 'success';
     isLoading?: boolean;
     confirmDisabled?: boolean;
-    /** What is still missing, shown beside the buttons while `confirmDisabled` is true. */
+    /** What is still missing while `confirmDisabled` is true. An empty string keeps the line's space, so the buttons do not move. */
     confirmDisabledReason?: string;
     children?: React.ReactNode;
     maxWidth?: 'md' | 'lg';
@@ -156,9 +156,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
                 {children && <div className={compact ? 'px-5' : 'px-6'}>{children}</div>}
 
+                {confirmDisabledReason !== undefined && (
+                    <p id="confirm-modal-reason" className={`${compact ? 'px-5' : 'px-6'} mt-4 min-h-4 text-right text-xs text-slate-600 dark:text-slate-400`}>{reason}</p>
+                )}
+
                 {/* Actions */}
                 <div className={`${compact ? 'p-5 pt-4 mt-0' : 'p-6 mt-4'} flex gap-3 justify-end`}>
-                    {reason && <p id="confirm-modal-reason" className="mr-auto self-center text-xs text-slate-600 dark:text-slate-400">{reason}</p>}
                     {resolvedCancelText && (
                         <button
                             onClick={onClose}

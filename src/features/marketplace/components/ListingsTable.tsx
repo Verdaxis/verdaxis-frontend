@@ -1,5 +1,5 @@
 import { formatQuantity } from '../../../utils/numberFormat';
-import React from 'react';
+import React, { useRef } from 'react';
 import { MapPin, Shield, AlertCircle, Star, Ship } from 'lucide-react';
 import { OrderBookOrder, ViewMode, ListingComplianceOverlay, ComplianceOverlayAssumptions } from '../../../types';
 import { Pagination } from '../../../components/ui/Pagination';
@@ -10,6 +10,7 @@ import { CompliancePriceHint } from '../../../components/trading/CompliancePrice
 import { LngOrderTermsDetails } from '../../../components/lng/LngOrderTermsDetails';
 import { getBiofuelSpecification } from '../../../utils/biofuelSpecification';
 import { isDemoMarketActivity } from '../../../utils/marketActivity';
+import { useScrollMemory } from '../../../hooks/useScrollMemory';
 import { HIT_ORDER_ABILITY, PLACE_ORDER_ABILITY, type AbilityDenial, type AbilityId } from '../../../types/abilities';
 
 
@@ -23,7 +24,7 @@ const DENIED_BUTTON_CLASSES = ' disabled:cursor-not-allowed disabled:opacity-50 
 
 interface ListingsTableProps {
     marketTab: 'market' | 'orderbook' | 'my_orders';
-    error: string | null;
+    error: boolean;
     hasLoadedListings: boolean;
     configBase: MarketplaceRolePresentation;
     loading: boolean;
@@ -46,9 +47,18 @@ interface ListingsTableProps {
     totalCount: number;
     currentSkip: number;
     handlePageChange: (skip: number) => void;
+    sliceSummary: string;
+    hasActiveSliceFilters: boolean;
+    clearMarketFilters: () => void;
+    setOrderModalSide: (side: 'ASK' | 'BID') => void;
+    /** Why placing an order is denied for this account, or null. */
+    primaryActionDenial: AbilityDenial | null;
 }
 
-export function ListingsTable({ marketTab, error, hasLoadedListings, configBase, loading, filteredListings, highlightedOrderId, t, role, locale, complianceOverlays, overlayAssumptions, b100TradingEnabled, bioLngTradingEnabled, pinnedOrderIds, isMarketSupportActive, openTradeModal, getAbilityDenial, catalogError, togglePin, totalCount, currentSkip, handlePageChange }: ListingsTableProps) {
+export function ListingsTable({ marketTab, error, hasLoadedListings, configBase, loading, filteredListings, highlightedOrderId, t, role, locale, complianceOverlays, overlayAssumptions, b100TradingEnabled, bioLngTradingEnabled, pinnedOrderIds, isMarketSupportActive, openTradeModal, getAbilityDenial, catalogError, togglePin, totalCount, currentSkip, handlePageChange, sliceSummary, hasActiveSliceFilters, clearMarketFilters, setOrderModalSide, primaryActionDenial }: ListingsTableProps) {
+    const visible = marketTab === 'market' && (!error || hasLoadedListings);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    useScrollMemory(scrollRef, 'marketplace-listings', visible);
     // ─── Column header labels (inside component to access t()) ────
     const COLUMN_HEADERS: Record<ColumnId, string> = {
         fuel: t('marketplace.col.fuel'),
@@ -264,11 +274,11 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
 
     return <>
             {/* Market tab: listings table */}
-            {marketTab === 'market' && (!error || hasLoadedListings) && (
+            {visible && (
                 <div className="flex-1 min-h-0 px-4 lg:px-10 pb-4">
                     <div className="h-full min-h-0 max-w-7xl mx-auto">
                         <div className="flex h-full min-h-0 flex-col rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden" data-tour="marketplace-listings-table">
-                            <div className="min-h-0 flex-1 overflow-auto">
+                            <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
                             <table className="w-full min-w-[680px] border-collapse text-sm xl:min-w-[900px]">
                                 <thead className="sticky top-0 z-30 bg-slate-100 dark:bg-slate-800">
                                     <tr>
@@ -317,10 +327,20 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
                                                 <Ship className="mx-auto h-12 w-12 text-slate-300 mb-4" />
                                                 <h3 className="text-lg font-bold text-slate-500">{t('marketplace.empty.title')}</h3>
                                                 <p className="text-slate-400 mt-1 text-sm max-w-md mx-auto">
-                                                    {role === 'BUYER'
-                                                        ? t('marketplace.empty.buyer')
-                                                        : t('marketplace.empty.supplier')}
+                                                    {hasActiveSliceFilters
+                                                        ? t('marketplace.empty.filtered', { slice: sliceSummary })
+                                                        : role === 'BUYER'
+                                                            ? t('marketplace.empty.buyer')
+                                                            : t('marketplace.empty.supplier')}
                                                 </p>
+                                                <button
+                                                    type="button"
+                                                    onClick={hasActiveSliceFilters ? clearMarketFilters : () => setOrderModalSide(configBase.primaryAction.side)}
+                                                    title={hasActiveSliceFilters ? undefined : primaryActionDenial?.message}
+                                                    className="mt-4 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 transition-colors font-medium text-sm"
+                                                >
+                                                    {t(hasActiveSliceFilters ? 'marketplace.btn.clear' : configBase.primaryAction.labelKey)}
+                                                </button>
                                             </td>
                                         </tr>
                                     )}

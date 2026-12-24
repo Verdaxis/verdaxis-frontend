@@ -196,6 +196,8 @@ export interface LadderProposalRow {
   status: ProposalStatus;
   order_id?: string | null;
   error_message?: string | null;
+  /** From the outcome of a confirm-all; the server does not send it in a row. */
+  error_code?: string | null;
 }
 
 export interface LadderProposalArtifact {

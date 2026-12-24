@@ -117,16 +117,41 @@ describe('OrderProposalCard', () => {
     const actions = renderArtifact(orderProposal());
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    const dialog = screen.getByRole('dialog', { name: 'Discard this order proposal?' });
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(actions.discardProposal).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
 
     expect(await screen.findByText('Discarded')).toBeTruthy();
     expect(actions.discardProposal).toHaveBeenCalledWith('proposal-1');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
+  });
+
+  it.each([
+    ['the order command refuses', new DeskApiError('The order was refused.', 422, 'ORDER_REFUSED'),
+      'The order was refused and nothing was placed. Check its terms, or ask Vela for a new proposal.'],
+    ['the order service does not answer', new DeskApiError('Unavailable', 503, 'ORDER_UNAVAILABLE'),
+      'We could not tell if this order was placed. Check its status in Orders & Mandates before you try again.'],
+    ['the connection drops', new TypeError('Failed to fetch'),
+      'We could not tell if this order was placed. Check its status in Orders & Mandates before you try again.'],
+  ])('says only what is known when %s', async (_name, error, text) => {
+    renderArtifact(orderProposal(), deskActions({ confirmProposal: vi.fn(async () => { throw error; }) }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review and confirm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Place live order' }));
+
+    expect(await within(screen.getByRole('dialog')).findByText(text)).toBeTruthy();
+    expect(screen.getByText('Pending')).toBeTruthy();
   });
 
   it('does not offer confirmation when the market cannot take orders', () => {
     renderArtifact(orderProposal({ executable_market: false }));
 
-    expect(screen.getByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', true);
+    const confirm = screen.getByRole('button', { name: 'Review and confirm' });
+    expect(confirm).toHaveProperty('disabled', true);
+    const reason = document.getElementById(confirm.getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent).toContain('does not accept orders now');
   });
 });
 
@@ -158,11 +183,13 @@ describe('LadderProposalCard', () => {
     const dialog = screen.getByRole('dialog', { name: 'This places 3 live orders' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Place 3 live orders' }));
 
-    expect(await screen.findByText('2 confirmed, 1 failed.')).toBeTruthy();
+    expect(await screen.findByText('2 confirmed, 1 not confirmed.')).toBeTruthy();
     expect(actions.confirmLadder).toHaveBeenCalledWith('ladder-1');
     const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
     expect(statuses).toEqual(['confirmed', 'pending', 'confirmed']);
-    expect(screen.getByText('Price outside the market band')).toBeTruthy();
+    // The order service did not answer, so the order can exist. The raw server text stays hidden.
+    expect(screen.getByText('We could not tell if this order was placed. Check its status in Orders & Mandates before you confirm again.')).toBeTruthy();
+    expect(screen.queryByText('Price outside the market band')).toBeNull();
     // The failed row can be retried.
     expect(screen.getByRole('button', { name: 'Confirm all (1)' })).toBeTruthy();
   });
@@ -192,7 +219,7 @@ describe('LadderProposalCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
-    await screen.findByText('1 confirmed, 2 failed.');
+    await screen.findByText('1 confirmed, 2 not confirmed.');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm all (2)' }));
 
     const dialog = screen.getByRole('dialog', { name: 'This places 2 live orders' });
@@ -246,7 +273,7 @@ describe('LadderProposalCard', () => {
         // Row 3 was confirmed by another session, so this confirm-all has no outcome for it.
         rows: [
           { proposal_id: 'ladder-row-1', status: 'confirmed' as const, order_id: 'order-1' },
-          { proposal_id: 'ladder-row-2', status: 'failed' as const, error_message: 'Price outside the market band' },
+          { proposal_id: 'ladder-row-2', status: 'failed' as const, error_code: 'ORDER_REFUSED', error_message: 'Refused' },
         ],
         artifact: afterConfirm,
       })),
@@ -255,11 +282,11 @@ describe('LadderProposalCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
-    await screen.findByText('1 confirmed, 1 failed.');
+    await screen.findByText('1 confirmed, 1 not confirmed.');
 
     const statuses = screen.getAllByTestId('ladder-row').map((row) => row.getAttribute('data-status'));
     expect(statuses).toEqual(['confirmed', 'pending', 'confirmed']);
-    expect(screen.getByText('Price outside the market band')).toBeTruthy();
+    expect(screen.getByText('Not placed. Check its terms, or ask Vela for a new proposal.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm all (1)' }));
     const dialog = screen.getByRole('dialog', { name: 'This places 1 live orders' });
     const windows = within(dialog).getAllByTestId('ladder-pending-row').map((row) => row.firstChild?.textContent);
@@ -504,7 +531,7 @@ describe('LadderProposalCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm all (3)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Place 3 live orders' }));
 
-    expect(await screen.findByText('The passkey prompt was closed.')).toBeTruthy();
+    expect(await screen.findByText(/^The passkey prompt was closed, so nothing changed/)).toBeTruthy();
     expect(actions.refreshLadder).not.toHaveBeenCalled();
     expect(screen.queryByText('Refresh the order status before you try again.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Refresh status' })).toBeNull();

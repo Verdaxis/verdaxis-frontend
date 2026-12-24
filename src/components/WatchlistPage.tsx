@@ -1,5 +1,6 @@
 import { LazySkeleton } from './skeleton/LazySkeleton';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { BellDot, Pin, Star, Trash2 } from 'lucide-react';
 
 import { useWatchlist } from '../hooks/useWatchlist';
@@ -11,17 +12,32 @@ import { formatAvailabilityWindow } from '../utils/availabilityWindow';
 import i18n from '../i18n';
 import { foldAway } from './motion/effects';
 import { Odometer } from './motion/Odometer';
+import { ConfirmModal } from './ui/ConfirmModal';
+import { useToast } from './Toast';
+
+interface Removal {
+    id: string;
+    label: string;
+    messageKey: string;
+    card: Element | null;
+}
 
 export const WatchlistPage: React.FC = () => {
     const { t, ready } = useNamespace('trading');
     const locale = i18n.resolvedLanguage ?? i18n.language ?? 'en';
+    const { addToast } = useToast();
+    const [removal, setRemoval] = useState<Removal | null>(null);
     const [pendingRemovalIds, setPendingRemovalIds] = useState<ReadonlySet<string>>(new Set());
+    const [markingIds, setMarkingIds] = useState<ReadonlySet<string>>(new Set());
+    const [loadMoreState, setLoadMoreState] = useState<'idle' | 'loading' | 'failed'>('idle');
+    const headingRef = useRef<HTMLHeadingElement>(null);
     const {
         radar,
         events,
         loading,
         error,
         nextCursor,
+        refresh,
         loadMoreEvents,
         markEventRead,
         removeTarget,
@@ -40,21 +56,54 @@ export const WatchlistPage: React.FC = () => {
         return labels;
     }, [locale, radar, t, ready]);
 
-    const handleRemoveTarget = async (button: HTMLElement, targetId: string, label: string) => {
-        if (!window.confirm(t('watchlist.confirmRemove', { label }))) return;
-        const card = button.closest('[data-watchlist-target]');
-        setPendingRemovalIds((current) => new Set(current).add(targetId));
+    const askRemoval = (button: HTMLElement, id: string, label: string, messageKey: string) => {
+        setRemoval({ id, label, messageKey, card: button.closest('[data-watchlist-target]') });
+    };
+
+    const handleRemoveTarget = async ({ id, label, card }: Removal) => {
+        setPendingRemovalIds((current) => new Set(current).add(id));
         try {
-            await removeTarget(targetId, (drop) => foldAway(card, drop));
+            await removeTarget(id, (drop) => {
+                flushSync(() => setRemoval(null));
+                // The button that opened the dialog leaves with its card.
+                const market = card?.parentElement?.closest('[data-watchlist-target]');
+                (market?.querySelector('h2') ?? headingRef.current)?.focus({ preventScroll: true });
+                return foldAway(card, drop);
+            });
+        } catch {
+            addToast({ type: 'warning', title: t('watchlist.removeFailed.title'), message: t('watchlist.removeFailed.message', { label }) });
+            void refresh();
         } finally {
-            setPendingRemovalIds((current) => new Set([...current].filter((id) => id !== targetId)));
+            setRemoval((current) => (current?.id === id ? null : current));
+            setPendingRemovalIds((current) => new Set([...current].filter((pending) => pending !== id)));
+        }
+    };
+
+    const handleMarkRead = async (eventId: string) => {
+        setMarkingIds((current) => new Set(current).add(eventId));
+        try {
+            await markEventRead(eventId);
+        } catch {
+            addToast({ type: 'warning', title: t('watchlist.markReadFailed.title'), message: t('watchlist.markReadFailed.message') });
+        } finally {
+            setMarkingIds((current) => new Set([...current].filter((id) => id !== eventId)));
+        }
+    };
+
+    const handleLoadMore = async () => {
+        setLoadMoreState('loading');
+        try {
+            await loadMoreEvents();
+            setLoadMoreState('idle');
+        } catch {
+            setLoadMoreState('failed');
         }
     };
 
     if (!ready || loading) return <LazySkeleton name="watchlist" />;
 
     return (
-        <div className="h-full overflow-y-auto px-4 pb-8 pt-4 lg:px-10 lg:pt-8">
+        <div className="px-4 pb-8 pt-4 lg:px-10 lg:pt-8">
             <div className="mx-auto max-w-6xl space-y-6">
                 <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-emerald-600 dark:text-emerald-400">
@@ -62,8 +111,8 @@ export const WatchlistPage: React.FC = () => {
                         {t('watchlist.title')}
                     </div>
                     <div>
-                        <h1 className="motion-reveal text-3xl font-black text-slate-900 dark:text-white">{t('watchlist.hero')}</h1>
-                        <p className="mt-2 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
+                        <h1 ref={headingRef} tabIndex={-1} className="motion-reveal text-3xl font-black text-slate-900 dark:text-white">{t('watchlist.hero')}</h1>
+                        <p className="mt-2 max-w-prose text-sm leading-relaxed text-slate-500 dark:text-slate-400">
                             {t('watchlist.description')}
                         </p>
                     </div>
@@ -91,8 +140,11 @@ export const WatchlistPage: React.FC = () => {
                 </header>
 
                 {error && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                        {locale.startsWith('zh') ? t('watchlist.error') : error}
+                    <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                        <span>{t('watchlist.error')}</span>
+                        <button type="button" onClick={() => void refresh()} className="shrink-0 font-bold underline">
+                            {t('myTrades.btn.tryAgain')}
+                        </button>
                     </div>
                 )}
 
@@ -103,7 +155,7 @@ export const WatchlistPage: React.FC = () => {
                             <article key={slice.id} data-watchlist-target className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                                 <div className="flex items-start justify-between gap-4">
                                     <div>
-                                        <h2 className="text-lg font-black text-slate-900 dark:text-white">{formatWatchlistSliceLabel(slice, t, locale)}</h2>
+                                        <h2 tabIndex={-1} className="text-lg font-black text-slate-900 dark:text-white">{formatWatchlistSliceLabel(slice, t, locale)}</h2>
                                         <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-500 dark:text-slate-400">
                                             <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-slate-800">{t('watchlist.count.liveOrders', { count: slice.active_order_count })}</span>
                                             <span className="rounded-full bg-slate-100 px-2 py-1 dark:bg-slate-800">{t('watchlist.count.pins', { count: slice.pins.length })}</span>
@@ -115,7 +167,7 @@ export const WatchlistPage: React.FC = () => {
                                         </div>
                                     </div>
                                     <button
-                                        onClick={(event) => handleRemoveTarget(event.currentTarget, slice.id, formatWatchlistSliceLabel(slice, t, locale))}
+                                        onClick={(event) => askRemoval(event.currentTarget, slice.id, formatWatchlistSliceLabel(slice, t, locale), 'watchlist.removeMarketMessage')}
                                         disabled={pendingRemovalIds.has(slice.id)}
                                         className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-slate-400"
                                     >
@@ -162,7 +214,7 @@ export const WatchlistPage: React.FC = () => {
                                                             </div>
                                                         </div>
                                                         <button
-                                                            onClick={(event) => handleRemoveTarget(event.currentTarget, pinTarget.id, pinTarget.snapshot_market_product || t('watchlist.pinnedOrder').toLowerCase())}
+                                                            onClick={(event) => askRemoval(event.currentTarget, pinTarget.id, pinTarget.snapshot_market_product || t('watchlist.pinnedOrder').toLowerCase(), 'watchlist.removePinMessage')}
                                                             disabled={pendingRemovalIds.has(pinTarget.id)}
                                                             className="-m-2 p-2 text-xs font-semibold text-slate-500 transition-colors hover:text-red-600"
                                                         >
@@ -189,7 +241,7 @@ export const WatchlistPage: React.FC = () => {
                         {t('watchlist.eventFeed')}
                     </div>
                     <div className="space-y-3">
-                        {events.length === 0 ? (
+                        {events.length === 0 ? !error && (
                             <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
                                 {t('watchlist.noActivity')}
                             </div>
@@ -209,8 +261,9 @@ export const WatchlistPage: React.FC = () => {
                                         </div>
                                         {!event.is_read && (
                                             <button
-                                                onClick={() => markEventRead(event.id)}
-                                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-300"
+                                                onClick={() => void handleMarkRead(event.id)}
+                                                disabled={markingIds.has(event.id)}
+                                                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
                                             >
                                                 {t('watchlist.markRead')}
                                             </button>
@@ -221,17 +274,31 @@ export const WatchlistPage: React.FC = () => {
                         )}
                     </div>
                     {nextCursor && (
-                        <div className="mt-4 flex justify-center">
+                        <div className="mt-4 flex items-center justify-center gap-3">
+                            {loadMoreState === 'failed' && (
+                                <p role="alert" className="text-sm text-red-700 dark:text-red-300">{t('watchlist.loadMoreFailed')}</p>
+                            )}
                             <button
-                                onClick={loadMoreEvents}
-                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-200"
+                                onClick={() => void handleLoadMore()}
+                                disabled={loadMoreState === 'loading'}
+                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {t('watchlist.loadMore')}
+                                {t(loadMoreState === 'loading' ? 'watchlist.loadingMore' : 'watchlist.loadMore')}
                             </button>
                         </div>
                     )}
                 </section>
             </div>
+            <ConfirmModal
+                isOpen={removal !== null}
+                onClose={() => setRemoval(null)}
+                onConfirm={() => { if (removal) void handleRemoveTarget(removal); }}
+                title={removal ? t('watchlist.confirmRemove', { label: removal.label }) : ''}
+                message={removal ? t(removal.messageKey) : ''}
+                confirmText={t('watchlist.remove')}
+                variant="danger"
+                isLoading={removal !== null && pendingRemovalIds.has(removal.id)}
+            />
         </div>
     );
 };

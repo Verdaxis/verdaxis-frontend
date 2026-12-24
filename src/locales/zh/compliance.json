@@ -10,6 +10,7 @@
   "error": {
     "title": "无法加载合规数据",
     "load": "合规数据暂时不可用。",
+    "retry": "重试",
     "scenario": "情景计算失败，请重试。"
   },
   "empty": {
@@ -85,6 +86,7 @@
     "mrv": "MRV 2025 年最终报告.pdf",
     "ets": "ETS 2025 年第四季度配额清缴确认.pdf",
     "fuelEu": "FuelEU 合规余额报表.pdf",
+    "download": "下载 {{name}}",
     "downloadUnavailable": "下载功能正在建设中"
   },
   "upload": {

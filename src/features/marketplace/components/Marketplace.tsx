@@ -10,12 +10,12 @@ import { useMarketplaceQueries, useMarketplaceReferences } from '../hooks/useMar
 import { useMarketplaceSelection } from '../hooks/useMarketplaceSelection';
 import { useTakeTrade } from '../hooks/useTakeTrade';
 import { useCancelOrder } from '../hooks/useCancelOrder';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { Port, OrderBookOrder, MarketProduct, ViewMode, DeliveryPoint, ListingComplianceOverlay, ComplianceOverlayAssumptions, Product } from '../../../types';
 import { getAuthGeneration } from '../../../services/authToken';
-import { OrderPlaceModal } from '../../../components/OrderPlaceModal';
+import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { useDashboardContentReady } from '../../../hooks/useDashboardContentReady';
 import { formatMarketProduct, isOrderbookProduct } from '../../../utils/marketProduct';
@@ -26,6 +26,11 @@ import i18n from '../../../i18n';
 import { useMarketSupport } from '../../../context/MarketSupportContext';
 import { useAbilityGate } from '../../../hooks/useAbilityDenial';
 import { HIT_ORDER_ABILITY, PLACE_ORDER_ABILITY } from '../../../types/abilities';
+
+// The table does not wait for the order form.
+const loadOrderPlaceModal = () => import('../../../components/OrderPlaceModal')
+    .then((module) => ({ default: module.OrderPlaceModal }));
+const OrderPlaceModal = lazyWithRetry(loadOrderPlaceModal);
 
 // ─── Role Config ──────────────────────────────────────────────────
 export type MarketplaceColumnId = 'fuel' | 'grade' | 'volume' | 'price' | 'window' | 'expiry' | 'cert' | 'status' | 'action';
@@ -86,7 +91,7 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
         role, marketTab, setMarketTab,
         portInput, resolvedPort, resolvedDeliveryPointId, marketProduct, availability,
         availabilityOptions, filtersExpanded, setFiltersExpanded, currentSkip, setCurrentSkip,
-        sortBy, setAvailability, portOptions, sliceSummary, clearMarketFilters,
+        sortBy, setAvailability, portOptions, sliceSummary, clearMarketFilters: clearSelection,
         handlePortChange, handleProductChipClick, handleSortChange,
     } = useMarketplaceSelection({
         initialPort, initialSlice, viewMode, userRole: user?.role, ready, locale, t,
@@ -110,7 +115,7 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
     const {
         listings, totalCount, acceptedSkip, loading, refreshing, error, hasLoadedListings,
         complianceOverlays, overlayAssumptions, marketProductCounts,
-        myOrders, myOrdersLoading, hasLoadedMyOrders, myOrdersReadError,
+        myOrders, myOrdersLoading, myOrdersRefreshing, hasLoadedMyOrders, myOrdersReadError,
         fetchListings, fetchProductCounts, fetchMyOrders,
     } = useMarketplaceQueries({
         ready, marketTab, isCatalogScopeResolving, hasUser: Boolean(user),
@@ -137,7 +142,7 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
     } = takeTrade;
     const {
         pendingCancellation, cancellationReason, setCancellationReason, cancellationLoading,
-        cancellationOutcomeUnknown, myOrdersError, handleCancelOrder, confirmCancelOrder, closeCancellationModal,
+        cancellationOutcomeUnknown, cancellationError, myOrdersError, handleCancelOrder, confirmCancelOrder, closeCancellationModal,
     } = cancellation;
     useDashboardContentReady('MARKETPLACE', ready && (marketTab !== 'market' || (!loading && hasLoadedListings)));
 
@@ -180,6 +185,14 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
     // ─── Order placement modal ────────────────────────────────────
     const [orderModalPrefill, setOrderModalPrefill] = useState<OrderBookOrder | null>(null);
     const [orderModalSide, setOrderModalSide] = useState<'BID' | 'ASK' | null>(null);
+    // Once opened it stays mounted, so it can play its closing motion.
+    const [orderModalLoaded, setOrderModalLoaded] = useState(false);
+    if (orderModalSide !== null && !orderModalLoaded) setOrderModalLoaded(true);
+    // Fetch it early, so the first click opens it at once. A failure here is retried on that click.
+    useEffect(() => {
+        const timer = window.setTimeout(() => { void loadOrderPlaceModal().catch(() => undefined); }, 1500);
+        return () => window.clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
         setOrderModalSide(null);
@@ -198,6 +211,18 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
             ? totalMarketProductCount
             : marketProductCounts[marketProduct] || 0;
     const hasActiveSliceFilters = marketProduct !== ALL_MARKET_PRODUCTS || Boolean(resolvedPort) || Boolean(availability);
+
+    // The buttons that call these can disappear with the change, so the focus moves on.
+    const clearMarketFilters = () => {
+        clearSelection();
+        document.querySelector<HTMLElement>('[data-tour="marketplace-filter-toggle"]')?.focus();
+    };
+    const openFilters = () => {
+        setFiltersExpanded(true);
+        requestAnimationFrame(() => {
+            document.querySelector<HTMLElement>('[data-tour="marketplace-port-select"]')?.focus();
+        });
+    };
 
     const handlePageChange = (newSkip: number) => {
         setCurrentSkip(newSkip);
@@ -231,15 +256,19 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
 
     // Market product changes are handled by the listing callback dependencies.
 
+    // One scroll for each choice: a later refresh of the list must not pull the user back.
+    const scrolledToOrderId = useRef<string | null>(null);
     const handleOrderbookLevelClick = useCallback((order: OrderBookOrder) => {
+        scrolledToOrderId.current = null;
         setHighlightedOrderId(order.id);
         setMarketTab('market');
     }, [setMarketTab]);
 
     useEffect(() => {
-        if (marketTab !== 'market' || !highlightedOrderId) return;
+        if (marketTab !== 'market' || !highlightedOrderId || scrolledToOrderId.current === highlightedOrderId) return;
         const node = document.querySelector(`[data-order-id="${highlightedOrderId}"]`);
         if (!(node instanceof HTMLElement)) return;
+        scrolledToOrderId.current = highlightedOrderId;
         requestAnimationFrame(() => {
             node.scrollIntoView({ behavior: 'smooth', block: 'center' });
         });
@@ -291,11 +320,21 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 fetchProductCounts={fetchProductCounts}
                 fetchListings={fetchListings}
                 currentSkip={currentSkip}
-                refreshing={refreshing}
+                fetchMyOrders={fetchMyOrders}
+                refreshing={marketTab === 'my_orders' ? myOrdersRefreshing : refreshing}
+                showWatchHint={!isMarketSupportActive && !currentSliceTarget && !(marketTab === 'market' && loading)}
                 isMarketSupportActive={isMarketSupportActive}
                 currentSliceTarget={currentSliceTarget}
                 toggleSlice={toggleSlice}
                 isCurrentSliceTracked={isCurrentSliceTracked}
+                tabs={<MarketplaceTabs
+                    t={t}
+                    setMarketTab={setMarketTab}
+                    marketTab={marketTab}
+                    role={role}
+                    hitListingDenial={hitListingDenial}
+                    primaryActionDenial={primaryActionDenial}
+                />}
             >
             <MarketplaceFilters
                 t={t}
@@ -314,17 +353,9 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 handleSortChange={handleSortChange}
                 currentSliceCount={currentSliceCount}
                 sliceSummary={sliceSummary}
+                hasActiveSliceFilters={hasActiveSliceFilters}
+                clearMarketFilters={clearMarketFilters}
             />
-
-            <MarketplaceTabs
-                t={t}
-                setMarketTab={setMarketTab}
-                marketTab={marketTab}
-                role={role}
-                hitListingDenial={hitListingDenial}
-                primaryActionDenial={primaryActionDenial}
-            />
-
             </MarketplaceHeader>
 
             {/* Error state */}
@@ -337,7 +368,7 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                             </div>
                             <p className="text-slate-700 dark:text-slate-300 font-medium mb-2">{t('marketplace.error.title')}</p>
                             <p className="text-slate-500 dark:text-slate-400 text-sm mb-4 max-w-md">
-                                {locale.startsWith('zh') ? t('marketplace.error.message') : error || t('marketplace.error.message')}
+                                {t('marketplace.error.message')}
                             </p>
                             <button
                                 onClick={() => { void fetchListings(false, 0); }}
@@ -351,8 +382,11 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
             )}
 
             {marketTab === 'market' && error && hasLoadedListings && (
-                <div role="alert" className="mx-4 mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 lg:mx-10">
-                    {locale.startsWith('zh') ? t('marketplace.error.message') : error || t('marketplace.error.message')}
+                <div role="alert" className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 lg:mx-10">
+                    {t('marketplace.error.message')}
+                    <button type="button" onClick={() => { void fetchListings(true, currentSkip, true); }} className="flex-none font-bold underline underline-offset-2">
+                        {t('marketplace.btn.tryAgain')}
+                    </button>
                 </div>
             )}
 
@@ -371,12 +405,15 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 b100Product={b100Product}
                 bioLngProduct={bioLngProduct}
                 handleOrderbookLevelClick={handleOrderbookLevelClick}
+                openFilters={openFilters}
             />
 
             <MyListingsPanel
                 marketTab={marketTab}
                 myOrdersError={myOrdersError}
+                readFailed={myOrdersReadError !== null}
                 myOrdersLoading={myOrdersLoading}
+                myOrdersRefreshing={myOrdersRefreshing}
                 hasLoadedMyOrders={hasLoadedMyOrders}
                 outstandingMyOrders={outstandingMyOrders}
                 filteredMyOrders={filteredMyOrders}
@@ -418,6 +455,11 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 totalCount={totalCount}
                 currentSkip={acceptedSkip}
                 handlePageChange={handlePageChange}
+                sliceSummary={sliceSummary}
+                hasActiveSliceFilters={hasActiveSliceFilters}
+                clearMarketFilters={clearMarketFilters}
+                setOrderModalSide={setOrderModalSide}
+                primaryActionDenial={primaryActionDenial}
             />
 
             <TakeTradeDialog
@@ -454,30 +496,34 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
                 t={t}
                 cancellationOutcomeUnknown={cancellationOutcomeUnknown}
                 cancellationLoading={cancellationLoading}
+                cancellationError={cancellationError}
+                locale={locale}
                 cancellationReason={cancellationReason}
                 setCancellationReason={setCancellationReason}
             />
 
-            <OrderPlaceModal
-                isOpen={orderModalSide !== null}
-                onClose={() => {
-                    setOrderModalSide(null);
-                    setOrderModalPrefill(null);
-                    // A placed order already invalidated the orderbook reads;
-                    // the Query bridge refreshes them once. Closing the window
-                    // without an order changed nothing, so do not read either.
-                    // My Listings keeps its explicit close refresh.
-                    if (marketTab === 'my_orders') void fetchMyOrders(true);
-                }}
-                side={orderModalSide || configBase.primaryAction.side}
-                prefillFuelType={marketProduct !== ALL_MARKET_PRODUCTS ? formatMarketProduct(marketProduct) : undefined}
-                prefillRegion={orderModalPrefill?.region || portInput || undefined}
-                prefillMarketProduct={orderModalPrefill?.market_product || (marketProduct !== ALL_MARKET_PRODUCTS ? marketProduct : undefined)}
-                prefillDeliveryPointId={orderModalPrefill?.delivery_point_id || currentSliceTarget?.deliveryPointId}
-                prefillAvailabilityWindow={orderModalPrefill?.availability_window || availability || undefined}
-                prefillQuantity={orderModalPrefill?.remaining_quantity_mt}
-                prefillPrice={orderModalPrefill?.price_per_mt_usd}
-            />
+            {orderModalLoaded && <Suspense fallback={null}>
+                <OrderPlaceModal
+                    isOpen={orderModalSide !== null}
+                    onClose={() => {
+                        setOrderModalSide(null);
+                        setOrderModalPrefill(null);
+                        // A placed order already invalidated the orderbook reads;
+                        // the Query bridge refreshes them once. Closing the window
+                        // without an order changed nothing, so do not read either.
+                        // My Listings keeps its explicit close refresh.
+                        if (marketTab === 'my_orders') void fetchMyOrders(true);
+                    }}
+                    side={orderModalSide || configBase.primaryAction.side}
+                    prefillFuelType={marketProduct !== ALL_MARKET_PRODUCTS ? formatMarketProduct(marketProduct) : undefined}
+                    prefillRegion={orderModalPrefill?.region || portInput || undefined}
+                    prefillMarketProduct={orderModalPrefill?.market_product || (marketProduct !== ALL_MARKET_PRODUCTS ? marketProduct : undefined)}
+                    prefillDeliveryPointId={orderModalPrefill?.delivery_point_id || currentSliceTarget?.deliveryPointId}
+                    prefillAvailabilityWindow={orderModalPrefill?.availability_window || availability || undefined}
+                    prefillQuantity={orderModalPrefill?.remaining_quantity_mt}
+                    prefillPrice={orderModalPrefill?.price_per_mt_usd}
+                />
+            </Suspense>}
         </div>
     );
 };

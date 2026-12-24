@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Archive, Plus } from 'lucide-react';
+import { Archive, Loader2, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ORDERBOOK_MARKET_PRODUCTS } from '../../../types';
 import { formatMarketProduct } from '../../../utils/marketProduct';
@@ -7,7 +7,10 @@ import type { DeskApi } from '../api/deskApi';
 import type { SupplyProfile, SupplyProfileInput } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey } from './DeskActionsContext';
+import { LoadError } from './LoadError';
+import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, TermList, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
+import { useFieldProblem, type FieldProblem } from './fieldProblem';
 
 /** Longest label or declaration text the server accepts. */
 const MAX_TEXT_FIELD_LENGTH = 120;
@@ -30,12 +33,14 @@ type TextField = 'label' | 'certification_scheme' | 'specification_standard' | '
 
 const TEXT_FIELDS: TextField[] = ['label', 'certification_scheme', 'specification_standard', 'feedstock', 'origin'];
 
-function validationErrorKey(input: SupplyProfileInput): string | null {
+function inputProblem(input: SupplyProfileInput): FieldProblem<keyof SupplyProfileInput> | null {
   for (const field of TEXT_FIELDS) {
     const length = input[field].trim().length;
-    if (length === 0 || length > MAX_TEXT_FIELD_LENGTH) return `supply.errors.${field}`;
+    if (length === 0 || length > MAX_TEXT_FIELD_LENGTH) return { field, key: `supply.errors.${field}` };
   }
-  if (!NON_NEGATIVE_DECIMAL.test(input.carbon_intensity_gco2_mj.trim())) return 'supply.errors.carbonIntensity';
+  if (!NON_NEGATIVE_DECIMAL.test(input.carbon_intensity_gco2_mj.trim())) {
+    return { field: 'carbon_intensity_gco2_mj', key: 'supply.errors.carbonIntensity' };
+  }
   return null;
 }
 
@@ -67,16 +72,19 @@ const SupplyProfileForm: React.FC<SupplyProfileFormProps> = ({ onCreate, onCance
   const [input, setInput] = useState<SupplyProfileInput>(EMPTY_INPUT);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof SupplyProfileInput>();
 
   const setField = <K extends keyof SupplyProfileInput>(field: K, value: SupplyProfileInput[K]) => {
+    setProblem(null);
     setInput((current) => ({ ...current, [field]: value }));
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const invalid = validationErrorKey(input);
-    setErrorKey(invalid);
-    if (invalid) return;
+    const problem = inputProblem(input);
+    setProblem(problem);
+    setErrorKey(null);
+    if (problem) return;
     setSaving(true);
     try {
       await onCreate(normalized(input));
@@ -88,20 +96,25 @@ const SupplyProfileForm: React.FC<SupplyProfileFormProps> = ({ onCreate, onCance
   };
 
   const textInput = (field: TextField | 'carbon_intensity_gco2_mj') => (
-    <label className="text-xs text-slate-600 dark:text-slate-300">
-      {t(`supply.fields.${field}`)}
-      <input
-        className={inputClass}
-        value={input[field]}
-        maxLength={MAX_TEXT_FIELD_LENGTH}
-        inputMode={field === 'carbon_intensity_gco2_mj' ? 'decimal' : undefined}
-        onChange={(event) => setField(field, event.target.value)}
-      />
-    </label>
+    <div>
+      <label className="text-xs text-slate-600 dark:text-slate-300">
+        {t(`supply.fields.${field}`)}
+        <input
+          className={inputClass}
+          value={input[field]}
+          maxLength={MAX_TEXT_FIELD_LENGTH}
+          inputMode={field === 'carbon_intensity_gco2_mj' ? 'decimal' : undefined}
+          onChange={(event) => setField(field, event.target.value)}
+          {...invalidProps(field)}
+        />
+      </label>
+      {problemText(field)}
+    </div>
   );
 
   return (
     <form
+      ref={formRef}
       aria-labelledby={`${formId}-title`}
       onSubmit={submit}
       className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 dark:border-slate-700"
@@ -157,7 +170,10 @@ const SupplyProfileForm: React.FC<SupplyProfileFormProps> = ({ onCreate, onCance
         <button type="button" className={secondaryButtonClass} onClick={onCancel} disabled={saving}>
           {t('actions.cancel')}
         </button>
-        <button type="submit" className={primaryButtonClass} disabled={saving}>{t('supply.save')}</button>
+        <button type="submit" className={primaryButtonClass} disabled={saving}>
+          {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+          {t('supply.save')}
+        </button>
       </div>
     </form>
   );
@@ -194,21 +210,17 @@ const SupplyProfileItem: React.FC<{ profile: SupplyProfile; onArchive: (id: stri
           <p className="font-semibold">{profile.label}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">{formatMarketProduct(profile.market_product)}</p>
         </div>
-        {confirming ? (
-          <div className="flex gap-1">
-            <button type="button" className={secondaryButtonClass} onClick={() => setConfirming(false)} disabled={busy}>
-              {t('actions.cancel')}
-            </button>
-            <button type="button" className={primaryButtonClass} onClick={() => void archive()} disabled={busy}>
-              {t('supply.confirmArchive')}
-            </button>
-          </div>
-        ) : (
-          <button type="button" className={secondaryButtonClass} onClick={() => setConfirming(true)}>
-            <Archive aria-hidden="true" className="h-4 w-4" />
-            {t('supply.archive')}
-          </button>
-        )}
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          onClick={() => {
+            setErrorKey(null);
+            setConfirming(true);
+          }}
+        >
+          <Archive aria-hidden="true" className="h-4 w-4" />
+          {t('supply.archive')}
+        </button>
       </div>
       <TermList
         terms={[
@@ -222,7 +234,20 @@ const SupplyProfileItem: React.FC<{ profile: SupplyProfile; onArchive: (id: stri
           { label: t('supply.fields.msds_available'), value: yesNo(profile.msds_available) },
         ]}
       />
-      <ErrorText message={errorKey ? t(errorKey) : null} />
+      {confirming && (
+        <ConfirmDialog
+          title={t('supply.archiveTitle')}
+          description={t('supply.archiveDescription')}
+          confirmLabel={t('supply.confirmArchive')}
+          tone="danger"
+          busy={busy}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void archive()}
+        >
+          <p className="text-sm font-semibold">{profile.label}</p>
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+        </ConfirmDialog>
+      )}
     </li>
   );
 };
@@ -260,9 +285,7 @@ export const SupplyProfilesPanel: React.FC<{ api: DeskApi }> = ({ api }) => {
       </div>
       {creating && <SupplyProfileForm onCreate={create} onCancel={() => setCreating(false)} />}
       {profiles.state === 'loading' && <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>}
-      {profiles.state === 'error' && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">{t('errors.generic')}</p>
-      )}
+      {profiles.state === 'error' && <LoadError message={t('supply.loadError')} onRetry={profiles.reload} />}
       {profiles.state === 'ready' && profiles.data?.length === 0 && !creating && (
         <p className="text-sm text-slate-600 dark:text-slate-300">{t('supply.empty')}</p>
       )}

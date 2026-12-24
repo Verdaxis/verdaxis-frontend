@@ -29,9 +29,10 @@ import { ProductAnalyticsWorkspace } from './product-analytics/ProductAnalyticsW
 import { MarketSupportEntryDialog } from './market-support/MarketSupportEntryDialog';
 import { useMarketSupport } from '../../context/MarketSupportContext';
 import { useAbilityGate } from '../../hooks/useAbilityDenial';
-import type { AbilityId } from '../../types/abilities';
+import type { AbilityDenial, AbilityId } from '../../types/abilities';
 import type { MarketSupportEntry, MarketSupportStartInput, SupportOrganization } from '../../types/marketSupport';
 import { defaultMarketSupportView } from '../../types/marketSupport';
+import { AbilityDenialNote } from '../ui/AbilityDenialNote';
 import { Pagination } from '../ui/Pagination';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { IconSwap } from '../motion/IconSwap';
@@ -192,6 +193,12 @@ const nextReviewAction = (review: AdminReviewCase): ReviewAction => {
   return null;
 };
 
+const canEnterOrganization = (user: AdminUserEntry): boolean => (
+  user.status === 'APPROVED'
+  && user.org_provenance === 'REAL'
+  && Boolean(user.organization_id && user.org_name)
+);
+
 // Human labels for the onboarding_attention stage taxonomy (BE service).
 const fmtSince = (iso: string, t: TFunction) => {
   const hours = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 3_600_000));
@@ -260,6 +267,7 @@ const FeedbackTab: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -270,11 +278,11 @@ const FeedbackTab: React.FC = () => {
         setTotal(response.total);
       })
       .catch(err => {
-        if (!cancelled) setError(safeAdminError(err, t, i18n.resolvedLanguage ?? i18n.language, 'feedback.loadingError'));
+        if (!cancelled) setError(safeAdminError(err, t, i18n.resolvedLanguage ?? i18n.language, 'feedback.loadingError', true));
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [i18n.language, i18n.resolvedLanguage, t]);
+  }, [attempt, i18n.language, i18n.resolvedLanguage, t]);
 
   if (loading) {
     return (
@@ -283,7 +291,16 @@ const FeedbackTab: React.FC = () => {
       </div>
     );
   }
-  if (error) return <p role="alert" className="text-sm text-red-400">{error}</p>;
+  if (error) return (
+    <div role="alert" className="flex items-center gap-3 text-sm text-red-400">
+      <span>{error}</span>
+      <button type="button" className="font-semibold text-verdaxis underline" onClick={() => {
+        setError(null);
+        setLoading(true);
+        setAttempt(value => value + 1);
+      }}>{t('error.retry')}</button>
+    </div>
+  );
   if (entries.length === 0) {
     return <p className="text-verdaxis-text-muted text-sm py-6 text-center">{t('feedback.empty')}</p>;
   }
@@ -321,7 +338,10 @@ const UsersTab: React.FC = () => {
   const [users, setUsers]   = useState<AdminUserEntry[]>([]);
   const [total, setTotal]   = useState(0);
   const [loading, setLoading]     = useState(true);
-  const [actioning, setActioning] = useState<string | null>(null); // user id being acted on
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<AdminUserEntry | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [reviewByUser, setReviewByUser] = useState<Record<string, AdminReviewCase>>({});
   const [reviewCase, setReviewCase] = useState<AdminReviewCase | null>(null);
@@ -335,6 +355,8 @@ const UsersTab: React.FC = () => {
   const [entryLoading, setEntryLoading] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
   const [replacementInput, setReplacementInput] = useState<MarketSupportStartInput | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteForm, setInviteForm] = useState<InvitationForm>(EMPTY_INVITATION);
   const [inviteOrganizations, setInviteOrganizations] = useState<AdminInvitationOrganization[]>([]);
@@ -350,8 +372,10 @@ const UsersTab: React.FC = () => {
   const enterOrganizationDenial = useAbilityGate()('market_support_assisted_orders');
 
   const latestLoad = useRef(0);
+  const loadedView = useRef<string | null>(null);
   const load = useCallback(async (): Promise<AdminUserEntry[] | null> => {
     const request = ++latestLoad.current;
+    const view = `${filter}:${offset}`;
     setLoading(true);
     setUserError(null);
     try {
@@ -364,18 +388,26 @@ const UsersTab: React.FC = () => {
           : Promise.resolve({ items: [] }),
       ]);
       if (request !== latestLoad.current) return null;
+      setLoadError(null);
       if (offset > 0 && offset >= data.total) {
         setOffset(Math.max(0, Math.ceil(data.total / USERS_PAGE_SIZE) - 1) * USERS_PAGE_SIZE);
         return data.items ?? [];
       }
       setUsers(data.items ?? []);
       setTotal(data.total ?? 0);
+      loadedView.current = view;
       setReviewByUser(Object.fromEntries(
         (queue.items ?? []).map((review: AdminReviewCase) => [review.user_id, review]),
       ));
       return data.items ?? [];
     } catch (error) {
-      if (request === latestLoad.current) setUserError(safeAdminError(error, t, language, 'users.error.load'));
+      if (request !== latestLoad.current) return null;
+      setLoadError(safeAdminError(error, t, language, 'users.error.load', true));
+      if (loadedView.current !== view) {
+        // The rows on screen belong to another filter or page.
+        setUsers([]);
+        setTotal(0);
+      }
       return null;
     } finally {
       if (request === latestLoad.current) setLoading(false);
@@ -384,30 +416,54 @@ const UsersTab: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
+  const dialogOpen = Boolean(rejectTarget || reviewCase || offboardTarget || tradesTarget);
+  // The row that opened a dialog can be gone when it closes; the focus then goes to the list.
+  useEffect(() => {
+    if (dialogOpen) {
+      returnFocus.current = true;
+      return;
+    }
+    if (!returnFocus.current || document.activeElement !== document.body) return;
+    returnFocus.current = false;
+    listRef.current?.focus({ preventScroll: true });
+  }, [dialogOpen, users]);
+
   const handleReview = async (userId: string) => {
     setReviewing(userId);
+    setUserError(null);
     setReviewError(null);
     setReviewNotice(null);
     setVerificationSent(false);
     try {
       setReviewCase(await api.admin.reviewCase(userId));
     } catch (error) {
-      setUserError(safeAdminError(error, t, language, 'users.error.review'));
+      setUserError(safeAdminError(error, t, language, 'users.error.review', true));
     } finally {
       setReviewing(null);
     }
   };
 
-  const handleReject = async (userId: string) => {
-    setActioning(userId);
-    setUserError(null);
+  const closeReject = () => {
+    setRejectTarget(null);
+    setRejectError(null);
+  };
+
+  const handleReject = async () => {
+    if (!rejectTarget || rejecting) return;
+    setRejecting(true);
+    setRejectError(null);
     try {
-      await api.admin.rejectUser(userId);
+      await api.admin.rejectUser(rejectTarget.id);
       await load();
+      closeReject();
     } catch (error) {
-      setUserError(safeAdminError(error, t, language, 'users.error.reject'));
+      setRejectError(safeAdminError(error, t, language, 'users.error.reject'));
+      // The message sends the administrator to the current record, so read it again.
+      if (error instanceof ApiOutcomeUnknownError) void load();
     } finally {
-      setActioning(null);
+      setRejecting(false);
     }
   };
 
@@ -430,7 +486,7 @@ const UsersTab: React.FC = () => {
       const organizations = data.items ?? [];
       setInviteOrganizations(organizations);
     } catch (error) {
-      setInviteError(safeAdminError(error, t, language, 'users.error.organizations'));
+      setInviteError(safeAdminError(error, t, language, 'users.error.organizations', true));
     } finally {
       setInviteLoading(false);
     }
@@ -494,13 +550,19 @@ const UsersTab: React.FC = () => {
     : [];
   const eligibleNewOrganizationTypes = invitationOrganizationTypes(inviteForm.role);
   const countries = getAvailableCountries(language);
-  const inviteOrganizationReady = inviteForm.organizationMode === 'existing'
-    ? Boolean(inviteForm.organization_id)
-    : Boolean(
-        inviteForm.new_organization.name.trim()
-        && inviteForm.new_organization.type
-        && inviteForm.new_organization.country_code,
-      );
+  const inviteFields: Record<string, string> = {
+    firstName: inviteForm.first_name,
+    email: inviteForm.email,
+    role: inviteForm.role,
+    ...(inviteForm.organizationMode === 'existing'
+      ? { organization: inviteForm.organization_id }
+      : {
+          organizationName: inviteForm.new_organization.name.trim(),
+          organizationType: inviteForm.new_organization.type,
+          country: inviteForm.new_organization.country_code,
+        }),
+  };
+  const inviteMissing = Object.keys(inviteFields).find(field => !inviteFields[field]);
 
   const copyInvitation = async () => {
     if (!invitation) return;
@@ -522,67 +584,76 @@ const UsersTab: React.FC = () => {
     setReviewError(null);
     setReviewNotice(null);
     try {
-      if (action.kind === 'resend') {
-        await api.admin.resendVerification(reviewCase.email);
-        setVerificationSent(true);
-        setReviewNotice(t('review.verificationSent'));
-        return;
-      }
-      if (action.kind === 'account') {
-        await api.admin.approveUser(reviewCase.user_id);
-      } else if (action.kind === 'organization') {
-        await api.admin.approveOrganization(action.organizationId);
-      } else {
-        await api.admin.approveOrganizationJoin(action.requestId);
-      }
-      setReviewCase(await api.admin.reviewCase(reviewCase.user_id));
-      await load();
-    } catch (error) {
-      // The review decision commits before its notification email is sent.
-      // A 502 KYC_NOTIFICATION_FAILED therefore means the decision took
-      // effect: reload the case so the operator sees the committed state
-      // instead of repeating the approve action against it. The client wraps
-      // 5xx mutation failures as outcome-unknown, so read the cause.
-      const cause = error instanceof ApiOutcomeUnknownError ? error.cause : error;
-      if (cause instanceof ApiError && cause.code === 'KYC_NOTIFICATION_FAILED') {
-        try {
-          setReviewCase(await api.admin.reviewCase(reviewCase.user_id));
-          await load();
-        } catch (refreshError) {
-          console.error('[admin] reviewStep refresh after notification failure', refreshError);
-          // The displayed case state is untrusted until a reload succeeds;
-          // close it so the stale action cannot be repeated blindly.
-          closeReview();
+      let savedWarning: string | null = null;
+      try {
+        if (action.kind === 'resend') {
+          await api.admin.resendVerification(reviewCase.email);
+          setVerificationSent(true);
+          setReviewNotice(t('review.verificationSent'));
+          return;
         }
-        setReviewError(safeAdminError(cause, t, language, 'users.error.reviewStep'));
-        return;
+        if (action.kind === 'account') {
+          await api.admin.approveUser(reviewCase.user_id);
+        } else if (action.kind === 'organization') {
+          await api.admin.approveOrganization(action.organizationId);
+        } else {
+          await api.admin.approveOrganizationJoin(action.requestId);
+        }
+      } catch (error) {
+        const message = safeAdminError(error, t, language, 'users.error.reviewStep');
+        // The review decision commits before its notification email is sent.
+        // A 502 KYC_NOTIFICATION_FAILED therefore means the decision took
+        // effect: reload the case so the operator sees the committed state
+        // instead of repeating the approve action against it. The client wraps
+        // 5xx mutation failures as outcome-unknown, so read the cause.
+        const cause = error instanceof ApiOutcomeUnknownError ? error.cause : error;
+        if (!(cause instanceof ApiError && cause.code === 'KYC_NOTIFICATION_FAILED')) {
+          setReviewError(message);
+          return;
+        }
+        savedWarning = message;
       }
-      setReviewError(safeAdminError(error, t, language, 'users.error.reviewStep'));
+      try {
+        setReviewCase(await api.admin.reviewCase(reviewCase.user_id));
+        await load();
+        setReviewError(savedWarning);
+      } catch (refreshError) {
+        console.error('[admin] reviewStep refresh', refreshError);
+        // The displayed case state is untrusted until a reload succeeds;
+        // close it so the stale action cannot be repeated blindly.
+        closeReview();
+        setUserError(savedWarning ?? t('users.error.savedNotRefreshed'));
+      }
     } finally {
       setReviewActioning(false);
     }
   };
 
-  const handleEnterOrganization = async (user: AdminUserEntry) => {
+  const checkEntry = async (organization: SupportOrganization) => {
+    setEntryOrganization(organization);
     setEntryError(null);
     setEntry(null);
     setEntryLoading(true);
     try {
-      const organizationId = user.organization_id ?? '';
-      if (!organizationId || !user.org_name) throw new Error('ORGANIZATION_UNRESOLVED');
-      const organization: SupportOrganization = {
-        id: organizationId,
-        name: user.org_name,
-        domain: null,
-        type: String(user.org_type ?? 'REAL').toUpperCase(),
-      };
-      setEntryOrganization(organization);
-      setEntry(await api.marketSupport.entry(organizationId));
+      setEntry(await api.marketSupport.entry(organization.id));
     } catch (error) {
-      setEntryError(safeAdminError(error, t, language, error instanceof Error && error.message === 'ORGANIZATION_UNRESOLVED' ? 'users.error.resolveOrganization' : 'users.error.eligibility'));
+      setEntryError(safeAdminError(error, t, language, 'users.error.eligibility', true));
     } finally {
       setEntryLoading(false);
     }
+  };
+
+  const handleEnterOrganization = (user: AdminUserEntry) => {
+    if (!user.organization_id || !user.org_name) {
+      setEntryError(t('users.error.resolveOrganization'));
+      return;
+    }
+    void checkEntry({
+      id: user.organization_id,
+      name: user.org_name,
+      domain: null,
+      type: String(user.org_type ?? 'REAL').toUpperCase(),
+    });
   };
 
   const closeEntry = () => {
@@ -604,8 +675,8 @@ const UsersTab: React.FC = () => {
           error.code ?? ''
         )
       ) {
+        setEntryError(null);
         setReplacementInput(input);
-        setEntryError(t('users.error.contextReplacement'));
         return;
       }
       throw error;
@@ -613,28 +684,35 @@ const UsersTab: React.FC = () => {
   };
 
   const replaceContext = async () => {
-    if (!replacementInput) return;
+    if (!replacementInput || replacing) return;
     setEntryError(null);
+    setReplacing(true);
     try {
       await start({ ...replacementInput, replaceActive: true });
       closeEntry();
       navigate('/app/home');
     } catch (error) {
       setEntryError(safeAdminError(error, t, language, 'users.error.replaceContext'));
+    } finally {
+      setReplacing(false);
     }
   };
 
   const resumeContext = async () => {
     setEntryError(null);
+    setResuming(true);
     try {
-      const active = await resume();
-      if (!active) throw new Error('NO_ACTIVE_CONTEXT');
-      navigate('/app/home');
+      if (await resume()) navigate('/app/home');
+      else setEntryError(t('users.error.noContext'));
     } catch (error) {
-      setEntryError(safeAdminError(error, t, language, error instanceof Error && error.message === 'NO_ACTIVE_CONTEXT' ? 'users.error.noContext' : 'users.error.resumeContext'));
+      setEntryError(safeAdminError(error, t, language, 'users.error.resumeContext', true));
+    } finally {
+      setResuming(false);
     }
   };
 
+  // An open entry or replacement dialog shows its own error.
+  const pageEntryError = entryOrganization ? null : entryError;
   const reviewAction = reviewCase ? nextReviewAction(reviewCase) : null;
   const pendingJoin = reviewCase?.requested_organizations.find(request => request.status === 'PENDING');
   const reviewOrganization = pendingJoin?.organization ?? reviewCase?.current_organization ?? null;
@@ -661,6 +739,7 @@ const UsersTab: React.FC = () => {
               setOffset(0);
               setFilter(value);
             }}
+            aria-pressed={filter === value}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
               filter === value
                 ? 'bg-verdaxis text-[#07101E]'
@@ -671,7 +750,7 @@ const UsersTab: React.FC = () => {
           </button>
         ))}
         <span className="ml-auto text-xs text-verdaxis-text-muted self-center">
-          {t('users.count', { count: total })}
+          {(users.length > 0 || (!loading && !loadError)) && t('users.count', { count: total })}
         </span>
         <button
           type="button"
@@ -681,174 +760,211 @@ const UsersTab: React.FC = () => {
           <UserPlus size={13} />
           {t('users.invite')}
         </button>
-        <button type="button" onClick={() => { void resumeContext(); }} className="rounded-full border border-verdaxis px-3 py-1.5 text-xs font-semibold text-verdaxis hover:bg-verdaxis/10">
+        <button type="button" onClick={() => { void resumeContext(); }} disabled={resuming} aria-busy={resuming} className="inline-flex items-center gap-1.5 rounded-full border border-verdaxis px-3 py-1.5 text-xs font-semibold text-verdaxis hover:bg-verdaxis/10 disabled:opacity-50">
+          {resuming && <Loader2 size={13} className="animate-spin" />}
           {t('users.resumeContext')}
         </button>
       </div>
 
-      {/* Table */}
-      {loading ? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-verdaxis" />
-        </div>
-      ) : users.length === 0 ? (
-        <p className="text-verdaxis-text-muted text-sm py-6 text-center">
-          {filter === 'ALL'
-            ? t('users.empty')
-            : t('users.emptyFiltered', { status: t(`users.filters.${filter}`) })}
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-verdaxis-border">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-verdaxis-border text-verdaxis-text-muted text-xs uppercase">
-                <th className="text-left px-4 py-3">{t('users.columns.name')}</th>
-                <th className="text-left px-4 py-3">{t('users.columns.email')}</th>
-                <th className="text-left px-4 py-3">{t('users.columns.organization')}</th>
-                <th className="text-left px-4 py-3">{t('users.columns.role')}</th>
-                <th className="text-left px-4 py-3">{t('users.columns.status')}</th>
-                <th className="text-left px-4 py-3">{t('users.columns.reached')}</th>
-                <th className="text-left px-4 py-3">{t('users.columns.joined')}</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isActioning = actioning === u.id;
-                const isReviewing = reviewing === u.id;
-                const queuedReview = reviewByUser[u.id];
-                const queuedJoin = queuedReview?.requested_organizations.find(request => request.status === 'PENDING');
-                const queuedOrganization = queuedReview?.current_organization ?? queuedJoin?.organization;
-                const displayOrganizationName = u.org_name ?? queuedOrganization?.name ?? null;
-                const displayOrganizationType = u.org_type ?? queuedOrganization?.type ?? null;
-                const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || '—';
-                const canEnterOrganization = (
-                  u.status === 'APPROVED'
-                  && u.org_provenance === 'REAL'
-                  && Boolean(u.organization_id && u.org_name)
-                );
-                return (
-                  <tr key={u.id} className="border-b border-verdaxis-border/50 last:border-0 hover:bg-verdaxis-border/10 transition-colors">
-                    <td className="px-4 py-3 text-verdaxis-text font-medium">{name}</td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      <a href={`mailto:${u.email}`} className="text-verdaxis-text-muted underline decoration-transparent underline-offset-2 transition-colors hover:text-verdaxis hover:decoration-verdaxis/60">
-                        {u.email}
-                      </a>
-                    </td>
-                    <td className="px-4 py-3 text-verdaxis-text-muted">
-                      {canEnterOrganization ? (
-                        <button
-                          type="button"
-                          onClick={() => handleEnterOrganization(u)}
-                          disabled={entryLoading || enterOrganizationDenial !== null}
-                          title={enterOrganizationDenial?.message}
-                          className="text-left font-semibold text-verdaxis underline decoration-verdaxis/40 underline-offset-4 transition-colors hover:decoration-verdaxis disabled:cursor-not-allowed disabled:opacity-50"
-                          aria-label={t('users.enterOrganization', { organization: u.org_name })}
-                        >
-                          {u.org_name}
-                          {u.org_type && (
-                            <span className="ml-1 text-xs font-normal opacity-60 capitalize">
-                              ({t(`users.organizationType.${u.org_type}`, { defaultValue: t('users.organizationType.unknown') })})
-                            </span>
-                          )}
-                        </button>
-                      ) : (
-                        <>
-                          {displayOrganizationName ?? '—'}
-                          {displayOrganizationType && (
-                            <span className="ml-1 text-xs opacity-60 capitalize">
-                              ({t(`users.organizationType.${displayOrganizationType}`, { defaultValue: t('users.organizationType.unknown') })})
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-verdaxis-text-muted">{t(`users.role.${u.role}`, { defaultValue: t('users.role.unknown') })}</td>
-                    <td className="px-4 py-3">{statusBadge(u.status, t)}</td>
-                    <td className="px-4 py-3">
-                      {(() => {
-                        const stage = journeyStage(u, t);
-                        return (
-                          <span
-                            className={`px-2 py-0.5 rounded text-xs font-medium ${stage.cls}`}
-                            title={u.last_login ? t('users.lastLogin', { date: fmtDate(u.last_login, language) }) : t('users.neverLoggedIn')}
-                            data-testid={`journey-${u.id}`}
-                          >
-                            {stage.label}
-                          </span>
-                        );
-                      })()}
-                    </td>
-                    <td className="px-4 py-3 text-verdaxis-text-muted text-xs whitespace-nowrap">
-                      {fmtDate(u.created_at, language)}
-                    </td>
-                    <td className="px-4 py-3">
-                      {u.status === 'PENDING' && (
-                        <div className="flex gap-2 justify-end">
-                          <button
-                            onClick={() => handleReview(u.id)}
-                            disabled={isActioning || isReviewing}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {isReviewing ? (
-                              <Loader2 size={12} className="animate-spin" />
-                            ) : (
-                              <ShieldCheck size={12} />
-                            )}
-                            {t('users.review')}
-                          </button>
-                          <button
-                            onClick={() => handleReject(u.id)}
-                            disabled={isActioning}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {isActioning ? (
-                              <Loader2 size={12} className="animate-spin" />
-                            ) : (
-                              <XCircle size={12} />
-                            )}
-                            {t('users.reject')}
-                          </button>
-                        </div>
-                      )}
-                      {u.status === 'REJECTED' && (
-                        <div className="flex justify-end">
-                          <button
-                            onClick={() => handleReview(u.id)}
-                            disabled={isActioning || isReviewing}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {isReviewing ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
-                            {t('users.review')}
-                          </button>
-                        </div>
-                      )}
-                      {isOffboardingEnabled() && (
-                        <OffboardRowActions
-                          user={u}
-                          onOffboard={() => setOffboardTarget({ id: u.id, email: u.email, name })}
-                          onTrades={() => setTradesTarget({ id: u.id, email: u.email, name })}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {(loadError || userError || pageEntryError) && (
+        // Sticky, because the button that failed can be far down the list.
+        <div className="sticky top-0 z-10 space-y-1 bg-verdaxis-bg/95 py-2 text-sm text-red-400">
+          {loadError && (
+            <div role="alert" className="flex items-center gap-3">
+              <span>{loadError}</span>
+              <button type="button" className="font-semibold text-verdaxis underline" onClick={() => {
+                returnFocus.current = true;
+                void load();
+              }}>{t('error.retry')}</button>
+            </div>
+          )}
+          {userError && <p role="alert">{userError}</p>}
+          {pageEntryError && <p role="alert">{pageEntryError}</p>}
         </div>
       )}
-      {!loading && <Pagination total={total} skip={offset} limit={USERS_PAGE_SIZE} onPageChange={setOffset} />}
-      {userError && <p role="alert" className="text-sm text-red-400">{userError}</p>}
-      {entryError && <p role="alert" className="text-sm text-red-400">{entryError}</p>}
+      {enterOrganizationDenial && users.some(canEnterOrganization) && (
+        <AbilityDenialNote denial={enterOrganizationDenial} id="admin-enter-organization-denial" />
+      )}
+
+      {/* Table */}
+      <div
+        ref={listRef}
+        tabIndex={-1}
+        role="region"
+        aria-label={t('tabs.users')}
+        aria-busy={loading}
+        className={`space-y-4 transition-opacity ${loading && users.length > 0 ? 'opacity-60 pointer-events-none' : ''}`}
+      >
+        {loading && users.length === 0 ? (
+          <div className="flex justify-center py-12">
+            <Loader2 className="w-6 h-6 animate-spin text-verdaxis" />
+          </div>
+        ) : users.length === 0 ? (!loadError && (
+          <p className="text-verdaxis-text-muted text-sm py-6 text-center">
+            {filter === 'ALL'
+              ? t('users.empty')
+              : filter === 'PENDING'
+                ? t('users.emptyPending')
+                : t('users.emptyFiltered', { status: t(`users.filters.${filter}`) })}
+          </p>
+        )) : (
+          <div className="overflow-x-auto rounded-lg border border-verdaxis-border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-verdaxis-border text-verdaxis-text-muted text-xs uppercase">
+                  <th className="text-left px-4 py-3">{t('users.columns.name')}</th>
+                  <th className="text-left px-4 py-3">{t('users.columns.email')}</th>
+                  <th className="text-left px-4 py-3">{t('users.columns.organization')}</th>
+                  <th className="text-left px-4 py-3">{t('users.columns.role')}</th>
+                  <th className="text-left px-4 py-3">{t('users.columns.status')}</th>
+                  <th className="text-left px-4 py-3">{t('users.columns.reached')}</th>
+                  <th className="text-left px-4 py-3">{t('users.columns.joined')}</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => {
+                  const isReviewing = reviewing === u.id;
+                  const queuedReview = reviewByUser[u.id];
+                  const queuedJoin = queuedReview?.requested_organizations.find(request => request.status === 'PENDING');
+                  const queuedOrganization = queuedReview?.current_organization ?? queuedJoin?.organization;
+                  const displayOrganizationName = u.org_name ?? queuedOrganization?.name ?? null;
+                  const displayOrganizationType = u.org_type ?? queuedOrganization?.type ?? null;
+                  const name = [u.first_name, u.last_name].filter(Boolean).join(' ') || '—';
+                  return (
+                    <tr key={u.id} className="border-b border-verdaxis-border/50 last:border-0 hover:bg-verdaxis-border/10 transition-colors">
+                      <td className="px-4 py-3 text-verdaxis-text font-medium">{name}</td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <a href={`mailto:${u.email}`} className="text-verdaxis-text-muted underline decoration-transparent underline-offset-2 transition-colors hover:text-verdaxis hover:decoration-verdaxis/60">
+                          {u.email}
+                        </a>
+                      </td>
+                      <td className="px-4 py-3 text-verdaxis-text-muted">
+                        {canEnterOrganization(u) ? (
+                          <button
+                            type="button"
+                            onClick={() => handleEnterOrganization(u)}
+                            disabled={entryLoading || enterOrganizationDenial !== null}
+                            title={enterOrganizationDenial?.message}
+                            aria-describedby={enterOrganizationDenial ? 'admin-enter-organization-denial' : undefined}
+                            className="text-left font-semibold text-verdaxis underline decoration-verdaxis/40 underline-offset-4 transition-colors hover:decoration-verdaxis disabled:cursor-not-allowed disabled:opacity-50"
+                            aria-label={t('users.enterOrganization', { organization: u.org_name })}
+                          >
+                            {u.org_name}
+                            {u.org_type && (
+                              <span className="ml-1 text-xs font-normal opacity-60 capitalize">
+                                ({t(`users.organizationType.${u.org_type}`, { defaultValue: t('users.organizationType.unknown') })})
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <>
+                            {displayOrganizationName ?? '—'}
+                            {displayOrganizationType && (
+                              <span className="ml-1 text-xs opacity-60 capitalize">
+                                ({t(`users.organizationType.${displayOrganizationType}`, { defaultValue: t('users.organizationType.unknown') })})
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-verdaxis-text-muted">{t(`users.role.${u.role}`, { defaultValue: t('users.role.unknown') })}</td>
+                      <td className="px-4 py-3">{statusBadge(u.status, t)}</td>
+                      <td className="px-4 py-3">
+                        {(() => {
+                          const stage = journeyStage(u, t);
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded text-xs font-medium ${stage.cls}`}
+                              title={u.last_login ? t('users.lastLogin', { date: fmtDate(u.last_login, language) }) : t('users.neverLoggedIn')}
+                              data-testid={`journey-${u.id}`}
+                            >
+                              {stage.label}
+                            </span>
+                          );
+                        })()}
+                      </td>
+                      <td className="px-4 py-3 text-verdaxis-text-muted text-xs whitespace-nowrap">
+                        {fmtDate(u.created_at, language)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {u.status === 'PENDING' && (
+                          <div className="flex gap-2 justify-end">
+                            <button
+                              onClick={() => handleReview(u.id)}
+                              disabled={isReviewing}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {isReviewing ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : (
+                                <ShieldCheck size={12} />
+                              )}
+                              {t('users.review')}
+                            </button>
+                            <button
+                              onClick={() => setRejectTarget(u)}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors"
+                            >
+                              <XCircle size={12} />
+                              {t('users.reject')}
+                            </button>
+                          </div>
+                        )}
+                        {u.status === 'REJECTED' && (
+                          <div className="flex justify-end">
+                            <button
+                              onClick={() => handleReview(u.id)}
+                              disabled={isReviewing}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {isReviewing ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
+                              {t('users.review')}
+                            </button>
+                          </div>
+                        )}
+                        {isOffboardingEnabled() && (
+                          <OffboardRowActions
+                            user={u}
+                            onOffboard={() => setOffboardTarget({ id: u.id, email: u.email, name })}
+                            onTrades={() => setTradesTarget({ id: u.id, email: u.email, name })}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {users.length > 0 && <Pagination total={total} skip={offset} limit={USERS_PAGE_SIZE} onPageChange={setOffset} />}
+      </div>
+      <ConfirmModal
+        isOpen={Boolean(rejectTarget)}
+        onClose={closeReject}
+        onConfirm={() => { void handleReject(); }}
+        title={t('users.rejectConfirm.title', { email: rejectTarget?.email })}
+        message={t('users.rejectConfirm.message')}
+        confirmText={t('users.rejectConfirm.confirm')}
+        variant="danger"
+        isLoading={rejecting}
+      >
+        {rejectError && (
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+            {rejectError}
+          </p>
+        )}
+      </ConfirmModal>
       {entryOrganization && (
         <MarketSupportEntryDialog
-          open
+          open={!replacementInput}
           organization={entryOrganization}
           entry={entry}
           loading={entryLoading}
           onStart={startContext}
           error={entryError}
+          onRetry={() => { void checkEntry(entryOrganization); }}
           onClose={closeEntry}
         />
       )}
@@ -864,7 +980,8 @@ const UsersTab: React.FC = () => {
         cancelText={invitation ? '' : t('marketSupport.cancel')}
         variant={invitation ? 'success' : 'info'}
         isLoading={inviteSubmitting}
-        confirmDisabled={inviteLoading || !inviteForm.email || !inviteForm.first_name || !inviteForm.role || !inviteOrganizationReady}
+        confirmDisabled={inviteLoading || Boolean(inviteMissing)}
+        confirmDisabledReason={inviteMissing ? t(`missing.${inviteMissing}`) : ''}
         maxWidth="lg"
         compact
       >
@@ -985,7 +1102,7 @@ const UsersTab: React.FC = () => {
                   disabled={inviteLoading || !inviteForm.role || eligibleInviteOrganizations.length === 0}
                   className="mt-1.5 w-full rounded-lg border border-verdaxis-border bg-verdaxis-bg px-3 py-2 text-verdaxis-text disabled:opacity-50"
                 >
-                  <option value="">{t('invite.selectOrganization')}</option>
+                  <option value="">{t(inviteForm.role ? 'invite.selectOrganization' : 'invite.roleFirst')}</option>
                   {eligibleInviteOrganizations.map((organization) => (
                     <option key={organization.id} value={organization.id}>
                       {organization.name}
@@ -1023,7 +1140,7 @@ const UsersTab: React.FC = () => {
                     disabled={!inviteForm.role}
                     className="mt-1.5 w-full rounded-lg border border-verdaxis-border bg-verdaxis-bg px-3 py-2 text-verdaxis-text disabled:opacity-50"
                   >
-                    <option value="">{t('invite.selectOrganizationType')}</option>
+                    <option value="">{t(inviteForm.role ? 'invite.selectOrganizationType' : 'invite.roleFirst')}</option>
                     {eligibleNewOrganizationTypes.map(type => (
                       <option key={type} value={type}>{t(`users.organizationType.${type}`)}</option>
                     ))}
@@ -1129,13 +1246,23 @@ const UsersTab: React.FC = () => {
       )}
       <ConfirmModal
         isOpen={Boolean(replacementInput)}
-        onClose={() => setReplacementInput(null)}
+        onClose={() => {
+          setReplacementInput(null);
+          setEntryError(null);
+        }}
         onConfirm={() => { void replaceContext(); }}
         title={t('review.replaceTitle')}
         message={t('review.replaceMessage')}
         confirmText={t('review.replace')}
         variant="warning"
-      />
+        isLoading={replacing}
+      >
+        {entryError && (
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+            {entryError}
+          </p>
+        )}
+      </ConfirmModal>
     </div>
   );
 };
@@ -1161,6 +1288,8 @@ const ADMIN_TAB_ABILITIES: Record<AdminTab, AbilityId> = {
   feedback: 'view_feedback',
 };
 
+const tabDenialId = (denial: AbilityDenial) => `admin-tab-denial-${denial.reasonCode ?? 'other'}`;
+
 export const AdminDashboard: React.FC = () => {
   const { t, ready } = useNamespace('admin');
   const location = useLocation();
@@ -1181,6 +1310,12 @@ export const AdminDashboard: React.FC = () => {
       </div>
     );
   }
+
+  const tabDenials = new Map<string, AbilityDenial>();
+  Object.values(ADMIN_TAB_ABILITIES).forEach((ability) => {
+    const denial = getAbilityDenial(ability);
+    if (denial) tabDenials.set(tabDenialId(denial), denial);
+  });
 
   return (
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
@@ -1204,6 +1339,7 @@ export const AdminDashboard: React.FC = () => {
                 key={key}
                 aria-disabled="true"
                 title={denial.message}
+                aria-describedby={tabDenialId(denial)}
                 className="flex cursor-not-allowed items-center gap-1.5 border-b-2 border-transparent px-4 py-2.5 text-sm font-semibold text-verdaxis-text-muted opacity-50"
               >
                 {icon}{label}
@@ -1214,6 +1350,7 @@ export const AdminDashboard: React.FC = () => {
             <Link
               key={key}
               to={ADMIN_TAB_PATHS[key]}
+              aria-current={activeTab === key ? 'page' : undefined}
               className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
                 activeTab === key
                   ? 'border-verdaxis text-verdaxis'
@@ -1225,6 +1362,7 @@ export const AdminDashboard: React.FC = () => {
           );
         })}
       </div>
+      {[...tabDenials].map(([id, denial]) => <AbilityDenialNote key={id} id={id} denial={denial} />)}
 
       {/* Users tab */}
       {activeTab === 'users' && <UsersTab />}

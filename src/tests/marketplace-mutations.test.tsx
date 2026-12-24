@@ -175,8 +175,11 @@ describe('Marketplace take execution', () => {
 
         vi.useFakeTimers();
         await act(async () => { resolveTrade(tradeResult); });
+        await act(async () => { vi.advanceTimersByTime(60_000); });
+        // The other side must still confirm, so the message waits for the user.
         expect(screen.getByRole('dialog', { name: 'Trade Request Sent' })).toBe(dialog);
-        await act(async () => { vi.advanceTimersByTime(2000); });
+        expect(within(dialog).getByText('Status: Pending')).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(document.activeElement).toBe(trigger);
     });
@@ -274,7 +277,10 @@ describe('Marketplace take execution', () => {
         const retry = await screen.findByRole('button', { name: /retry safely/i });
         setAccessToken(`rotated-${getAuthGeneration() + 1}`);
         fireEvent.click(retry);
-        expect(await screen.findByText(/assisted trading context changed/i)).toBeTruthy();
+        expect(await screen.findByText(/assisted trading context changed.*Check My Trades/i)).toBeTruthy();
+        expect(screen.getByRole('dialog', { name: 'Trade outcome not confirmed' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /retry safely|^back$/i })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Refresh and review' })).toBeTruthy();
         expect(mocks.initiate).toHaveBeenCalledTimes(1);
     });
 
@@ -282,7 +288,8 @@ describe('Marketplace take execution', () => {
         vi.stubGlobal('crypto', { randomUUID: () => { throw new Error('uuid unavailable'); } });
         renderWithProviders(<Marketplace />, { route: '/app/marketplace?product=B30' });
         await openTradeAndConfirm();
-        expect(await screen.findByText(/uuid unavailable/i)).toBeTruthy();
+        expect(await screen.findByText('The trade was not created. Refresh the listing and try again.')).toBeTruthy();
+        expect(screen.queryByText(/uuid unavailable/i)).toBeNull();
         expect(screen.queryByRole('button', { name: /submitting/i })).toBeNull();
         expect(mocks.initiate).not.toHaveBeenCalled();
     });
@@ -357,7 +364,56 @@ describe('Marketplace take execution', () => {
         await openTradeAndConfirm();
         expect(await screen.findByText(/complete kyc verification to trade/i)).toBeTruthy();
         expect(mocks.initiate).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('button', { name: /^cancel$/i })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    });
+
+    it('explains a quantity outside the remaining amount under the field', async () => {
+        renderWithProviders(<Marketplace />, { route: '/app/marketplace?product=B30' });
+        fireEvent.click(await screen.findByRole('button', { name: 'Lift Ask' }));
+        const dialog = within(screen.getByRole('dialog'));
+        const quantity = dialog.getByRole('spinbutton');
+        const submit = dialog.getByRole('button', { name: 'Submit Trade' }) as HTMLButtonElement;
+        expect(dialog.queryByRole('alert')).toBeNull();
+        for (const value of ['0', '500.01']) {
+            fireEvent.change(quantity, { target: { value } });
+            expect(submit.disabled).toBe(true);
+            expect(dialog.getByRole('alert').textContent).toBe('Enter a quantity between 0.01 and 500 MT.');
+            expect(quantity.getAttribute('aria-describedby')).toBe(dialog.getByRole('alert').id);
+        }
+        fireEvent.change(quantity, { target: { value: '500' } });
+        expect(submit.disabled).toBe(false);
+        expect(dialog.queryByRole('alert')).toBeNull();
+    });
+
+    it('gives the refusal reason and goes back to a new request with its own key', async () => {
+        mocks.initiate.mockRejectedValueOnce(new ApiError('Counterparty limit reached', 409));
+        renderWithProviders(<Marketplace />, { route: '/app/marketplace?product=B30' });
+        await openTradeAndConfirm();
+        expect(await screen.findByText('The trade was not created. Refresh the listing and try again. Reason: Counterparty limit reached')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+        expect(screen.queryByText(/Counterparty limit reached/)).toBeNull();
+        fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '300' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Submit Trade' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm Trade' }));
+        await waitFor(() => expect(mocks.initiate).toHaveBeenCalledTimes(2));
+        const [[first], [second]] = mocks.initiate.mock.calls;
+        expect(second.quantity_mt).toBe(300);
+        expect(second.idempotency_key).toBeTruthy();
+        expect(second.idempotency_key).not.toBe(first.idempotency_key);
+    });
+
+    it('keeps an unknown outcome unknown when the repeat is refused', async () => {
+        mocks.initiate.mockRejectedValueOnce(new ApiOutcomeUnknownError('timeout'))
+            .mockRejectedValueOnce(new ApiError('Too many requests', 429)).mockResolvedValueOnce(tradeResult);
+        renderWithProviders(<Marketplace />, { route: '/app/marketplace?product=B30' });
+        await openTradeAndConfirm();
+        fireEvent.click(await screen.findByRole('button', { name: /retry safely/i }));
+        await waitFor(() => expect(mocks.initiate).toHaveBeenCalledTimes(2));
+        const retry = await screen.findByRole('button', { name: /retry safely/i });
+        expect(screen.queryByText(/was not created|Trade Request Failed/)).toBeNull();
+        fireEvent.click(retry);
+        await waitFor(() => expect(mocks.initiate).toHaveBeenCalledTimes(3));
+        expect(mocks.initiate.mock.calls[2]).toEqual(mocks.initiate.mock.calls[0]);
     });
 });
 
@@ -476,7 +532,7 @@ describe('Marketplace cancellation execution', () => {
         await waitFor(() => expect(mocks.myOrders).toHaveBeenCalledTimes(1));
         await confirmCancellation();
         await waitFor(() => expect(mocks.myOrders).toHaveBeenCalledTimes(2));
-        expect(await screen.findByText(/listing changed before cancellation/i)).toBeTruthy();
+        expect(await screen.findByText(/listing changed after you opened it/i)).toBeTruthy();
     });
 
     it('removes the row only on a confirmed cancellation', async () => {

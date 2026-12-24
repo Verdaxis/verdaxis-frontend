@@ -47,11 +47,11 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('Marketplace Query lifecycle', () => {
     it('offers a retry after the first My Listings read fails and shows the invitation only after success', async () => {
-        mocks.my.mockRejectedValueOnce(new Error('Could not load your listings.'));
+        mocks.my.mockRejectedValueOnce(new Error('raw read failure'));
         renderWithProviders(<Marketplace viewMode="BUYER" />);
         fireEvent.click(await screen.findByRole('button', { name: /my listings/i }));
 
-        expect((await screen.findByRole('alert')).textContent).toContain('Could not load your listings.');
+        expect((await screen.findByRole('alert')).textContent).toContain('Your listings could not be loaded.');
         expect(screen.queryByText('No active listings')).toBeNull();
         expect(screen.queryByText(/place a bid to show your own resting demand/i)).toBeNull();
 

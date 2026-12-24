@@ -43,6 +43,7 @@ const DropdownMenu: React.FC<{ id: string; open: boolean; items: DropdownItem[];
       <Link
         key={item.to}
         to={item.to}
+        aria-current={pathname === item.to ? 'page' : undefined}
         onClick={onClose}
         style={{
           display: 'block',
@@ -122,6 +123,7 @@ export const PublicNav: React.FC = () => {
 
   return (
     <nav
+      className="public-nav"
       style={{
         position: 'sticky',
         top: 0,
@@ -204,6 +206,7 @@ export const PublicNav: React.FC = () => {
                 {item.to ? (
                   <Link
                     to={item.to}
+                    aria-current={isActive(item) ? 'page' : undefined}
                     style={{
                       padding: '8px 14px',
                       fontSize: 14,
@@ -232,6 +235,7 @@ export const PublicNav: React.FC = () => {
                     type="button"
                     aria-controls={panelId}
                     aria-expanded={expanded}
+                    aria-current={isActive(item) || undefined}
                     onClick={() => setDesktopDropdown(expanded && !desktopDropdown.hovered
                       ? null
                       : { key: item.labelKey, hovered: false })}
@@ -327,6 +331,7 @@ export const PublicNav: React.FC = () => {
         <button
           className="public-nav-hamburger"
           onClick={() => setMobileOpen(!mobileOpen)}
+          aria-expanded={mobileOpen}
           aria-label={mobileOpen ? t('nav.closeMenu') : t('nav.openMenu')}
           style={{
             display: 'none',
@@ -356,6 +361,7 @@ export const PublicNav: React.FC = () => {
               {item.to ? (
                 <Link
                   to={item.to}
+                  aria-current={isActive(item) ? 'page' : undefined}
                   onClick={() => setMobileOpen(false)}
                   style={{
                     display: 'block',
@@ -373,6 +379,8 @@ export const PublicNav: React.FC = () => {
                 <div>
                   <button
                     onClick={() => setOpenDropdown(openDropdown === item.labelKey ? null : item.labelKey)}
+                    aria-expanded={openDropdown === item.labelKey}
+                    aria-current={isActive(item) || undefined}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -404,6 +412,7 @@ export const PublicNav: React.FC = () => {
                         <Link
                           key={sub.to}
                           to={sub.to}
+                          aria-current={pathname === sub.to ? 'page' : undefined}
                           onClick={() => setMobileOpen(false)}
                           style={{
                             display: 'block',
@@ -475,6 +484,7 @@ export const PublicNav: React.FC = () => {
 
       {/* Responsive styles injected via style tag */}
       <style>{`
+        .public-nav [aria-current] { text-decoration: underline !important; text-underline-offset: 6px; }
         @media (min-width: 900px) {
           .public-nav-desktop { display: flex !important; }
           .public-nav-ctas { display: flex !important; }
