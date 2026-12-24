@@ -2,8 +2,8 @@ import React from 'react';
 import './motion.css';
 
 /**
- * A formatted number whose digits roll to a new value. For totals and counts
- * that answer the user, not for live market prices: those must hold still.
+ * A formatted number whose digits roll to a new value. For counts and past
+ * totals only: a live price or the terms of an order must never show a passing figure.
  */
 export const Odometer: React.FC<{ value: string | number; className?: string }> = ({ value, className = '' }) => {
   const text = String(value);

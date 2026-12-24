@@ -91,7 +91,7 @@ Shared effects live in `src/components/motion/`. Use them; do not add a motion l
 | Checkmark draw | `DrawnCheck` |
 | Mask reveal | `.motion-reveal` |
 | Stage the focus | `.motion-backdrop`, `.motion-dialog` |
-| Number odometer | `Odometer`, for totals and counts only |
+| Number odometer | `Odometer`, for counts and past totals only; never in an order form, a review step or a live price |
 | Text decode | `DecodeText`, for references only |
 | Delete collapse | `foldAway` |
 | Rubber band | `rubberBand` |

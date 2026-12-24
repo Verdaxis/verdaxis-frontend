@@ -22,11 +22,12 @@
       "cancel": "Cancel",
       "save": "Save layout",
       "saving": "Saving...",
-      "hint": "Use the buttons on each widget to move, resize or remove it. Nothing changes until you save.",
+      "hint": "Drag a widget by its handle, or use its buttons to move, resize or remove it. Nothing changes until you save.",
       "emptyTitle": "Your home has no widgets",
       "emptyBody": "Choose Customize to add widgets.",
       "emptyEditBody": "Choose Add widget to place one.",
       "controlsLabel": "{{widget}} controls",
+      "drag": "Drag {{widget}} to move it",
       "move": {
         "left": "Move {{widget}} left",
         "right": "Move {{widget}} right",

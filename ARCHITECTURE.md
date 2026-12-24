@@ -223,6 +223,7 @@ scripts/
 | Shared transport and freshness fan-out | `lib/sse/streamManager.ts`, `hooks/useSSE.ts`, `services/publicMarketSync.ts` | `shared-sse.test.tsx`, `use-sse.test.tsx`, `public-market-sync.test.tsx`, `read-cache.test.ts` |
 | Integrated journeys and request counts | `scripts/journeys/` | eleven journeys, nine screenshot comparisons, three candidate count samples; `docs/refactor/step8-verification.md` records gate status |
 | Forward Curve | `ForwardCurveWorkspace.tsx`, `utils/forwardCurveAxis.ts` | `forward-curve-workspace.test.tsx`, `forward-curve-axis.test.ts` |
+| Shared motion effects | `src/components/motion/` (rules in `docs/design-system.md`, Premium Motion) | `src/components/motion/__tests__/motion.test.tsx`, `toast.test.tsx`, `theme-wipe.test.tsx`, `dashboard-customize.test.tsx` |
 | Intelligence Map | `src/components/BuyerMap.tsx` | `src/tests/buyer-map-i18n.test.tsx` |
 | Market Support | `MarketSupportContext.tsx`, `types/marketSupport.ts`, `api.ts` | `market-support-*.test.tsx`, `api-market-support-context.test.ts` |
 | FAME/catalog | FAME types/services/components and `Marketplace.tsx` | `b100-order-api.test.ts`, `marketplace-b100-take.test.tsx`, FAME component tests |

@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { Info, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { DecodeText } from '../../../../components/motion/DecodeText';
+import { DrawnCheck } from '../../../../components/motion/DrawnCheck';
 import type { DiscardProposalResult, OrderProposalArtifact, ProposalStatus } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { deskLiveStore } from '../../liveUpdates';
@@ -36,6 +38,26 @@ export const proposalAcceptsOrders = (artifact: OrderProposalArtifact): boolean 
 export const proposalRestsOnBook = (artifact: OrderProposalArtifact): boolean => (
   proposalAcceptsOrders(artifact) && !artifact.executable_market
 );
+
+/** How long the success effect of a confirm runs. */
+const CONFIRM_EFFECT_MS = 600;
+
+/**
+ * The newest order that this user confirmed here. A confirm can move the card
+ * from the call panel to the conversation, or to another list, which mounts
+ * it again, so the card itself cannot remember it.
+ */
+let confirmedHere: { proposalId: string; at: number } | null = null;
+
+const OrderIdLine: React.FC<{ id: string; decode: boolean }> = ({ id, decode }) => {
+  const { t } = useTranslation('desk');
+  const [before, after] = t('proposal.orderId', { id: '\0' }).split('\0');
+  return (
+    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+      {decode ? <>{before}<DecodeText text={id} />{after}</> : t('proposal.orderId', { id })}
+    </p>
+  );
+};
 
 const RestingOrderNote: React.FC = () => {
   const { t } = useTranslation('desk');
@@ -79,6 +101,14 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
   const [dialogOpen, setDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [justConfirmed, setJustConfirmed] = useState(false);
+  const [opened, setOpened] = useState(!foldWhenSettled);
+
+  // The feed can report the confirm before its response arrives, so a new report checks again.
+  useLayoutEffect(() => {
+    if (state.status === 'confirmed' && confirmedHere?.proposalId === artifact.proposal_id
+      && Date.now() - confirmedHere.at < CONFIRM_EFFECT_MS) setJustConfirmed(true);
+  }, [artifact.proposal_id, state.status, liveProposal]);
 
   const product = formatMarketProduct(artifact.market_product);
   const isPending = state.status === 'pending';
@@ -120,10 +150,17 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
     }
   };
 
+  const confirm = async () => {
+    const result = await confirmProposal(artifact.proposal_id);
+    if (result.proposal.status === 'confirmed') confirmedHere = { proposalId: artifact.proposal_id, at: Date.now() };
+    return result;
+  };
+
   const title = artifact.side === 'BID' ? t('proposal.titleBid') : t('proposal.titleAsk');
 
   const badge = (
     <div className="flex items-center gap-1">
+      {justConfirmed && <DrawnCheck size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />}
       <SideBadge side={artifact.side} />
       <StatusBadge status={state.status} />
     </div>
@@ -145,11 +182,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
           <p className="mt-1 whitespace-pre-wrap">{artifact.source_text}</p>
         </details>
       )}
-      {state.orderId && (
-        <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-          {t('proposal.orderId', { id: state.orderId })}
-        </p>
-      )}
+      {state.orderId && <OrderIdLine id={state.orderId} decode={justConfirmed && opened} />}
       {isPending && restsOnBook && <RestingOrderNote />}
       {isPending && !acceptsOrders && (
         <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t('proposal.notExecutable')}</p>
@@ -185,7 +218,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
           confirmLabel={t('actions.placeOrder')}
           busy={busy}
           onCancel={() => setDialogOpen(false)}
-          onConfirm={() => void runAction(() => confirmProposal(artifact.proposal_id))}
+          onConfirm={() => void runAction(confirm)}
         >
           <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
             <SideBadge side={artifact.side} />
@@ -199,6 +232,8 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
     </>
   );
 
+  const pulse = justConfirmed ? 'motion-pulse' : '';
+
   if (foldWhenSettled && !isPending) {
     const summary = [
       product,
@@ -209,8 +244,12 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
     return (
       <details
         data-testid="artifact-order-proposal"
-        className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-sm
-          dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        // The order ID is in the closed part, so it decodes when the user first opens the record.
+        onToggle={(event) => {
+          if (event.currentTarget.open) setOpened(true);
+        }}
+        className={`w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-sm
+          dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${pulse}`}
       >
         <summary className="cursor-pointer text-xs">
           <span className="inline-flex max-w-[90%] flex-wrap items-center gap-1 align-middle">
@@ -229,6 +268,7 @@ export const OrderProposalCard: React.FC<{ artifact: OrderProposalArtifact; fold
       title={title}
       subtitle={t('proposal.subtitle', { product, point: artifact.delivery_point })}
       badge={badge}
+      className={pulse}
     >
       {body}
     </ArtifactFrame>

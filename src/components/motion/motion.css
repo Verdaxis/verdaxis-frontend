@@ -17,7 +17,7 @@
 
 /* Crossfade with blur: two icons in one place. */
 .motion-swap {
-  display: inline-grid;
+  display: grid;
   place-items: center;
 }
 

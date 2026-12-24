@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -15,7 +15,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return (savedTheme as Theme) || 'system';
   });
 
-  useEffect(() => {
+  // A layout effect, so flushSync in wipeTheme leaves the new class on <html>.
+  useLayoutEffect(() => {
     const root = window.document.documentElement;
 
     const removeOldTheme = () => {

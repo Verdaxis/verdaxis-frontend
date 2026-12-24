@@ -7,13 +7,45 @@
   flex: 0 0 auto;
   margin: 0.25rem 0.5rem;
   padding: 0.4rem 0.55rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
   border: 1px solid #505478;
   border-radius: 0.7rem;
   background: #202345;
   color: #fafdf7;
+}
+
+.vela-voice__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+/*
+ * The slim row grows upwards into the order card. The panel has its full size
+ * at once, so the conversation moves only one time; a clip opens from the
+ * height of the slim row while the content rises with its edge.
+ */
+.vela-voice[data-cards] {
+  --vela-slim: calc(3rem + 2px);
+  animation: vela-grow 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Without a session no row shows before the card. */
+.vela-voice[data-cards][data-rest] {
+  --vela-slim: 0px;
+}
+
+.vela-voice[data-cards] .vela-voice__body {
+  animation: vela-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes vela-grow {
+  from { clip-path: inset(calc(100% - var(--vela-slim)) 0 0 0 round 0.7rem); }
+  to { clip-path: inset(0 0 0 0 round 0.7rem); }
+}
+
+/* As far as the clip: the body and the 0.8rem padding and 2px border around it. */
+@keyframes vela-rise {
+  from { transform: translateY(calc(100% + 0.8rem + 2px - var(--vela-slim))); }
 }
 
 .vela-voice__edge {
@@ -134,7 +166,6 @@
   flex-direction: column;
   gap: 0.4rem;
   min-block-size: 0;
-  animation: vela-cards-in 220ms ease-out;
 }
 
 /* A long card scrolls here, so the conversation and the composer keep their room. */
@@ -154,19 +185,13 @@
   }
 }
 
-@keyframes vela-cards-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .vela-voice__edge {
     transition: none !important;
   }
 
-  .vela-voice__cards {
+  .vela-voice[data-cards],
+  .vela-voice[data-cards] .vela-voice__body {
     animation: none;
   }
 

@@ -327,6 +327,223 @@ describe('customizable home', () => {
         });
     });
 
+    describe('dragging', () => {
+        const ROW = 20;
+        const placeOf = (element: HTMLElement) => {
+            const [column, , , width] = element.style.getPropertyValue('--dash-col').split(' ');
+            const [row, , , height] = element.style.getPropertyValue('--dash-row').split(' ');
+            return { x: (Number(column) - 1) * 100, y: (Number(row) - 1) * ROW, w: Number(width) * 100 - 24, h: Number(height) * ROW };
+        };
+        const isCell = (element: HTMLElement) => element.dataset.widgetId !== undefined;
+
+        // jsdom has no layout and no PointerEvent: a grid of 12 columns of 100px, with rows of 20px.
+        beforeEach(() => {
+            Object.defineProperty(document.defaultView, 'PointerEvent', {
+                configurable: true,
+                value: class extends MouseEvent {
+                    readonly pointerId: number;
+                    constructor(type: string, init: PointerEventInit = {}) {
+                        super(type, init);
+                        this.pointerId = init.pointerId ?? 0;
+                    }
+                },
+            });
+            const measure = (key: 'x' | 'y' | 'w' | 'h') => function get(this: HTMLElement) {
+                return isCell(this) ? placeOf(this)[key] : 0;
+            };
+            vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(measure('x'));
+            vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(measure('y'));
+            vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(measure('w'));
+            vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(measure('h'));
+            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+                if (!isCell(this)) return new DOMRect(0, 0, 1176, 1000);
+                const { x, y, w: width, h } = placeOf(this);
+                return new DOMRect(x, y, width, h);
+            });
+        });
+        afterEach(() => {
+            vi.restoreAllMocks();
+            Reflect.deleteProperty(document.defaultView!, 'PointerEvent');
+        });
+
+        const handleOf = (type: string) => widgetEl(type).querySelector<HTMLElement>('[data-drag-handle]')!;
+        const press = (type: string, clientX: number, clientY: number) => (
+            fireEvent.pointerDown(handleOf(type), { pointerId: 1, button: 0, clientX, clientY })
+        );
+        const moveTo = (clientX: number, clientY: number, pointerId = 1) => (
+            fireEvent.pointerMove(document, { pointerId, clientX, clientY })
+        );
+        const frames = (count = 3) => act(async () => {
+            for (let i = 0; i < count; i += 1) await new Promise(resolve => { requestAnimationFrame(resolve); });
+        });
+        const orderByRow = () => Array.from(document.querySelectorAll<HTMLElement>('[data-widget-type]'))
+            .sort((a, b) => placeOf(a).y - placeOf(b).y).map(element => element.dataset.widgetType);
+        const START = ['quick_actions', 'trade_summary', 'needs_attention', 'market_radar'];
+
+        it('has a handle for the pointer only, with no Tab stop', async () => {
+            await startCustomizing();
+            const handle = handleOf('quick_actions');
+            expect(handle.title).toBe('Drag Quick actions to move it');
+            expect(handle.getAttribute('aria-hidden')).toBe('true');
+            expect(handle.tabIndex).toBe(-1);
+        });
+
+        it('shows the landing place while it moves, then drops there and announces it', async () => {
+            await startCustomizing();
+            press('quick_actions', 10, 5);
+            // The lower edge passes the middle of the trade summary (y 40 to 80).
+            moveTo(10, 30);
+            await frames();
+            expect(orderByRow()).toEqual(['trade_summary', 'quick_actions', 'needs_attention', 'market_radar']);
+            expect(renderedTypes()).toEqual(START); // the DOM order holds still until the drop
+            expect((widgetEl('quick_actions').firstElementChild as HTMLElement).style.transform).toContain('translate(');
+            expect(screen.getByTestId('dashboard-announcer').textContent).toBe('');
+
+            fireEvent.pointerUp(document, { pointerId: 1, clientX: 10, clientY: 30 });
+            expect(renderedTypes()).toEqual(['trade_summary', 'quick_actions', 'needs_attention', 'market_radar']);
+            expect((widgetEl('quick_actions').firstElementChild as HTMLElement).style.transform).toBe('');
+            expect(screen.getByTestId('dashboard-announcer').textContent)
+                .toBe('Quick actions is in column 1, position 2 of 4.');
+
+            fireEvent.click(screen.getByRole('button', { name: 'Save layout' }));
+            await waitFor(() => expect(controls.put).toHaveBeenCalledTimes(1));
+            expect(controls.put).toHaveBeenCalledWith('dashboard', {
+                version: 1,
+                widgets: [
+                    { id: 'quick_actions', type: 'quick_actions', x: 0, y: 2, w: 12, h: 2 },
+                    { id: 'trade_summary', type: 'trade_summary', x: 0, y: 0, w: 12, h: 2 },
+                    { id: 'needs_attention', type: 'needs_attention', x: 0, y: 4, w: 12, h: 3 },
+                    { id: 'market_radar', type: 'market_radar', x: 0, y: 7, w: 12, h: 3 },
+                ],
+            });
+        });
+
+        it('uses the last pointer position of a fast drag', async () => {
+            await startCustomizing();
+            press('quick_actions', 10, 5);
+            fireEvent.pointerUp(document, { pointerId: 1, clientX: 10, clientY: 900 });
+            expect(renderedTypes()).toEqual(['trade_summary', 'needs_attention', 'market_radar', 'quick_actions']);
+        });
+
+        it('moves a narrow widget to another column', async () => {
+            controls.getAll.mockResolvedValue({
+                dashboard: stored([w('trade_summary', 0, 0, 6, 2), w('needs_attention', 0, 2, 6, 3)]),
+            });
+            await startCustomizing();
+            press('needs_attention', 10, 45);
+            fireEvent.pointerUp(document, { pointerId: 1, clientX: 620, clientY: 15 });
+            expect(widgetEl('needs_attention').style.getPropertyValue('--dash-col')).toBe('7 / span 6');
+            expect(widgetEl('needs_attention').style.getPropertyValue('--dash-row')).toBe('1 / span 3');
+        });
+
+        it('settles on one layout under a pointer that holds still', async () => {
+            await startCustomizing();
+            press('market_radar', 10, 145);
+            for (let y = 145; y >= 0; y -= 5) {
+                moveTo(10, y);
+                await frames(2);
+                const settled = orderByRow();
+                await frames(1);
+                expect(orderByRow()).toEqual(settled);
+            }
+            expect(orderByRow()[0]).toBe('market_radar');
+            fireEvent.pointerCancel(document, { pointerId: 1 });
+        });
+
+        it.each([
+            ['Escape', () => fireEvent.keyDown(window, { key: 'Escape' })],
+            ['a cancelled pointer', () => fireEvent.pointerCancel(document, { pointerId: 1 })],
+        ])('puts everything back on %s', async (_name, cancel) => {
+            await startCustomizing();
+            press('quick_actions', 10, 5);
+            moveTo(10, 900);
+            await frames();
+            expect(orderByRow()).not.toEqual(START);
+            cancel();
+            expect(orderByRow()).toEqual(START);
+            expect(screen.getByTestId('dashboard-announcer').textContent).toBe('');
+            moveTo(10, 900);
+            await frames();
+            expect(orderByRow()).toEqual(START);
+            expect((screen.getByRole('button', { name: 'Reset to default' }) as HTMLButtonElement).disabled).toBe(true);
+        });
+
+        it('ignores another pointer, other buttons and other edits while a widget is held', async () => {
+            await startCustomizing();
+            fireEvent.pointerDown(handleOf('quick_actions'), { pointerId: 1, button: 2, clientX: 10, clientY: 5 });
+            moveTo(10, 900);
+            await frames();
+            expect(orderByRow()).toEqual(START);
+
+            press('quick_actions', 10, 5);
+            moveTo(10, 900, 2);
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Trade summary' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Save layout' }));
+            await frames();
+            expect(orderByRow()).toEqual(START);
+            expect(controls.put).not.toHaveBeenCalled();
+            fireEvent.pointerUp(document, { pointerId: 1, clientX: 10, clientY: 5 });
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Trade summary' }));
+            expect(renderedTypes()).not.toContain('trade_summary');
+        });
+
+        it('stops when the page goes away in the middle', async () => {
+            await startCustomizing();
+            press('quick_actions', 10, 5);
+            const removed = vi.spyOn(window, 'removeEventListener');
+            cleanup();
+            expect(removed.mock.calls.map(([type]) => type))
+                .toEqual(expect.arrayContaining(['pointermove', 'pointerup', 'pointercancel', 'keydown']));
+            moveTo(10, 900);
+        });
+    });
+
+    describe('removing with a fold', () => {
+        let finishFolds: () => Promise<void>;
+        beforeEach(() => {
+            const pending: Array<() => void> = [];
+            finishFolds = () => act(async () => { pending.splice(0).forEach(finish => finish()); });
+            Object.defineProperty(Element.prototype, 'animate', {
+                configurable: true,
+                value: () => ({ finished: new Promise<void>(resolve => { pending.push(resolve); }), cancel: vi.fn() }),
+            });
+            window.matchMedia = ((query: string) => ({
+                matches: !query.includes('reduce'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+            })) as unknown as typeof window.matchMedia;
+        });
+        afterEach(() => { Reflect.deleteProperty(Element.prototype, 'animate'); });
+
+        it('removes two widgets in quick succession, each once', async () => {
+            await startCustomizing();
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Trade summary' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Trade summary' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Market radar' }));
+            expect(renderedTypes()).toHaveLength(4);
+            await finishFolds();
+            expect(renderedTypes()).toEqual(['quick_actions', 'needs_attention']);
+        });
+
+        it('saves without a widget that still folds away', async () => {
+            await startCustomizing();
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Trade summary' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Save layout' }));
+            await waitFor(() => expect(controls.put).toHaveBeenCalledTimes(1));
+            expect(controls.put.mock.calls[0][1].widgets.map((entry: { id: string }) => entry.id))
+                .toEqual(['quick_actions', 'needs_attention', 'market_radar']);
+            await finishFolds();
+            await waitFor(() => expect(renderedTypes()).toEqual(['quick_actions', 'needs_attention', 'market_radar']));
+        });
+
+        it('forgets the removal when Cancel or Reset comes first', async () => {
+            await startCustomizing();
+            fireEvent.click(screen.getByRole('button', { name: 'Remove Trade summary' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
+            await finishFolds();
+            expect(renderedTypes()).toEqual(['quick_actions', 'trade_summary', 'needs_attention', 'market_radar']);
+        });
+    });
+
     describe('saving', () => {
         it('sends exactly the schema: version and widgets, nothing else', async () => {
             await startCustomizing();

@@ -14,19 +14,23 @@ export const rubberBand = (distance: number, limit: number): number => (
   (distance * limit) / (Math.abs(distance) + limit)
 );
 
-/** Slides `elements` from where they were in `before` to where they are now. */
+const slides = new WeakMap<Element, Animation>();
+
+/** Slides the elements of `before` from where they were to where they are now. */
 export function slideFrom(before: Map<Element, DOMRect>): void {
   if (prefersReducedMotion()) return;
   for (const [element, from] of before) {
     if (!element.isConnected || !element.animate) continue;
+    // A slide that still runs would count as part of the new place.
+    slides.get(element)?.cancel();
     const to = element.getBoundingClientRect();
     const x = from.left - to.left;
     const y = from.top - to.top;
     if (Math.abs(x) < 1 && Math.abs(y) < 1) continue;
-    element.animate(
+    slides.set(element, element.animate(
       [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
       { duration: 220, easing: EASE_OUT },
-    );
+    ));
   }
 }
 
@@ -60,6 +64,8 @@ export async function foldAway(element: Element | null | undefined, commit: () =
   slideFrom(before);
 }
 
+let latestWipe = 0;
+
 /**
  * Runs `apply`, which changes the theme, and reveals the result as a circle
  * that grows from `origin`. Without support or with reduced motion it only applies.
@@ -70,6 +76,8 @@ export function wipeTheme(apply: () => void, origin: { x: number; y: number }): 
     return;
   }
   const root = document.documentElement;
+  latestWipe += 1;
+  const wipe = latestWipe;
   root.classList.add('motion-theme-wipe');
   const transition = document.startViewTransition(() => flushSync(apply));
   const { x, y } = origin;
@@ -77,8 +85,12 @@ export function wipeTheme(apply: () => void, origin: { x: number; y: number }): 
   transition.ready.then(() => {
     root.animate(
       { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-      { duration: 420, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
+      // The page takes no clicks while this runs, so it is short.
+      { duration: 280, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
     );
   }).catch(() => undefined);
-  transition.finished.catch(() => undefined).finally(() => root.classList.remove('motion-theme-wipe'));
+  transition.finished.catch(() => undefined).finally(() => {
+    // A newer wipe skips this one and still needs the class.
+    if (wipe === latestWipe) root.classList.remove('motion-theme-wipe');
+  });
 }

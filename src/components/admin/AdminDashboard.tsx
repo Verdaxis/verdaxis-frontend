@@ -34,6 +34,7 @@ import type { MarketSupportEntry, MarketSupportStartInput, SupportOrganization }
 import { defaultMarketSupportView } from '../../types/marketSupport';
 import { Pagination } from '../ui/Pagination';
 import { ConfirmModal } from '../ui/ConfirmModal';
+import { IconSwap } from '../motion/IconSwap';
 import { getAvailableCountries } from '../../utils/countries';
 import { safeAdminError } from './adminErrors';
 import { OffboardMemberDialog, OffboardRowActions } from './OffboardMemberDialog';
@@ -894,7 +895,7 @@ const UsersTab: React.FC = () => {
                 aria-label={t('invite.copy')}
                 title={t('invite.copy')}
               >
-                {inviteCopied ? <Check size={16} /> : <Copy size={16} />}
+                <IconSwap on={inviteCopied} whenOn={<Check size={16} />} whenOff={<Copy size={16} />} />
               </button>
             </div>
             {invitation.reissued && (

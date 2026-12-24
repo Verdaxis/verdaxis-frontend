@@ -1,10 +1,12 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 
 import { renderWithProviders } from './test-utils';
 import { WatchlistPage } from '../components/WatchlistPage';
 import i18n, { loadNamespace } from '../i18n';
+
+const removeTarget = vi.hoisted(() => vi.fn());
 
 vi.mock('../hooks/useWatchlist', () => ({
   useWatchlist: () => ({
@@ -87,7 +89,7 @@ vi.mock('../hooks/useWatchlist', () => ({
     loadMoreEvents: vi.fn(),
     toggleSlice: vi.fn(),
     togglePin: vi.fn(),
-    removeTarget: vi.fn(),
+    removeTarget,
     markEventRead: vi.fn(),
   }),
 }));
@@ -108,6 +110,24 @@ describe('WatchlistPage', () => {
     expect(screen.getAllByText(/Pinned order partially filled.*600.5 MT/i).length).toBeGreaterThan(0);
     expect(screen.queryByText('Unknown')).toBeNull();
     expect(screen.getAllByRole('button', { name: /mark read/i }).length).toBeGreaterThan(0);
+  });
+
+  it('keeps each control disabled until its own removal ends', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const ends: Array<() => void> = [];
+    removeTarget.mockImplementation(() => new Promise<void>((resolve) => { ends.push(resolve); }));
+    renderWithProviders(<WatchlistPage />);
+
+    const unpin = screen.getByRole('button', { name: 'Unpin' }) as HTMLButtonElement;
+    const untrack = screen.getByRole('button', { name: 'Untrack' }) as HTMLButtonElement;
+    fireEvent.click(unpin);
+    fireEvent.click(untrack);
+    expect(removeTarget.mock.calls.map(([id]) => id)).toEqual(['pin-1', 'slice-1']);
+    expect([unpin.disabled, untrack.disabled]).toEqual([true, true]);
+    await act(async () => ends[1]());
+    expect([unpin.disabled, untrack.disabled]).toEqual([true, false]);
+    await act(async () => ends[0]());
+    expect(unpin.disabled).toBe(false);
   });
 
   it('renders the watchlist workflow and event descriptions in Chinese', async () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
@@ -179,6 +179,29 @@ describe('ProfileSettingsPanel', () => {
       fireEvent.click(within(item).getByRole('button', { name: 'Delete Price falls below' }));
       await waitFor(() => expect(api.triggers.remove).toHaveBeenCalledWith('trigger-1'));
       await waitFor(() => expect(screen.queryByTestId('desk-trigger')).toBeNull());
+    });
+
+    it('keeps a trigger until the server removed it, then moves the lost focus to the heading', async () => {
+      const api = fakeApi();
+      let accept!: () => void;
+      api.triggers.remove.mockImplementationOnce(() => new Promise((resolve) => { accept = () => resolve(undefined); }));
+      renderPanel(api);
+      const button = await screen.findByRole('button', { name: 'Delete Price falls below' });
+      button.focus();
+      fireEvent.click(button);
+      expect(screen.getByTestId('desk-trigger')).toBeTruthy();
+      await act(async () => accept());
+      expect(screen.queryByTestId('desk-trigger')).toBeNull();
+      expect(document.activeElement?.id).toBe('desk-triggers');
+    });
+
+    it('keeps a trigger that the server did not remove', async () => {
+      const api = fakeApi();
+      api.triggers.remove.mockRejectedValueOnce(new Error('offline'));
+      renderPanel(api);
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Price falls below' }));
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.getByTestId('desk-trigger')).toBeTruthy();
     });
 
     it('creates a trigger with its threshold and cooldown as exact strings', async () => {
@@ -577,6 +600,20 @@ describe('ProfileSettingsPanel', () => {
       expect(api.webauthn.stepUpStart).toHaveBeenCalledWith('register', 'revoke-credential:cred-1');
       expect(onCapabilitiesChanged).toHaveBeenCalled();
       expect(api.webauthn.credentials).toHaveBeenCalledTimes(2);
+    });
+
+    it('folds a removed passkey away and moves the focus to the heading', async () => {
+      const api = fakeApi();
+      api.webauthn.credentials.mockResolvedValueOnce([
+        { id: 'cred-1', label: 'Work laptop', created_at: '2026-12-01T00:00:00Z', last_used_at: null },
+      ]).mockImplementation(() => new Promise(() => undefined));
+      renderPanel(api);
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Work laptop' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove passkey' }));
+
+      await waitFor(() => expect(screen.queryByTestId('desk-passkey-credential')).toBeNull());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement?.id).toBe('desk-passkey');
     });
 
     it('keeps the passkey when the passkey prompt for its removal is closed', async () => {

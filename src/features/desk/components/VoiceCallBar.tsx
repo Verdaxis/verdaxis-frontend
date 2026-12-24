@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, MessageSquare, Mic, MicOff, MonitorOff, MonitorPlay, PhoneOff, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { IconSwap } from '../../../components/motion/IconSwap';
 import { MARKET_SUPPORT_ACTIVE_CODE } from '../api/deskApi';
 import { VOICE_ERROR, type DeskVoice } from '../voice/useDeskVoice';
 import type { VelaScreen } from '../hooks/useVelaScreen';
@@ -124,6 +125,7 @@ export const VoiceCallBar: React.FC<{
       data-testid="voice-call-bar"
       data-presence={presence}
       data-mic={mic}
+      data-cards={cards.pinned.length > 0 || undefined}
       // At rest only a screen reader finds the row; the cards of an ended call can still wait below it.
       data-rest={presence === 'idle' && !blocked ? (cards.pinned.length > 0 ? 'cards' : 'empty') : undefined}
       ref={panelRef}
@@ -131,130 +133,136 @@ export const VoiceCallBar: React.FC<{
       className="vela-voice"
     >
       <div ref={edgeRef} aria-hidden="true" className="vela-voice__edge" />
-      <div className="vela-voice__row">
-        <VelaFold className="vela-voice__mark h-5 w-5 shrink-0" />
-        <span className="vela-voice__name font-serif text-base font-semibold leading-none">{t('vela.name')}</span>
-        <div className="vela-voice__lines">
-          <div role="status" aria-atomic="true" className="vela-voice__status">
-            <span className="truncate">
-              {t(!isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)}
-            </span>
-            <span className="vela-voice__mic">
-              {mic === 'on' ? <Mic aria-hidden="true" className="h-3 w-3" /> : <MicOff aria-hidden="true" className="h-3 w-3" />}
-              {t(`voice.mic.${mic}`)}
-            </span>
-          </div>
-          {(voice.active || detail) && (
-            <div className="vela-voice__detail">
-              {voice.active && (
-                <span
-                  aria-label={t('voice.elapsed', { time: formatElapsed(voice.elapsedSeconds) })}
-                  className="font-mono tabular-nums"
-                >
-                  {formatElapsed(voice.elapsedSeconds)}
-                </span>
-              )}
-              {typeof detail === 'string' ? <p>{detail}</p> : detail}
+      <div className="vela-voice__body">
+        <div className="vela-voice__row">
+          <VelaFold className="vela-voice__mark h-5 w-5 shrink-0" />
+          <span className="vela-voice__name font-serif text-base font-semibold leading-none">{t('vela.name')}</span>
+          <div className="vela-voice__lines">
+            <div role="status" aria-atomic="true" className="vela-voice__status">
+              <span className="truncate">
+                {t(!isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)}
+              </span>
+              <span className="vela-voice__mic">
+                {mic === 'on' ? <Mic aria-hidden="true" className="h-3 w-3" /> : <MicOff aria-hidden="true" className="h-3 w-3" />}
+                {t(`voice.mic.${mic}`)}
+              </span>
             </div>
-          )}
-        </div>
-        <div className="vela-voice__controls">
-          {voice.active && isCall && screen && (
+            {(voice.active || detail) && (
+              <div className="vela-voice__detail">
+                {voice.active && (
+                  <span
+                    aria-label={t('voice.elapsed', { time: formatElapsed(voice.elapsedSeconds) })}
+                    className="font-mono tabular-nums"
+                  >
+                    {formatElapsed(voice.elapsedSeconds)}
+                  </span>
+                )}
+                {typeof detail === 'string' ? <p>{detail}</p> : detail}
+              </div>
+            )}
+          </div>
+          <div className="vela-voice__controls">
+            {voice.active && isCall && screen && (
+                <button
+                  type="button"
+                  aria-pressed={screen.follow}
+                  onClick={screen.toggleFollow}
+                  aria-label={t('voice.screen.follow')}
+                  title={t(screen.follow ? 'voice.screen.followOn' : 'voice.screen.followOff')}
+                  className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
+                >
+                  <IconSwap
+                    on={screen.follow}
+                    whenOn={<MonitorPlay className="h-3.5 w-3.5" />}
+                    whenOff={<MonitorOff className="h-3.5 w-3.5" />}
+                  />
+                </button>
+            )}
+            {voice.active && isCall && (
+              <>
+                <button
+                  type="button"
+                  aria-pressed={voice.muted}
+                  onClick={voice.toggleMute}
+                  aria-label={t('voice.mute')}
+                  className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
+                >
+                  <IconSwap
+                    on={voice.muted}
+                    whenOn={<MicOff className="h-3.5 w-3.5" />}
+                    whenOff={<Mic className="h-3.5 w-3.5" />}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={voice.hangup}
+                  className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
+                >
+                  <PhoneOff aria-hidden="true" className="h-3.5 w-3.5" />
+                  {t('voice.hangup')}
+                </button>
+              </>
+            )}
+            {voice.active && !isCall && (
               <button
                 type="button"
-                aria-pressed={screen.follow}
-                onClick={screen.toggleFollow}
-                aria-label={t('voice.screen.follow')}
-                title={t(screen.follow ? 'voice.screen.followOn' : 'voice.screen.followOff')}
-                className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
-              >
-                {screen.follow
-                  ? <MonitorPlay aria-hidden="true" className="h-3.5 w-3.5" />
-                  : <MonitorOff aria-hidden="true" className="h-3.5 w-3.5" />}
-              </button>
-          )}
-          {voice.active && isCall && (
-            <>
-              <button
-                type="button"
-                aria-pressed={voice.muted}
-                onClick={voice.toggleMute}
-                aria-label={t('voice.mute')}
-                className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
-              >
-                {voice.muted
-                  ? <MicOff aria-hidden="true" className="h-3.5 w-3.5" />
-                  : <Mic aria-hidden="true" className="h-3.5 w-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={voice.hangup}
+                onClick={presence === 'working' ? undefined : voice.finishDictation}
+                aria-disabled={presence === 'working'}
                 className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
               >
-                <PhoneOff aria-hidden="true" className="h-3.5 w-3.5" />
-                {t('voice.hangup')}
+                <Square aria-hidden="true" className="h-3.5 w-3.5" />
+                {t('voice.finishDictation')}
               </button>
-            </>
-          )}
-          {voice.active && !isCall && (
-            <button
-              type="button"
-              onClick={presence === 'working' ? undefined : voice.finishDictation}
-              aria-disabled={presence === 'working'}
-              className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
-            >
-              <Square aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('voice.finishDictation')}
-            </button>
-          )}
-          {isError && (
-            <button
-              type="button"
-              onClick={onDismiss ?? voice.dismissError}
-              className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
-            >
-              <X aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('voice.dismiss')}
-            </button>
-          )}
+            )}
+            {isError && (
+              <button
+                type="button"
+                onClick={onDismiss ?? voice.dismissError}
+                className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
+              >
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+                {t('voice.dismiss')}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
 
-      {isError && (
-        <p role="alert" className="vela-voice__alert">
-          <AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
-          {t(voiceErrorKey(voice.error))}
-        </p>
-      )}
-      {presence === 'awaitingMic' && <p className="vela-voice__alert">{t('voice.micRecovery')}</p>}
-      {latestView?.held && screen && <ScreenViewStatus latest={latestView} onOpen={screen.openHeld} />}
-
-      {/* Speech is never announced, so a screen reader does not talk over Vela. */}
-      <div aria-live="polite" className="sr-only">
-        {voice.active && isCall && voice.unspoken && (
-          <p key={voice.unspoken.id}>{t('vela.name')}: {voice.unspoken.text}</p>
+        {isError && (
+          <p role="alert" className="vela-voice__alert">
+            <AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+            {t(voiceErrorKey(voice.error))}
+          </p>
         )}
-        {cards.newestId && <p key={cards.newestId}>{t('voice.cards.cardReady')}</p>}
-      </div>
+        {presence === 'awaitingMic' && <p className="vela-voice__alert">{t('voice.micRecovery')}</p>}
+        {latestView?.held && screen && <ScreenViewStatus latest={latestView} onOpen={screen.openHeld} />}
 
-      {cards.pinned.length > 0 && (
-        <div className="vela-voice__cards">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <p className="font-semibold">{t('voice.cards.cardsWaiting')}</p>
-            <button
-              type="button"
-              onClick={() => cards.setPlacement('chat')}
-              className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
-            >
-              <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('voice.cards.cardToChat')}
-            </button>
-          </div>
-          <div className="vela-voice__card-list">
-            {cards.pinned.map((artifact) => <ArtifactRenderer key={artifact.artifact_id} artifact={artifact} />)}
-          </div>
+        {/* Speech is never announced, so a screen reader does not talk over Vela. */}
+        <div aria-live="polite" className="sr-only">
+          {voice.active && isCall && voice.unspoken && (
+            <p key={voice.unspoken.id}>{t('vela.name')}: {voice.unspoken.text}</p>
+          )}
+          {cards.newestId && <p key={cards.newestId}>{t('voice.cards.cardReady')}</p>}
         </div>
-      )}
+
+        {cards.pinned.length > 0 && (
+          <div className="vela-voice__cards">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <p className="font-semibold">{t('voice.cards.cardsWaiting')}</p>
+              <button
+                type="button"
+                onClick={() => cards.setPlacement('chat')}
+                className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
+              >
+                <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
+                {t('voice.cards.cardToChat')}
+              </button>
+            </div>
+            <div className="vela-voice__card-list">
+              {cards.pinned.map((artifact) => <ArtifactRenderer key={artifact.artifact_id} artifact={artifact} />)}
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 };

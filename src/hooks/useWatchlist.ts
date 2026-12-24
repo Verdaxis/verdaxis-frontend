@@ -24,9 +24,19 @@ interface UseWatchlistResult {
     loadMoreEvents: () => Promise<void>;
     toggleSlice: (input: SliceToggleInput) => Promise<boolean>;
     togglePin: (orderId: string) => Promise<boolean>;
-    removeTarget: (targetId: string) => Promise<void>;
+    /** `leave` runs after the server accepted; it must call `drop`, which takes the target out of `radar`. */
+    removeTarget: (targetId: string, leave?: (drop: () => void) => Promise<void>) => Promise<void>;
     markEventRead: (eventId: string) => Promise<void>;
 }
+
+const withoutTarget = (radar: WatchlistSummary, targetId: string): WatchlistSummary => {
+    const slices = radar.slices.filter((slice) => slice.id !== targetId);
+    return {
+        ...radar,
+        total_slice_count: radar.total_slice_count - (radar.slices.length - slices.length),
+        slices: slices.map((slice) => ({ ...slice, pins: slice.pins.filter((pin) => pin.id !== targetId) })),
+    };
+};
 
 export function useWatchlist(): UseWatchlistResult {
     const { isActive: isMarketSupportActive } = useMarketSupport();
@@ -139,9 +149,12 @@ export function useWatchlist(): UseWatchlistResult {
         return true;
     }, [isMarketSupportActive, radar, refresh]);
 
-    const removeTarget = useCallback(async (targetId: string) => {
+    const removeTarget = useCallback(async (targetId: string, leave?: (drop: () => void) => Promise<void>) => {
         if (isMarketSupportActive || !radar) return;
         await api.watchlists.removeTarget(radar.id, targetId);
+        await leave?.(() => setRadar((current) => (
+            current?.id === radar.id ? withoutTarget(current, targetId) : current
+        )));
         await refresh();
     }, [isMarketSupportActive, radar, refresh]);
 

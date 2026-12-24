@@ -282,6 +282,38 @@ export const moveWidget = (layout: DashboardLayout, id: string, direction: MoveD
   return withWidgets(normalizeLayout(widgets, id));
 };
 
+const clampColumn = (widget: DashboardWidget, x: number): number => (
+  Math.min(Math.max(x, 0), GRID_COLUMNS - widget.w)
+);
+
+/** Puts a widget at a column and row. It keeps its place there, and the widgets in its way go below it. */
+export const placeWidget = (layout: DashboardLayout, id: string, x: number, y: number): DashboardLayout => {
+  const widgets = layout.widgets.map((entry) => (
+    entry.id === id
+      ? { ...entry, x: clampColumn(entry, x), y: Math.min(Math.max(y, 0), MAX_ROW) }
+      : entry
+  ));
+  return withWidgets(normalizeLayout(widgets, id));
+};
+
+/**
+ * The row for `placeWidget` that puts a widget at column `x` below the widgets
+ * in that column for which `isAbove` is true, and above the others.
+ */
+export const rowBelow = (
+  layout: DashboardLayout,
+  id: string,
+  x: number,
+  isAbove: (id: string) => boolean,
+): number => {
+  const widget = find(layout, id);
+  if (!widget) return 0;
+  const target = { ...widget, x: clampColumn(widget, x) };
+  return layout.widgets
+    .filter((other) => other.id !== id && columnsOverlap(target, other) && isAbove(other.id))
+    .reduce((row, other) => Math.max(row, other.y + 1), 0);
+};
+
 export const canResize = (layout: DashboardLayout, id: string, direction: ResizeDirection): boolean => {
   const widget = find(layout, id);
   if (!widget) return false;

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import '../../../../components/motion/motion.css';
 import type { MandateStatus, Provenance, ProposalStatus } from '../../api/deskTypes';
 
 interface ArtifactFrameProps {
@@ -7,15 +8,23 @@ interface ArtifactFrameProps {
   subtitle?: string;
   badge?: React.ReactNode;
   testId: string;
+  className?: string;
   children: React.ReactNode;
 }
 
 /** The common frame of every artifact card in the Desk feed. */
-export const ArtifactFrame: React.FC<ArtifactFrameProps> = ({ title, subtitle, badge, testId, children }) => (
+export const ArtifactFrame: React.FC<ArtifactFrameProps> = ({
+  title,
+  subtitle,
+  badge,
+  testId,
+  className = '',
+  children,
+}) => (
   <section
     data-testid={testId}
-    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-sm
-      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+    className={`w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-sm
+      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${className}`}
   >
     <header className="mb-2 flex items-start justify-between gap-2">
       <div className="min-w-0">
@@ -114,11 +123,11 @@ export const cellClass = 'border-b border-slate-100 px-1.5 py-1 align-top dark:b
 
 export const numberCellClass = `${cellClass} text-right font-mono tabular-nums`;
 
-export const primaryButtonClass = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-verdaxis px-3 '
+export const primaryButtonClass = 'motion-press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-verdaxis px-3 '
   + 'py-1.5 text-sm font-semibold text-slate-950 hover:bg-verdaxis-hover disabled:cursor-not-allowed '
   + 'disabled:opacity-50';
 
-export const secondaryButtonClass = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border '
+export const secondaryButtonClass = 'motion-press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border '
   + 'border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed '
   + 'disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800';
 

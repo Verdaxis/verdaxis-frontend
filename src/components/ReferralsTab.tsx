@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNamespace } from '../hooks/useNamespace';
 import type { TFunction } from 'i18next';
 import i18n from '../i18n';
+import { IconSwap } from './motion/IconSwap';
 
 interface ReferralItem {
   organization_name: string | null;
@@ -49,6 +50,7 @@ export const ReferralsTab = () => {
   const [stats, setStats] = useState<ReferralStats | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteMsg, setInviteMsg] = useState<{ type: string; text: string } | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
@@ -71,10 +73,22 @@ export const ReferralsTab = () => {
       .catch((error) => { console.error('Failed to load referral leaderboard', error); });
   }, []);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(referralLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = async () => {
+    setCopyFailed(false);
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setCopied(true);
+    } catch (error) {
+      console.error('Failed to copy referral link', error);
+      setCopied(false);
+      setCopyFailed(true);
+    }
   };
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -111,9 +125,10 @@ export const ReferralsTab = () => {
         <div className="flex gap-2 mb-4">
           <input readOnly value={referralLink} className="flex-1 bg-slate-700 text-slate-200 rounded px-3 py-2 text-sm" />
           <button onClick={handleCopy} aria-label={copied ? t('referrals.copied') : t('referrals.copy')} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded transition-colors">
-            {copied ? <Check size={18} /> : <Copy size={18} />}
+            <IconSwap on={copied} whenOn={<Check size={18} />} whenOff={<Copy size={18} />} />
           </button>
         </div>
+        {copyFailed && <p role="alert" className="-mt-2 mb-4 text-sm text-red-400">{t('referrals.error.copy')}</p>}
 
         <form onSubmit={handleInvite} className="flex gap-2">
           <input

@@ -23,7 +23,7 @@ describe('trade performance references', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('Total Trades')).toBeTruthy();
-    expect(screen.getByText('0 MT')).toBeTruthy();
+    expect(screen.getByText('Total Volume').closest('.v-card')?.textContent).toBe('Total Volume0 MT');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

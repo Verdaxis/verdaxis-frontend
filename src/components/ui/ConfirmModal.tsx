@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { X, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import '../motion/motion.css';
 
 export interface ConfirmModalProps {
     isOpen: boolean;
@@ -132,8 +133,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     const widthClass = maxWidth === 'lg' ? 'max-w-lg' : 'max-w-md';
 
     return (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in duration-200">
-            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-description" tabIndex={-1} className={`bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl ${widthClass} w-full max-h-[90dvh] overflow-y-auto transform scale-100 transition-all`}>
+        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4 motion-backdrop">
+            <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-description" tabIndex={-1} className={`bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl ${widthClass} w-full max-h-[90dvh] overflow-y-auto transform scale-100 motion-dialog`}>
                 {/* Header */}
                 <div className={`${compact ? 'p-5 pb-0 gap-3' : 'p-6 pb-0 gap-4'} flex items-start`}>
                     <div className={`${compact ? 'p-2.5' : 'p-3'} rounded-xl ${styles.iconBg} flex-shrink-0`}>
@@ -157,7 +158,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                         <button
                             onClick={onClose}
                             disabled={isLoading}
-                            className="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors disabled:opacity-50"
+                            className="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg motion-press transition disabled:opacity-50"
                         >
                             {resolvedCancelText}
                         </button>
@@ -165,7 +166,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                     <button
                         onClick={onConfirm}
                         disabled={isLoading || confirmDisabled}
-                        className={`px-6 py-2 font-bold rounded-lg transition-colors shadow-lg shadow-black/5 flex items-center justify-center gap-2 min-w-[100px] ${styles.buttonBg} ${styles.buttonText} disabled:opacity-50 disabled:cursor-not-allowed`}
+                        className={`px-6 py-2 font-bold rounded-lg motion-press transition shadow-lg shadow-black/5 flex items-center justify-center gap-2 min-w-[100px] ${styles.buttonBg} ${styles.buttonText} disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
                         {isLoading ? (
                             <>

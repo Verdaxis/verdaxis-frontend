@@ -128,6 +128,7 @@
   "referrals.invitationSent": "Invitation sent!",
   "referrals.error.send": "Failed to send invite.",
   "referrals.error.network": "Network error. Please try again.",
+  "referrals.error.copy": "Copy failed. Select the link and copy it manually.",
   "referrals.total": "Total Referrals",
   "referrals.verified": "Verified",
   "referrals.active": "Active",
