@@ -32,7 +32,7 @@ export const SpreadCard: React.FC<{ artifact: SpreadSnapshotArtifact }> = ({ art
       title={t('spread.title')}
       subtitle={formatMarketProduct(artifact.market_product)}
     >
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto fade-edges-x">
         <table className={tableClass}>
           <thead>
             <tr>

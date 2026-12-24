@@ -50,7 +50,7 @@ export const MapLegend: React.FC = () => {
 
             {/* Align the disclosure with the control row so it fits beside the insights panel. */}
             {isOpen && (
-                <div id="map-legend-content" className="absolute top-full left-0 mt-2 max-h-[50vh] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-4 w-72 max-w-full text-slate-700 dark:text-slate-200 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <div id="map-legend-content" className="absolute top-full left-0 mt-2 max-h-[50dvh] overflow-y-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-4 w-72 max-w-full text-slate-700 dark:text-slate-200 animate-in fade-in slide-in-from-bottom-2 duration-150">
                     <h4 className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-3 border-b border-slate-100 dark:border-slate-800 pb-2">{t('mapLegend.title')}</h4>
 
                     <div className="space-y-4">

@@ -38,7 +38,7 @@ const TABS: { id: TabId; labelKey: string; icon: React.ElementType }[] = [
 const FIELD_CLASS = 'w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5DADE2]';
 const LABEL_CLASS = 'block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5';
 const FIELD_ERROR_CLASS = 'mt-1 text-xs text-red-600 dark:text-red-400';
-const CREATE_CLASS = 'inline-flex items-center gap-1.5 px-4 py-2 bg-[#5DADE2] hover:bg-[#4A9BD9] text-white text-sm font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+const CREATE_CLASS = 'inline-flex items-center gap-1.5 px-4 py-2 bg-[#5DADE2] hover:bg-[#4394C8] text-white text-sm font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 // ─── Performance Tab ─────────────────────────────────────────────
 const PerformanceTab: React.FC = () => {
@@ -247,7 +247,7 @@ const PerformanceTab: React.FC = () => {
                 {model.fuelComparisons.length === 0 ? (
                     <p className="text-sm text-slate-400 py-8 text-center">{t('tradeHistory.performance.noReference')}</p>
                 ) : (
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto fade-edges-x">
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="text-xs text-slate-500 dark:text-slate-400 uppercase border-b border-slate-100 dark:border-slate-700">
@@ -574,7 +574,7 @@ const AlertsTab: React.FC = () => {
                 </div>
             ) : (
                 <div className="v-card overflow-hidden">
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto fade-edges-x">
                         <table className="w-full text-left text-sm">
                             <thead>
                                 <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider">

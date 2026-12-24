@@ -118,7 +118,7 @@ export const ComplianceInfoPage: React.FC = () => {
                   width: 64,
                   height: 64,
                   borderRadius: 16,
-                  background: 'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                  background: 'linear-gradient(135deg, var(--brand-blend-soft))',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -181,7 +181,7 @@ export const ComplianceInfoPage: React.FC = () => {
                         height: 56,
                         borderRadius: 14,
                         background: item.label === t('compliance.stewardship.chainLabels.verdaxis')
-                          ? 'linear-gradient(135deg, #5DADE2, #4CAF50)'
+                          ? 'linear-gradient(135deg, var(--brand-blend))'
                           : `${item.color}14`,
                         border: item.label === t('compliance.stewardship.chainLabels.verdaxis') ? 'none' : `2px solid ${item.color}30`,
                         display: 'flex',
@@ -292,7 +292,7 @@ export const ComplianceInfoPage: React.FC = () => {
                 to={localePath('/how-it-works')}
                 style={{
                   display: 'inline-block',
-                  background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+                  background: 'linear-gradient(135deg, var(--brand-blend))',
                   color: '#FFFFFF',
                   padding: '14px 36px',
                   borderRadius: 8,

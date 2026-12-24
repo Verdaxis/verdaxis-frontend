@@ -400,7 +400,7 @@ export const HowItWorksPage: React.FC = () => {
                     width: 48,
                     height: 48,
                     borderRadius: 12,
-                    background: 'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                    background: 'linear-gradient(135deg, var(--brand-blend-soft))',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -464,7 +464,7 @@ export const HowItWorksPage: React.FC = () => {
                 to={localePath('/fuels')}
                 style={{
                   display: 'inline-block',
-                  background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+                  background: 'linear-gradient(135deg, var(--brand-blend))',
                   color: '#FFFFFF',
                   padding: '14px 36px',
                   borderRadius: 8,

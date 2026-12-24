@@ -329,7 +329,7 @@ export const PilotPage: React.FC = () => {
                   width: 52,
                   height: 52,
                   borderRadius: 14,
-                  background: 'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.14))',
+                  background: 'linear-gradient(135deg, var(--brand-blend-soft))',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -400,7 +400,7 @@ export const PilotPage: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: 8,
-                    background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+                    background: 'linear-gradient(135deg, var(--brand-blend))',
                     color: '#FFFFFF',
                     padding: '13px 22px',
                     borderRadius: 8,
@@ -470,7 +470,7 @@ export const PilotPage: React.FC = () => {
                   style={{
                     ...iconBox,
                     background:
-                      'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                      'linear-gradient(135deg, var(--brand-blend-soft))',
                   }}
                 >
                   <Icon size={26} color="#5DADE2" />
@@ -510,7 +510,7 @@ export const PilotPage: React.FC = () => {
                 width: 56,
                 height: 56,
                 borderRadius: 14,
-                background: 'linear-gradient(135deg, rgba(93,173,226,0.12), rgba(76,175,80,0.12))',
+                background: 'linear-gradient(135deg, var(--brand-blend-soft))',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -603,7 +603,7 @@ export const PilotPage: React.FC = () => {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 8,
-                  background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+                  background: 'linear-gradient(135deg, var(--brand-blend))',
                   color: '#FFFFFF',
                   padding: '14px 36px',
                   borderRadius: 8,

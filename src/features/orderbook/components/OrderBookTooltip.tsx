@@ -48,7 +48,7 @@ export const OrderBookTooltip = ({ hoverTooltip, tooltipId, marketProduct, local
             id={tooltipId}
             ref={tooltipRef}
             role="tooltip"
-            className="pointer-events-none fixed z-[140] w-[320px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl shadow-slate-900/18 dark:border-slate-700 dark:bg-slate-950"
+            className="pointer-events-none fixed z-[140] w-[320px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl shadow-slate-900/18 dark:border-slate-700 dark:bg-verdaxis-float"
             style={{ left: hoverTooltip.x, top: hoverTooltip.y }}
         >
             <div className="flex items-center justify-between gap-3">
@@ -85,11 +85,11 @@ export const OrderBookTooltip = ({ hoverTooltip, tooltipId, marketProduct, local
                     <span>{hoverTooltip.order.carbon_intensity_gco2_mj != null ? Math.round(hoverTooltip.order.carbon_intensity_gco2_mj).toString() : t('common.notAvailable')}</span>
                 </div>
             </div>
-            <div className="mt-3 border-t border-slate-200 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            <div className="mt-3 border-t border-slate-200 pt-2 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-300">
                 {hoverTooltip.order.delivery_point_name || hoverTooltip.order.region} · {formatAvailabilityWindow(hoverTooltip.order.availability_window, locale)}
             </div>
             {lngSummary && (
-                <div className="mt-2 border-t border-slate-200 pt-2 text-[11px] leading-4 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <div className="mt-2 border-t border-slate-200 pt-2 text-[11px] leading-4 text-slate-500 dark:border-slate-700 dark:text-slate-300">
                     {lngSummary}
                 </div>
             )}

@@ -435,7 +435,7 @@ export const ProducerMapPage: React.FC = () => {
   });
 
   return (
-    <div style={{ background: '#fff', minHeight: '100vh' }}>
+    <div className="min-h-screen" style={{ background: '#fff' }}>
       {/* ---- Header Bar ---- */}
       <section
         style={{

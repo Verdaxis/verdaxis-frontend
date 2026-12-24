@@ -111,7 +111,7 @@ export const Header: React.FC<HeaderProps> = ({ agentButton, viewMode, onSwitchV
                     </button>
 
                     {isProfileOpen && (
-                        <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-100 dark:border-slate-700 py-1 animate-in fade-in slide-in-from-top-2 duration-200 z-[70]">
+                        <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-verdaxis-float rounded-lg shadow-xl border border-slate-100 dark:border-slate-700 py-1 animate-in fade-in slide-in-from-top-2 duration-200 z-[70]">
                             {user?.role === 'ADMIN' && (
                                 <>
                                     <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
@@ -142,7 +142,7 @@ export const Header: React.FC<HeaderProps> = ({ agentButton, viewMode, onSwitchV
                                 </>
                             )}
                             <div className="border-t border-slate-100 dark:border-slate-700 mt-1">
-                                <button onClick={logout} className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center space-x-2">
+                                <button onClick={logout} className="w-full text-left px-4 py-2 text-sm text-red-500 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20 flex items-center space-x-2">
                                     <LogOut size={16} />
                                     <span>{t('btn.signOut')}</span>
                                 </button>

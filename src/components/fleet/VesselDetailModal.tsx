@@ -128,7 +128,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
 
     return (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-            <div role="dialog" aria-modal="true" aria-labelledby="vessel-detail-title" className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto flex flex-col">
+            <div role="dialog" aria-modal="true" aria-labelledby="vessel-detail-title" className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90dvh] overflow-y-auto flex flex-col">
                 <div className="p-6 border-b border-slate-100 flex justify-between items-start flex-shrink-0">
                     <div className="flex items-center space-x-4">
                         <div className="w-16 h-16 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400">

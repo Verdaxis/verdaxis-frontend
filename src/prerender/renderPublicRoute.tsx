@@ -33,7 +33,7 @@ function StaticProducerMapPage() {
   const countryCount = new Set(producerProjects.map((project) => project.country)).size;
 
   return (
-    <div style={{ background: '#fff', minHeight: '100vh' }}>
+    <div className="min-h-screen" style={{ background: '#fff' }}>
       <section style={{ background: '#0F172A', color: '#fff', padding: '48px 24px', textAlign: 'center' }}>
         <h1 style={{ fontSize: 32, fontWeight: 700, margin: 0 }}>{t('producerMap.header.title')}</h1>
         <p style={{ color: '#94A3B8', fontSize: 16, lineHeight: 1.6, margin: '12px auto 0', maxWidth: 640 }}>

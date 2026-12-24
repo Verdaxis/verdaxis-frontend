@@ -498,7 +498,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
               >
                 {editing ? (
                   <div
-                    className={`relative rounded-xl p-2 ring-2 ring-sky-400/60 transition-[scale] duration-150 motion-reduce:transition-none ${
+                    className={`relative rounded-[20px] p-2 ring-2 ring-sky-400/60 transition-[scale] duration-150 motion-reduce:transition-none ${
                       held
                         ? 'bg-sky-50 shadow-2xl [scale:1.01] motion-reduce:[scale:none] dark:bg-slate-900'
                         : 'bg-sky-50/50 dark:bg-sky-950/20'

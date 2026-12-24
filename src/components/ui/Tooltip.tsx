@@ -55,11 +55,11 @@ export const Tooltip: React.FC<TooltipProps> = ({ content, children, position = 
         <div
             ref={tooltipRef}
             style={portal ? portalStyle : undefined}
-            className={`${portal ? 'fixed' : `absolute ${positionClasses[position]}`} z-[100] max-w-[280px] px-2 py-1 text-xs font-bold text-white bg-slate-900 rounded shadow-lg ${portal ? 'whitespace-normal' : 'whitespace-nowrap'}`}
+            className={`${portal ? 'fixed' : `absolute ${positionClasses[position]}`} z-[100] max-w-[280px] px-2 py-1 text-xs font-bold text-white bg-slate-900 dark:bg-verdaxis-float rounded shadow-lg ${portal ? 'whitespace-normal' : 'whitespace-nowrap'}`}
         >
             {content}
             {!portal && (
-                <div className={`absolute w-2 h-2 bg-slate-900 transform rotate-45
+                <div className={`absolute w-2 h-2 bg-slate-900 dark:bg-verdaxis-float transform rotate-45
                     ${position === 'top' ? '-bottom-1 left-1/2 -translate-x-1/2' : ''}
                     ${position === 'bottom' ? '-top-1 left-1/2 -translate-x-1/2' : ''}
                     ${position === 'left' ? '-right-1 top-1/2 -translate-y-1/2' : ''}

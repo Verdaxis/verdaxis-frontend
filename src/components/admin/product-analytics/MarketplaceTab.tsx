@@ -68,7 +68,7 @@ const ActivitySection: React.FC<{
         {liquidity.slices.length === 0 ? (
           <EmptyNote label={t('pa.state.sparse')} />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto fade-edges-x">
             <table className="w-full text-sm tabular-nums" data-testid="liquidity-slices">
               <thead>
                 <tr className="text-left text-xs text-verdaxis-text-muted">
@@ -221,7 +221,7 @@ export const MarketplaceTab: React.FC<{
         <div>
           {/* Reference is market data coverage, never activity (§1.6). */}
           <SectionHeading title={t('pa.market.source_reference')} hint={t('pa.market.referenceHint')} />
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto fade-edges-x">
             <table className="w-full text-sm tabular-nums" data-testid="reference-coverage">
               <thead>
                 <tr className="text-left text-xs text-verdaxis-text-muted">

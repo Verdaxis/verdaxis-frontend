@@ -429,7 +429,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
             {/* Vessel Compliance Table */}
             <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6 mb-8 transition-colors">
                 <h2 className="font-['Montserrat'] font-bold text-lg text-[#334155] dark:text-white mb-4">{t('vessels.title')}</h2>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto fade-edges-x">
                     <table className="w-full text-left text-sm">
                         <thead>
                             <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider">

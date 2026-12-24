@@ -219,7 +219,7 @@ export const DataAnalytics: React.FC = () => {
                         {' · '}{t('dataAnalytics.provenance.projectSource')}
                         {' · '}{t('dataAnalytics.provenance.vintage', { date: PRODUCER_DATASET_VINTAGE })}
                     </div>
-                    <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                    <div className="overflow-x-auto fade-edges-x max-h-80 overflow-y-auto">
                         <table className="w-full text-xs">
                             <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800">
                                 <tr className="border-b border-slate-200 dark:border-slate-700/50 text-slate-500">

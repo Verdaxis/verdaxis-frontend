@@ -17,7 +17,7 @@ const RankedTable: React.FC<{
   const { t } = useTranslation('admin');
   if (rows.length === 0) return <EmptyNote label={empty} />;
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto fade-edges-x">
       <table className="w-full text-sm tabular-nums">
         <thead>
           <tr className="text-left text-xs text-verdaxis-text-muted">
@@ -89,7 +89,7 @@ export const AcquisitionTab: React.FC<{
         {data.cta_matrix.length === 0 ? (
           <EmptyNote label={t('pa.state.sparse')} />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto fade-edges-x">
             <table className="w-full text-sm tabular-nums">
               <thead>
                 <tr className="text-left text-xs text-verdaxis-text-muted">

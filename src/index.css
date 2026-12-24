@@ -167,7 +167,7 @@
   --bg-primary: #F8FAFC;
   --text-primary: #334155;
   --bg-card: #FFFFFF;
-  --border-color: #E2E8F0;
+  --border-color: rgb(15 23 42 / 0.12);
   --input-bg: #F8FAFC;
   --text-secondary: #64748B;
 
@@ -185,6 +185,12 @@
   --supplier: #22D37A;
   --supplier-dim: rgba(34, 211, 122, 0.10);
 
+  /* Brand blue to brand green through OKLCH, written as fixed steps so that every
+     browser shows the same blend, without the grey middle of a plain one.
+     The middle steps are dark enough to keep white text as readable as before. */
+  --brand-blend: #5DADE2, #05B0CF, #05AFAB, #04B086, #4CAF50;
+  --brand-blend-soft: rgb(93 173 226 / 0.12), rgb(5 176 207 / 0.12), rgb(5 175 171 / 0.12), rgb(4 176 134 / 0.12), rgb(76 175 80 / 0.12);
+
   /* Chart series — validated per mode (OKLCH band, CVD ΔE, ≥3:1 on --bg-card).
      Color follows the entity: 1=visitors/buyers, 2=members/bids,
      3=orders/suppliers, 4=trades/asks. --chart-bad is status, never a series. */
@@ -199,7 +205,7 @@
   --bg-primary: #0F172A;
   --text-primary: #F8FAFC;
   --bg-card: #1E293B;
-  --border-color: #334155;
+  --border-color: rgb(203 213 225 / 0.18);
   --input-bg: #1E293B;
   --text-secondary: #94A3B8;
 
@@ -249,7 +255,7 @@
 }
 .mapboxgl-map .mapboxgl-ctrl-top-right .mapboxgl-ctrl {
   margin: 0;
-  max-height: calc(100vh - 104px - var(--verdaxis-map-controls-top, 220px));
+  max-height: calc(100dvh - 104px - var(--verdaxis-map-controls-top, 220px));
   overflow-y: auto;
 }
 .mapboxgl-map .mapboxgl-ctrl-group button { width: 44px; height: 44px; }
@@ -302,6 +308,41 @@
 /* ============================================
    Component Layer
    ============================================ */
+/* Icons take the weight of the text beside them; large ones stay fine-lined. An
+   icon with its own stroke width keeps it. */
+:is(.font-bold, .font-extrabold, .font-black) > .lucide[stroke-width="2"] {
+  stroke-width: 2.4;
+}
+.lucide[stroke-width="2"]:is([width="32"], [width="36"], [width="38"], [width="40"], [width="42"], [width="44"], [width="48"]) {
+  stroke-width: 1.5;
+}
+
+/* A wide area fades at the side that has more to scroll to. Browsers without
+   scroll timelines show plain edges, as does an area that fits. */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-edges {
+  0% { --fade-start: 0px; --fade-end: 28px; }
+  8%, 92% { --fade-start: 28px; --fade-end: 28px; }
+  100% { --fade-start: 28px; --fade-end: 0px; }
+}
+@supports (animation-timeline: scroll(self inline)) {
+  .fade-edges-x {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: fade-edges linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
 @layer components {
   .v-card {
     @apply bg-verdaxis-card rounded-xl shadow-sm border border-verdaxis-border transition-colors duration-200;
@@ -329,14 +370,15 @@
     @apply w-full px-4 py-3 bg-verdaxis-input border border-verdaxis-border rounded-lg focus:ring-2 focus:ring-[#5DADE2] focus:outline-none font-medium text-verdaxis-text transition-colors duration-200;
   }
 
+  /* Hover and press are the same steps lighter and darker in OKLCH for both accents. */
   /* v-btn-primary: brand blue (was slate-700 which is invisible on dark bg) */
   .v-btn-primary {
-    @apply bg-[#5DADE2] hover:bg-[#7EC5ED] active:bg-[#4090C5] text-[#07101E] font-bold py-2.5 px-5 rounded-lg transition-colors flex items-center justify-center space-x-2;
+    @apply bg-[#5DADE2] hover:bg-[#70C0F6] active:bg-[#4394C8] text-[#07101E] font-bold py-2.5 px-5 rounded-lg transition-colors flex items-center justify-center space-x-2;
   }
 
   /* Supplier-mode primary button */
   .v-btn-supplier {
-    @apply bg-[#22D37A] hover:bg-[#39E38C] active:bg-[#1AB568] text-[#07101E] font-bold py-2.5 px-5 rounded-lg transition-colors flex items-center justify-center space-x-2;
+    @apply bg-[#22D37A] hover:bg-[#44E78D] active:bg-[#07B767] text-[#07101E] font-bold py-2.5 px-5 rounded-lg transition-colors flex items-center justify-center space-x-2;
   }
 
   /* Price/data monospace */
@@ -392,6 +434,14 @@ a[href*="github.io/tradingview"] {
   outline-offset: -4px;
 }
 
+.public-price-ticker__window {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 60px, #000 calc(100% - 60px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 60px, #000 calc(100% - 60px), transparent);
+}
+
 .public-price-ticker__track {
   animation: ticker-scroll 40s linear infinite;
   will-change: transform;
@@ -444,6 +494,12 @@ a[href*="github.io/tradingview"] {
   .public-price-ticker {
     overflow-x: auto !important;
     scrollbar-width: thin;
+  }
+
+  .public-price-ticker__window {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .public-price-ticker__track {

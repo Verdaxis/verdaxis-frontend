@@ -1041,7 +1041,7 @@ export const EnergyCalculatorPage: React.FC = () => {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
-              background: 'linear-gradient(135deg, #5DADE2, #4CAF50)',
+              background: 'linear-gradient(135deg, var(--brand-blend))',
               color: '#FFFFFF',
               padding: '14px 36px',
               borderRadius: 8,

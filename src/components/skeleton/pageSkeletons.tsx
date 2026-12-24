@@ -94,7 +94,7 @@ export const MyTradesSkeleton: React.FC = () => (
     </div>
     <div className="mb-6 flex w-fit gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
       {Array.from({ length: 3 }, (_, index) => (
-        <SkeletonBlock key={index} className="h-9 w-24 rounded-md" />
+        <SkeletonBlock key={index} className="h-9 w-24 rounded" />
       ))}
     </div>
     <div className="v-card overflow-hidden">

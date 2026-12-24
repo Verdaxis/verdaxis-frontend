@@ -236,7 +236,7 @@ export const LandingPage: React.FC = () => {
             width: 80,
             height: 3,
             borderRadius: 2,
-            background: 'linear-gradient(90deg, #4CAF50, #5DADE2)',
+            background: 'linear-gradient(270deg, var(--brand-blend))',
           }}
         />
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
@@ -344,11 +344,10 @@ export const LandingPage: React.FC = () => {
         }}
       >
         <div
-          className="how-track"
+          className="how-track min-h-screen"
           style={{
             display: reducedMotion ? 'none' : 'flex',
             alignItems: 'center',
-            minHeight: '100vh',
             padding: '0 100px',
             gap: 0,
           }}
@@ -787,7 +786,7 @@ export const LandingPage: React.FC = () => {
                   onClick={() => analytics.track('landing_cta_clicked', { cta: 'pilot', placement: 'landing_bottom', language: i18n.language.split('-')[0] as AnalyticsLanguage })}
                   className="cta-gradient"
                   style={{
-                    background: 'linear-gradient(135deg, #4CAF50, #5DADE2)',
+                    background: 'linear-gradient(315deg, var(--brand-blend))',
                     color: '#FFFFFF',
                     padding: '15px 36px',
                     borderRadius: 10,

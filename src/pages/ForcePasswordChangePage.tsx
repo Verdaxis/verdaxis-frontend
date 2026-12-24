@@ -3,6 +3,7 @@ import { AlertCircle, Check, Eye, EyeOff, Loader2, Lock, LogOut, ShieldCheck } f
 import { API_URL } from '../services/config';
 import { useAuth } from '../context/AuthContext';
 import { useNamespace } from '../hooks/useNamespace';
+import { IconSwap } from '../components/motion/IconSwap';
 
 const ForcePasswordChangePage: React.FC = () => {
   const { token, login, logout, user } = useAuth();
@@ -121,7 +122,7 @@ const ForcePasswordChangePage: React.FC = () => {
                   placeholder={t('security.currentPasswordPlaceholder')}
                 />
                 <button type="button" aria-label={t(showCurrentPw ? 'security.hidePassword' : 'security.showPassword')} onClick={() => setShowCurrentPw((value) => !value)} className="absolute right-3 top-2.5 text-slate-400 hover:text-white">
-                  {showCurrentPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  <IconSwap on={showCurrentPw} whenOn={<EyeOff size={18} />} whenOff={<Eye size={18} />} />
                 </button>
               </div>
             </div>
@@ -140,7 +141,7 @@ const ForcePasswordChangePage: React.FC = () => {
                   placeholder={t('security.newPasswordPlaceholder')}
                 />
                 <button type="button" aria-label={t(showNewPw ? 'security.hidePassword' : 'security.showPassword')} onClick={() => setShowNewPw((value) => !value)} className="absolute right-3 top-2.5 text-slate-400 hover:text-white">
-                  {showNewPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  <IconSwap on={showNewPw} whenOn={<EyeOff size={18} />} whenOff={<Eye size={18} />} />
                 </button>
               </div>
             </div>
