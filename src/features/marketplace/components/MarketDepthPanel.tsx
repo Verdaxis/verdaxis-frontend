@@ -87,7 +87,7 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, or
                                     </button>}
                                 </div>
                             ) : (
-                                <div className="grid h-full auto-rows-[minmax(360px,1fr)] grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.62fr)_minmax(360px,0.38fr)]">
+                                <div className="grid h-full auto-rows-[minmax(360px,1fr)] grid-cols-1 gap-4 xl:grid-cols-[minmax(0,62fr)_minmax(320px,38fr)]">
                                     <OrderBook
                                         key={`${marketProduct}:${resolvedDeliveryPointId}:${availability}`}
                                         marketProduct={marketProduct}

@@ -85,7 +85,7 @@ export function MarketplaceFilters({ t, marketProduct, marketProductCounts, hand
                                             data-market-product={productCode}
                                             aria-pressed={isActive}
                                             onClick={() => handleProductChipClick(productCode)}
-                                            className={`rounded-full px-2.5 2xl:px-3 py-1.5 text-sm font-medium transition-all whitespace-nowrap ${
+                                            className={`rounded-full px-2.5 py-1.5 text-sm font-medium transition-all whitespace-nowrap xl:max-2xl:px-2 xl:max-2xl:text-[13px] 2xl:px-3 ${
                                                 isActive
                                                     ? 'bg-slate-900 text-white shadow-md dark:bg-white dark:text-slate-900'
                                                     : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
