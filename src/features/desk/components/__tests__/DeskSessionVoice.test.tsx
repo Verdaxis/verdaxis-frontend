@@ -804,6 +804,31 @@ describe('DeskSession dictation', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each(['end', 'earlier line'])('keeps the reader at the %s if a warning shortens a dictated draft', async position => {
+    const { api, sendTurn } = fakeApi();
+    render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);
+    const field = await screen.findByLabelText('Message') as HTMLTextAreaElement;
+    const socket = await startDictation();
+    stopDictation();
+    await waitFor(() => expect(socket.jsonFrames()).toEqual([{ type: 'end_turn' }]));
+    const text = 'Compare 500 MT B30 only in Rotterdam under $740/MT.';
+    act(() => socket.serverJson({ type: 'transcript_in', text, final: true }));
+
+    // A short phone with its keyboard open fits one fewer line after the warning.
+    let top = position === 'end' ? 16 : 0;
+    Object.defineProperties(field, {
+      scrollHeight: { configurable: true, value: 80 },
+      clientHeight: { configurable: true, get: () => document.querySelector('[role="alert"]') ? 42 : 64 },
+      scrollTop: { configurable: true, get: () => top,
+        set: (next: number) => { top = Math.min(next, field.scrollHeight - field.clientHeight); } },
+    });
+    act(() => socket.serverJson({ type: 'error', code: 'VOICE_UPSTREAM_UNAVAILABLE', message: 'Voice unavailable.' }));
+    expect(screen.getByRole('alert').textContent).toContain('Check the last few words');
+    expect(field.value).toBe(text);
+    expect(field.scrollTop).toBe(position === 'end' ? 38 : 0);
+    expect(sendTurn).not.toHaveBeenCalled();
+  });
+
   it.each(['typed', 'forwarded'])('waits for the last words after Stop before sending a %s draft', async (mode) => {
     const { api, sendTurn } = fakeApi();
     render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />);

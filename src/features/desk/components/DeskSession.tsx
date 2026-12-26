@@ -223,6 +223,10 @@ const Conversation: React.FC<DeskSessionProps & {
   // A short phone editor may fit only three lines. Reveal the new words
   // without moving focus or pulling someone away from an earlier line.
   const followDictation = useRef(false);
+  const rememberDictationPosition = () => {
+    const field = textRef.current;
+    followDictation.current = !!field && field.scrollHeight - field.clientHeight - field.scrollTop <= 1;
+  };
   useLayoutEffect(() => {
     const suggestion = suggestedText.current === draft.text;
     suggestedText.current = null;
@@ -308,11 +312,13 @@ const Conversation: React.FC<DeskSessionProps & {
     allowed: voiceBlock === null && thread.loadState === 'ready',
     resolveUrl: resolveVoiceUrl,
     onDictation: (phrase) => {
-      const field = textRef.current;
-      followDictation.current = !!field && field.scrollHeight - field.clientHeight - field.scrollTop <= 1;
+      rememberDictationPosition();
       setDraft((current) => ({ ...current, text: appendDictation(current.text, phrase), dictated: true }));
     },
     onDictationInterrupted: () => {
+      // The warning can take a line from the editor after the last
+      // confirmed words arrive. Keep a trailing price limit in view.
+      rememberDictationPosition();
       setDraft((current) => ({ ...current, dictationInterrupted: true }));
     },
     // A call saves its turns and artifacts on the server; dictation saves nothing until Send.
