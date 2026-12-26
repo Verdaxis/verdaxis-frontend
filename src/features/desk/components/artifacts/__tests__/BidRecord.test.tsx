@@ -89,6 +89,42 @@ it('never equates a fully reserved order with confirmed matches and can update a
   expect(actions.confirmProposal).not.toHaveBeenCalled();
 });
 
+it('skips a transient layout shift but still refreshes returning and invalidated receipts', async () => {
+  let intersect!: (visible: boolean, time: number) => void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+      intersect = (isIntersecting, time) => callback([{ isIntersecting, time }]);
+    }
+    observe() {}
+    disconnect() {}
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const clock = vi.spyOn(Date, 'now');
+  try {
+    const api = read();
+    show(api);
+    const start = Date.now();
+    clock.mockReturnValue(start);
+    await act(async () => intersect(true, 1));
+    expect(api).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(start + 5_000);
+    await act(async () => { intersect(false, 4_600); intersect(true, 5_000); });
+    expect(api).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(start + 7_000);
+    await act(async () => { intersect(false, 5_100); intersect(true, 7_000); });
+    expect(api).toHaveBeenCalledTimes(2);
+    await act(async () => { intersect(false, 7_050); announceTradeChange('trade_confirmed'); });
+    // Dispatch the coalesced stream event while the receipt is off screen.
+    await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+    expect(api).toHaveBeenCalledTimes(2);
+    await act(async () => intersect(true, 7_800));
+    expect(api).toHaveBeenCalledTimes(3);
+  } finally {
+    clock.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it('reports the matched portion, pending portion and open balance separately', async () => {
   const partial: BidExecution = {
     ...execution, order_status: 'PARTIALLY_FILLED', matched_quantity_mt: '200', trade_count: 1,

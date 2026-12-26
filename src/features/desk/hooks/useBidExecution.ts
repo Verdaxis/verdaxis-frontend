@@ -66,9 +66,21 @@ export function useBidExecution(
     // Defer the initial request past a synchronous StrictMode remount. If
     // visibility is unavailable, opening the record still checks the order.
     void Promise.resolve().then(reveal);
+    // A neighboring approval can collapse into a receipt, momentarily
+    // pushing an already-read row out of view. Measure time *off screen*,
+    // not how long the buyer spent reading it before that layout change.
+    let leftAt: number | undefined;
     const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
-      visible = entries[entries.length - 1]?.isIntersecting === true;
-      reveal();
+      for (const entry of entries) {
+        visible = entry.isIntersecting;
+        if (!visible) {
+          leftAt ??= entry.time;
+          continue;
+        }
+        const brief = leftAt !== undefined && entry.time - leftAt < 1_000;
+        leftAt = undefined;
+        if (!brief || invalidated || !lastRead) reveal();
+      }
     });
     observer?.observe(element);
     const onToggle = () => {
