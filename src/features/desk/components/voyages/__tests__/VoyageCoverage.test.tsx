@@ -321,6 +321,8 @@ describe('Reviewing reported remaining quantities', () => {
     const panel = within(screen.getByTestId('voyage-dialog'));
     const savedPair = panel.getByTestId('voyage-open-balance');
     for (const n of ['300', '500']) expect(savedPair.textContent).toContain(n);
+    expect(panel.getByText(lang === 'zh' ? /实货和掉期数量不一致/ : /saved amounts differ/)).toBeTruthy();
+    expect(panel.queryByText(i18n.t('desk:coverage.replyInChat'))).toBeNull();
     expect(panel.queryByTestId('voyage-check')).toBeNull();
     expect(panel.queryByTestId('voyage-ask')).toBeNull();
     expect(panel.queryByTestId('voyage-coverage-confirm')).toBeNull();

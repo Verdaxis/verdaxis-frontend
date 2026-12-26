@@ -238,7 +238,8 @@
     "label": "Check fuel and swap amounts",
     "paused": "After you resume, confirm both amounts before checking the spread.",
     "monitor": "Spread checks are on hold until you confirm both amounts.",
-    "reminder": "The booking deadline still applies. I’ll need both amounts confirmed before checking the spread.",
+    "reminder": "Spread checks are on hold. Your booking deadline still applies.",
+    "amountsDiffer": "The saved amounts differ, so spread checks are on hold. Tell me in chat if either amount changes.",
     "review": "Review fuel and swap"
   },
   "bookingNudge": {

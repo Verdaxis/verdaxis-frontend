@@ -58,7 +58,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('keeps the deadline but retires the prior spread and prefill on a partial fill', async () => {
+it.each(['en', 'zh'])('keeps the deadline and avoids asking for already saved amounts on a %s held reminder', async lang => {
+  await i18n.changeLanguage(lang);
+  await loadNamespace('desk');
   let resolve!: (value: VoyageRecap) => void;
   await act(async () => { render(view()); });
   expect(screen.getByTestId('booking-recap')).toBeTruthy();
@@ -69,7 +71,10 @@ it('keeps the deadline but retires the prior spread and prefill on a partial fil
   expect(screen.queryByTestId('booking-recap')).toBeNull();
   expect(screen.getByText(/Aurora/)).toBeTruthy();
   await act(async () => resolve(held));
-  expect(screen.getByTestId('booking-coverage').textContent).toContain('deadline');
+  // The same private response covers both a new hold and approved unequal amounts.
+  const message = screen.getByTestId('booking-coverage').textContent;
+  expect(message).toContain(lang === 'en' ? 'Spread checks are on hold. Your booking deadline still applies.' : '价差检查已暂停，订舱截止时间不变。');
+  expect(message).not.toMatch(/confirm|确认|300|500|\$/i);
   fireEvent.click(screen.getByTestId('voyage-reminder-details'));
   expect(actions.openVoyage).toHaveBeenCalledWith(reminder.watch_id);
   await act(async () => { for (const callback of subscriptions) callback(reminder.watch_id); });
