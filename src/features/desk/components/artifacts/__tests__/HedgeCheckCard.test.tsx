@@ -33,7 +33,8 @@ function inChat(card: HedgeCheckArtifact, attached?: string) {
       attached_untrusted_text: attached,
     }, artifacts: [] },
     { ...common, id: crypto.randomUUID(), kind: 'assistant_turn', seq: 2,
-      content: { reply_to: request, guard: { replaced: false } }, artifacts: [card] },
+      content: { reply_to: request, guard: { replaced: false },
+        hedge_reply_until: new Date(Date.parse(time) + 900_000).toISOString() }, artifacts: [card] },
   ];
   render(<PriceDraftContext.Provider value={{ threadId, events, role: 'BUYER', view: vi.fn() }}>
     <PriceQuestionContext.Provider value={suggest}>

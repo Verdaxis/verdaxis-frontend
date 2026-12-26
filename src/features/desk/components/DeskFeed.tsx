@@ -14,7 +14,8 @@ import { findClientTurn } from '../hooks/useReplyRecovery';
 import { displayedOrder, matchesDeepLink, needsOrderRecovery } from '../liveUpdates';
 import MarkdownRenderer from '../../../components/ui/MarkdownRenderer';
 import { formatMarketProduct } from '../../../utils/marketProduct';
-import { formatDateTime } from '../format';
+import { formatDateTime, formatUsdDecimal } from '../format';
+import { earlierHedges } from '../api/hedgeReply';
 import { alertLabel } from './voyages/bookingTime';
 import { ProactiveOpportunityCard, standardLastLook } from './artifacts/ProactiveOpportunityCard';
 import { AnnualReplyTarget, MorningBriefReply, standardBrief } from './artifacts/MorningBriefReply';
@@ -28,7 +29,7 @@ import { VoyageReply } from './voyages/VoyageReply';
 import { CoverageReply } from './voyages/CoverageReply';
 import { WatchHandoff, type Reading } from './voyages/watchReading';
 import { BookingReminder } from './voyages/BookingReminder';
-import { DeskPriceCheck } from './DeskPriceCheck';
+import { DeskPriceCheck, PriceQuestionContext } from './DeskPriceCheck';
 import { PhysicalAlertNotice, PhysicalAlertReply } from './voyages/PhysicalAlertReply';
 import { PortSavingsNotice } from './artifacts/PortComparisonReply';
 import { PriceDraftContext } from './PriceDraftComparison';
@@ -256,7 +257,9 @@ function PastWatchLabel({ topic, vessel, port }: { topic: string; vessel: string
   </>;
 }
 
-const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: boolean }> = ({ event, linked, latest }) => {
+const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: boolean; repriced: boolean }> = ({
+  event, linked, latest, repriced,
+}) => {
   const { t, i18n } = useTranslation('desk');
   const text = event.content.text?.trim();
   if (!text && event.artifacts.length === 0) return null;
@@ -293,7 +296,17 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
             until: bookingLabel(review.review_until, review.timezone, i18n.language, true),
           })}</small>}
         </details>
-      } /> : <>
+      } /> : repriced && !linked && card && card.artifact_type === 'hedge_check' ? (
+        <details className="desk-reply-detail w-full" data-testid="hedge-history">
+          <summary>{t('hedge.earlier', { spread: formatUsdDecimal(card.spread_usd_per_mt) })}
+            <ChevronDown aria-hidden size={16} />
+          </summary>
+          {body}
+          <PriceQuestionContext.Provider value={null}>
+            <ArtifactList event={event} />
+          </PriceQuestionContext.Provider>
+        </details>
+      ) : <>
         {body}
         <ArtifactList event={event} compact={!!text && !linked && event.kind === 'assistant_turn' && event.mode !== 'proactive'} />
       </>}
@@ -416,8 +429,9 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
 
 // Appends reuse the existing events. A transcript correction or card change
 // supplies a new event object even when its ID stays the same.
-const FeedEvent = React.memo(function FeedEvent({ event, linked, latest, source, card, request, receipt }: {
+const FeedEvent = React.memo(function FeedEvent({ event, linked, latest, repriced, source, card, request, receipt }: {
   linked: boolean;
+  repriced: boolean;
   latest: boolean;
   receipt?: ExecutionReceiptArtifact;
   event: DeskEvent; source?: DeskEvent; card?: QuestionSource['card']; request?: string;
@@ -429,7 +443,7 @@ const FeedEvent = React.memo(function FeedEvent({ event, linked, latest, source,
       return <UserMessage event={event} question={source && card ? { event: source, card, request } : undefined} />;
     case 'assistant_turn':
     case 'artifact':
-      return <AssistantMessage event={event} linked={linked} latest={latest} />;
+      return <AssistantMessage event={event} linked={linked} latest={latest} repriced={repriced} />;
     case 'proactive_card':
       return <ProactiveCard event={event} linked={linked} />;
     case 'system_event':
@@ -538,6 +552,7 @@ const MessageHistory = React.memo(function MessageHistory({
   events, restored, linkedEvent, linkedRef, revealedUpdate, liveArtifacts, earlier, earlierFeed, cachedFeedStart, onReveal, answerQuestion,
 }: HistoryProps) {
   const { t, i18n } = useTranslation('desk');
+  const repriced = useMemo(() => earlierHedges(events), [events]);
   const dayFormat = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language]);
   // A notification can load one isolated update well before the continuous
   // page. Only the feed's own cursor identifies where it is safe to continue.
@@ -762,7 +777,7 @@ const MessageHistory = React.memo(function MessageHistory({
             {dayFormat.format(new Date(event.created_at))}
           </time>
         )}
-        <FeedEvent event={event} linked={linked} latest={i === events.length - 1}
+        <FeedEvent event={event} linked={linked} latest={i === events.length - 1} repriced={repriced.has(event.id)}
           receipt={row.receipt} source={question?.event} card={question?.card} request={question?.request} />
       </div>
     );

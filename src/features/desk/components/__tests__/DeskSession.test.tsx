@@ -5,7 +5,7 @@ import i18n, { loadNamespace } from '../../../../i18n';
 import { createDeskApi, DeskApiError, type DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
 import { deskLiveStore } from '../../liveUpdates';
-import { hedgeReplyUntil } from '../../api/hedgeReply';
+import { earlierHedges, hedgeReplyUntil } from '../../api/hedgeReply';
 import { DeskDraftScope } from '../DeskDraftScope';
 import { DeskSession } from '../DeskSession';
 import { capabilities, clarification, offerTable, orderProposal, proposalRow } from '../../__tests__/fixtures';
@@ -508,13 +508,14 @@ describe('DeskSession', () => {
 });
 
 describe('Manual hedge follow-up', () => {
-  const pair = (text: string, now = Date.now()) => {
+  const pair = (text: string, now = Date.now(), eligible = true) => {
     const id = crypto.randomUUID();
     const created_at = new Date(now).toISOString();
     const quote = deskEvent(1, 'user_text', text, { id, created_at, turn_state: 'completed' });
     const answer = deskEvent(2, 'assistant_turn', '', {
       id: crypto.randomUUID(), created_at,
-      content: { reply: 'Calculated', reply_to: id, guard: { replaced: false } },
+      content: { reply: 'Calculated', reply_to: id, guard: { replaced: false },
+        hedge_reply_until: eligible ? new Date(now + 900_000).toISOString() : undefined },
       artifacts: [{
         artifact_type: 'hedge_check', provenance: 'CALCULATED', artifact_id: crypto.randomUUID(),
         quantity_mt: '500', entry_usd_per_mt: '2000', exit_bid_usd_per_mt: '2050',
@@ -557,13 +558,24 @@ describe('Manual hedge follow-up', () => {
     const time = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(time);
     const [buyer, card] = pair('Swap bid is now $2050');
+    const initial = pair(long, time - 890_000);
     const { api } = fakeApi({ existingEvents: [
-      ...pair(long, time - 890_000), { ...buyer, seq: 3 }, { ...card, seq: 4 },
+      ...initial, { ...buyer, seq: 3 }, { ...card, seq: 4, content: { ...card.content,
+        hedge_reply_until: initial[1].content.hedge_reply_until, hedge_reprices: initial[1].id } },
     ] });
     const { unmount } = render(<DeskSession api={api} capabilities={capabilities()} />);
     try {
       const field = await screen.findByPlaceholderText('Bid’s now $…');
       expect(screen.getAllByText('Change quotes')).toHaveLength(1);
+      const previous = screen.getByTestId('hedge-history') as HTMLDetailsElement;
+      expect(previous.open).toBe(false);
+      expect(previous.querySelector('summary')?.textContent).toContain('Earlier spread · $30/MT');
+      fireEvent.click(previous.querySelector('summary')!);
+      expect(previous.open).toBe(true);
+      expect(previous.querySelector('.desk-hedge-totals dd')?.textContent).toBe('$30');
+      expect(previous.querySelector('.desk-market-question')).toBeNull();
+      expect(previous.querySelector('[data-testid="voyage-from-hedge"]')).toBeNull();
+      expect(field).toHaveProperty('value', '');
       clock.mockReturnValue(time + 10_000);
       fireEvent(window, new Event('pageshow'));
       expect(field.getAttribute('placeholder')).toBe('Ask Vela…');
@@ -572,6 +584,36 @@ describe('Manual hedge follow-up', () => {
       unmount();
       clock.mockRestore();
     }
+  });
+
+  it('accepts a server-confirmed split calculation without copying words from the previous prompt', () => {
+    const [buyer, answer] = pair('Fuel is $2060, swap bid $2050, delivery $20, no other fees.');
+    const request = { ...buyer, seq: 3 };
+    const checked = { ...answer, seq: 4 };
+    expect(hedgeReplyUntil([request, checked], 'thread-1')).toBe(Date.parse(answer.content.hedge_reply_until!));
+    for (const hedge_reply_until of [undefined, '', 'tomorrow', '2042-02-30T19:00:00Z',
+      new Date(Date.parse(buyer.created_at) + 900_001).toISOString()]) {
+      expect(hedgeReplyUntil([request, { ...checked, content: { ...checked.content, hedge_reply_until } }], 'thread-1'))
+        .toBeUndefined();
+    }
+  });
+
+  it('folds only the matching prior check, even across an independent alert in the feed', () => {
+    const [original, previous] = pair(long);
+    const [update, reply] = pair('Bid’s now $2040');
+    const request = { ...update, seq: 3 };
+    const current = { ...reply, seq: 4, content: { ...reply.content, hedge_reprices: previous.id } };
+    const notice = deskEvent(1, 'proactive_card', 'A booking', { thread_id: 'feed', mode: 'proactive' });
+    expect([...earlierHedges([original, previous, notice, request, current])]).toEqual([previous.id]);
+    const card = current.artifacts[0];
+    if (card.artifact_type !== 'hedge_check') throw new Error('Expected a hedge calculation');
+    for (const next of [
+      { ...reply, seq: 4 }, { ...current, thread_id: 'other' },
+      { ...current, content: { ...current.content, hedge_reprices: crypto.randomUUID() } },
+      { ...current, content: { ...current.content, guard: { replaced: true } } },
+      { ...current, artifacts: [{ ...card, delivery_usd_per_mt: '25' }] },
+    ]) expect(earlierHedges([original, previous, request, next]).size).toBe(0);
+    expect(earlierHedges([original, previous, { ...request, seq: 5 }, { ...current, seq: 6 }]).size).toBe(0);
   });
 
   it('keeps the ordinary editor after a strict target, external terms or another message', () => {
@@ -585,7 +627,8 @@ describe('Manual hedge follow-up', () => {
     };
     expect(hedgeReplyUntil(terms, 'thread-1')).toBeGreaterThan(Date.now());
     for (const events of [
-      pair(long.replace('inside', 'below')), pair(long.replace('inside', '低于')),
+      pair(long.replace('inside', 'below'), Date.now(), false), pair(long.replace('inside', '低于'), Date.now(), false),
+      pair(long, Date.now(), false),
       pair(long, Date.now() - 901_000),
       [{ ...buyer, mode: 'dictate' as const }, answer],
       [{ ...buyer, content: { ...buyer.content, attached_untrusted_text: 'supplier' } }, answer],

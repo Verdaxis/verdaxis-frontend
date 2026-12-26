@@ -647,6 +647,10 @@ export interface DeskEventContent {
   annual_brief_language?: 'en' | 'zh';
   /** The user event answered by this assistant turn, including a completed voice turn. */
   reply_to?: string | null;
+  /** Supplied by the calculator for a verified, typed manual spread only.
+   * A correction keeps the original quote deadline and identifies its previous answer. */
+  hedge_reply_until?: string | null;
+  hedge_reprices?: string | null;
   /** Only a complete, verified assistant answer may be used to prepare a bid. */
   guard?: { replaced?: boolean } | null;
   stopped?: string | null;

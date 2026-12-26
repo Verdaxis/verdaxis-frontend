@@ -760,6 +760,7 @@
   },
   "hedge": {
     "title": "对冲测算",
+    "earlier": "上次价差 · {{spread}}/吨",
     "size": "掉期多头 {{quantity}} 吨 · 美元/吨",
     "spread": "净价差（美元/吨）",
     "effective": "对冲成本（美元/吨）",

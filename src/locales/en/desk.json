@@ -760,6 +760,7 @@
   },
   "hedge": {
     "title": "Hedge scenario",
+    "earlier": "Earlier spread · {{spread}}/MT",
     "size": "{{quantity}} MT long swap · USD/MT",
     "spread": "Spread / MT",
     "effective": "Hedged cost / MT",
