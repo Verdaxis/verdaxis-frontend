@@ -100,6 +100,27 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('routes a held reminder to the current voyage list and never suggests a spread check', () => {
+    vi.useFakeTimers({ now: Date.parse(at) });
+    const held = { ...first, coverage_required: true as const };
+    const snapshot = card([held]);
+    expect(isValidDeskArtifact(snapshot)).toBe(true);
+    expect(isValidDeskArtifact(card([{ ...paused, coverage_required: true }]))).toBe(true);
+    for (const change of [{ objective: 'physical' }, { coverage_required: false }, { coverage_hold_id: crypto.randomUUID() },
+      { priority: 'passed', reminder: 'closed' }]) {
+      expect(isValidDeskArtifact({ ...snapshot, summary: { ...snapshot.summary, items: [{ ...held, ...change }] } })).toBe(false);
+    }
+    const openVoyage = vi.fn();
+    const suggest = vi.fn();
+    render(<DeskActionsProvider value={deskActions({ openVoyage })}>
+      <PriceQuestionContext.Provider value={suggest}><ArtifactRenderer artifact={snapshot} /></PriceQuestionContext.Provider>
+    </DeskActionsProvider>);
+    expect(screen.getByRole('listitem').textContent).toContain(i18n.t('desk:coverage.label'));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:voyages.viewSaved') }));
+    expect(openVoyage).toHaveBeenCalledExactlyOnceWith();
+    expect(suggest).not.toHaveBeenCalled();
+  });
+
   it('labels today’s early check-in separately from the later booking deadline', () => {
     const early = { ...first, objective: 'physical' as const, priority: 'today' as const, reminder: 'pending' as const,
       check_in_at: '2042-01-08T11:30:00Z', check_in_reminder: 'sent' as const, cutoff_at: '2042-01-09T11:30:00Z' };

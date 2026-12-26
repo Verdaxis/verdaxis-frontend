@@ -32,6 +32,8 @@ interface WatchState {
   watch_id: string;
   revision: number;
   status: 'active' | 'paused' | 'stopped' | 'expired';
+  /** Only a matched reminder whose two open quantities need confirmation. */
+  coverage_hold_id?: string;
   remind_at: string;
   reminded_at: string | null;
   reminder_suppressed?: boolean;
@@ -107,7 +109,15 @@ export interface HedgedVoyageRecap {
   };
 }
 
-export type VoyageRecap = PhysicalRecap | HedgedVoyageRecap;
+export interface CoverageRecap {
+  objective?: never;
+  watch_id: string;
+  revision: number;
+  coverage_hold_id: string;
+  last_check: null;
+}
+
+export type VoyageRecap = PhysicalRecap | HedgedVoyageRecap | CoverageRecap;
 
 // Invalidate open recaps without broadcasting prices or retaining them in a store.
 const listeners = new Set<(id: string) => void>();
@@ -148,6 +158,7 @@ export const voyagesApi = {
     if (command?.reference && (!command.enabled || !validBookReference(command.reference))) return invalid();
     const v = await request(pathFor(id) + '/monitor', command, signal);
     if (!validMonitor(v) || v.watch_id !== id) return invalid();
+    if (command?.enabled && v.state === 'coverage_hold') return invalid();
     if (command && (v.enabled !== command.enabled || v.revision !== command.expected_revision
       || v.version <= command.expected_version)) return invalid();
     if (command?.reference && (!v.reference || !sameBookReference(command.reference, v.reference))) return invalid();
@@ -166,6 +177,18 @@ export const voyagesApi = {
     const v = await request(pathFor(id) + '/' + action, { expected_revision: revision, command_id: commandId });
     if (!isWatch(v) || v.watch_id !== id || v.revision <= revision) return invalid();
     notifyVoyageChange(id);
+    return v;
+  },
+  async confirmCoverage(watch: HedgedVoyageWatch): Promise<HedgedVoyageWatch> {
+    if (!isWatch(watch) || watch.status !== 'active' || !watch.coverage_hold_id || Date.parse(watch.cutoff_at) <= Date.now()) {
+      return invalid();
+    }
+    const v = await request(pathFor(watch.watch_id) + '/confirm-coverage', {
+      expected_revision: watch.revision, coverage_hold_id: watch.coverage_hold_id, quantity_mt: watch.quantity_mt,
+    });
+    if (!isWatch(v) || v.watch_id !== watch.watch_id || v.revision !== watch.revision
+      || v.status !== 'active' || v.objective === 'physical' || v.coverage_hold_id || !matchesVoyageTerms(watch, v)) return invalid();
+    notifyVoyageChange(watch.watch_id);
     return v;
   },
   async review(id: string, input: VoyageQuote, signal?: AbortSignal): Promise<VoyageReview> {

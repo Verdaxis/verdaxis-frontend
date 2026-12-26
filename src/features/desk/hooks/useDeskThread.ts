@@ -792,6 +792,7 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
             if (isCurrent()) {
               for (const artifact of reply.artifacts ?? []) {
                 if (artifact.artifact_type === 'voyage_quote') notifyVoyageChange(artifact.watch.watch_id);
+                if (artifact.artifact_type === 'voyage_coverage') notifyVoyageChange(artifact.watch_id);
               }
             }
             return [user, reply];

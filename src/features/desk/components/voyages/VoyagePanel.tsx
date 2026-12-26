@@ -12,6 +12,7 @@ import { bookingLabel } from './bookingTime';
 import { publishReceipt } from './receiptUpdates';
 import { canSuggestQuotes } from './quoteQuestion';
 import { CreateVoyage, creationSteps } from './CreateVoyage';
+import { ConfirmCoverage } from './CoverageReply';
 import { QuoteCheck } from './QuoteCheck';
 import { BookingDeadline, Terms } from './VoyageFields';
 import { VoyageReminderTimes } from './VoyageFollowup';
@@ -40,6 +41,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
   const includePhysical = typeof physicalVoyages === 'boolean';
   const monitoring = useSpreadMonitoring();
   const { t: monitor } = useTranslation('desk', { keyPrefix: 'monitor' });
+  const { t: coverage } = useTranslation('desk', { keyPrefix: 'coverage' });
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -50,6 +52,8 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
   const [selected, setSelected] = useState(watchId);
   const [list, setList] = useState<VoyageWatch[]>([]);
   const [watch, setWatch] = useState<VoyageWatch>();
+  const [confirmed, setConfirmed] = useState(false);
+  const receipt = useRef<HTMLParagraphElement>(null);
   const [view, setView] = useState<'browse' | 'create' | 'stop' | 'quote'>(
     seed ? 'create' : watchId && initialView === 'quote' ? 'quote' : 'browse',
   );
@@ -59,7 +63,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(Date.now);
-  const stale = error === 'changed' || error === 'missing' || error === 'failed' || error === 'rejected';
+  const stale = error === 'changed' || error === 'missing' || error === 'failed' || error === 'rejected' || error === 'coverage';
   const showingList = !selected && view === 'browse';
   const status = watch && Date.parse(watch.cutoff_at) <= clock && watch.status !== 'stopped' ? 'expired' : watch?.status;
 
@@ -83,6 +87,13 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
     if (error) body.current?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [error]);
 
+  useLayoutEffect(() => {
+    if (confirmed && (document.activeElement === document.body || document.activeElement === dialog.current)) {
+      receipt.current?.focus({ preventScroll: true });
+      receipt.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [confirmed]);
+
   useEffect(() => {
     if (seed) return;
     const controller = new AbortController();
@@ -94,7 +105,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
           if (!controller.signal.aborted && owner === getAuthGeneration() && item.watch_id === selected) {
             publishReceipt(owner, item);
             setWatch(item);
-            if (item.objective === 'physical') setView('browse');
+            if (item.objective === 'physical' || item.coverage_hold_id) setView('browse');
           }
         } else {
           const items = includePhysical ? await voyagesApi.list(controller.signal, true) : await voyagesApi.list(controller.signal);
@@ -125,6 +136,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
   }, [watch, clock, status]);
 
   function browse(id?: string) {
+    setConfirmed(false);
     setSeed(undefined);
     setUncertain(undefined);
     setStep(0);
@@ -181,6 +193,15 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
   const title = view === 'create' ? creationSteps[step] : view === 'quote' && status === 'active' && watch?.objective !== 'physical'
     ? 'quoteTitle' : selected ? 'terms' : 'open';
   const formatTime = (w: VoyageWatch, iso: string) => bookingLabel(iso, w.timezone, i18n.language);
+  const manage = (status === 'active' || status === 'paused') && (
+    <div className="voyage-actions">
+      {status === 'active'
+        ? <button type="button" disabled={busy} data-testid="voyage-pause" onClick={() => mutate('pause')}>{t('pause')}</button>
+        : <button type="button" disabled={busy} data-testid="voyage-resume" onClick={() => mutate('resume')}>{t('resume')}</button>}
+      <button type="button" disabled={busy} data-testid="voyage-stop"
+        onClick={() => { setView('stop'); setError(undefined); }}>{t('stop')}</button>
+    </div>
+  );
   return (
     <dialog ref={dialog} className="voyage-dialog" role="dialog" aria-modal="true" aria-labelledby={labelId}
       data-testid="voyage-dialog" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
@@ -205,7 +226,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
       </header>
       <div ref={body} className="voyage-body" aria-busy={loading || busy}>
         {loading ? <p role="status">{t('loading')}</p> : stale ? <>
-          <p role="alert">{t(error!)}</p>
+          <p role="alert">{error === 'coverage' ? coverage('uncertain') : t(error!)}</p>
           <button type="button" className="voyage-primary" onClick={() => browse(error === 'missing' ? undefined : selected)}>
             {t(error === 'missing' || error === 'rejected' ? 'open' : 'refresh')}
           </button>
@@ -232,6 +253,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                   <strong>{item.vessel} · {item.port}</strong>
                   <small>{item.product} · {t('volume', { amount: formatDecimal(item.quantity_mt) })} · {item.delivery_window}</small>
                   <small>{t(item.status === 'active' ? 'deadline' : item.status)} · {formatTime(item, item.cutoff_at)}</small>
+                  {item.coverage_hold_id && <small>{coverage('label')}</small>}
                 </span>
                 <ChevronRight size={18} aria-hidden />
               </button>
@@ -259,31 +281,38 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                       : Date.parse(watch.remind_at) <= clock ? 'due' : 'reminder')}</strong><br />
                       {formatTime(watch, watch.reminded_at ?? watch.remind_at)}</p>}
                   {watch.objective !== 'physical' && <>
-                    {onCompose && canSuggestQuotes(watch) && <button className="voyage-primary" type="button" disabled={busy} data-testid="voyage-ask"
+                    {watch.coverage_hold_id && <>
+                      <p>{coverage('replyInChat')}</p>
+                      <ConfirmCoverage watch={watch} busy={busy} setBusy={setBusy} onResult={result => {
+                        if (typeof result === 'string') setError(result === 'changed' ? 'changed' : 'coverage');
+                        else {
+                          setConfirmed(true);
+                          setWatch(result);
+                        }
+                      }} />
+                      {manage}
+                    </>}
+                    {confirmed && <p role="status" tabIndex={-1} ref={receipt} data-testid="voyage-coverage-receipt">
+                      {coverage('confirmed', { vessel: watch.vessel, quantity: formatDecimal(watch.quantity_mt), nest: false })}
+                    </p>}
+                    {!watch.coverage_hold_id && onCompose && canSuggestQuotes(watch) && <button className="voyage-primary" type="button" disabled={busy} data-testid="voyage-ask"
                       onClick={() => {
                         if (Date.now() < Date.parse(watch.cutoff_at)) {
                           onCompose(t('askQuotes', { vessel: watch.vessel, port: watch.port, nest: false }) + ' ');
                         }
                       }}>{t('check')}</button>}
-                    <button type="button" data-testid="voyage-check" disabled={busy}
-                      onClick={() => { setView('quote'); setError(undefined); }}>{t('manualQuotes')}</button>
+                    {!watch.coverage_hold_id && <button type="button" data-testid="voyage-check" disabled={busy}
+                      onClick={() => { setView('quote'); setError(undefined); }}>{t('manualQuotes')}</button>}
                     {!busy && <SpreadMonitor source={watch} onCompose={onCompose} />}
                   </>}
                 </>}
                 {status === 'paused' && watch.objective !== 'physical' && <p>{t('pausedNote')}</p>}
+                {status === 'paused' && watch.coverage_hold_id && <p>{coverage('paused')}</p>}
                 <Terms terms={watch} includeDeadline={status !== 'active'} />
                 {watch.objective !== 'physical' && (monitoring || book) && (status === 'active' || status === 'paused') && (
                   <small>{monitor(status === 'active' ? 'pause' : book ? 'bookPaused' : 'resume')}</small>
                 )}
-                {(status === 'active' || status === 'paused') && (
-                  <div className="voyage-actions">
-                    {status === 'active'
-                      ? <button type="button" disabled={busy} data-testid="voyage-pause" onClick={() => mutate('pause')}>{t('pause')}</button>
-                      : <button type="button" disabled={busy} data-testid="voyage-resume" onClick={() => mutate('resume')}>{t('resume')}</button>}
-                    <button type="button" disabled={busy} data-testid="voyage-stop"
-                      onClick={() => { setView('stop'); setError(undefined); }}>{t('stop')}</button>
-                  </div>
-                )}
+                {(status !== 'active' || !watch.coverage_hold_id) && manage}
               </>}
             </>
         )}

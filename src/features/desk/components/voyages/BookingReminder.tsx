@@ -63,6 +63,13 @@ function PrivateRecap({ reminder, visible }: { reminder: BookingReminderArtifact
     <button type="button" className="min-h-11 font-bold text-[var(--desk-accent)]"
       disabled={checking} onClick={() => void refresh()}>{t('actions.retry')}</button>
   </div>;
+  if (recap !== 'retry' && 'coverage_hold_id' in recap) {
+    return <div data-booking-recap="" data-testid="booking-coverage">
+      <p>{t('coverage.reminder')}</p>
+      <button type="button" data-testid="voyage-reminder-details" className="min-h-11 font-bold text-[var(--desk-accent)]"
+        onClick={() => { if (allowed()) open(id); }}>{t('coverage.review')}</button>
+    </div>;
+  }
   const physical = recap === 'retry' || recap.objective === 'physical';
   const canAsk = !physical && suggest && canSuggestQuotes(reminder);
   return <div data-booking-recap="" className="space-y-1" data-testid={physical ? 'booking-recap' : undefined}>

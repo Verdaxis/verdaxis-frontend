@@ -210,6 +210,21 @@
       "inactive": "目前无法监测。"
     }
   },
+  "coverage": {
+    "question": "已保留订舱提醒，暂不计算价差。还需要多少实货，掉期还有多少未平仓？",
+    "confirm": "两边仍各有 {{quantity}} 公吨",
+    "confirmHelp": "确认实货和掉期数量均未变",
+    "replyInChat": "价差检查已暂停。请在对话中告诉我还需要多少实货，掉期还有多少未平仓。",
+    "confirmed": "已确认 {{vessel}} 的实货和掉期各剩 {{quantity}} 公吨。",
+    "changed": "此提醒已变更。请先查看最新航次详情再确认。",
+    "uncertain": "暂时无法核实数量。请刷新查看已保存的信息。",
+    "history": "{{vessel}} · 实货和掉期数量",
+    "label": "待核对实货和掉期数量",
+    "paused": "恢复提醒后，请先确认两边的数量再查看价差。",
+    "monitor": "价差检查已暂停，待你确认两边的数量后再继续。",
+    "reminder": "订舱截止时间不变。请确认实货和掉期数量后再查看价差。",
+    "review": "核对实货和掉期"
+  },
   "bookingNudge": {
     "checkOffers": "查报价",
     "refreshOffers": "刷新报价",

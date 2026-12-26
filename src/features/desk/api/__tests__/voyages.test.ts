@@ -51,6 +51,59 @@ describe('manual voyage client', () => {
     clearAccessToken();
   });
 
+  it('binds a coverage confirmation only to the current matched quantity, hold and revision', async () => {
+    const current = { ...watch, cutoff_at: new Date(Date.now() + 7_200_000).toISOString(), remind_at: new Date(Date.now() + 5_400_000).toISOString() };
+    const held = { ...current, coverage_hold_id: other };
+    send(held);
+    expect(await voyagesApi.get(id)).toEqual(held);
+    send(current);
+    const changed = vi.fn();
+    const unsubscribe = subscribeVoyageChanges(changed);
+    try {
+      expect(await voyagesApi.confirmCoverage(held)).toEqual(current);
+      expect(changed).toHaveBeenCalledWith(id);
+      const [url, init] = transport.mock.calls[1];
+      expect(url).toMatch(new RegExp('/desk/watches/' + id + '/confirm-coverage$'));
+      expect(init.headers.get('Authorization')).toBe('Bearer synthetic');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body)).toEqual({ expected_revision: 1, coverage_hold_id: other, quantity_mt: '500' });
+      for (const value of [current, { ...held, status: 'paused' as const }, { ...held, cutoff_at: '2000-01-01T10:00:00Z' }]) {
+        await expect(voyagesApi.confirmCoverage(value)).rejects.toMatchObject(invalid);
+      }
+      expect(transport).toHaveBeenCalledTimes(2);
+      for (const patch of [
+        { revision: 2 }, { coverage_hold_id: other }, { status: 'paused' }, { quantity_mt: '300' },
+        { watch_id: other }, { target_usd_per_mt: '52' }, { entry_usd_per_mt: '800' }, { product: 'Bio LNG' },
+      ]) {
+        send({ ...current, ...patch });
+        await expect(voyagesApi.confirmCoverage(held)).rejects.toMatchObject(invalid);
+      }
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(matchesVoyageReview(held, quote, answer)).toBe(false);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('accepts a price-free held recap and refuses mixed fuel-only and held receipts', async () => {
+    const held = { watch_id: id, revision: 1, coverage_hold_id: other, last_check: null };
+    send(held);
+    expect(await voyagesApi.recap(id)).toEqual(held);
+    for (const patch of [
+      { coverage_hold_id: id }, { coverage_hold_id: null }, { last_check: answer },
+      { comparator: 'lt' }, { physical_book: {} }, { objective: 'physical' },
+    ]) {
+      send({ ...held, ...patch });
+      await expect(voyagesApi.recap(id)).rejects.toMatchObject(invalid);
+    }
+    for (const row of [{ ...booked, watch_id: id }, { ...watch, status: 'stopped' }, { ...watch, status: 'expired' }]) {
+      send({ ...row, coverage_hold_id: other });
+      await expect(voyagesApi.get(id)).rejects.toMatchObject(invalid);
+    }
+    send({ ...watch, status: 'paused', coverage_hold_id: other });
+    expect((await voyagesApi.get(id)).coverage_hold_id).toBe(other);
+  });
+
   it('binds the command and reads to the authenticated desk transport', async () => {
     send(watch);
     await voyagesApi.create(terms, other);

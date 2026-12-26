@@ -25,6 +25,7 @@ import { useBookMonitoring } from './DeskActionsContext';
 import { BookAssumptions, LatestMonitor, SpreadMonitor } from './voyages/SpreadMonitor';
 import { bookingLabel, relatedBookingLabel } from './voyages/bookingTime';
 import { VoyageReply } from './voyages/VoyageReply';
+import { CoverageReply } from './voyages/CoverageReply';
 import { WatchHandoff, type Reading } from './voyages/watchReading';
 import { BookingReminder } from './voyages/BookingReminder';
 import { DeskPriceCheck } from './DeskPriceCheck';
@@ -266,6 +267,7 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
   // A standalone invitation belongs to its decision, including on reload.
   // Mixed replies keep their original explanation and other artifacts.
   const draft = card && card.artifact_type === 'voyage_draft' && event.mode !== 'proactive' ? card : undefined;
+  const coverage = card && card.artifact_type === 'voyage_coverage' && event.mode === 'type' ? card : undefined;
   const alert = card && card.artifact_type === 'physical_offer_draft' && event.mode !== 'proactive' ? card : undefined;
   const review = card && card.artifact_type === 'spread_monitor' && card.kind === 'review'
     && event.mode !== 'proactive' ? card : undefined;
@@ -274,6 +276,7 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
     <div className="flex min-w-0 flex-col items-start" role="group" aria-label={t('shell.agent')}>
       {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body}
         invitationAsks={/[?？]/.test(text ?? '')} />
+        : coverage ? <CoverageReply key={JSON.stringify(coverage)} card={coverage} event={event} invitation={body} />
         : alert ? <PhysicalAlertReply key={JSON.stringify([alert.artifact_id, alert.terms])} card={alert} event={event} invitation={body} />
         : review ? <SpreadMonitor source={review} directReply={latest} invitation={body} history={
         <details className="desk-reply-detail desk-watch-history" data-testid="monitor-history">

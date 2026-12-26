@@ -350,6 +350,7 @@ export interface AlertDraftArtifact {
 
 export interface VoyageDeadline {
   objective?: 'physical';
+  coverage_required?: true;
   check_in_at?: string;
   check_in_reminder?: 'pending' | 'sent' | 'suppressed';
   vessel: string;
@@ -364,6 +365,19 @@ export interface VoyageAttentionArtifact {
   artifact_type: 'voyage_attention';
   artifact_id: string;
   summary: { as_of: string; total: number; items: VoyageDeadline[] };
+}
+
+export interface VoyageCoverageArtifact {
+  artifact_type: 'voyage_coverage';
+  artifact_id: string;
+  watch_id: string;
+  revision: number;
+  coverage_hold_id: string;
+  vessel: string;
+  port: string;
+  quantity_mt: string;
+  cutoff_at: string;
+  timezone: string;
 }
 
 export interface VoyageDraftArtifact {
@@ -472,6 +486,7 @@ export type DeskArtifact =
   | AlertDraftArtifact
   | VoyageAttentionArtifact
   | PhysicalOfferDraft
+  | VoyageCoverageArtifact
   | VoyageDraftArtifact
   | VoyageQuoteArtifact
   | SpreadMonitorArtifact

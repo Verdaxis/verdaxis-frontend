@@ -170,6 +170,12 @@ function Controls({ source, book, assumptions, onCompose, history, invitation, d
   };
 
   const render = (data: MonitorSnapshot) => {
+    if (data.state === 'coverage_hold') return <>
+      <p data-testid="monitor-coverage">{t('coverage.monitor')}</p>
+      {data.enabled && <button type="button" data-testid="monitor-stop" onClick={() => change(false, data)}>
+        {t('monitor.stop')}
+      </button>}
+    </>;
     const rate = (value: string) => t('voyages.perTonne', { amount: formatUsdDecimal(value) });
     const target = t(data.comparator === 'lt' ? 'monitor.below' : 'monitor.atMost', {
       amount: t('voyages.perTonne', { amount: formatUsdDifference(data.target_usd_per_mt) }),

@@ -47,7 +47,7 @@ export function useBookingRecap({ watch_id: id, revision, cutoff_at }: BookingSo
         return;
       }
       setRecap(result);
-      if (question && result.objective !== 'physical') currentSuggestion.current?.(question);
+      if (question && result.objective !== 'physical' && !('coverage_hold_id' in result)) currentSuggestion.current?.(question);
     } catch (error) {
       if (controller.signal.aborted) return;
       // An expired, paused or replaced voyage is historical. A temporary
@@ -83,6 +83,9 @@ export function useBookingRecap({ watch_id: id, revision, cutoff_at }: BookingSo
     const onOnline = () => { if (visible) void refresh(); };
     const unsubscribe = subscribeVoyageChanges(watchId => {
       if (watchId !== id) return;
+      // A partial fill may invalidate a previously matched position. Remove
+      // the old spread immediately, including while the new read is pending.
+      setRecap(undefined);
       if (visible) void refresh();
       else {
         request.current?.abort();

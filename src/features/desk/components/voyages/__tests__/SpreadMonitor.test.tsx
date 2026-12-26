@@ -137,6 +137,45 @@ it.each(['en', 'zh'])('requires explicit consent before enabling and stops separ
   expect(change).not.toHaveBeenCalled();
 });
 
+it('accepts a held monitor without any stale price or permission to enable it', () => {
+  const { matched_long: _, ...prices } = terms;
+  const held = { ...base, ...prices, version: off.version, server_time: off.server_time,
+    coverage_hold_id: crypto.randomUUID(), state: 'coverage_hold', enabled: true };
+  expect(validMonitor(held)).toBe(true);
+  expect(validMonitor({ ...held, enabled: false })).toBe(true);
+  expect(validMonitor({ ...held, mode: 'book', book_supported: true })).toBe(true);
+  for (const patch of [
+    { coverage_hold_id: undefined }, { coverage_hold_id: base.watch_id }, { state: 'off', enabled: false },
+    { reference: {} }, { target_met: true }, { observed_at: pair.observed_at }, { physical_ask_usd_per_mt: '912' },
+  ]) expect(validMonitor({ ...held, ...patch })).toBe(false);
+});
+
+it('removes prices at once on coverage change and allows only stopping a previously enabled monitor', async () => {
+  vi.useFakeTimers();
+  const held: MonitorSnapshot = { ...off, coverage_hold_id: crypto.randomUUID(), state: 'coverage_hold', enabled: true, version: 1 };
+  let release!: (value: MonitorSnapshot) => void;
+  const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValueOnce(pair)
+    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    .mockResolvedValueOnce({ ...held, enabled: false, version: 2 }).mockResolvedValueOnce({ ...off, version: 2 });
+  await act(async () => { render(show(<VoyageReply artifact={draft} />)); });
+  expect(screen.getByTestId('monitor-live')).toBeTruthy();
+  act(() => notifyVoyageChange(base.watch_id));
+  expect(screen.queryByTestId('monitor-live')).toBeNull();
+  await act(async () => release(held));
+  expect(screen.getByTestId('monitor-coverage').textContent).toContain('on hold');
+  expect(screen.queryByTestId('monitor-start')).toBeNull();
+  await act(async () => { vi.advanceTimersByTime(20_000); });
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => fireEvent.click(screen.getByTestId('monitor-stop')));
+  expect(read).toHaveBeenLastCalledWith(base.watch_id, expect.any(AbortSignal),
+    { enabled: false, expected_revision: 2, expected_version: 1 });
+  expect(screen.queryByTestId('monitor-confirm')).toBeNull();
+  expect(screen.queryByTestId('monitor-start')).toBeNull();
+  await act(async () => notifyVoyageChange(base.watch_id));
+  expect(screen.getByTestId('monitor-start')).toBeTruthy();
+  expect(read).toHaveBeenLastCalledWith(base.watch_id, expect.any(AbortSignal), undefined);
+});
+
 it('allows a chat review to be dismissed without a write and hides disabled or inactive controls', async () => {
   const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(off);
   const { rerender } = render(show(<ArtifactRenderer artifact={review} />, false));

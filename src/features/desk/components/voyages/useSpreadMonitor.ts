@@ -119,7 +119,7 @@ export function useSpreadMonitor(reference: MonitorReference, element: RefObject
       if (writing || !visible || document.hidden) return;
       const replacing = command?.enabled && command.expectedEnabled;
       if (command) {
-        if (!latest || latest.version !== command.version || latest.enabled !== command.expectedEnabled
+        if (!latest || (command.enabled && latest.state === 'coverage_hold') || latest.version !== command.version || latest.enabled !== command.expectedEnabled
           || (command.enabled && book !== Boolean(command.reference))) return;
         // Timers can be suspended while the browser is in the background.
         if (command.enabled && reviewUntil && !(reviewRemaining && reviewRemaining() > 0)) {
@@ -173,7 +173,7 @@ export function useSpreadMonitor(reference: MonitorReference, element: RefObject
         if (toCutoff <= 2_000_000_000) cutoff = setTimeout(expire, toCutoff);
         clearTimeout(expiration);
         clearTimeout(referenceEnd);
-        polling = response.enabled;
+        polling = response.enabled && response.state !== 'coverage_hold';
         if (response.enabled && response.reference_until) {
           const period = remaining(response.reference_until);
           if (period <= 0) return clear('failed');
@@ -244,7 +244,7 @@ export function useSpreadMonitor(reference: MonitorReference, element: RefObject
       if (revising && refresh !== undefined) return;
       const previous = latest;
       clear('loading', revising);
-      if (signal && previous?.enabled) {
+      if (signal && previous?.enabled && previous.state !== 'coverage_hold') {
         latest = waitingForPrice(previous, 'stale');
         display(latest);
       }

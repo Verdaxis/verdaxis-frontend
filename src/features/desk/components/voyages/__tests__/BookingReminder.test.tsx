@@ -58,6 +58,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps the deadline but retires the prior spread and prefill on a partial fill', async () => {
+  let resolve!: (value: VoyageRecap) => void;
+  await act(async () => { render(view()); });
+  expect(screen.getByTestId('booking-recap')).toBeTruthy();
+  const held = { watch_id: reminder.watch_id, revision: reminder.revision, coverage_hold_id: crypto.randomUUID(), last_check: null };
+  read.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  act(() => { for (const callback of subscriptions) callback(reminder.watch_id); });
+  expect(screen.queryByTestId('voyage-reminder')).toBeNull();
+  expect(screen.queryByTestId('booking-recap')).toBeNull();
+  expect(screen.getByText(/Aurora/)).toBeTruthy();
+  await act(async () => resolve(held));
+  expect(screen.getByTestId('booking-coverage').textContent).toContain('deadline');
+  fireEvent.click(screen.getByTestId('voyage-reminder-details'));
+  expect(actions.openVoyage).toHaveBeenCalledWith(reminder.watch_id);
+  await act(async () => { for (const callback of subscriptions) callback(reminder.watch_id); });
+  read.mockResolvedValueOnce(held);
+  await act(async () => { fireEvent.click(screen.getByTestId('voyage-reminder')); });
+  expect(suggest).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('voyage-reminder')).toBeNull();
+  expect(screen.queryByTestId('booking-recap')).toBeNull();
+});
+
 const physicalOffer = {
   delivery_point: 'Singapore', market_product: 'BIO_METHANOL', availability_window: '2042-01',
   ask_usd_per_mt: '912.35', quantity_mt: '500', available_mt: '535', max_age_minutes: 10,

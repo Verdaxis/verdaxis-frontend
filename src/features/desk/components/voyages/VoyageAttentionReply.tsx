@@ -26,6 +26,7 @@ function Deadline({ item }: { item: VoyageDeadline }) {
       </small>
       {item.reminder === 'suppressed' && <p>{t('voyages.suppressed')}</p>}
       {item.reminder === 'sent' && <p>{t('voyages.reminded')}</p>}
+      {item.coverage_required && <p>{t('coverage.label')}</p>}
     </li>
   );
 }
@@ -43,7 +44,11 @@ function QuoteQuestion({ item }: { item: VoyageDeadline }) {
     const timer = setTimeout(() => setExpired(true), Math.max(0, cutoff - Date.now()));
     return () => clearTimeout(timer);
   }, [cutoff, expired]);
-  if (!open || !suggest || expired || !canSuggestQuotes(item)) return null;
+  if (!open || expired) return null;
+  // The dated summary carries no private watch ID. Let the buyer choose
+  // the current voyage, even if a draft is already in the composer.
+  if (item.coverage_required) return <button type="button" onClick={() => open()}>{t('voyages.viewSaved')}</button>;
+  if (!suggest || !canSuggestQuotes(item)) return null;
   return (
     <button type="button" onClick={() => {
       if (Date.now() < cutoff) suggest(t('voyages.askQuotes', { vessel: item.vessel, port: item.port, nest: false }) + ' ');

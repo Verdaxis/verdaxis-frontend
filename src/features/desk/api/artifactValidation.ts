@@ -9,7 +9,7 @@ import { validMonitorArtifact } from './spreadMonitor';
 import { compareDecimals, sumDecimals } from '../format';
 import { utcInstant } from './utcInstant';
 import type { AlertSnapshot, DeskArtifact, DeskArtifactType } from './deskTypes';
-import { voyageId, validHeadsUp, validVoyageDraft, validVoyageQuote } from './voyageChecks';
+import { voyageId, validHeadsUp, validVoyageCoverage, validVoyageDraft, validVoyageQuote } from './voyageChecks';
 import { validHedgeCheck } from './hedgeCheck';
 import { validSavingsAlert } from './portSavings';
 import { validPhysicalAlert, validPhysicalDraft } from './physicalAlerts';
@@ -193,7 +193,9 @@ function validVoyageAttention({ artifact_id, summary }: Record<string, unknown>)
     if (early && (item.priority !== 'today' || !isString(item.check_in_at) || !utcInstant(item.check_in_at)
       || Date.parse(item.check_in_at) >= Date.parse(item.cutoff_at) || !isString(item.check_in_reminder)
       || !['pending', 'sent', 'suppressed'].includes(item.check_in_reminder))) return false;
-    if (Object.keys(item).length !== 6 + Number(item.objective === 'physical') + (early ? 2 : 0)) return false;
+    const held = item.coverage_required === true;
+    if (held && ('objective' in item || item.priority === 'passed')) return false;
+    if (Object.keys(item).length !== 6 + Number(item.objective === 'physical') + Number(held) + (early ? 2 : 0)) return false;
     const pending = item.priority === 'passed' ? 'closed' : item.priority === 'paused' ? 'paused' : 'pending';
     return item.reminder === pending || item.reminder === 'sent' || item.reminder === 'suppressed';
   });
@@ -325,6 +327,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
   alert_draft: draft => alertId(draft.artifact_id) && validAlertTerms(draft),
   alert_change: validAlertChange,
   voyage_attention: validVoyageAttention,
+  voyage_coverage: validVoyageCoverage,
   voyage_draft: validVoyageDraft,
   physical_offer_draft: validPhysicalDraft,
   voyage_quote: validVoyageQuote,

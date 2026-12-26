@@ -115,6 +115,7 @@ export interface MonitorPair {
 }
 
 export type MonitorSnapshot = MonitorTerms & (
+  | { state: 'coverage_hold'; enabled: boolean; coverage_hold_id: string }
   | { state: 'off'; enabled: false }
   | { state: 'waiting'; enabled: true; reason: typeof reasons[number] }
   | MonitorPair
@@ -197,6 +198,14 @@ export function validMonitor(value: unknown): value is MonitorSnapshot {
     // A calendar deadline is never permission to use a spot price.
     if (v.book_supported && !/^(?:SPOT|\d{4}-(?:0[1-9]|1[0-2]|Q[1-4]|CAL))$/i.test(v.delivery_window as string)) return false;
   } else if ((v.mode !== undefined && v.mode !== 'firm') || v.reference != null || v.reference_until != null) return false;
+  if (v.state === 'coverage_hold') {
+    return id(v.coverage_hold_id) && v.coverage_hold_id !== v.watch_id
+      && v.coverage_hold_id !== '00000000-0000-0000-0000-000000000000' && typeof v.enabled === 'boolean'
+      && Object.keys(v).every(key => ['watch_id', 'revision', 'vessel', 'port', 'timezone', 'cutoff_at', 'mode',
+        'book_supported', 'version', 'server_time', 'product', 'delivery_window', 'hedge_period', 'quantity_mt',
+        'entry_usd_per_mt', 'target_usd_per_mt', 'comparator', 'state', 'enabled', 'coverage_hold_id'].includes(key));
+  }
+  if ('coverage_hold_id' in v) return false;
   if (v.state === 'off') return v.enabled === false && v.reference == null && v.reference_until == null;
   if (v.enabled !== true) return false;
   const end = instant(v.reference_until);

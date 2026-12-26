@@ -49,9 +49,26 @@ export function validPhysicalOffer(value: unknown): value is PhysicalOffer {
   return month > 0 && expires <= BigInt(Date.UTC(Number(period.slice(0, 4)), month, 1)) * 1_000_000n;
 }
 
+const validId = (v: unknown) => typeof v === 'string' && voyageId.test(v) && v !== '00000000-0000-0000-0000-000000000000';
+
+export function validVoyageCoverage(v: Record<string, unknown>) {
+  if (!validId(v.artifact_id) || !validId(v.watch_id) || !validId(v.coverage_hold_id)
+    || v.coverage_hold_id === v.watch_id || !Number.isSafeInteger(v.revision) || Number(v.revision) <= 0
+    || !text(v.vessel) || !text(v.port) || !validQuote(v.quantity_mt) || instant(v.cutoff_at) == null
+    || !text(v.timezone) || Object.keys(v).length !== 10) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: String(v.timezone) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isRecap(v: unknown): v is VoyageRecap {
   if (!record(v) || typeof v.watch_id !== 'string' || !voyageId.test(v.watch_id)
     || !Number.isSafeInteger(v.revision) || Number(v.revision) <= 0) return false;
+  if ('coverage_hold_id' in v) return validId(v.coverage_hold_id) && v.coverage_hold_id !== v.watch_id
+    && v.last_check === null && Object.keys(v).length === 4;
   if (v.objective === 'physical') {
     if (v.last_check !== null || 'physical_book' in v || hedgeKeys.some(key => key in v)) return false;
     if ('physical_offer' in v) return !('physical_offer_status' in v) && validPhysicalOffer(v.physical_offer);
@@ -94,6 +111,8 @@ export function isWatch(v: unknown): v is VoyageWatch {
   return record(v) && validTerms(v) && typeof v.watch_id === 'string' && voyageId.test(v.watch_id)
     && Number.isSafeInteger(v.revision) && Number(v.revision) > 0
     && typeof v.status === 'string' && ['active', 'paused', 'stopped', 'expired'].includes(v.status)
+    && (!('coverage_hold_id' in v) || (v.objective !== 'physical' && validId(v.coverage_hold_id)
+      && v.coverage_hold_id !== v.watch_id && (v.status === 'active' || v.status === 'paused')))
     && timestamp(v.remind_at) && (v.reminded_at === null || timestamp(v.reminded_at))
     && (v.reminder_suppressed === undefined || typeof v.reminder_suppressed === 'boolean');
 }
@@ -108,7 +127,7 @@ export function isReview(v: unknown): v is VoyageReview {
 
 /** Validate the returned calculation against this exact revision and these four inputs. */
 export function matchesVoyageReview(watch: VoyageWatch, input: VoyageQuote, result: VoyageReview): boolean {
-  if (watch.objective === 'physical' || !isReview(result) || watch.watch_id !== result.watch_id || result.revision !== watch.revision
+  if (watch.objective === 'physical' || watch.coverage_hold_id || !isReview(result) || watch.watch_id !== result.watch_id || result.revision !== watch.revision
     || input.expected_revision !== watch.revision || watch.comparator !== result.comparator) return false;
   const terms = { ...input, entry_usd_per_mt: watch.entry_usd_per_mt, target_usd_per_mt: watch.target_usd_per_mt };
   const prices = hedgeScenario(terms);
@@ -162,7 +181,7 @@ function validQuoteInput(q: unknown): q is VoyageQuote {
 
 export function validVoyageQuote(a: Record<string, unknown>) {
   return typeof a.artifact_id === 'string' && voyageId.test(a.artifact_id)
-    && isWatch(a.watch) && a.watch.objective !== 'physical' && a.watch.status === 'active' && validQuoteInput(a.quote)
+    && isWatch(a.watch) && !a.watch.coverage_hold_id && a.watch.objective !== 'physical' && a.watch.status === 'active' && validQuoteInput(a.quote)
     && (a.previous_check === undefined || validPrior(a.previous_check, a.watch.comparator, a.watch.target_usd_per_mt))
     && isReview(a.result) && matchesVoyageReview(a.watch, a.quote, a.result);
 }
