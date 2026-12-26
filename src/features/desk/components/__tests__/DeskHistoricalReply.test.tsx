@@ -76,6 +76,56 @@ it.each(origins)('offers an editable follow-up for a %s source and sends only on
   });
 });
 
+it('reveals a blocked choice and its hint after the keyboard closes until the reader moves', () => {
+  const actions = deskActions({ choiceMode: () => 'draft' });
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  const disconnect = vi.fn();
+  let resize!: () => void;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly callback: () => void) {}
+    observe(target: Element) {
+      if (target.hasAttribute('data-viewport')) resize = this.callback;
+    }
+    disconnect = disconnect;
+  });
+
+  try {
+    render(<DeskActionsProvider value={actions}>
+      <div data-viewport=""><div role="log"><ClarificationCard artifact={card} /></div></div>
+      <textarea defaultValue="Keep freight" />
+    </DeskActionsProvider>);
+    const viewport = screen.getByRole('log').parentElement!;
+    const field = screen.getByRole('textbox');
+    const button = choice();
+    field.focus();
+    fireEvent.click(button);
+    const hint = screen.getByText(i18n.t('desk:clarification.busy'));
+    expect(button.getAttribute('aria-describedby')).toBe(hint.id);
+    expect(document.activeElement).toBe(button);
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100));
+    vi.spyOn(hint, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 116, 200, 80));
+
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 44 });
+    scroll.mockClear();
+    resize();
+    expect(scroll.mock.contexts).toEqual([hint]);
+    Object.defineProperty(viewport, 'clientHeight', { value: 260 });
+    scroll.mockClear();
+    resize();
+    expect(scroll.mock.contexts).toEqual([hint, button]);
+
+    viewport.scrollTop += 40;
+    scroll.mockClear();
+    resize();
+    expect(scroll).not.toHaveBeenCalled();
+    expect(disconnect).toHaveBeenCalled();
+    expect(field).toHaveProperty('value', 'Keep freight');
+    expect(actions.sendText).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('does not truncate long terms to make an earlier reply fit', async () => {
   const { field, send } = await open('typed', false, 'x'.repeat(3990) + ' $750.005/MT?');
   const option = choice();

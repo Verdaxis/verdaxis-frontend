@@ -34,9 +34,36 @@ export const ClarificationCard: React.FC<{ artifact: ClarificationArtifact }> = 
     if (!earlier || (prefill && hint?.kind === 'busy')) setHint(undefined);
   }, [prefill, earlier, hint?.kind]);
   useLayoutEffect(() => {
-    // At 200% text only the selected option and a short hint fit above the
-    // composer. Keep focus on the option and reveal its own explanation.
-    if (hint) status.current?.scrollIntoView({ block: 'nearest' });
+    const message = status.current;
+    if (!hint || !message) return;
+    const option = message.previousElementSibling;
+    const viewport = message.closest('[role="log"]')?.parentElement;
+    // At 200% text the keyboard can leave less than a line for this hint.
+    // Keep its button focused, then reveal both as the keyboard closes.
+    if (!(option instanceof HTMLButtonElement)) return;
+    option.focus({ preventScroll: true });
+    message.scrollIntoView({ block: 'nearest' });
+    if (!viewport || typeof ResizeObserver === 'undefined') return;
+    let top = viewport.scrollTop;
+    const observer = new ResizeObserver(() => {
+      // Don't pull the reader back after they move to a new option or scroll.
+      if (document.activeElement !== option || Math.abs(viewport.scrollTop - top) > 1) {
+        observer.disconnect();
+        return;
+      }
+      message.scrollIntoView({ block: 'nearest' });
+      if (message.getBoundingClientRect().bottom - option.getBoundingClientRect().top <= viewport.clientHeight) {
+        option.scrollIntoView({ block: 'nearest' });
+      }
+      top = viewport.scrollTop;
+    });
+    const stop = () => observer.disconnect();
+    observer.observe(viewport);
+    option.addEventListener('blur', stop, { once: true });
+    return () => {
+      stop();
+      option.removeEventListener('blur', stop);
+    };
   }, [hint]);
 
   const answer = async (option: string, index: number) => {
