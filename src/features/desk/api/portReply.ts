@@ -1,5 +1,6 @@
 import type { DeskEvent, DeskTurnInput } from './deskTypes';
 import { isReviewTurnId } from './reviewPlan';
+import { samePortTerms } from './portComparison';
 import { utcInstant } from './utcInstant';
 import { latestCheckedCard, validId } from './oneTimeAlerts';
 
@@ -40,12 +41,22 @@ export function latestPortComparison(events: readonly DeskEvent[], threadId?: st
   return card?.artifact_type === 'port_comparison' ? card : undefined;
 }
 
-export function directPortReply(events: readonly DeskEvent[], threadId?: string | null) {
+export function directPortReply(events: readonly DeskEvent[], threadId?: string | null, last = events.at(-1)) {
   const card = latestPortComparison(events, threadId);
   const answer = events.at(-1);
   if (!card || !answer || !utcInstant(answer.created_at) || events.some(row => row.kind === 'user_forwarded'
     || row.content.attached_untrusted_text?.trim())) return;
   const created = Date.parse(answer.created_at);
   const deadline = created + 15 * 60_000;
-  if (created <= Date.now() && Date.now() < deadline) return { card, deadline };
+  if (created > Date.now() || Date.now() >= deadline) return;
+  if (last === answer) return { card, deadline };
+  // A matching alert lives in the feed, separate from the chat. It may
+  // move the same short action down to the notice, never change its terms.
+  if (!last || last.kind !== 'proactive_card' || last.mode !== 'proactive' || last.artifacts.length !== 1) return;
+  const item = last.artifacts[0];
+  if (item.artifact_type !== 'proactive_opportunity' || item.trigger_kind !== 'port_savings'
+    || item.provenance !== 'LIVE') return;
+  const alert = item.port_savings;
+  if (alert && alert.trigger_id === card.artifact_id && alert.comparison.result?.meets_target
+    && samePortTerms(alert.comparison.terms, card.comparison.terms)) return { card, deadline, alert };
 }

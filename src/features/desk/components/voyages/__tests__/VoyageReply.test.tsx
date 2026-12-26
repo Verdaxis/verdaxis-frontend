@@ -84,10 +84,12 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     const get = vi.spyOn(voyagesApi, 'get').mockResolvedValue({ ...watch, revision: 2, status: 'stopped' });
     const { unmount } = render(show());
     const text = screen.getByTestId('voyage-draft').textContent!;
-    for (const detail of ['Aurora', 'Rotterdam', 'Biomethanol', '500', 'Jan 2042', '$2,000', '$35', '15:00', watch.timezone]) {
+    for (const detail of ['Aurora', 'Rotterdam', 'Biomethanol', '500', 'Jan 2042', '$2,000', '$35', '15:00', 'GMT+1']) {
       expect(text).toContain(detail);
     }
-    expect(text).toContain(i18n.t('desk:voyages.matchTerms'));
+    expect(text).not.toContain(watch.timezone);
+    expect(screen.getByTestId('voyage-draft').querySelector('time')?.title).toBe(watch.timezone);
+    expect(text).toContain(i18n.t('desk:voyages.matchTerms', { quantity: '500' }));
     expect(create).not.toHaveBeenCalled();
     const button = screen.getByTestId('voyage-save-draft');
     fireEvent.click(button);
@@ -104,7 +106,7 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     expect(screen.getByText(i18n.t('desk:voyages.stopped'))).toBeTruthy();
     expect(screen.queryByTestId('voyage-save-draft')).toBeNull();
     const saved = screen.getByTestId('voyage-draft').textContent!;
-    expect(saved).not.toContain(i18n.t('desk:voyages.matchTerms'));
+    expect(saved).not.toContain(i18n.t('desk:voyages.matchTerms', { quantity: '500' }));
     expect(saved).toContain('$2,000');
     expect(get).toHaveBeenCalledWith(watch.watch_id, expect.any(AbortSignal));
     expect(create.mock.calls).toEqual([[draft.terms, draft.artifact_id], [draft.terms, draft.artifact_id]]);
@@ -140,6 +142,23 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     await screen.findByTestId('voyage-open-saved');
     expect(create).toHaveBeenCalledWith(terms, draft.artifact_id);
     verify();
+  });
+
+  it('gives both reminders one date only when they share the same local day and offset', () => {
+    const terms = { ...draft.terms, timezone: 'UTC', heads_up_hours: 2 };
+    const { rerender } = render(show({ ...draft, terms }));
+    const deadline = screen.getByTestId('voyage-draft').querySelector('time')!;
+    expect(deadline.textContent?.match(/UTC/g)).toHaveLength(1);
+    expect(deadline.textContent).not.toContain('GMT');
+    const early = screen.getByTestId('voyage-early-at');
+    const last = () => screen.getByTestId('voyage-final-at');
+    expect(early.textContent).toContain(lang === 'en' ? 'Jan 8' : '1月8日');
+    expect(early.textContent).toContain('12:00');
+    expect(last().textContent).toBe('13:30');
+    expect(last().getAttribute('aria-label')).toContain('2042');
+    expect(last().getAttribute('aria-label')).toContain('UTC');
+    rerender(show({ ...draft, terms: { ...terms, heads_up_hours: 24 } }));
+    expect(last().textContent).toContain(lang === 'en' ? 'Jan 8' : '1月8日');
   });
 
   it.each(['lt', 'lte'] as const)('keeps an exact %s receipt after keyboard approval and history reload', async comparator => {

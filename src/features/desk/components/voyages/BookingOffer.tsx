@@ -7,10 +7,11 @@ import type { PhysicalOffer, VoyageWatch } from '../../api/voyages';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { useCostActions } from '../DeskActionsContext';
-import { bookingLabel, relatedBookingLabel } from './bookingTime';
+import { relatedBookingLabel } from './bookingTime';
 import { type BookingSource, useBookingRecap } from './useBookingRecap';
 
 type Read = ReturnType<typeof useBookingRecap>;
+type RenderOffer = (offer: PhysicalOffer) => React.ReactNode;
 export type BookingRequirement = BookingSource & Pick<VoyageWatch, 'quantity_mt' | 'delivery_window' | 'product'>;
 type Source = BookingSource | BookingRequirement;
 
@@ -45,7 +46,7 @@ export function CheckOffers({ read }: { read: Read }) {
   </button>;
 }
 
-export function OfferResult({ source, read, standalone }: { source: Source; read: Read; standalone?: boolean }) {
+export function OfferResult({ source, read, renderOffer }: { source: Source; read: Read; renderOffer?: RenderOffer }) {
   const { t, i18n } = useTranslation('desk');
   const { recap, checking, requested } = read;
   const physical = typeof recap === 'object' && recap.objective === 'physical' ? recap : undefined;
@@ -53,10 +54,12 @@ export function OfferResult({ source, read, standalone }: { source: Source; read
   const observed = useDeadlinePassed(offer && Date.parse(offer.as_of));
   const stale = useDeadlinePassed(offer && Date.parse(offer.expires_at));
   if (!checking && offer && observed && !stale && covers(offer, source)) {
+    if (renderOffer) return <div data-testid="voyage-physical-offer" role="status" className="basis-full">
+      {renderOffer(offer)}
+    </div>;
     return <p data-testid="voyage-physical-offer" role={requested ? 'status' : undefined} className="basis-full">
       {t('bookingNudge.physicalOffer', {
-        time: standalone ? bookingLabel(offer.as_of, source.timezone, i18n.language, true)
-          : relatedBookingLabel(offer.as_of, source.cutoff_at, source.timezone, i18n.language, true),
+        time: relatedBookingLabel(offer.as_of, source.cutoff_at, source.timezone, i18n.language, true),
         quantity: formatDecimal(offer.quantity_mt), product: formatMarketProduct(offer.market_product),
         window: formatAvailabilityWindow(offer.availability_window, i18n.language),
         ask: t('voyages.perTonne', { amount: formatUsdDecimal(offer.ask_usd_per_mt) }), nest: false,
@@ -71,11 +74,11 @@ export function OfferResult({ source, read, standalone }: { source: Source; read
   </p>;
 }
 
-export function SavedBookingOffer({ watch, standalone }: { watch: BookingRequirement; standalone?: boolean }) {
+export function SavedBookingOffer({ watch, renderOffer }: { watch: BookingRequirement; renderOffer?: RenderOffer }) {
   const read = useBookingRecap(watch);
   if (!read.allowed()) return null;
   return <>
     <CheckOffers read={read} />
-    <OfferResult source={watch} read={read} standalone={standalone} />
+    <OfferResult source={watch} read={read} renderOffer={renderOffer} />
   </>;
 }

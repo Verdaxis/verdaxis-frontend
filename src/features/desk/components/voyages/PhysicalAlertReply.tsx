@@ -15,7 +15,7 @@ import { PriceDraftContext } from '../PriceDraftComparison';
 import { useCostActions } from '../DeskActionsContext';
 import { CancelAlert } from '../CancelAlert';
 import { SavedBookingOffer } from './BookingOffer';
-import { bookingLabel } from './bookingTime';
+import { alertLabel, bookingLabel } from './bookingTime';
 import { usePhysicalAlert } from './usePhysicalAlert';
 import './VoyageReply.css';
 
@@ -28,36 +28,64 @@ function useAlertTerms(terms: PhysicalOfferTerms) {
   return {
     vessel: terms.vessel, port: terms.delivery_point, product: formatMarketProduct(terms.market_product),
     quantity: formatDecimal(terms.quantity_mt), amount, limit, nest: false,
-    until: bookingLabel(terms.expires_at, terms.timezone, i18n.language, Date.parse(terms.expires_at) % 60_000 >= 1_000),
+    until: alertLabel(terms.expires_at, terms.timezone, i18n.language, Date.parse(terms.expires_at) % 60_000 >= 1_000),
   };
 }
 
-function Terms({ terms }: { terms: PhysicalOfferTerms }) {
-  const { t } = useTranslation('desk');
+function Terms({ terms, offer }: { terms: PhysicalOfferTerms; offer?: PhysicalOffer }) {
+  const { t, i18n } = useTranslation('desk');
   const values = useAlertTerms(terms);
+  const until = bookingLabel(terms.expires_at, terms.timezone, i18n.language, Date.parse(terms.expires_at) % 60_000 >= 1_000);
   return <>
     <p>{t('physicalAlert.terms', values)}</p>
-    <small><time dateTime={terms.expires_at}>{t('physicalAlert.cutoff', values)}</time></small>
+    <small><time dateTime={terms.expires_at}>{t('physicalAlert.cutoff', { until })}</time></small>
+    {offer && <QuoteTimes terms={terms} offer={offer} />}
   </>;
 }
 
-function Observed({ terms, offer }: { terms: PhysicalOfferTerms; offer: PhysicalOffer }) {
+type Quote = { terms: PhysicalOfferTerms; offer: PhysicalOffer };
+
+function QuoteTimes({ terms, offer }: Quote) {
+  const { t, i18n } = useTranslation('desk');
+  const stamp = (instant: string) => bookingLabel(instant, terms.timezone, i18n.language, true);
+  return <small>
+    <time dateTime={offer.as_of}>{t('physicalAlert.checked', { when: stamp(offer.as_of) })}</time>
+    <br />
+    <time dateTime={offer.expires_at}>{t('physicalAlert.checkExpiry', { when: stamp(offer.expires_at) })}</time>
+  </small>;
+}
+
+function Observed({ terms, offer, fired = false }: Quote & { fired?: boolean }) {
   const { t, i18n } = useTranslation('desk');
   const values = useAlertTerms(terms);
   const equal = compareDecimals(offer.ask_usd_per_mt, terms.target_usd_per_mt) === 0;
-  return <p data-testid="physical-alert-observation">
-    {t(equal ? 'physicalAlert.atLimit' : 'physicalAlert.below', {
-      ...values, ask: t('voyages.perTonne', { amount: formatUsdDecimal(offer.ask_usd_per_mt) }),
-      when: bookingLabel(offer.as_of, terms.timezone, i18n.language, true),
-    })}
-  </p>;
+  const ask = t('voyages.perTonne', { amount: formatUsdDecimal(offer.ask_usd_per_mt) });
+  const when = alertLabel(offer.as_of, terms.timezone, i18n.language);
+  return <div data-testid="physical-alert-observation">
+    <strong>{t('physicalAlert.quote', { ...values, ask })}</strong>
+    <p>{t(equal ? 'physicalAlert.atLimit' : 'physicalAlert.below', values)}</p>
+    <small><time dateTime={offer.as_of}>{when}</time>{fired && <> · {t('physicalAlert.closed')}</>}</small>
+  </div>;
+}
+
+function Latest({ terms, offer }: Quote) {
+  const { t, i18n } = useTranslation('desk');
+  const ask = t('voyages.perTonne', { amount: formatUsdDecimal(offer.ask_usd_per_mt) });
+  return <>
+    <strong>{t('physicalAlert.latest', { ask, quantity: formatDecimal(offer.quantity_mt) })}</strong>
+    <details>
+      <summary><time dateTime={offer.as_of}>{alertLabel(offer.as_of, terms.timezone, i18n.language)}</time>
+        {' · '}{t('physicalAlert.beforeDelivery')}</summary>
+      <QuoteTimes terms={terms} offer={offer} />
+    </details>
+  </>;
 }
 
 function CheckCurrent({ terms }: { terms: PhysicalOfferTerms }) {
   const actions = useCostActions();
   const expired = useDeadlinePassed(Date.parse(terms.expires_at));
   if (expired || !actions?.checkPhysicalOffers) return null;
-  return <SavedBookingOffer standalone watch={{
+  return <SavedBookingOffer renderOffer={offer => <Latest terms={terms} offer={offer} />} watch={{
     watch_id: terms.watch_id, revision: terms.revision, cutoff_at: terms.expires_at, timezone: terms.timezone,
     port: terms.delivery_point, product: terms.market_product, delivery_window: terms.availability_window, quantity_mt: terms.quantity_mt,
   }} />;
@@ -105,7 +133,7 @@ function Receipt({ card, triggers, invitation, canSave, history }: {
       <div className="voyage-saved-actions">
         <details>
           <summary>{t('physicalAlert.details')}</summary>
-          <Terms terms={terms} />
+          <Terms terms={terms} offer={offer} />
           {cancel}
           {invitation && <div className="voyage-original"><small>{t('voyages.originalMessage')}</small>{invitation}</div>}
         </details>
@@ -155,11 +183,11 @@ export function PhysicalAlertNotice({ alert }: { alert: PhysicalOfferAlert }) {
   const { t } = useTranslation('desk');
   const { terms, physical_offer: offer } = alert;
   return <section className="voyage-reply w-full" data-testid="physical-alert-notice">
-    <Observed terms={terms} offer={offer} />
+    <Observed terms={terms} offer={offer} fired />
     <div className="voyage-saved-actions">
       <details>
         <summary>{t('physicalAlert.details')}</summary>
-        <Terms terms={terms} />
+        <Terms terms={terms} offer={offer} />
         <small>{t('physicalAlert.ended')}</small>
       </details>
       <CheckCurrent terms={terms} />

@@ -155,7 +155,7 @@ describe('OrderProposalCard and accepts_orders', () => {
     expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', false);
-    expect(document.activeElement).toBe(screen.getByText(i18n.t('desk:status.pending')).closest('[role="group"]'));
+    expect(document.activeElement).toBe(screen.getByText(i18n.t('desk:proposal.awaitingReview')).closest('[role="group"]'));
     fireEvent.click(confirmButton());
     expect(await screen.findByRole('dialog')).toBeTruthy();
     act(() => {

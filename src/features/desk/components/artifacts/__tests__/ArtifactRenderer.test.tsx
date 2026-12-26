@@ -254,13 +254,48 @@ describe('OfferTableCard', () => {
 
 describe('OrderProposalCard', () => {
   it.each([
-    ['BID', 'Buy order'],
-    ['ASK', 'Sell order'],
-  ] as const)('titles a %s proposal "%s"', (side, title) => {
-    renderArtifact(orderProposal({ side }));
+    ['en', 'BID', 'Draft bid', 'Awaiting review', 'Buy order'],
+    ['en', 'ASK', 'Draft offer', 'Awaiting review', 'Sell order'],
+    ['zh', 'BID', '买单草稿', '待核对', '买入订单'],
+    ['zh', 'ASK', '卖单草稿', '待核对', '卖出订单'],
+  ] as const)('identifies a %s %s draft once and keeps the order direction in review', async (lang, side, title, status, order) => {
+    await loadNamespace('desk', lang);
+    await i18n.changeLanguage(lang);
+    try {
+      const actions = renderArtifact(orderProposal({ side }));
+      const draft = within(screen.getByTestId('artifact-order-proposal'));
+      expect(draft.getByRole('heading', { name: title })).toBeTruthy();
+      const badge = draft.getByRole('group', { name: `${title} ${status}` });
+      expect(within(badge).getByText(status).getAttribute('data-status')).toBe('pending');
+      expect(draft.queryByText(side)).toBeNull();
+      fireEvent.click(draft.getByRole('button', { name: i18n.t('desk:actions.reviewAndConfirm') }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText(side)).toBeTruthy();
+      expect(dialog.getByText(order)).toBeTruthy();
+      expect(actions.confirmProposal).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en'); });
+    }
+  });
 
-    expect(screen.getByRole('heading', { name: title })).toBeTruthy();
-    expect(screen.getByText(side)).toBeTruthy();
+  it('does not present an in-flight or uncertain placement as a fresh draft even when review is available again', () => {
+    const card = orderProposal({ side: 'ASK' });
+    const release = deskLiveStore.beginOrderAction([card.proposal_id], 'confirm')!;
+    renderArtifact(card);
+    expect(screen.getByText(i18n.t('desk:actions.placing'))).toBeTruthy();
+    expect(screen.queryByText('Awaiting review')).toBeNull();
+    act(() => {
+      deskLiveStore.setUnresolvedOrder(card.proposal_id, {
+        status: 'pending', checking: false, action: 'confirm',
+        proposal: { ...proposalRow(card.proposal_id), side: card.side, total_value_usd: card.total_value_usd },
+      });
+      release();
+    });
+    expect(screen.getByText(i18n.t('desk:proposal.placementPending'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('heading', { name: 'Sell order' })).toBeTruthy();
+    expect(screen.queryByText('Awaiting review')).toBeNull();
+    act(() => deskLiveStore.setUnresolvedOrder(card.proposal_id));
   });
 
   it('places the order only after the live-order dialog is confirmed', async () => {
@@ -277,6 +312,8 @@ describe('OrderProposalCard', () => {
     expect(actions.confirmProposal).toHaveBeenCalledWith('proposal-1',
       expect.objectContaining({ terms: expect.objectContaining({ quantity_mt: '2500', limit_price_usd: '748.00' }) }));
     expect(screen.getByText('Confirmed')).toBeTruthy();
+    expect(screen.getByText('BID')).toBeTruthy();
+    expect(screen.queryByText('Awaiting review')).toBeNull();
     expect(screen.getByText('Order ID: order-9')).toBeTruthy();
   });
 
@@ -336,11 +373,14 @@ describe('OrderProposalCard', () => {
 
     expect(await within(screen.getByRole('dialog')).findByText(text)).toBeTruthy();
     expect(screen.getByText('Pending')).toBeTruthy();
+    expect(screen.queryByText('Awaiting review')).toBeNull();
+    expect(screen.queryByText('Draft bid')).toBeNull();
   });
 
   it('does not offer confirmation when the market cannot take orders', () => {
     renderArtifact(orderProposal({ executable_market: false }));
 
+    expect(screen.queryByText('Awaiting review')).toBeNull();
     const confirm = screen.getByRole('button', { name: 'Review and confirm' });
     expect(confirm).toHaveProperty('disabled', true);
     const reason = document.getElementById(confirm.getAttribute('aria-describedby') ?? '');

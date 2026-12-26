@@ -117,7 +117,8 @@ describe.each(['en', 'zh'])('Desk alerts in %s', (language) => {
     expect(screen.getByTestId('artifact-proactive-opportunity').textContent).toContain(rule);
     expect(screen.queryByText(review.headline)).toBeNull();
     expect(screen.getByText('Additional freight terms apply.')).toBeTruthy();
-    expect(screen.getByText('ASK')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: i18n.t('desk:proposal.draftOffer') })).toBeTruthy();
+    expect(screen.getByText(i18n.t('desk:proposal.awaitingReview'))).toBeTruthy();
   });
 
   it('keeps custom or uncertain Last Look alerts verbatim', () => {

@@ -5,7 +5,7 @@
 // chunk loads only when a Desk view opens.
 
 import { type PortSavingsReceipt, validSavingsReceipt } from './portSavings';
-import { type AlertStatus, type StoredTrigger, validDecision } from './oneTimeAlerts';
+import { type AlertStatus, type StoredTrigger, deletedAlertStatus, validDecision } from './oneTimeAlerts';
 import { type PhysicalOfferDraft, type PhysicalOfferReceipt, validPhysicalReceipt } from './physicalAlerts';
 import type { PortComparisonArtifact } from './portComparison';
 import { matchesPortReply } from './portReply';
@@ -746,7 +746,7 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
       update: (id: string, update: DeskTriggerUpdate) => (
         sendForItem<DeskTrigger>('PATCH', `/triggers/${encodeId(id)}`, update, 'trigger')
       ),
-      remove: (id: string) => send<void>('DELETE', `/triggers/${encodeId(id)}`),
+      remove: async (id: string) => deletedAlertStatus(await send<unknown>('DELETE', `/triggers/${encodeId(id)}`), id),
     },
 
     feed: async (query: FeedQuery = {}, signal?: AbortSignal): Promise<DeskFeedPage> => {

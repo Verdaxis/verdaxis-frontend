@@ -381,16 +381,22 @@ export const OrderProposalCard: React.FC<{
     && positiveAmount(artifact.limit_price_usd) && positiveAmount(artifact.quantity_mt)
     && marketTerms(artifact.market_product, artifact.availability_window, [artifact.delivery_point]);
 
-  const title = artifact.side === 'BID' ? t('proposal.titleBid') : t('proposal.titleAsk');
-
-  const statusText = checkingHistory ? t('proposal.checking') : t(`status.${state.status}`);
+  // A pending proposal can still have a placement in progress or an
+  // unresolved outcome. Only label a clean, actionable draft for review.
+  const awaitingReview = isPending && canReview && !marketClosed && !busy && !error
+    && !flagged && !unresolved && state.order_id == null;
+  const orderTitle = t(artifact.side === 'BID' ? 'proposal.titleBid' : 'proposal.titleAsk');
+  const title = awaitingReview ? t(artifact.side === 'BID' ? 'proposal.draftBid' : 'proposal.draftOffer') : orderTitle;
+  const statusText = checkingHistory ? t('proposal.checking')
+    : awaitingReview ? t('proposal.awaitingReview') : t(`status.${state.status}`);
   const statusBadge = (
     <span ref={badge} data-desk-order-badge="" tabIndex={-1} role="group" aria-label={`${title} ${statusText}`}
       onFocus={() => { badgeFocused.current = true; }} onBlur={() => { badgeFocused.current = false; }}
       className="inline-flex items-center gap-1">
       {justConfirmed && <DrawnCheck size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />}
-      <SideBadge side={artifact.side} />
-      {checkingHistory ? <span role="status" className="text-xs">{statusText}</span> : <StatusBadge status={state.status} />}
+      {!awaitingReview && <SideBadge side={artifact.side} />}
+      {checkingHistory ? <span role="status" className="text-xs">{statusText}</span>
+        : <StatusBadge status={state.status} label={statusText} />}
     </span>
   );
 
@@ -524,7 +530,7 @@ export const OrderProposalCard: React.FC<{
           onCancel={() => setDialog(null)}
           onConfirm={() => void runAction('discard')}
         >
-          <p className="mb-2 text-sm font-semibold">{title}</p>
+          <p className="mb-2 text-sm font-semibold">{orderTitle}</p>
           <TermList terms={terms} />
           <ErrorText message={error} />
         </ConfirmDialog>
@@ -541,7 +547,7 @@ export const OrderProposalCard: React.FC<{
         >
           <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
             <SideBadge side={artifact.side} />
-            {title}
+            {orderTitle}
           </p>
           <TermList terms={terms} />
           {!unlinked && recoveryMessage && <p role="status" className="mt-2 text-sm">{recoveryMessage}</p>}

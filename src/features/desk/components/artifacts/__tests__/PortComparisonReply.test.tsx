@@ -18,6 +18,7 @@ beforeAll(async () => {
 });
 afterEach(async () => {
   cleanup();
+  vi.restoreAllMocks();
   if (i18n.language !== 'en') await i18n.changeLanguage('en');
 });
 
@@ -115,6 +116,24 @@ function show({ override, role = 'BUYER', canEdit = true, canBuy = true, compari
 }
 
 describe('Two-port reply', () => {
+  it.each(['en', 'zh'])('shows the two fuel asks apart from the ceiling and ages their comparison on resume (%s)', async lang => {
+    await i18n.changeLanguage(lang);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(evidence.as_of));
+    show({ override: { content: {} } });
+    const prices = screen.getByTestId('port-fuel-offers');
+    expect(prices.closest('details')).toBeNull();
+    expect(prices.textContent).toContain(lang === 'zh' ? 'Busan 每公吨 $2,060' : 'Busan $2,060/MT');
+    expect(prices.textContent).toContain(lang === 'zh' ? 'Shanghai 每公吨 $2,020' : 'Shanghai $2,020/MT');
+    expect(prices.textContent).not.toMatch(/1,996|2,080|2,045|00:13:00/);
+    expect(prices.textContent).toContain(lang === 'zh' ? '比价有效至 00:06:00 UTC' : 'comparison valid until 00:06:00 UTC');
+    clock.mockReturnValue(Date.parse(planned.expires_at));
+    fireEvent(window, new Event('pageshow'));
+    expect(prices.textContent).toContain(lang === 'zh' ? '比价已过期' : 'comparison out of date');
+    expect(prices.textContent).not.toContain('00:06:00');
+    expect(prices.textContent).toContain('$2,020');
+    expect(screen.getByRole('button', { name: i18n.t('desk:portComparison.recheck') })).toBeTruthy();
+  });
+
   it.each(['en', 'zh'])('keeps the previous %s evidence and standalone action inside the same disclosure', async language => {
     await i18n.changeLanguage(language);
     const first = deskEvent({ content: { text: lead }, artifacts: [{ ...card, voyage_linked: true }] });
@@ -139,6 +158,7 @@ describe('Two-port reply', () => {
     expect(screen.queryByText(folded)).toBeNull();
     rerender(view(first, question, next));
     const [earlier, latest] = screen.getAllByTestId('artifact-port-comparison');
+    expect(screen.queryByTestId('port-fuel-offers')).toBeNull();
     expect(screen.getByText(lead)).toBeTruthy();
     expect(earlier.querySelector('details')).toBe(disclosure);
     expect(disclosure.open).toBe(true);

@@ -77,11 +77,11 @@ export function usePhysicalAlert(source: PhysicalOfferDraft, triggers: Triggers,
   useEffect(() => {
     if (final) return;
     void check();
-    const removed = onWatchRemoved(triggers, triggerId => {
+    const removed = onWatchRemoved(triggers, (triggerId, status) => {
       if (id !== triggerId && writing.current) return;
       ++request.current;
       reading.current = false;
-      if (id === triggerId) setDecision({ status: 'inactive' });
+      if (id === triggerId) setDecision({ status });
       // Removing a competing alert can also free a slot at the shared cap.
       else void check();
     });

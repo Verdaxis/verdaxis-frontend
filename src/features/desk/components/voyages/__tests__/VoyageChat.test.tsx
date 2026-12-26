@@ -144,20 +144,40 @@ it('drops an interrupted offer after a later pause, without offering refresh on 
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+it.each(['en', 'zh'])('keeps the server question and states the full swap requirement once in %s', async language => {
+  await i18n.changeLanguage(language);
+  await loadNamespace('desk');
+  const invitation = language === 'en' ? 'Does this timing work?' : '这样安排可以吗？';
+  const create = vi.spyOn(voyagesApi, 'create');
+  const send = await session(draft, invitation);
+  const save = await screen.findByTestId('voyage-save-draft');
+  const group = save.closest('[role=group]')!;
+  expect(group.textContent).toContain(invitation);
+  expect(group.textContent?.match(/[?？]/g)).toHaveLength(1);
+  expect(group.textContent).toContain(i18n.t('desk:voyages.matchRequired', { quantity: '500' }));
+  expect(save.textContent).toBe(i18n.t('desk:voyages.confirmMatch'));
+  expect(create).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it.each(['en', 'zh'])('saves a physical booking in %s only after approval and preserves the draft on return', async language => {
   await i18n.changeLanguage(language);
   await loadNamespace('desk');
   const create = vi.spyOn(voyagesApi, 'create').mockResolvedValue(booked);
   const get = vi.spyOn(voyagesApi, 'get').mockResolvedValue(booked);
   const monitor = vi.spyOn(voyagesApi, 'monitor');
-  const send = await session(bookingDraft, '', { physical_voyages: true, book_monitoring: true });
+  const invitation = language === 'en' ? 'Does this timing work for you?' : '这样提醒你可以吗？';
+  const send = await session(bookingDraft, invitation, { physical_voyages: true, book_monitoring: true });
   const save = await screen.findByRole('button', { name: language === 'en' ? 'Save reminder' : '保存提醒' });
   const card = screen.getByTestId('voyage-draft');
   expect(card.textContent).not.toMatch(hedgeCopy);
-  for (const term of ['Aurora', 'Rotterdam', 'Bio Methanol', '500', '11–12 Jan', '15:00', '14:30', 'Europe/Amsterdam']) {
+  for (const term of ['Aurora', 'Rotterdam', 'Bio Methanol', '500', '11–12 Jan', '15:00', '14:30', 'GMT+1']) {
     expect(card.textContent).toContain(term);
   }
-  expect(card.textContent).toContain(i18n.t('desk:voyages.changeInChat'));
+  expect(card.closest('[role=group]')!.textContent?.match(/[?？]/g)).toHaveLength(1);
+  expect(card.textContent).not.toContain(physical.timezone);
+  expect(card.querySelector('time')?.title).toBe(physical.timezone);
+  expect(screen.getByRole('textbox')).toBeTruthy();
   expect(create).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalled();
   save.focus();
@@ -168,6 +188,8 @@ it.each(['en', 'zh'])('saves a physical booking in %s only after approval and pr
   expect(get).toHaveBeenCalledExactlyOnceWith(booked.watch_id, expect.any(AbortSignal));
   fireEvent.click(summary);
   expect(summary.closest('details')!.textContent).toContain('Bio Methanol');
+  expect(summary.closest('details')!.textContent).toContain(physical.timezone);
+  expect(summary.closest('details')!.textContent).toContain(invitation);
   expect(screen.getByTestId('voyage-draft').textContent).not.toMatch(hedgeCopy);
   const input = screen.getByRole('textbox');
   fireEvent.change(input, { target: { value: 'Keep this unfinished.' } });

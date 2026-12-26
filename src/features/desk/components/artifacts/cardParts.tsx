@@ -70,14 +70,14 @@ const STATUS_STYLES: Record<DeskStatus, string> = {
   expired: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100',
 };
 
-export const StatusBadge: React.FC<{ status: DeskStatus }> = ({ status }) => {
+export const StatusBadge: React.FC<{ status: DeskStatus; label?: string }> = ({ status, label }) => {
   const { t } = useTranslation('desk');
   return (
     <span
       data-status={status}
       className={`desk-status-badge ${STATUS_STYLES[status]}`}
     >
-      {t(`status.${status}`)}
+      {label ?? t(`status.${status}`)}
     </span>
   );
 };

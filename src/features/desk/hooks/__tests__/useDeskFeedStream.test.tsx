@@ -1476,7 +1476,7 @@ describe('useDeskFeedStream', () => {
       );
       await openStream();
       const badge = () => view.getByTestId('artifact-order-proposal').textContent;
-      expect(badge()).toContain('Pending');
+      expect(badge()).toContain('Awaiting review');
 
       // The drawer closes; the user confirms the proposal on another device.
       drawer.unmount();
@@ -1762,7 +1762,7 @@ describe('useDeskFeedStream', () => {
       );
       await openStream();
       const badge = () => view.getByTestId('artifact-order-proposal').textContent;
-      expect(badge()).toContain('Pending');
+      expect(badge()).toContain('Awaiting review');
 
       // The user confirms the proposal on another device while this tab is hidden.
       act(() => setVisibility('hidden'));
@@ -1771,7 +1771,7 @@ describe('useDeskFeedStream', () => {
       await openStream();
 
       expect(badge()).toContain('Confirmed');
-      expect(badge()).not.toContain('Pending');
+      expect(badge()).not.toContain('Awaiting review');
 
       // A card mounted again, for example after the drawer closed and opened, keeps the status.
       view.unmount();

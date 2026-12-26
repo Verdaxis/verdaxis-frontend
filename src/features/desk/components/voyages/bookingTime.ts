@@ -27,13 +27,28 @@ export function bookingInstants(local: string, timeZone: string): string[] {
 }
 
 export function bookingLabel(instant: string, timeZone: string, language: string, seconds = false, timeOnly = false) {
+  return zonedLabel(instant, timeZone, language, seconds, timeOnly ? 'time' : 'full');
+}
+
+/** A short notification still needs its own date and port offset. */
+export function alertLabel(instant: string, timeZone: string, language: string, seconds = false) {
+  return zonedLabel(instant, timeZone, language, seconds, 'compact');
+}
+
+function zonedLabel(instant: string, timeZone: string, language: string, seconds: boolean, style: 'full' | 'compact' | 'time') {
   const options: Intl.DateTimeFormatOptions = {
-    ...(!timeOnly && { year: 'numeric', month: 'short', day: 'numeric' }), hourCycle: 'h23',
+    ...(style !== 'time' && { year: 'numeric', month: 'short', day: 'numeric' }), hourCycle: 'h23',
     hour: '2-digit', minute: '2-digit', second: seconds ? '2-digit' : undefined, timeZoneName: 'shortOffset',
   };
   const date = new Date(instant);
   try {
-    return date.toLocaleString(language, { ...options, timeZone });
+    if (style === 'compact') {
+      const year = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric' });
+      if (year.format(date) === year.format(Date.now())) options.year = undefined;
+    }
+    // Browsers use GMT, GMT+0 or GMT+00:00 for the same zero offset.
+    return date.toLocaleString(language, { ...options, timeZone })
+      .replace(/GMT(?:[+−-]00?(?::00)?)?(?![+−\d:-])/, 'UTC');
   } catch {
     return date.toISOString().slice(0, seconds ? 19 : 16).replace('T', ' ') + ' UTC';
   }
@@ -41,13 +56,20 @@ export function bookingLabel(instant: string, timeZone: string, language: string
 
 /** Shorten only times shown beside a full booking deadline. The year and
  * offset must match in the port zone, including across a DST change. */
-export function relatedBookingLabel(instant: string, cutoff: string, timeZone: string, language: string, seconds = false) {
+export function relatedBookingLabel(instant: string, cutoff: string, timeZone: string, language: string,
+  seconds = false, precedingReminder?: number) {
   const date = new Date(instant);
   try {
     const context = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', timeZoneName: 'shortOffset' });
     if (context.format(date) === context.format(new Date(cutoff))) {
+      // Share the preceding reminder’s date only when both are actually
+      // displayed and there has been no intervening clock change.
+      const day = precedingReminder == null ? undefined : new Intl.DateTimeFormat('en', {
+        timeZone, year: 'numeric', month: 'numeric', day: 'numeric', timeZoneName: 'shortOffset',
+      });
+      const shareDate = day && day.format(precedingReminder) === day.format(date);
       return date.toLocaleString(language, {
-        timeZone, month: 'short', day: 'numeric', hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
+        timeZone, ...(!shareDate && { month: 'short', day: 'numeric' }), hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
         second: seconds ? '2-digit' : undefined,
       });
     }

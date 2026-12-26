@@ -428,10 +428,10 @@ const Conversation: React.FC<DeskSessionProps & {
 
   // Keep the original chat rows separate from the merged feed. Appending a
   // message needn't replace the action context on every mounted card.
-  const chat = useRef({ id: thread.threadId, events: thread.events });
+  const chat = useRef({ id: thread.threadId, events: thread.events, last });
   useLayoutEffect(() => {
-    chat.current = { id: thread.threadId, events: thread.events };
-  }, [thread.threadId, thread.events]);
+    chat.current = { id: thread.threadId, events: thread.events, last };
+  }, [thread.threadId, thread.events, last]);
 
   const [voyagesOpen, setVoyagesOpen] = useState<{ watchId?: string }>();
   const canOpenVoyages = capabilities.enabled && capabilities.role === 'BUYER'
@@ -439,12 +439,13 @@ const Conversation: React.FC<DeskSessionProps & {
   const openVoyage = useCallback((watchId?: string) => setVoyagesOpen({ watchId }), []);
   const closeVoyage = useCallback(() => setVoyagesOpen(undefined), []);
   const portRecheck = useMemo(() => {
-    if (!canRecheck || thread.sendError || thread.running || thread.sending || last !== thread.events.at(-1)) return;
-    const source = directPortReply(thread.events, thread.threadId);
+    if (!canRecheck || thread.sendError || thread.running || thread.sending) return;
+    const source = directPortReply(thread.events, thread.threadId, last);
     if (!source) return;
     const send = () => {
       const active = chat.current;
-      if (active.id !== thread.threadId || directPortReply(active.events, active.id)?.card !== source.card) return;
+      if (active.id !== thread.threadId || active.last !== last
+        || directPortReply(active.events, active.id, active.last)?.card !== source.card) return;
       const retry = {
         clientTurnId: newPortTurnId(),
         request: { mode: 'type' as const, text: t('portComparison.recheck'), port_comparison_id: source.card.artifact_id },

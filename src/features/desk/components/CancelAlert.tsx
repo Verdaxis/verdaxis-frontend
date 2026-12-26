@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type DeskApi, DeskApiError, withDeskDeadline } from '../api/deskApi';
+import type { ClosedAlertStatus } from '../api/oneTimeAlerts';
 import { watchRemoved } from './alertChanges';
 import { actionErrorKey } from './DeskActionsContext';
 import { useSettingsEdit } from './SettingsScope';
@@ -21,8 +22,9 @@ export function CancelAlert({ triggers, id, label, onRemoved }: {
     guard.current = true;
     setBusy(true);
     setError(undefined);
+    let status: ClosedAlertStatus = 'inactive';
     try {
-      await withDeskDeadline(12_000, () => triggers.remove(id));
+      status = await withDeskDeadline(12_000, () => triggers.remove(id));
     } catch (cause) {
       if (!(cause instanceof DeskApiError && cause.code === 'TRIGGER_NOT_FOUND')) {
         setError(actionErrorKey(cause));
@@ -31,7 +33,7 @@ export function CancelAlert({ triggers, id, label, onRemoved }: {
         return;
       }
     }
-    watchRemoved(triggers, id);
+    watchRemoved(triggers, id, status);
     onRemoved?.(id);
   };
   return (

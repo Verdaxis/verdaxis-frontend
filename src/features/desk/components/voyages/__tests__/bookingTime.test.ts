@@ -19,6 +19,20 @@ describe('a port-local booking deadline', () => {
     expect(bookingLabel(times[0], zone, 'en')).not.toBe(bookingLabel(times[1], zone, 'en'));
   });
 
+  it.each(['en', 'zh'])('normalizes a zero offset without changing a winter or half-hour offset in %s', language => {
+    const instant = '2027-01-08T02:00:00Z';
+    expect(bookingLabel(instant, 'UTC', language)).toContain('UTC');
+    expect(bookingLabel(instant, 'Europe/London', language)).toContain('UTC');
+    expect(bookingLabel(instant, 'Asia/Kolkata', language)).toContain('GMT+5:30');
+    expect(bookingLabel(instant, 'America/New_York', language)).toContain('GMT-5');
+    const zone = 'Europe/Amsterdam';
+    const cutoff = '2027-10-31T03:00:00Z';
+    const earlier = Date.parse('2027-10-31T00:30:00Z');
+    const later = '2027-10-31T01:30:00Z';
+    expect(relatedBookingLabel(later, cutoff, zone, language, false, earlier))
+      .toBe(relatedBookingLabel(later, cutoff, zone, language));
+  });
+
   it.each(['en', 'zh'])('shortens only when the port-local year and offset match in %s', language => {
     const cutoff = '2027-01-02T14:00:00Z';
     const previous = '2026-12-31T15:45:00Z';

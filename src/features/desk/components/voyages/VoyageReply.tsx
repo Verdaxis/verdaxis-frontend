@@ -14,7 +14,9 @@ import { onReceipt } from './receiptUpdates';
 import { earlyCheckAt, FINAL_ONLY_MS, PreviousCheck, QuoteChange, VoyageReminderTimes } from './VoyageFollowup';
 import './VoyageReply.css';
 
-function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invitation?: React.ReactNode }) {
+type Invitation = { invitation?: React.ReactNode; invitationAsks?: boolean };
+
+function Draft({ artifact, invitation, invitationAsks }: Invitation & { artifact: VoyageDraftArtifact }) {
   const { terms, artifact_id } = artifact;
   const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
   const open = useOpenVoyage();
@@ -89,9 +91,9 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
 
   if (getAuthGeneration() !== owner) return null;
   const perTonne = (value: string) => t('perTonne', { amount: formatUsdDecimal(value) });
-  const deadline = <p>{t('deadline')} <time dateTime={terms.cutoff_at}>
+  const deadline = <p>{t('deadline')} <time dateTime={terms.cutoff_at} title={terms.timezone}>
     {bookingLabel(terms.cutoff_at, terms.timezone, i18n.language, cutoff % 60_000 >= 1000)}
-  </time>{!watch && <> ({terms.timezone})</>}</p>;
+  </time></p>;
   const details = <>
     <p><strong>{terms.vessel}</strong> · {t('draftStem', { quantity: formatDecimal(terms.quantity_mt),
       product: terms.product, port: terms.port, window: terms.delivery_window, nest: false })}</p>
@@ -150,7 +152,9 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
       {expired ? <p role="status">{t('expired')}</p> : canSave ? <>
         <small>{early != null ? <VoyageReminderTimes terms={terms} now={now} />
           : t(now >= due ? 'draftNow' : 'draftBefore')}</small>
-        <p>{t(physical ? 'changeInChat' : 'matchTerms')}</p>
+        {!physical && <p>{t(invitationAsks ? 'matchRequired' : 'matchTerms', {
+          quantity: formatDecimal(terms.quantity_mt),
+        })}</p>}
         <button type="button" className="voyage-reply-save" data-testid="voyage-save-draft" disabled={busy} onClick={save}>
           {t(busy ? 'saving' : physical ? 'saveReminder' : 'confirmMatch')}
         </button>
@@ -201,10 +205,10 @@ function Quote({ artifact }: { artifact: VoyageQuoteArtifact }) {
   );
 }
 
-export function VoyageReply({ artifact, invitation }: {
-  artifact: VoyageDraftArtifact | VoyageQuoteArtifact; invitation?: React.ReactNode;
+export function VoyageReply({ artifact, ...invitation }: Invitation & {
+  artifact: VoyageDraftArtifact | VoyageQuoteArtifact;
 }) {
   return artifact.artifact_type === 'voyage_draft'
-    ? <Draft key={artifact.artifact_id} artifact={artifact} invitation={invitation} />
+    ? <Draft key={artifact.artifact_id} artifact={artifact} {...invitation} />
     : <Quote artifact={artifact} />;
 }

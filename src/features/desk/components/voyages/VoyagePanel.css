@@ -127,3 +127,13 @@
   .voyage-dialog { margin: auto auto 0; border-radius: 1.5rem 1.5rem 0 0; }
   .voyage-body { padding: 1rem 1rem max(env(safe-area-inset-bottom), 1rem); }
 }
+/* At large text sizes, three icon targets scaled in rem can crowd the
+   title into a single character per line and hide the scrolling panel. */
+@media (max-width: 20rem) {
+  .voyage-dialog header { padding: 6px 8px; }
+  .voyage-dialog header button { width: 44px; min-height: 44px; }
+  .voyage-dialog header h2 { min-width: 0; line-height: 1.25; }
+  .voyage-body { padding-inline: 16px; }
+  .voyage-actions { flex-wrap: wrap; }
+  .voyage-actions button { flex-basis: 7rem; }
+}

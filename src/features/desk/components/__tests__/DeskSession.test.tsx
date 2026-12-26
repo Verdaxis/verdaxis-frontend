@@ -377,6 +377,7 @@ describe('DeskSession', () => {
     await screen.findByText('Unrelated latest market comparison.');
     expect(screen.getByText('Checking order status…')).toBeTruthy();
     expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.queryByText('Awaiting review')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
     const input = screen.getByLabelText('Message');
@@ -406,7 +407,7 @@ describe('DeskSession', () => {
     render(<DeskSession api={createDeskApi(transport)} capabilities={capabilities()} />);
     if (scenario === 'current') {
       expect(await screen.findByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', false);
-      expect(screen.getByText('Pending')).toBeTruthy();
+      expect(screen.getByText('Awaiting review')).toBeTruthy();
     } else {
       expect(await screen.findByRole('button', { name: 'Refresh status' })).toHaveProperty('disabled', false);
       expect(screen.getByText('Status unavailable')).toBeTruthy();

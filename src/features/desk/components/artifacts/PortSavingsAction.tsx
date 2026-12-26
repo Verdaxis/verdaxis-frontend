@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useId, useLayoutEffect, useRef, useState 
 import { Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { type DeskApi, DeskApiError } from '../../api/deskApi';
+import type { ClosedAlertStatus } from '../../api/oneTimeAlerts';
 import { type PortComparisonArtifact, type PortComparisonEvidence, samePortTerms } from '../../api/portComparison';
 import { portSavingsDeadline, positiveGoal, validActiveWatch } from '../../api/portSavings';
 import { compareDecimals, formatUsdDecimal } from '../../format';
@@ -96,10 +97,10 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
         });
       });
     };
-    const removed = (id: string) => {
+    const removed = (id: string, outcome: ClosedAlertStatus) => {
       if (id === card.artifact_id) {
         ++version.current;
-        setStatus('inactive');
+        setStatus(outcome === 'already_met' ? 'metBefore' : outcome);
       } else refresh();
     };
     const unsubscribe = onWatchRemoved(triggers, removed);

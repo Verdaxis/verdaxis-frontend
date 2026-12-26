@@ -17,6 +17,18 @@ export interface OneTimeAlert {
 
 export type StoredTrigger = DeskTrigger | PortSavingsTrigger | PhysicalOfferTrigger;
 
+export type ClosedAlertStatus = Exclude<OneTimeAlert['watch_status'], 'active'>;
+
+/** A stale Settings tab can delete an alert that has already fired. Keep
+ * its outcome without passing any of the deleted terms back into chat. */
+export function deletedAlertStatus(response: unknown, id: string): ClosedAlertStatus {
+  const row = record(response) && response.deleted;
+  if (!validId(id) || !record(row) || row.id !== id || row.enabled !== false
+    || (row.kind !== 'physical_offer' && row.kind !== 'port_savings')) return 'inactive';
+  const status = row.watch_status;
+  return status === 'fired' || status === 'expired' || status === 'already_met' ? status : 'inactive';
+}
+
 export interface AlertStatus {
   triggers: StoredTrigger[];
   decision?: Pick<OneTimeAlert, 'id' | 'watch_status'>;

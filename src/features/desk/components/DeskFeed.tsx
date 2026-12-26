@@ -15,6 +15,7 @@ import { displayedOrder, matchesDeepLink, needsOrderRecovery } from '../liveUpda
 import MarkdownRenderer from '../../../components/ui/MarkdownRenderer';
 import { formatMarketProduct } from '../../../utils/marketProduct';
 import { formatDateTime } from '../format';
+import { alertLabel } from './voyages/bookingTime';
 import { ProactiveOpportunityCard, standardLastLook } from './artifacts/ProactiveOpportunityCard';
 import { AnnualReplyTarget, MorningBriefReply, standardBrief } from './artifacts/MorningBriefReply';
 import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
@@ -271,7 +272,8 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
   const past = review?.question && pastQuestions[review.question.kind];
   return (
     <div className="flex min-w-0 flex-col items-start" role="group" aria-label={t('shell.agent')}>
-      {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body} />
+      {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body}
+        invitationAsks={/[?？]/.test(text ?? '')} />
         : alert ? <PhysicalAlertReply key={JSON.stringify([alert.artifact_id, alert.terms])} card={alert} event={event} invitation={body} />
         : review ? <SpreadMonitor source={review} directReply={latest} invitation={body} history={
         <details className="desk-reply-detail desk-watch-history" data-testid="monitor-history">
@@ -342,7 +344,9 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
     return <div data-testid="desk-proactive-card" className="desk-activity">
       <div className="desk-update">
         <p className="desk-update-title">
-          <span><Bell aria-hidden="true" size={16} />{t('physicalAlert.title')}</span>
+          <span><Bell aria-hidden="true" size={16} />{t('physicalAlert.title', {
+            vessel: opportunity.physical_offer_alert.terms.vessel, nest: false,
+          })}</span>
         </p>
         {text && !repeated && <p>{text}</p>}
         <PhysicalAlertNotice alert={opportunity.physical_offer_alert} />
@@ -356,10 +360,10 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
       <div className="desk-update">
         <p className="desk-update-title">
           <span><Bell aria-hidden="true" size={16} />{t('portSavings.title')}</span>
-          <time dateTime={observed}>{formatDateTime(observed, i18n.language)}</time>
+          <time dateTime={observed}>{alertLabel(observed, 'UTC', i18n.language)}</time>
         </p>
         {text && !repeated && <p>{text}</p>}
-        <PortSavingsNotice snapshot={opportunity.port_savings} />
+        <PortSavingsNotice snapshot={opportunity.port_savings} event={event} />
       </div>
     </div>;
   }

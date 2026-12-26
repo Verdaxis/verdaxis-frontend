@@ -24,15 +24,15 @@ export function VoyageReminderTimes({ terms, watch, now, scheduleOnly }: {
   if (early == null) return null;
   const cutoff = Date.parse(terms.cutoff_at);
   const final = watch ? Date.parse(watch.remind_at) : cutoff - 30 * 60_000;
-  const label = (ms: number) => relatedBookingLabel(new Date(ms).toISOString(),
-    terms.cutoff_at, terms.timezone, i18n.language, ms % 60_000 >= 1000);
+  const label = (ms: number, preceding?: number) => relatedBookingLabel(new Date(ms).toISOString(),
+    terms.cutoff_at, terms.timezone, i18n.language, ms % 60_000 >= 1000, preceding);
   const full = (ms: number) => bookingLabel(new Date(ms).toISOString(), terms.timezone, i18n.language, ms % 60_000 >= 1000);
   const state = watch ? 'scheduled' : now >= final ? 'dueNow'
     : now >= cutoff - FINAL_ONLY_MS ? 'finalOnly' : now >= early ? 'earlyDue' : 'both';
   return (
     <span data-testid="voyage-reminder-times">
       <Trans ns="desk" i18nKey={`voyageFollowup.${state}`}
-        values={{ first: label(early), last: label(final) }}
+        values={{ first: label(early), last: label(final, state === 'both' || state === 'scheduled' ? early : undefined) }}
         components={{
           early: <time data-testid="voyage-early-at" aria-label={full(early)} dateTime={new Date(early).toISOString()} />,
           closing: <time data-testid="voyage-final-at" aria-label={full(final)} dateTime={new Date(final).toISOString()} />,

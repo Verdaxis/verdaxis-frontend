@@ -17,7 +17,7 @@ import { DeskSession } from '../../DeskSession';
 import { DeskFeed } from '../../DeskFeed';
 import { TriggersSection } from '../../TriggersSection';
 import { watchRemoved } from '../../alertChanges';
-import { bookingLabel } from '../bookingTime';
+import { alertLabel, bookingLabel } from '../bookingTime';
 
 beforeAll(async () => {
   await i18n.changeLanguage('en');
@@ -156,8 +156,10 @@ describe('One-time, buyer-approved SPOT alerts', () => {
     const action = await screen.findByTestId('physical-alert-save');
     expect(screen.getAllByText(label)).toHaveLength(1);
     const panel = screen.getByTestId('physical-alert-draft');
-    const until = bookingLabel(terms.expires_at, terms.timezone, language, Date.parse(terms.expires_at) % 60_000 >= 1000);
-    expect(panel.textContent).toContain(until);
+    const seconds = Date.parse(terms.expires_at) % 60_000 >= 1_000;
+    const until = bookingLabel(terms.expires_at, terms.timezone, language, seconds);
+    expect(panel.textContent).toContain(alertLabel(terms.expires_at, terms.timezone, language, seconds));
+    expect(panel.querySelector('time')?.dateTime).toBe(terms.expires_at);
     expect(status).toHaveBeenCalledTimes(1);
     expect(writes()).toEqual([]);
     const input = screen.getByRole('textbox');
@@ -211,8 +213,12 @@ describe('One-time, buyer-approved SPOT alerts', () => {
     fireEvent.click(action);
     const observed = await screen.findByTestId('physical-alert-observation');
     expect(observed.textContent).toContain('$949.99');
-    expect(observed.textContent).toContain('below your $950/MT');
-    expect(observed.textContent).toContain(bookingLabel(offer.as_of, terms.timezone, 'en', true));
+    expect(observed.textContent).toContain('below $950/MT');
+    expect(observed.textContent).toContain(alertLabel(offer.as_of, terms.timezone, 'en'));
+    expect(observed.textContent).not.toContain('Alert ended');
+    const details = screen.getByTestId('physical-alert-draft').querySelector('details')!;
+    expect(details.textContent).toContain(bookingLabel(offer.as_of, terms.timezone, 'en', true));
+    expect(details.textContent).toContain(bookingLabel(offer.expires_at, terms.timezone, 'en', true));
     expect(screen.getByTestId('physical-alert-draft').textContent).toContain('No alert was set');
     status.mockResolvedValue({ triggers: [], decision: { id, watch_status: 'already_met' } });
     await reopen();
@@ -232,7 +238,7 @@ describe('One-time, buyer-approved SPOT alerts', () => {
     const signal = await screen.findByTestId('physical-alert-notice');
     expect(signal.textContent).toContain('$949.99');
     expect(signal.textContent).not.toContain(notice.summary);
-    expect(signal.textContent).toContain('before delivery costs');
+    expect(signal.textContent).toContain('Delivery isn’t included');
     expect(read).not.toHaveBeenCalled();
     const earlier = screen.getByTestId('physical-alert-draft');
     fireEvent.click(earlier.querySelector('summary')!);
@@ -242,6 +248,45 @@ describe('One-time, buyer-approved SPOT alerts', () => {
     expect((await within(signal).findByTestId('voyage-physical-offer')).textContent).toContain('$972.31');
     expect(within(signal).getByTestId('physical-alert-observation').textContent).toContain('$949.99');
     expect(screen.queryByTestId('physical-alert-save')).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it.each(['en', 'zh'])('separates an alert and a later %s price in the same minute, with precise times on demand', async language => {
+    await i18n.changeLanguage(language);
+    const start = Math.floor(Date.now() / 60_000) * 60_000 - 60_000;
+    const stamp = (seconds: number) => new Date(start + seconds * 1_000).toISOString();
+    const utc = { ...terms, timezone: 'UTC' };
+    const original = { ...offer, updated_at: stamp(1), as_of: stamp(15), expires_at: stamp(590) };
+    const next = { ...original, updated_at: stamp(16), as_of: stamp(17), ask_usd_per_mt: '972' };
+    const read = vi.spyOn(voyagesApi, 'recap').mockResolvedValue({
+      watch_id: terms.watch_id, revision: terms.revision, objective: 'physical', last_check: null, physical_offer: next,
+    });
+    const { writes } = await open({ rows: [ask, { ...answer, artifacts: [{ ...draft, terms: utc }] },
+      { ...fired, artifacts: [{ ...notice, physical_offer_alert: { trigger_id: id, terms: utc, physical_offer: original } }] }] });
+    const panel = await screen.findByTestId('physical-alert-notice');
+    expect(screen.getByText(i18n.t('desk:physicalAlert.title', { vessel: terms.vessel }))).toBeTruthy();
+    const old = within(panel).getByTestId('physical-alert-observation');
+    expect(old.querySelector('strong')?.textContent).toMatch(/^\$949\.99/);
+    expect(old.textContent).toContain(language === 'en' ? 'Alert ended' : '提醒已结束');
+    expect(old.querySelector('time')?.dateTime).toBe(original.as_of);
+    expect(old.textContent).not.toMatch(/GMT|\d\d:\d\d:\d\d/);
+    expect(old.textContent).toContain('UTC');
+    const details = panel.querySelector('details')!;
+    fireEvent.click(details.querySelector('summary')!);
+    expect(details.textContent).toContain(bookingLabel(original.as_of, 'UTC', language, true));
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByTestId('voyage-check-offers'));
+    const latest = await within(panel).findByTestId('voyage-physical-offer');
+    expect(latest.textContent).toContain(language === 'en' ? 'Latest check' : '最新查询');
+    expect(latest.textContent).toContain(language === 'en' ? 'Delivery excluded' : '不含送船费');
+    expect(latest.textContent).toContain('$972');
+    expect(latest.textContent).not.toContain('$949');
+    expect(old.textContent).not.toContain('$972');
+    expect(latest.querySelector('time')?.dateTime).toBe(next.as_of);
+    fireEvent.click(latest.querySelector('summary')!);
+    expect(latest.textContent).toContain(bookingLabel(next.as_of, 'UTC', language, true));
+    expect(latest.textContent).toContain(bookingLabel(next.expires_at, 'UTC', language, true));
+    expect(read).toHaveBeenCalledTimes(1);
     expect(writes()).toEqual([]);
   });
 
@@ -384,7 +429,7 @@ describe('Offer alert eligibility and recoverable decisions', () => {
 
   it.each(['fired', 'expired', 'inactive', 'already_met'])('does not re-arm a %s alert after reload or tab return', async status => {
     const session = await open({ stored: { triggers: [], decision: { id, watch_status: status } } });
-    await screen.findByText(i18n.t('desk:physicalAlert.status.' + status));
+    await screen.findByText(i18n.t('desk:physicalAlert.status.' + status, { vessel: terms.vessel }));
     fireEvent(document, new Event('visibilitychange'));
     expect(screen.queryByTestId('physical-alert-save')).toBeNull();
     expect(session.status).toHaveBeenCalledTimes(1);
@@ -416,11 +461,13 @@ describe('Offer alert eligibility and recoverable decisions', () => {
     const event = { ...fired, thread_id: crypto.randomUUID(), artifacts: [equal] };
     render(<DeskFeed threadId={thread.id} events={[event]} role="BUYER" sending={false} />);
     const observation = screen.getByTestId('physical-alert-observation');
-    expect(observation.textContent).toContain(bookingLabel(offer.as_of, terms.timezone, language, true));
-    expect(observation.textContent).toContain(language === 'en' ? 'at your exact limit of $950/MT' : '单价刚好达到你的上限');
+    expect(observation.textContent).toContain(alertLabel(offer.as_of, terms.timezone, language));
+    expect(observation.textContent).toContain(language === 'en' ? 'at your exact limit of $950/MT' : '刚好达到你的上限');
     expect(observation.textContent).not.toMatch(/below|低于/);
     const details = screen.getByTestId('physical-alert-notice').querySelector('details')!;
     fireEvent.click(details.querySelector('summary')!);
+    expect(details.textContent).toContain(bookingLabel(offer.as_of, terms.timezone, language, true));
+    expect(details.textContent).toContain(bookingLabel(offer.expires_at, terms.timezone, language, true));
     expect(details.textContent).toContain(language === 'en' ? 'at $950/MT or less' : '不高于');
     expect(screen.queryByTestId('physical-alert-save')).toBeNull();
   });

@@ -1165,6 +1165,63 @@ describe('useDeskVoice dictation', () => {
 });
 
 describe('local playback of text-only call answers', () => {
+  it('reads only the two corrected turns of a six-turn detour when other replies have checked PCM', async () => {
+    const speech = installSpeechFakes();
+    const { result, onTurnSaved } = renderVoice();
+    const socket = await startOpen(result);
+    const player = FakeAudioContext.instances.find(context => context !== micContext())!;
+    const turns = [
+      ['Compare a detour to Houston.', 'How much would delivery cost in each port?', true],
+      ['Fifteen here, twelve there.', 'How much extra fuel, time and port fees?', true],
+      ['It adds fuel, fees and 380 hours.', 'Rotterdam is $87,000 cheaper with the detour included.', false],
+      ['I would only divert to save at least $25,000.', 'Rotterdam is $87,000 cheaper with the detour included.', true],
+      ['Check again, please.', 'Houston is $48,000 cheaper with the detour included.', false],
+      ['Actually, 400 hours and $260,000 for fuel.', 'Rotterdam is $19,000 cheaper with the detour included.', true],
+    ] as const;
+    let spoken = 0;
+    let recordings = 0;
+    for (const [index, [heard, said, hasPcm]] of turns.entries()) {
+      act(() => {
+        socket.serverJson({ type: 'transcript_in', text: heard, final: true });
+        socket.serverJson({ type: 'state', state: 'thinking' });
+        if (hasPcm) socket.serverJson({ type: 'state', state: 'speaking' });
+        socket.serverJson({ type: 'transcript_out', text: said, final: true });
+        if (hasPcm) socket.serverAudio(pcmBytes(new Array(480).fill(2000)));
+        socket.serverJson({ type: 'state', state: 'listening' });
+      });
+      expect(result.current.said).toBe(said);
+      expect(result.current.unspoken).toBeNull();
+      expect(onTurnSaved).toHaveBeenCalledTimes(index + 1);
+      act(onTurnSaved.mock.calls[index][0]);
+      expect(result.current.said).toBe('');
+      if (hasPcm) {
+        expect(result.current.playing).toBe(true);
+        const source = player.bufferSources[recordings++];
+        act(() => {
+          player.currentTime += source.buffer!.duration;
+          source.onended?.();
+        });
+      } else {
+        expect(result.current.playing).toBe(false);
+        const [reading] = speech.speak.mock.calls[spoken++];
+        expect(reading.voice?.localService).toBe(true);
+        act(() => reading.onstart?.());
+        expect(result.current.playing).toBe(true);
+        act(() => reading.onend?.());
+      }
+      expect(result.current.playing).toBe(false);
+      expect(player.bufferSources).toHaveLength(recordings);
+      expect(speech.speak).toHaveBeenCalledTimes(spoken);
+    }
+    expect(speech.speak.mock.calls.map(([u]) => u.text)).toEqual([
+      'Rotterdam is 87000 U S dollars cheaper with the detour included.',
+      'Houston is 48000 U S dollars cheaper with the detour included.',
+    ]);
+    expect(speech.cancel).not.toHaveBeenCalled();
+    act(() => result.current.hangup());
+  });
+
+
   const say = (socket: FakeWebSocket, text = 'Your spread is -12.5 USD/mt.') => act(() => {
     socket.serverJson({ type: 'state', state: 'thinking' });
     socket.serverJson({ type: 'transcript_out', text, final: true });

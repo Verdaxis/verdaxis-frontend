@@ -226,6 +226,9 @@ describe('Owner-only one-time port savings', () => {
     fireEvent.click(await screen.findByRole('button', { name: start }));
     await screen.findByText(/Shanghai already saved \$5,000/);
     expect(screen.getByText('Quotes when you asked for an alert')).toBeTruthy();
+    const updatedPrices = within(screen.getByTestId('port-savings-action')).getByTestId('port-fuel-offers');
+    expect(updatedPrices.textContent).toContain('Shanghai $1,996/MT');
+    expect(updatedPrices.textContent).not.toContain('$2,020');
     expect(screen.getByText(/500 MT offered at \$1,996/)).toBeTruthy();
     expect(screen.getByText(/500 MT offered at \$2,020/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: start })).toBeNull();
@@ -292,7 +295,10 @@ describe('Saved port alerts and immutable observations', () => {
     { id, watch_status: 'other' }, { id, watch_status: 'active' },
   ])('requires a matching status and saved terms before claiming an active alert', async decision => {
     const { list, reopen } = open();
-    await screen.findByRole('button', { name: start });
+    // This test checks the decision, after the session has finished
+    // hydrating the book and the independent alert-status request.
+    await screen.findByTestId('port-savings-action', {}, { timeout: 5_000 });
+    expect(screen.getByRole('button', { name: start })).toBeTruthy();
     list.mockResolvedValue({ triggers: [], decision });
     reopen();
     await screen.findByRole('button', { name: 'Check alert status' });
@@ -318,7 +324,13 @@ describe('Saved port alerts and immutable observations', () => {
     const alert = await screen.findByTestId('port-savings-notice');
     await screen.findByTestId('artifact-port-comparison');
     expect(screen.queryByText(notice.summary)).toBeNull();
-    expect(alert.textContent).toContain(lang === 'zh' ? '净省 $5,000' : 'saved $5,000 over Busan');
+    expect(alert.textContent).toContain(lang === 'zh' ? '净省 $5,000' : 'saves $5,000 over Busan');
+    const prices = screen.getByTestId('port-fuel-offers');
+    expect(alert.contains(prices)).toBe(true);
+    expect(prices.closest('details')).toBeNull();
+    expect(prices.textContent).toContain(lang === 'zh' ? 'Busan 每公吨 $2,060' : 'Busan $2,060/MT');
+    expect(prices.textContent).toContain(lang === 'zh' ? 'Shanghai 每公吨 $1,996' : 'Shanghai $1,996/MT');
+    expect(prices.textContent).not.toContain('$2,020');
     expect(alert.querySelector('details')?.open).toBe(false);
     expect(screen.getAllByRole('button', { name: lang === 'zh' ? '重查两港报价' : 'Recheck both ports' })).toHaveLength(1);
     expect(alert.parentElement?.querySelector('time')?.dateTime).toBe(met.as_of);
@@ -360,6 +372,68 @@ describe('Short comparison rechecks', () => {
   const request = { text: label, mode: 'type' as const, port_comparison_id: id, client_turn_id: clientTurnId };
   const interrupted = deskEvent({ ...ask, seq: 3, id: crypto.randomUUID(), client_turn_id: clientTurnId,
     content: { text: label, port_comparison_id: id }, turn_state: 'interrupted' });
+
+  it.each(['en', 'zh'])('moves one short check to the matching live alert without copying any prices (%s)', async lang => {
+    await i18n.changeLanguage(lang);
+    const text = lang === 'zh' ? '重查两港报价' : label;
+    deskLiveStore.addFeedEvents([deskEvent({
+      id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
+      created_at: new Date().toISOString(), artifacts: [notice], content: { text: notice.summary },
+    })]);
+    const { post, writes } = open({ caps });
+    const alert = await screen.findByTestId('port-savings-notice');
+    await screen.findByTestId('artifact-port-comparison');
+    const direct = await within(alert).findByRole('button', { name: text });
+    expect(screen.getAllByRole('button', { name: text })).toHaveLength(1);
+    expect(direct.hasAttribute('data-port-send')).toBe(true);
+    expect(writes()).toEqual([]);
+    fireEvent.click(direct);
+    fireEvent.click(direct);
+    await screen.findByText('I checked both ports again.');
+    expect(post).toHaveBeenCalledExactlyOnceWith({
+      mode: 'type', text, port_comparison_id: id, client_turn_id: expect.any(String),
+    });
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+  });
+
+  it('keeps one visible pair of prices and one recheck after returning to a newer answer', async () => {
+    const stamp = (seconds: number) => new Date(Date.parse(asOf) + seconds * 1000).toISOString();
+    const fresh = { ...card, artifact_id: crypto.randomUUID(), comparison: { ...quote, as_of: stamp(13) } };
+    const checked = deskEvent({ ...ask, seq: 3, id: crypto.randomUUID(), client_turn_id: clientTurnId,
+      content: { text: label, port_comparison_id: id }, created_at: stamp(12) });
+    const current = deskEvent({ ...answer, seq: 4, id: crypto.randomUUID(), artifacts: [fresh],
+      content: { ...answer.content, reply_to: checked.id }, created_at: stamp(14) });
+    deskLiveStore.addFeedEvents([deskEvent({
+      id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
+      created_at: stamp(5), artifacts: [notice], content: { text: notice.summary },
+    })]);
+    const { writes } = open({ caps, rows: [ask, answer, checked, current] });
+    const alert = await screen.findByTestId('port-savings-notice');
+    await waitFor(() => expect(screen.queryAllByTestId('artifact-port-comparison')).toHaveLength(2));
+    expect(alert.parentElement?.querySelector('time')?.textContent).toContain('UTC');
+    expect(alert.querySelector('summary')?.textContent).toContain('Earlier quotes');
+    expect(within(alert).queryByTestId('port-fuel-offers')).toBeNull();
+    expect(screen.getAllByTestId('port-fuel-offers')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: label })).toHaveLength(1);
+    expect(alert.contains(await button())).toBe(false);
+    expect(writes()).toEqual([]);
+  });
+
+  it('keeps an unrelated alert editable instead of sending the wrong pair', async () => {
+    const unmatched = { ...notice, port_savings: { expires_at: until, comparison: met, trigger_id: crypto.randomUUID() } };
+    deskLiveStore.addFeedEvents([deskEvent({
+      id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
+      created_at: new Date().toISOString(), artifacts: [unmatched], content: { text: notice.summary },
+    })]);
+    const { post } = open({ caps });
+    const alert = await screen.findByTestId('port-savings-notice');
+    await screen.findByTestId('artifact-port-comparison');
+    const editable = within(alert).getByRole('button', { name: label });
+    expect(editable.hasAttribute('data-port-send')).toBe(false);
+    fireEvent.click(editable);
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('Shanghai');
+    expect(post).not.toHaveBeenCalled();
+  });
 
   it.each(['en', 'zh'])('sends only the localized question bound to the current comparison %s', async lang => {
     await i18n.changeLanguage(lang);
@@ -491,7 +565,7 @@ describe('Changes since the actual alert start', () => {
     const alert = await crossing(prior);
     const copy = alert.querySelector('p')!.textContent;
     expect(copy).toContain(lead);
-    expect(copy).toContain('would have saved $5,000');
+    expect(copy).toContain('saves $5,000');
     expect(copy).toContain('exactly your target');
     expect(alert.querySelectorAll('details')).toHaveLength(1);
     expect(alert.querySelector('details')?.open).toBe(false);
@@ -518,7 +592,7 @@ describe('Changes since the actual alert start', () => {
     expect(validPortBaseline({ ...base, planned_ask_usd_per_mt: '0' }, met)).toBe(false);
     expect(validPortBaseline({ ...base, alternate_ask_usd_per_mt: '1996', net_savings_usd: '5000' }, met)).toBe(false);
     const alert = await crossing(prior);
-    expect(alert.textContent).toContain('Shanghai would have saved $5,000 over Busan');
+    expect(alert.textContent).toContain('At those prices, Shanghai saves $5,000 over Busan');
     expect(alert.textContent).not.toContain('When set on');
     expect(alert.textContent).not.toMatch(/fell|rose|shifted/);
     expect(alert.querySelector('summary')?.textContent).toBe('Quotes at alert');

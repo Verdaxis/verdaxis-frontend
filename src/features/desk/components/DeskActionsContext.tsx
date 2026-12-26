@@ -15,6 +15,7 @@ import type {
   WebAuthnPurpose,
 } from '../api/deskTypes';
 import type { PortComparisonArtifact } from '../api/portComparison';
+import type { PortSavingsSnapshot } from '../api/portSavings';
 import { sameTerms } from '../api/proposalTerms';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
 import { type DeskAccount, forgetApproval, hasPendingLadder, interruptedApproval, rememberApproval } from '../hooks/pendingTurn';
@@ -55,7 +56,7 @@ export interface DeskActions extends Pick<MandateActions, 'activateMandatePropos
   mandatePauseActions?: { api: DeskApi; hasPasskey: boolean; account?: DeskAccount };
   alertDraftApi?: Pick<DeskApi, 'triggers' | 'profile'>;
   portSavings?: { source: PortComparisonArtifact; triggers: DeskApi['triggers'] };
-  portRecheck?: { card: PortComparisonArtifact; deadline: number; send: () => void };
+  portRecheck?: { card: PortComparisonArtifact; deadline: number; alert?: PortSavingsSnapshot; send: () => void };
   activationKind: MandateKind | null;
   /** Suspend actions on the affected cards until a conflicting history page is resolved. */
   conflictingOrders?: ReadonlySet<string>;

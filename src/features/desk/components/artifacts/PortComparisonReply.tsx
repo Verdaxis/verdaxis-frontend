@@ -108,16 +108,29 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
   alert?: boolean; baseline?: PortBaseline; historical?: boolean;
 }) {
   const { t } = useTranslation('desk');
-  const { terms, result, as_of: observed } = comparison;
+  const { terms, result, as_of: observed, planned, alternate } = comparison;
   const goal = positiveGoal(terms);
-  const expired = useDeadlinePassed(alert && comparison.planned && comparison.alternate ? Math.min(
-    Date.parse(comparison.planned.expires_at), Date.parse(comparison.alternate.expires_at),
-  ) : undefined);
-  const summary = alert ? t(expired ? 'portSavings.earlier' : 'portSavings.atAlert')
+  // The comparison can age out before either seller withdraws an offer.
+  // Keep its effective cutoff separate from the watch and the recheck window.
+  const until = !historical && planned && alternate ? Math.min(
+    Date.parse(planned.expires_at), Date.parse(alternate.expires_at),
+  ) : undefined;
+  const expired = useDeadlinePassed(until);
+  const summary = alert ? t(expired || historical ? 'portSavings.earlier' : 'portSavings.atAlert')
     : t(latest ? 'portSavings.source' : historical ? 'portComparison.earlier' : 'portComparison.source');
   const ask = (price: string | null) => price == null ? t('portSavings.noFull')
     : t('portSavings.unit', { price: formatUsdDecimal(price) });
-  return (
+  return <>
+    {until != null && planned && alternate && (
+      <p data-testid="port-fuel-offers" className="basis-full py-1 text-sm tabular-nums">
+        <span className="flex flex-wrap gap-x-4 font-semibold">
+          <span>{terms.planned_port} {ask(planned.ask_usd_per_mt)}</span>
+          <span>{terms.alternate_port} {ask(alternate.ask_usd_per_mt)}</span>
+        </span>
+        <span className="text-[var(--desk-muted)]">{expired ? t('portComparison.outdated')
+          : t('portComparison.validUntil', { time: stamp(new Date(until).toISOString(), observed) })}</span>
+      </p>
+    )}
     <details className="desk-reply-detail">
       <summary>{summary}{historical && <span className="sr-only">
         {t('voyages.volume', { amount: formatDecimal(terms.quantity_mt) })} · {formatMarketProduct(terms.market_product)}
@@ -158,17 +171,24 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
         {!historical && edit && <Recheck terms={terms} edit standalone={linked} />}
       </div>
     </details>
-  );
+  </>;
+}
+
+function CheckAgain({ send }: { send: () => void }) {
+  const { t } = useTranslation('desk');
+  return <button type="button" className="desk-market-question" data-port-send=""
+    aria-description={t('portComparison.sendHint')} onClick={send}>
+    <Send aria-hidden size={16} />{t('portComparison.recheck')}
+  </button>;
 }
 
 function ComparisonBody({ comparison, editable, card, historical }: {
   comparison: PortComparisonEvidence; editable: boolean; card?: PortComparisonArtifact; historical: boolean;
 }) {
-  const { t } = useTranslation('desk');
   const { terms } = comparison;
   const prefill = useContext(PriceQuestionContext);
   const recheck = useCostActions()?.portRecheck;
-  const current = card && recheck?.card === card ? recheck : undefined;
+  const current = card && recheck?.card === card && !recheck.alert ? recheck : undefined;
   const expired = useDeadlinePassed(current?.deadline);
   const direct = !historical && editable && prefill && !expired && current;
   return <>
@@ -176,28 +196,49 @@ function ComparisonBody({ comparison, editable, card, historical }: {
     <div className="desk-cost-actions desk-port-actions text-sm">
       <QuoteDetails comparison={comparison} historical={historical}
         edit={historical ? editable : !!direct} linked={card?.voyage_linked} />
-      {direct ? <button type="button" className="desk-market-question" data-port-send=""
-        aria-description={t('portComparison.sendHint')} onClick={direct.send}>
-        <Send aria-hidden size={16} />{t('portComparison.recheck')}
-      </button> : !historical && editable && <Recheck terms={terms} standalone={card?.voyage_linked} />}
+      {direct ? <CheckAgain send={direct.send} />
+        : !historical && editable && <Recheck terms={terms} standalone={card?.voyage_linked} />}
     </div>
   </>;
 }
 
+function checkedComparison(row: DeskEvent) {
+  if (row.kind !== 'assistant_turn' || !['type', 'dictate', 'call'].includes(row.mode)
+    || (row.turn_state != null && row.turn_state !== 'completed') || row.content.stopped
+    || row.content.guard?.replaced || row.artifacts.length !== 1) return;
+  const card = row.artifacts[0];
+  if (card.artifact_type === 'port_comparison') return card;
+}
+
 /** A dated observation. Rechecking always uses today's book. */
-export function PortSavingsNotice({ snapshot }: { snapshot: PortSavingsSnapshot }) {
+export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSnapshot; event?: DeskEvent }) {
   const source = useContext(PriceDraftContext);
   const actions = useCostActions();
+  const prefill = useContext(PriceQuestionContext);
+  const recheck = actions?.portRecheck;
+  const expired = useDeadlinePassed(recheck?.alert === snapshot ? recheck.deadline : undefined);
+  const editable = !!actions?.prepareReviewBid && !actions.sending;
+  const direct = editable && prefill && !expired && recheck?.alert === snapshot && recheck;
   const { comparison } = snapshot;
   const { result, terms } = comparison;
   if (source?.role !== 'BUYER' || !result?.meets_target) return null;
   const baseline = validPortBaseline(snapshot.baseline, comparison) ? snapshot.baseline : undefined;
+  // Once the same trip has been checked again, its latest reply owns the
+  // prices and action. Keep the alert and its original evidence in history.
+  // Feed and thread sequences are independent, so compare observation times.
+  const index = event ? source.events.indexOf(event) : -1;
+  const historical = index >= 0 && source.events.some((row, i) => {
+    if (i <= index || row.thread_id !== source.threadId) return false;
+    const newer = checkedComparison(row)?.comparison;
+    return !!newer && Date.parse(newer.as_of) > Date.parse(comparison.as_of)
+      && samePortTerms(newer.terms, terms);
+  });
   return (
     <section data-testid="port-savings-notice" className="w-full min-w-0 [overflow-wrap:anywhere]">
       <PortSavingsSummary evidence={comparison} baseline={baseline} />
       <div className="desk-cost-actions desk-port-actions text-sm">
-        <QuoteDetails comparison={comparison} alert baseline={baseline} />
-        {actions?.prepareReviewBid && !actions.sending && <Recheck terms={terms} />}
+        <QuoteDetails comparison={comparison} alert baseline={baseline} historical={historical} edit={!historical && !!direct} />
+        {!historical && (direct ? <CheckAgain send={direct.send} /> : editable && <Recheck terms={terms} />)}
       </div>
     </section>
   );
@@ -221,16 +262,17 @@ export function PortComparisonReply({ artifact, event }: { artifact: PortCompari
   const adjacent = index >= 0 && alert(source?.events[index + 1]);
   // Only a later saved comparison takes over the visible controls. A pending
   // turn, an unrelated message or a failed recheck leaves the last one in place.
-  const historical = !!source && !!event && index >= 0 && source.events.some((row, i) =>
-    i > index && row.seq > event.seq && row.thread_id === event.thread_id && row.kind === 'assistant_turn'
-    && ['type', 'dictate', 'call'].includes(row.mode) && (row.turn_state == null || row.turn_state === 'completed')
-    && !row.content.stopped && !row.content.guard?.replaced && row.artifacts.length === 1
-    && row.artifacts[0].artifact_type === 'port_comparison' && row.artifacts[0].artifact_id !== artifact.artifact_id);
+  const historical = !!source && !!event && index >= 0 && source.events.some((row, i) => {
+    if (i <= index || row.seq <= event.seq || row.thread_id !== event.thread_id) return false;
+    const next = checkedComparison(row);
+    return !!next && next.artifact_id !== artifact.artifact_id;
+  });
   const crossed = adjacent || (watch?.source === artifact && source?.events.some(alert));
   return (
     <section data-testid="artifact-port-comparison" className="w-full min-w-0 [overflow-wrap:anywhere]">
       {!event?.content.text?.trim() && <ComparisonLead evidence={comparison} />}
-      <ComparisonBody comparison={comparison} historical={historical} editable={editable && !adjacent} card={artifact} />
+      <ComparisonBody comparison={comparison} historical={historical || adjacent}
+        editable={editable && !adjacent && actions?.portRecheck?.alert?.trigger_id !== artifact.artifact_id} card={artifact} />
       {watch?.source === artifact && event && !crossed && (
         <PortSavingsAction card={artifact} triggers={watch.triggers} ready={editable}
           latest={fresh => <QuoteDetails comparison={fresh} latest />} />
