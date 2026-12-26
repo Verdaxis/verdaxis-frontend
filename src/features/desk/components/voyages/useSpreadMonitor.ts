@@ -264,7 +264,11 @@ export function useSpreadMonitor(reference: MonitorReference, element: RefObject
       }) : undefined;
     if (observer) observer.observe(element.current!);
     const unsubscribeMonitor = subscribeMonitorChanges(changed);
-    const unsubscribe = subscribeVoyageChanges(changed);
+    const unsubscribe = subscribeVoyageChanges((watchId, reason) => {
+      if (watchId !== id) return;
+      if (reason === 'stopped') expire();
+      else changed(watchId);
+    });
     window.addEventListener('focus', wake);
     document.addEventListener('visibilitychange', wake);
     window.addEventListener(AUTH_IDENTITY_CHANGED_EVENT, expire);

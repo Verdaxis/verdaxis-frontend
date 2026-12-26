@@ -133,13 +133,19 @@ export interface CoverageRecap {
 export type VoyageRecap = PhysicalRecap | HedgedVoyageRecap | CoverageRecap;
 
 // Invalidate open recaps without broadcasting prices or retaining them in a store.
-const listeners = new Set<(id: string) => void>();
-export function subscribeVoyageChanges(listener: (id: string) => void) {
+type VoyageChange = (id: string, reason?: 'stopped') => void;
+const listeners = new Set<VoyageChange>();
+export function subscribeVoyageChanges(listener: VoyageChange) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
-export function notifyVoyageChange(id: string) {
-  for (const listener of listeners) listener(id);
+export function notifyVoyageChange(id: string, reason?: 'stopped') {
+  // A confirmed stop is terminal. Other changes, including pauses, can
+  // be superseded elsewhere and only warrant a private recheck.
+  for (const listener of listeners) {
+    if (reason) listener(id, reason);
+    else listener(id);
+  }
 }
 
 const invalid = (): never => {
@@ -188,8 +194,9 @@ export const voyagesApi = {
   },
   async change(id: string, action: 'pause' | 'resume' | 'stop', revision: number, commandId: string): Promise<VoyageWatch> {
     const v = await request(pathFor(id) + '/' + action, { expected_revision: revision, command_id: commandId });
-    if (!isWatch(v) || v.watch_id !== id || v.revision <= revision) return invalid();
-    notifyVoyageChange(id);
+    const expectedStatus = action === 'stop' ? 'stopped' : action === 'pause' ? 'paused' : 'active';
+    if (!isWatch(v) || v.watch_id !== id || v.revision <= revision || v.status !== expectedStatus) return invalid();
+    notifyVoyageChange(id, v.status === 'stopped' ? 'stopped' : undefined);
     return v;
   },
   async confirmCoverage(watch: HedgedVoyageWatch): Promise<HedgedVoyageWatch> {

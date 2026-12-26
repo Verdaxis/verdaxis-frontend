@@ -18,6 +18,7 @@ export function useBookingRecap({ watch_id: id, revision, cutoff_at }: BookingSo
   const [owner] = useState(getAuthGeneration);
   const revoked = useRef(false);
   const [recap, setRecap] = useState<VoyageRecap | 'retry' | 'inactive'>();
+  const stopped = useRef<string | null>(null);
   const [requested, setRequested] = useState(false);
   const [checking, setChecking] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -32,6 +33,10 @@ export function useBookingRecap({ watch_id: id, revision, cutoff_at }: BookingSo
     request.current?.abort();
     if (!allowed()) {
       setRecap(undefined);
+      return;
+    }
+    if (stopped.current === id) {
+      setRecap('inactive');
       return;
     }
     const controller = new AbortController();
@@ -81,12 +86,13 @@ export function useBookingRecap({ watch_id: id, revision, cutoff_at }: BookingSo
     // A read started on the old connection may still be pending. Replace it
     // on reconnect without replaying any request to fill the composer.
     const onOnline = () => { if (visible) void refresh(); };
-    const unsubscribe = subscribeVoyageChanges(watchId => {
+    const unsubscribe = subscribeVoyageChanges((watchId, reason) => {
       if (watchId !== id) return;
+      if (reason === 'stopped') stopped.current = id;
       // A partial fill may invalidate a previously matched position. Remove
       // the old spread immediately, including while the new read is pending.
       setRecap(undefined);
-      if (visible) void refresh();
+      if (visible && stopped.current !== id) void refresh();
       else {
         request.current?.abort();
         request.current = null;

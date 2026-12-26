@@ -866,16 +866,25 @@ export const DeskFeed = React.memo(function DeskFeed({
   const handoff = useMemo(() => new Map<string, Reading>(), [threadId]);
   const { monitors, reminders } = useMemo(() => {
     const latest = new Map<string, string>();
+    const revisions = new Map<string, number>();
+    const record = (watch: { watch_id: string; revision: number }, artifact: string) => {
+      // A replay projects the *current* status on the original receipt. A
+      // later quote is a snapshot, and may predate a stop, resize or pause.
+      if (watch.revision < (revisions.get(watch.watch_id) ?? 0)) return;
+      revisions.set(watch.watch_id, watch.revision);
+      latest.set(watch.watch_id, artifact);
+    };
     const reminders = new Map<string, string>();
     for (const event of events) for (const card of event.artifacts) {
       if (card.artifact_type === 'booking_reminder' && event.mode === 'proactive' && event.kind === 'proactive_card') {
         reminders.set(card.watch_id, card.artifact_id);
       } else if (card.artifact_type === 'spread_monitor' && (card.kind !== 'review') === (event.mode === 'proactive')) {
-        latest.set(card.watch_id, card.artifact_id);
+        record(card, card.artifact_id);
       } else if (bookMonitoring && card.artifact_type === 'voyage_quote') {
-        latest.set(card.watch.watch_id, card.artifact_id);
-      } else if (card.artifact_type === 'voyage_draft' && card.saved_watch) {
-        latest.set(card.saved_watch.watch_id, card.artifact_id);
+        record(card.watch, card.artifact_id);
+      } else if (card.artifact_type === 'voyage_draft') {
+        const receipt = card.superseded_watch ?? card.saved_watch;
+        if (receipt) record(receipt, card.artifact_id);
       }
     }
     return { monitors: latest, reminders };

@@ -360,6 +360,23 @@ describe('manual voyage client', () => {
     }
   });
 
+  it('signals a final stop only after verifying the stopped state and revision', async () => {
+    const changed = vi.fn();
+    const unsub = subscribeVoyageChanges(changed);
+    try {
+      for (const status of ['active', 'paused']) {
+        send({ ...watch, status, revision: 2 });
+        await expect(voyagesApi.change(id, 'stop', 1, other)).rejects.toMatchObject(invalid);
+      }
+      expect(changed).not.toHaveBeenCalled();
+      send({ ...watch, status: 'stopped', revision: 2 });
+      await voyagesApi.change(id, 'stop', 1, other);
+      expect(changed).toHaveBeenCalledExactlyOnceWith(id, 'stopped');
+    } finally {
+      unsub();
+    }
+  });
+
   it('only signals a successful change, and unsubscribes on leaving the chat', async () => {
     const changed = vi.fn();
     const unsub = subscribeVoyageChanges(changed);

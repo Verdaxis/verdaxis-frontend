@@ -150,6 +150,23 @@ it('accepts a held monitor without any stale price or permission to enable it', 
   ]) expect(validMonitor({ ...held, ...patch })).toBe(false);
 });
 
+it('retires only the stopped voyage without rereading the monitor on focus, polling or a late change', async () => {
+  vi.useFakeTimers();
+  const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(pair);
+  await act(async () => { render(show(<VoyageReply artifact={draft} />)); });
+  act(() => notifyVoyageChange(crypto.randomUUID(), 'stopped'));
+  expect(screen.getByTestId('monitor-live')).toBeTruthy();
+  act(() => notifyVoyageChange(base.watch_id, 'stopped'));
+  expect(screen.queryByTestId('monitor-live')).toBeNull();
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    notifyVoyageChange(base.watch_id);
+    vi.advanceTimersByTime(20_000);
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('monitor-start')).toBeNull();
+});
+
 it('removes prices at once on coverage change and allows only stopping a previously enabled monitor', async () => {
   vi.useFakeTimers();
   const held: MonitorSnapshot = { ...off, coverage_hold_id: crypto.randomUUID(), state: 'coverage_hold', enabled: true, version: 1 };
@@ -439,6 +456,20 @@ const bookUI = (element: React.ReactNode, prefill: ((text: string) => void) | nu
 const followUp: SpreadMonitorArtifact = {
   ...review, expected_enabled: true, expected_version: 1, question: { kind: 'delivery' },
 };
+
+it.each(['stopped', 'paused'] as const)('does not restart a %s booking from an older quote after reload', async status => {
+  const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(bookLive);
+  const receipt = { ...draft, saved_watch: { ...watch, revision: watch.revision + 1, status } };
+  const events = [receipt, quote].map((artifact, seq) => deskEvent({
+    seq: seq + 1, id: crypto.randomUUID(), kind: 'assistant_turn', artifacts: [artifact],
+  }));
+  render(bookUI(<DeskFeed events={events} sending={false} />));
+  expect(screen.getByTestId('voyage-draft').textContent).toContain(i18n.t('desk:voyages.' + status));
+  expect(screen.getByTestId('voyage-quote').textContent).toContain('$2,028');
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(read).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('monitor-live')).toBeNull();
+});
 
 it('ignores firm quote messages when checking the Verdaxis book', async () => {
   const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(bookLive);
