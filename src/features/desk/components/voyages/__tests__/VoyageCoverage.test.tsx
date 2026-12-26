@@ -298,7 +298,7 @@ describe('Reviewing reported remaining quantities', () => {
   it.each(['en', 'zh'])('keeps unequal legs visible and disabled for pricing in %s after saving and reopening', async lang => {
     await i18n.changeLanguage(lang);
     const write = vi.spyOn(voyagesApi, 'confirmBalance').mockResolvedValue(separate);
-    const rows = reviewRows(unequal, lang === 'zh' ? '实货剩 300 公吨，掉期剩 500 公吨，分别保存吗？' : 'Keep both amounts and pause checks?');
+    const rows = reviewRows(unequal, lang === 'zh' ? '实货剩 300 公吨，掉期剩 500 公吨，分别保存吗？' : 'Save 300 MT of fuel and 500 MT of swap?');
     const { read, confirm } = await open({ rows, watch: active, caps });
     const button = screen.getByTestId('voyage-balance-confirm');
     for (const n of ['300', '500']) expect(button.textContent).toContain(n);
@@ -306,7 +306,16 @@ describe('Reviewing reported remaining quantities', () => {
     await act(async () => { fireEvent.click(button); });
     expect(write).toHaveBeenCalledExactlyOnceWith(active, unequal);
     const receipt = screen.getByTestId('voyage-balance-saved');
-    for (const n of ['300', '500']) expect(receipt.textContent).toContain(n);
+    expect(receipt.textContent).toContain(lang === 'zh' ? '比待购实货多 200 公吨' : '200 MT more swap than fuel');
+    expect(document.getElementById(receipt.getAttribute('aria-describedby')!)?.textContent)
+      .toBe(lang === 'zh' ? '已保留订舱提醒，继续暂停核对价差。' : 'Booking reminder kept. Spread checks stayed on hold.');
+    const original = screen.getByTestId('voyage-balance').querySelector('details')!;
+    expect(original.open).toBe(false);
+    fireEvent.click(original.querySelector('summary')!);
+    for (const n of ['300', '500']) {
+      expect(original.textContent).toContain(n);
+      expect(receipt.textContent).not.toContain(n);
+    }
     read.mockResolvedValue(separate);
     await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-details')); });
     const panel = within(screen.getByTestId('voyage-dialog'));
@@ -317,6 +326,48 @@ describe('Reviewing reported remaining quantities', () => {
     expect(panel.queryByTestId('voyage-coverage-confirm')).toBeNull();
     expect(panel.getByTestId('voyage-stop')).toBeTruthy();
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['300.0101', '500.01', '199.9999 MT more swap than fuel', '比待购实货多 199.9999 公吨'],
+    ['500', '499.999999', '0.000001 MT of fuel unmatched by the swap', '0.000001 公吨实货没有对应的掉期'],
+    ['400.100000', '100.1', '300 MT of fuel unmatched by the swap', '300 公吨实货没有对应的掉期'],
+    ['0.00', '499.01', 'No fuel left to buy, 499.01 MT of swap still open', '无需再购实货，仍有 499.01 公吨掉期未平仓'],
+    ['450.25', '0', 'No open swap, 450.25 MT of fuel still needed', '没有未平仓掉期，仍需购买 450.25 公吨实货'],
+  ])('preserves the exact direction of saved fuel %s and swap %s in both languages', async (fuel, swap, en, zh) => {
+    const before = reviewRows({ ...pair, quantity_mt: '600', fuel_needed_mt: fuel, swap_open_mt: swap, confirmed_revision: 4 },
+      'Fuel ' + fuel + ', swap ' + swap + '. Save both?');
+    const later = deskEvent({ id: crypto.randomUUID(), thread_id: thread.id, seq: 5, kind: 'user_text',
+      content: { text: 'Check a different voyage' } });
+    const { read } = await open({ rows: [...before, later], caps });
+    const result = screen.getByTestId('voyage-balance-saved');
+    expect(result.textContent).toContain(en);
+    expect(document.activeElement).not.toBe(result);
+    expect(within(screen.getByTestId('voyage-balance')).queryByTestId('voyage-coverage-details')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => { await i18n.changeLanguage('zh'); });
+    expect(result.textContent).toContain(zh);
+    expect(screen.getByTestId('voyage-balance').querySelector('details')?.textContent).toContain('Fuel ' + fuel + ', swap ' + swap);
+  });
+
+  it.each(['reading', 'writing'])('leaves the buyer in place after approval while %s elsewhere', async activity => {
+    let finish!: (result: HedgedVoyageWatch) => void;
+    vi.spyOn(voyagesApi, 'confirmBalance').mockImplementation(() => new Promise(done => { finish = done; }));
+    await open({ rows: reviewRows(), watch: active, caps });
+    const button = screen.getByTestId('voyage-balance-confirm');
+    const viewport = button.closest('.desk-log')!.parentElement!;
+    const composer = screen.getByRole('textbox');
+    fireEvent.click(button);
+    if (activity === 'reading') {
+      Object.defineProperty(viewport, 'clientHeight', { value: 260 });
+      vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 320, 260));
+      vi.spyOn(button.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 250, 44));
+      viewport.scrollTop = 330;
+    } else composer.focus();
+    await act(async () => { finish(matched); });
+    expect(screen.getByTestId('voyage-balance-saved').textContent).toContain('300');
+    expect(document.activeElement).toBe(activity === 'writing' ? composer : document.body);
+    if (activity === 'reading') expect(viewport.scrollTop).toBe(330);
   });
 
   it('requires the separate Stop review when both amounts are zero', async () => {
@@ -396,9 +447,10 @@ describe('Reviewing reported remaining quantities', () => {
 
   it('keeps approved amounts readable when new balance reviews are disabled', async () => {
     const write = vi.spyOn(voyagesApi, 'confirmBalance');
-    const rows = reviewRows({ ...unequal, confirmed_revision: 4 });
+    const rows = reviewRows({ ...unequal, confirmed_revision: 4 }, 'You need 300 MT of fuel and have 500 MT of swap open. Save both?');
     const { read } = await open({ rows, watch: separate, caps: { voyage_balances: false } });
-    expect(screen.getByTestId('voyage-balance-saved').textContent).toContain('500');
+    expect(screen.getByTestId('voyage-balance-saved').textContent).toContain('200 MT more swap than fuel');
+    expect(screen.getByTestId('voyage-balance').querySelector('details')?.textContent).toContain('500 MT of swap');
     expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
     expect(read).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-details')); });

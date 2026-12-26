@@ -1,8 +1,8 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeskEvent, VoyageBalanceArtifact } from '../../api/deskTypes';
 import type { HedgedVoyageWatch, OpenBalance } from '../../api/voyages';
-import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
+import { compareDecimals, formatDecimal, formatUsdDecimal, sumDecimals } from '../../format';
 import { useOpenVoyage } from '../DeskActionsContext';
 
 export function paired(pair: OpenBalance) {
@@ -59,15 +59,39 @@ export function BalanceReceipt({ card, invitation, justSaved, latest }: {
 }) {
   const { t } = useTranslation('desk');
   const open = useOpenVoyage();
+  const status = useId();
   const note = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
-    if (justSaved && !document.hidden && document.activeElement === document.body) note.current?.focus({ preventScroll: true });
+    const receipt = note.current;
+    if (!receipt || !justSaved || document.hidden || document.activeElement !== document.body) return;
+    receipt.focus({ preventScroll: true });
+    // Replacing a long review can leave the chat pinned to its final links.
+    // Reveal the result once, without moving the page or the composer.
+    const viewport = receipt.closest('.desk-log')?.parentElement;
+    if (!viewport?.clientHeight) return;
+    const bounds = viewport.getBoundingClientRect();
+    const message = receipt.getBoundingClientRect();
+    if (message.top < bounds.top + 4 || message.bottom > bounds.bottom) {
+      viewport.scrollTop += message.top - bounds.top - 4;
+    }
   }, [justSaved]);
-  const label = t(paired(card) ? 'balance.matched' : 'balance.held', { ...amounts(card), vessel: card.vessel, nest: false });
+  const { fuel_needed_mt: fuel, swap_open_mt: swap, vessel } = card;
+  // Both strings are validated non-negative amounts, including exact fractions.
+  const match = paired(card);
+  const difference = sumDecimals([swap, '-' + fuel]);
+  const gap = formatDecimal(difference?.replace(/^-/, '').replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1'));
+  const key = match ? 'matched' : compareDecimals(fuel, '0') === 0 ? 'swapOnly'
+    : compareDecimals(swap, '0') === 0 ? 'fuelOnly' : difference?.startsWith('-') ? 'moreFuel' : 'moreSwap';
+  const label = t('balance.' + key, { ...amounts(card), gap, vessel, nest: false });
   return <>
-    <p role={justSaved ? 'status' : undefined} tabIndex={-1} ref={note} data-testid="voyage-balance-saved">{label}</p>
+    <p role={justSaved ? 'status' : undefined} tabIndex={-1} ref={note} data-testid="voyage-balance-saved" className="voyage-balance-receipt"
+      aria-describedby={status}>{label}</p>
+    <small id={status}>{t(match ? 'balance.fresh' : 'balance.held')}</small>
     <div className="voyage-saved-actions">
-      {invitation && <details><summary>{t('voyages.originalMessage')}</summary>{invitation}</details>}
+      <details>
+        <summary>{t(invitation ? 'voyages.originalMessage' : 'voyages.savedTerms')}</summary>
+        {invitation || <SavedAmounts pair={card} />}
+      </details>
       {latest && open && <button type="button" data-testid="voyage-coverage-details" onClick={() => open(card.watch_id)}>
         {t('voyages.terms')}
       </button>}

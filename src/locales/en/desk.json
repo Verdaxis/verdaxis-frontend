@@ -218,8 +218,13 @@
     "unavailable": "I can’t update the saved amounts right now.",
     "confirm": "Confirm {{fuel}} MT each",
     "saveBoth": "Save {{fuel}} MT fuel and {{swap}} MT swap",
-    "matched": "I updated {{vessel}} to {{fuel}} MT on both sides. Send fresh quotes for the next spread check.",
-    "held": "Saved for {{vessel}}. Fuel needed {{fuel}} MT, swap open {{swap}} MT. Spread checks stayed on hold."
+    "matched": "I updated {{vessel}} to {{fuel}} MT on both sides.",
+    "moreSwap": "Saved for {{vessel}} with {{gap}} MT more swap than fuel.",
+    "moreFuel": "Saved for {{vessel}} with {{gap}} MT of fuel unmatched by the swap.",
+    "swapOnly": "Saved for {{vessel}}. No fuel left to buy, {{swap}} MT of swap still open.",
+    "fuelOnly": "Saved for {{vessel}}. No open swap, {{fuel}} MT of fuel still needed.",
+    "fresh": "Booking reminder kept. Send fresh quotes.",
+    "held": "Booking reminder kept. Spread checks stayed on hold."
   },
   "coverage": {
     "question": "I’ve kept the booking reminder and paused spread checks. How much fuel do you still need, and how much of the swap is still open?",

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getAuthGeneration } from '../../../../services/authToken';
 import { getMarketSupportContextId } from '../../../../services/marketSupportContextStore';
@@ -68,7 +68,7 @@ export function ConfirmCoverage({ watch, busy, setBusy, onResult, describedBy, r
 }
 
 function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
-  card: Card; event: DeskEvent; invitation: React.ReactNode; open: (id: string) => void; onSaved: (approved: boolean) => void;
+  card: Card; event: DeskEvent; invitation: React.ReactNode; open: (id: string) => void; onSaved: (show: 'reveal' | 'quiet') => void;
 }) {
   const { t, i18n } = useTranslation('desk');
   const account = useContext(DeskReloadOwner);
@@ -86,6 +86,18 @@ function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
   const description = useId();
   const writing = useRef(false);
   const notice = useRef<HTMLParagraphElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const saved = useCallback(() => {
+    // Leave someone who scrolled away during approval at their chosen place.
+    const action = actions.current;
+    const viewport = action?.closest('.desk-log')?.parentElement;
+    if (action && viewport?.clientHeight) {
+      const bounds = viewport.getBoundingClientRect();
+      const row = action.getBoundingClientRect();
+      if (row.bottom < bounds.top || row.top >= bounds.bottom) return onSaved('quiet');
+    }
+    onSaved('reveal');
+  }, [onSaved]);
   const restore = useRef(false);
   const { vessel, port, watch_id, quantity_mt, cutoff_at, timezone } = card;
   useEffect(() => {
@@ -107,7 +119,7 @@ function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
           if (!current()) return;
           const decision = balanceDecision(original, review, stored);
           interrupted.current = false;
-          if (decision === 'approved') return onSaved(true);
+          if (decision === 'approved') return saved();
           if (decision === 'changed') return setResult('changed');
         }
         setResult(matchesCoverage(card, watch) ? watch : 'changed');
@@ -122,7 +134,7 @@ function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
       unsubscribe();
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [account, attempt, card, original, onSaved, owner, readDecision, review, watch_id]);
+  }, [account, attempt, card, original, owner, readDecision, review, saved, watch_id]);
   useLayoutEffect(() => {
     if (!restore.current || busy || !result) return;
     restore.current = false;
@@ -149,13 +161,13 @@ function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
     </div> : <p role="status" ref={notice} tabIndex={-1} data-testid={watch ? 'voyage-coverage-confirmed' : undefined}>
       {result === 'unavailable' ? t('balance.unavailable') : t('coverage.' + (watch ? 'confirmed' : result), terms)}
     </p>}
-    <div className="voyage-saved-actions">
+    <div className="voyage-saved-actions" ref={actions}>
       {watch?.coverage_hold_id && (!review || canReview) && <ConfirmCoverage watch={watch} busy={busy} review={review}
         describedBy={description} setBusy={next => {
         writing.current = next;
         setBusy(next);
       }} onResult={value => {
-        if (review && typeof value === 'object') onSaved(true);
+        if (review && typeof value === 'object') saved();
         else {
           interrupted.current = !!review && value === 'uncertain';
           restore.current = true;
@@ -181,7 +193,7 @@ export function CoverageReply({ card, event, invitation }: {
 }) {
   const { t } = useTranslation('desk');
   const source = useContext(PriceDraftContext);
-  const [approved, setApproved] = useState(false);
+  const [approved, setApproved] = useState<'reveal' | 'quiet'>();
   const open = useOpenVoyage();
   const expired = useDeadlinePassed(Date.parse(card.cutoff_at));
   if (source?.role !== 'BUYER' || source.threadId !== event.thread_id || event.kind !== 'assistant_turn') return null;
@@ -190,7 +202,7 @@ export function CoverageReply({ card, event, invitation }: {
   const review = card.artifact_type === 'voyage_balance' ? card : undefined;
   return <section className="voyage-reply w-full" data-testid={review ? 'voyage-balance' : 'voyage-coverage'}>
     {review && (approved || review.confirmed_revision)
-      ? <BalanceReceipt card={review} invitation={invitation} justSaved={approved} latest={!!current} />
+      ? <BalanceReceipt card={review} invitation={invitation} justSaved={approved === 'reveal'} latest={!!current} />
       : current ? <CurrentCoverage card={card} event={event} invitation={invitation} open={open} onSaved={setApproved} />
       : <details>
         <summary>{t('coverage.history', { vessel: card.vessel, nest: false })}</summary>
