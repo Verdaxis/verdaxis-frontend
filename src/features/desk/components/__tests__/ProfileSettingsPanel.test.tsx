@@ -17,6 +17,7 @@ import { readStoredSubscription, writeStoredSubscription } from '../../push';
 import { StartInChatContext } from '../StartInChat';
 import { SettingsScope } from '../SettingsScope';
 import { ProfileSettingsPanel } from '../ProfileSettingsPanel';
+import { onWatchRemoved } from '../alertChanges';
 
 vi.mock('../../../../services/deskPushBinding', () => ({
   beginDeskPushBinding: vi.fn(),
@@ -192,6 +193,25 @@ describe('ProfileSettingsPanel', () => {
     restoreBrowser();
   });
 
+  it.each([
+    [{ procurement_enabled: true, physical_offer_alerts: true }, [true]],
+    [{ proactive_enabled: false, manage_physical_offer_alerts: true }, [true]],
+    [{ role: 'SUPPLIER', physical_offer_alerts: true, manage_physical_offer_alerts: true }, []],
+    [{ procurement_enabled: true }, []],
+  ] as const)('loads physical offer alerts only for supported buyer accounts %#', async (overrides, args) => {
+    const api = fakeApi();
+    await act(async () => { renderPanel(api, overrides); });
+    expect(api.triggers.list.mock.calls).toEqual([args]);
+  });
+
+  it('keeps unfamiliar saved alert kinds out of the manual editor', async () => {
+    const unknown = { ...trigger(), kind: 'future_kind' } as unknown as DeskTrigger;
+    const api = fakeApi([unknown, trigger({ id: 'known' })]);
+    await act(async () => { renderPanel(api); });
+    expect(screen.getByTestId('desk-trigger').textContent).toContain('B30 · Singapore');
+    expect(screen.queryByText(/future_kind/)).toBeNull();
+  });
+
   it('offers editable suggestions and keeps manual edits out of chat', async () => {
     const api = fakeApi([]);
     const start = vi.fn();
@@ -282,13 +302,18 @@ describe('ProfileSettingsPanel', () => {
       const api = fakeApi();
       let accept!: () => void;
       api.triggers.remove.mockImplementationOnce(() => new Promise((resolve) => { accept = () => resolve(undefined); }));
+      const refresh = vi.fn();
+      const unsubscribe = onWatchRemoved((api as unknown as DeskApi).triggers, refresh);
       renderPanel(api);
       const button = await screen.findByRole('button', { name: 'Delete Best live ask at or below' });
       button.focus();
       fireEvent.click(button);
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete alert' }));
       expect(screen.getByTestId('desk-trigger')).toBeTruthy();
+      expect(refresh).not.toHaveBeenCalled();
       await act(async () => accept());
+      unsubscribe();
+      expect(refresh).toHaveBeenCalledExactlyOnceWith('trigger-1');
       expect(screen.queryByTestId('desk-trigger')).toBeNull();
       expect(document.activeElement?.id).toBe('desk-triggers');
     });

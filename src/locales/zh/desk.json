@@ -553,6 +553,40 @@
       "source": "来源"
     }
   },
+  "physicalAlert": {
+    "title": "报价达标 · 提醒已结束",
+    "save": "保存价格提醒",
+    "cancel": "取消 {{vessel}} 的价格提醒",
+    "retry": "查看提醒状态",
+    "details": "提醒详情",
+    "history": "提醒请求 · {{vessel}}",
+    "paused": "报价查询已暂停。",
+    "lt": "低于 {{amount}}",
+    "lte": "不高于 {{amount}}",
+    "cutoff": "预订截止前有效 · {{until}}",
+    "question": "如果 {{port}} 一笔 {{product}} 现货报价能覆盖 {{vessel}} 所需的全部 {{quantity}} 公吨，且单价{{limit}}（不含送船费），要提醒你一次吗？",
+    "terms": "{{port}} 一笔 {{product}} 现货报价能覆盖 {{vessel}} 所需的全部 {{quantity}} 公吨，且单价{{limit}}（不含送船费）时，提醒一次。",
+    "below": "{{when}}，{{port}} 一笔 {{product}} 现货报价可覆盖 {{vessel}} 所需的全部 {{quantity}} 公吨，单价 {{ask}}（不含送船费），低于你的上限 {{amount}}。",
+    "atLimit": "{{when}}，{{port}} 一笔 {{product}} 现货报价可覆盖 {{vessel}} 所需的全部 {{quantity}} 公吨，单价刚好达到你的上限 {{amount}}（不含送船费）。",
+    "ended": "这是一次性提醒。查询新报价不会重新开启提醒。",
+    "status": {
+      "checking": "正在查看提醒状态…",
+      "pending": "请确认保存 {{vessel}} 的价格提醒，单价{{limit}}（不含送船费），有效期至 {{until}}。",
+      "saving": "正在保存提醒…",
+      "active": "已保存提醒。{{vessel}} 全部 {{quantity}} 公吨{{limit}}（不含送船费），至 {{until}}。",
+      "paused": "{{vessel}} · {{port}} 的提醒已保存，报价查询已暂停。有效期至 {{until}}。",
+      "already_met": "查询时已有符合条件的报价，无需设置提醒。",
+      "inactive": "此提醒已停用。",
+      "fired": "已发出一次性提醒。",
+      "expired": "预订已截止，此提醒请求已结束。",
+      "unconfirmed": "此请求未保存提醒。",
+      "unknown": "暂时无法确认提醒状态。",
+      "stale": "预订或请求已更改，请查看航次后再提出请求。",
+      "unavailable": "现在无法设置这条价格提醒。",
+      "duplicate": "此航次已有生效的提醒，可在设置中管理。",
+      "limit": "已有 20 条提醒，请先在设置中移除一条再保存。"
+    }
+  },
   "portSavings": {
     "metBefore": "你申请提醒时已达到目标，请重新查询两港现货报价。",
     "offer": "{{until}} 前，若改靠 {{alternate}} 能净省至少 {{goal}}，我可以提醒你。",

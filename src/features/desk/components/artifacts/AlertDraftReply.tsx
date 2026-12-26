@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { type DeskApi, DeskApiError, withDeskDeadline } from '../../api/deskApi';
-import type { StoredTrigger } from '../../api/portSavings';
+import type { StoredTrigger } from '../../api/oneTimeAlerts';
 import type { AlertChangeArtifact, AlertDraftArtifact, AlertSnapshot, BriefSchedule, DeskProfile, DeskTrigger } from '../../api/deskTypes';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { useAlertDraftApi } from '../DeskActionsContext';
@@ -61,7 +61,7 @@ async function inspect({ triggers, profile }: Api, draft: Review): Promise<Statu
   if (draft.artifact_type === 'alert_change') {
     const { before, after } = draft;
     const current = all.find(trigger => trigger.id === before.id);
-    if (!current || current.kind === 'port_savings') return 'removed';
+    if (!current || current.kind === 'port_savings' || current.kind === 'physical_offer') return 'removed';
     const schedule = before.brief_schedule
       ? (await sharedRead(profiles, profile, () => profile.get())).brief_schedule : undefined;
     if (sameSettings(current, after, schedule)) return 'updated';

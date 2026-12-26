@@ -1,11 +1,12 @@
 import { compareDecimals } from '../format';
-import type { DeskEvent, DeskTrigger } from './deskTypes';
+import type { DeskEvent } from './deskTypes';
 import {
   type PortBaseline, type PortComparisonEvidence, type PortComparisonTerms, samePortTerms, validPortEvidence, validPortTerms,
 } from './portComparison';
 import { latestPortComparison } from './portReply';
 import { utcInstant } from './utcInstant';
-import { record, voyageId } from './voyageChecks';
+import { record } from './voyageChecks';
+import { type OneTimeAlert, validOneTimeAlert, validId } from './oneTimeAlerts';
 
 export interface PortSavingsSnapshot {
   trigger_id: string;
@@ -14,40 +15,15 @@ export interface PortSavingsSnapshot {
   comparison: PortComparisonEvidence;
 }
 
-export interface PortSavingsTrigger {
-  id: string;
+export interface PortSavingsTrigger extends OneTimeAlert {
   kind: 'port_savings';
   config: PortComparisonTerms;
-  expires_at: string;
-  watch_status: 'active' | 'already_met' | 'expired' | 'fired' | 'inactive';
-  enabled: boolean;
-  cooldown_seconds: number;
-  last_fired_at?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export type StoredTrigger = DeskTrigger | PortSavingsTrigger;
-
-export interface PortSavingsStatus {
-  triggers: StoredTrigger[];
-  decision?: Pick<PortSavingsTrigger, 'id' | 'watch_status'>;
-}
-
-const states = ['active', 'already_met', 'expired', 'fired', 'inactive'];
-
-export function validSavingsDecision(value: unknown, id: string) {
-  return value === undefined || (record(value) && value.id === id
-    && typeof value.watch_status === 'string' && states.includes(value.watch_status));
 }
 
 export interface PortSavingsReceipt {
   trigger: PortSavingsTrigger;
   comparison?: PortComparisonEvidence | null;
 }
-
-const validId = (v: unknown): v is string => typeof v === 'string' && voyageId.test(v)
-  && v !== '00000000-0000-0000-0000-000000000000';
 
 export function positiveGoal(terms: PortComparisonTerms) {
   const goal = terms.min_net_savings_usd;
@@ -61,12 +37,8 @@ export function portSavingsDeadline(evidence: PortComparisonEvidence) {
 }
 
 function validTrigger(v: unknown): v is PortSavingsTrigger {
-  return record(v) && v.kind === 'port_savings' && validId(v.id) && validPortTerms(v.config)
-    && !!positiveGoal(v.config) && v.cooldown_seconds === 60
-    && utcInstant(v.expires_at) && utcInstant(v.created_at) && utcInstant(v.updated_at)
-    && (v.last_fired_at == null || utcInstant(v.last_fired_at))
-    && typeof v.watch_status === 'string' && states.includes(v.watch_status)
-    && v.enabled === (v.watch_status === 'active');
+  return record(v) && v.kind === 'port_savings' && validOneTimeAlert(v) && validPortTerms(v.config)
+    && !!positiveGoal(v.config);
 }
 
 export function validActiveWatch(v: unknown): v is PortSavingsTrigger {

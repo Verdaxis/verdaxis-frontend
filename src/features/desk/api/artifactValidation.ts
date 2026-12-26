@@ -12,6 +12,7 @@ import type { AlertSnapshot, DeskArtifact, DeskArtifactType } from './deskTypes'
 import { voyageId, validHeadsUp, validVoyageDraft, validVoyageQuote } from './voyageChecks';
 import { validHedgeCheck } from './hedgeCheck';
 import { validSavingsAlert } from './portSavings';
+import { validPhysicalAlert, validPhysicalDraft } from './physicalAlerts';
 import { validPortComparison as validPortComparisonArtifact } from './portComparison';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
@@ -325,6 +326,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
   alert_change: validAlertChange,
   voyage_attention: validVoyageAttention,
   voyage_draft: validVoyageDraft,
+  physical_offer_draft: validPhysicalDraft,
   voyage_quote: validVoyageQuote,
   spread_snapshot: (artifact) => (
     isSpreadSlice(artifact.slice_a) && isSpreadSlice(artifact.slice_b)
@@ -363,6 +365,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     && isString(a.cutoff_at) && /(?:Z|\+00:00)$/.test(a.cutoff_at) && Number.isFinite(Date.parse(a.cutoff_at))
     && [a.vessel, a.port, a.timezone].every(v => isString(v) && v.trim() !== '' && v.length <= 240),
   proactive_opportunity: (artifact) => isString(artifact.headline) && isString(artifact.summary)
+    && (artifact.trigger_kind === 'physical_offer' ? validPhysicalAlert(artifact) : artifact.physical_offer_alert == null)
     && (artifact.trigger_kind === 'port_savings' ? validSavingsAlert(artifact) : artifact.port_savings == null),
   execution_receipt: (artifact) => hasStringFields(artifact, EXECUTION_RECEIPT_KEYS)
     && optionalFieldsPass(artifact, ['reconciled'], isBoolean),

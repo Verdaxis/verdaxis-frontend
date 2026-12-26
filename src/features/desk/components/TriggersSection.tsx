@@ -11,6 +11,8 @@ import { formatDateTime, formatDecimal } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { DeskMarketFields, useDeskMarket } from './DeskMarketFields';
 import { actionErrorKey } from './DeskActionsContext';
+import { PhysicalAlertItem } from './voyages/PhysicalAlertReply';
+import { watchRemoved } from './alertChanges';
 import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
@@ -325,6 +327,7 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
 
   const remove = () => run(async () => {
     await api.triggers.remove(trigger.id);
+    watchRemoved(api.triggers, trigger.id);
     setRemoveOpen(false);
     await foldAway(itemRef.current, () => onRemoved(trigger.id));
     // The control that opened the dialog went away with the alert.
@@ -421,17 +424,25 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
 export const TriggersSection: React.FC<{
   api: DeskApi;
   sectionRef?: React.RefObject<HTMLElement | null>;
-  savingsOnly?: boolean;
+  oneTimeOnly?: boolean;
+  physicalOffers?: 'active' | 'paused';
   brief?: BriefTime;
-}> = ({ api, sectionRef, brief, savingsOnly = false }) => {
+}> = ({ api, sectionRef, brief, oneTimeOnly = false, physicalOffers }) => {
   const { t } = useTranslation('desk');
   const start = useStartInChat();
-  const triggers = useDeskResource(api.triggers.list);
+  const includePhysical = !!physicalOffers;
+  const list = React.useCallback(() => includePhysical ? api.triggers.list(true) : api.triggers.list(),
+    [api.triggers, includePhysical]);
+  const triggers = useDeskResource(list);
   const { setData } = triggers;
   const [creating, setCreating] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useSettingsEdit(creating);
+  const removed = (id: string) => {
+    setData(current => (current ?? []).filter(entry => entry.id !== id));
+    headingRef.current?.focus({ preventScroll: true });
+  };
   const replace = (trigger: DeskTrigger) => {
     setData((current) => (current ?? []).map((entry) => (entry.id === trigger.id ? trigger : entry)));
   };
@@ -463,7 +474,7 @@ export const TriggersSection: React.FC<{
       {triggers.state === 'loading' && triggers.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}
-      {!savingsOnly && start && !creating && (
+      {!oneTimeOnly && start && !creating && (
         <div className="flex flex-wrap items-center gap-x-4">
           <button type="button" data-chat-price-alert className={chatAction} onClick={() => start(t('settingsChat.pricePrompt'))}>
             <MessageCircle aria-hidden="true" className="h-4 w-4" />
@@ -478,18 +489,18 @@ export const TriggersSection: React.FC<{
         </div>
       )}
       {triggers.state === 'error' && <LoadError message={t('triggers.loadError')} onRetry={triggers.reload} />}
-      {triggers.state === 'ready' && (savingsOnly
-        ? !triggers.data?.some(trigger => trigger.kind === 'port_savings')
+      {triggers.state === 'ready' && (oneTimeOnly
+        ? !triggers.data?.some(trigger => trigger.kind === 'port_savings' || (includePhysical && trigger.kind === 'physical_offer'))
         : !start && triggers.data?.length === 0) && (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.empty')}</p>
       )}
       <ul className="flex flex-col gap-1.5">
         {(triggers.data ?? []).map((trigger) => trigger.kind === 'port_savings' ? (
-          <PortSavingsItem key={trigger.id} trigger={trigger} api={api} onRemoved={id => {
-            setData(current => (current ?? []).filter(entry => entry.id !== id));
-            headingRef.current?.focus({ preventScroll: true });
-          }} />
-        ) : savingsOnly ? null : (
+          <PortSavingsItem key={trigger.id} trigger={trigger} api={api} onRemoved={removed} />
+        ) : trigger.kind === 'physical_offer' ? (
+          includePhysical && <PhysicalAlertItem key={trigger.id} trigger={trigger} api={api}
+            paused={physicalOffers === 'paused'} onRemoved={removed} />
+        ) : oneTimeOnly || !Object.hasOwn(TRIGGER_SHAPES, trigger.kind) ? null : (
           <TriggerItem
             key={trigger.id}
             trigger={trigger}
@@ -501,7 +512,7 @@ export const TriggersSection: React.FC<{
           />
         ))}
       </ul>
-      {savingsOnly ? null : creating ? (
+      {oneTimeOnly ? null : creating ? (
         <TriggerForm trigger={null} brief={brief} onSave={create} onCancel={() => setCreating(false)} />
       ) : (
         <div>

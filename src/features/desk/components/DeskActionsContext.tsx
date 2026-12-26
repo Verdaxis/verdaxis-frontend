@@ -49,6 +49,7 @@ export interface DeskActions extends Pick<MandateActions, 'activateMandatePropos
   openVoyage?: (watchId?: string) => void;
   physicalVoyages?: boolean;
   checkPhysicalOffers?: boolean;
+  physicalOfferAlerts?: { triggers: DeskApi['triggers']; canCreate: boolean; paused: boolean };
   spreadMonitoring?: boolean;
   bookMonitoring?: boolean;
   mandatePauseActions?: { api: DeskApi; hasPasskey: boolean; account?: DeskAccount };

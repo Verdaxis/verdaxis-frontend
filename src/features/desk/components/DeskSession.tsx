@@ -5,6 +5,7 @@ import { API_URL } from '../../../services/config';
 import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import type { DeskApi } from '../api/deskApi';
+import { physicalAlertMode } from '../api/physicalAlerts';
 import { useCallCards } from '../hooks/useCallCards';
 import type { VelaScreen } from '../hooks/useVelaScreen';
 import type { DeskCapabilities, DeskThread } from '../api/deskTypes';
@@ -459,7 +460,10 @@ const Conversation: React.FC<DeskSessionProps & {
   const portSource = useMemo(() => !stalePort && capabilities.port_savings === true && account?.active && prepare
     && capabilities.proactive_enabled ? watchSource(thread.events, thread.threadId) : undefined,
   [stalePort, capabilities.port_savings, capabilities.proactive_enabled, account?.active, prepare, thread.events, thread.threadId]);
+  const currentReply = thread.loadState === 'ready' && !thread.sendError && !thread.running
+    && !sending && last === thread.events.at(-1);
   const actions = useMemo<DeskActions>(() => {
+    const alerts = physicalAlertMode(capabilities);
     const approval = { api, account, hasPasskey: capabilities.has_passkey };
     const mandates = createMandateActions(approval);
     const generation = getAuthGeneration();
@@ -475,6 +479,10 @@ const Conversation: React.FC<DeskSessionProps & {
       spreadMonitoring: canOpenVoyages && capabilities.spread_monitoring === true,
       openVoyage: canOpenVoyages ? openVoyage : undefined,
       physicalVoyages: canOpenVoyages ? capabilities.physical_voyages : undefined,
+      physicalOfferAlerts: account?.active && alerts ? {
+        triggers: api.triggers, paused: alerts === 'paused',
+        canCreate: alerts === 'active' && canOpenVoyages && currentReply,
+      } : undefined,
       checkPhysicalOffers: canOpenVoyages && typeof capabilities.physical_voyages === 'boolean'
         && capabilities.procurement_enabled === true,
       checkMandate,
@@ -507,7 +515,7 @@ const Conversation: React.FC<DeskSessionProps & {
       sending,
       paused: capabilities.paused,
     };
-  }, [account, api, capabilities, portSource, portRecheck, canOpenVoyages, openVoyage, checkMandate, prepare, canReview, sendText, answers, choiceMode, returnChoice, sending, conflictingOrders]);
+  }, [account, api, capabilities, portSource, portRecheck, canOpenVoyages, currentReply, openVoyage, checkMandate, prepare, canReview, sendText, answers, choiceMode, returnChoice, sending, conflictingOrders]);
 
   const choose = useCallback((id: string | null) => onChoose(id, thread.threads), [onChoose, thread.threads]);
   const draftIds = useDeskDraftIds(thread.threads, thread.loadState === 'unavailable' ? thread.threadId : null);

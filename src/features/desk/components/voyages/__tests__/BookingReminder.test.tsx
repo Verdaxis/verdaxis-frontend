@@ -75,7 +75,7 @@ it.each(['en', 'zh'])('dates the exact %s physical offer and hides it on expiry 
   read.mockResolvedValue(physicalRecap);
   await act(async () => { render(view({ ...reminder, port: 'singapore' })); });
   const quote = screen.getByTestId('voyage-physical-offer');
-  for (const amount of ['500', 'Bio Methanol', '$912.35', '21:49', language === 'en' ? 'Jan 2042' : '2042年1月',
+  for (const amount of ['500', 'Bio Methanol', '$912.35', '21:49:00', language === 'en' ? 'Jan 2042' : '2042年1月',
     language === 'en' ? 'before delivery costs' : '未含配送费']) {
     expect(quote.textContent).toContain(amount);
   }

@@ -7,11 +7,12 @@ import type { PhysicalOffer, VoyageWatch } from '../../api/voyages';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { useCostActions } from '../DeskActionsContext';
-import { relatedBookingLabel } from './bookingTime';
+import { bookingLabel, relatedBookingLabel } from './bookingTime';
 import { type BookingSource, useBookingRecap } from './useBookingRecap';
 
 type Read = ReturnType<typeof useBookingRecap>;
-type Source = BookingSource | VoyageWatch;
+export type BookingRequirement = BookingSource & Pick<VoyageWatch, 'quantity_mt' | 'delivery_window' | 'product'>;
+type Source = BookingSource | BookingRequirement;
 
 // Private reminders carry only a port and deadline. A saved receipt has the
 // original terms too. Never widen a named date or a month's delivery to SPOT.
@@ -44,7 +45,7 @@ export function CheckOffers({ read }: { read: Read }) {
   </button>;
 }
 
-export function OfferResult({ source, read }: { source: Source; read: Read }) {
+export function OfferResult({ source, read, standalone }: { source: Source; read: Read; standalone?: boolean }) {
   const { t, i18n } = useTranslation('desk');
   const { recap, checking, requested } = read;
   const physical = typeof recap === 'object' && recap.objective === 'physical' ? recap : undefined;
@@ -54,7 +55,8 @@ export function OfferResult({ source, read }: { source: Source; read: Read }) {
   if (!checking && offer && observed && !stale && covers(offer, source)) {
     return <p data-testid="voyage-physical-offer" role={requested ? 'status' : undefined} className="basis-full">
       {t('bookingNudge.physicalOffer', {
-        time: relatedBookingLabel(offer.as_of, source.cutoff_at, source.timezone, i18n.language),
+        time: standalone ? bookingLabel(offer.as_of, source.timezone, i18n.language, true)
+          : relatedBookingLabel(offer.as_of, source.cutoff_at, source.timezone, i18n.language, true),
         quantity: formatDecimal(offer.quantity_mt), product: formatMarketProduct(offer.market_product),
         window: formatAvailabilityWindow(offer.availability_window, i18n.language),
         ask: t('voyages.perTonne', { amount: formatUsdDecimal(offer.ask_usd_per_mt) }), nest: false,
@@ -69,11 +71,11 @@ export function OfferResult({ source, read }: { source: Source; read: Read }) {
   </p>;
 }
 
-export function SavedBookingOffer({ watch }: { watch: VoyageWatch }) {
+export function SavedBookingOffer({ watch, standalone }: { watch: BookingRequirement; standalone?: boolean }) {
   const read = useBookingRecap(watch);
   if (!read.allowed()) return null;
   return <>
     <CheckOffers read={read} />
-    <OfferResult source={watch} read={read} />
+    <OfferResult source={watch} read={read} standalone={standalone} />
   </>;
 }

@@ -5,7 +5,7 @@ import { compareDecimals, multiplyDecimals, sumDecimals } from '../format';
 import { ask, instant, MAX_RATE, units } from './marketAsk';
 import { utcInstant as timestamp } from './utcInstant';
 import { hedgeScenario, validQuote } from './hedgeCheck';
-import type { VoyageTerms, VoyageWatch, VoyageQuote, VoyageReview, VoyageRecap } from './voyages';
+import type { PhysicalOffer, VoyageTerms, VoyageWatch, VoyageQuote, VoyageReview, VoyageRecap } from './voyages';
 
 export const voyageId = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const comparator = (op: unknown) => op === 'lt' || op === 'lte';
@@ -30,7 +30,7 @@ const hedgeKeys = ['matched_long', 'entry_usd_per_mt', 'hedge_period', 'target_u
 
 // A dated offer must have covered the full quantity in one canonical window.
 // Expiry at the exact UTC end of that window is allowed, even at nanosecond precision.
-function validPhysicalOffer(value: unknown) {
+export function validPhysicalOffer(value: unknown): value is PhysicalOffer {
   if (!record(value) || typeof value.market_product !== 'string' || !isOrderbookMarketProduct(value.market_product)
     || LANE_RESTRICTED_MARKET_PRODUCTS.has(value.market_product)
     || !APPROVED_TRADING_PORTS.some(port => port === value.delivery_point)) return false;

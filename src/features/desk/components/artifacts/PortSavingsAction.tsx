@@ -6,6 +6,7 @@ import { type PortComparisonArtifact, type PortComparisonEvidence, samePortTerms
 import { portSavingsDeadline, positiveGoal, validActiveWatch } from '../../api/portSavings';
 import { compareDecimals, formatUsdDecimal } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
+import { onWatchRemoved } from '../alertChanges';
 import { PriceQuestionContext } from '../DeskPriceCheck';
 
 type Triggers = DeskApi['triggers'];
@@ -21,14 +22,6 @@ export function watchTime(ms: number, language: string) {
   } catch {
     return date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
   }
-}
-
-// The settings sheet can cover an open conversation. Retire its receipt
-// as soon as the owner cancels the alert, without polling the market.
-const listeners = new WeakMap<Triggers, Set<(id: string) => void>>();
-
-export function watchRemoved(triggers: Triggers, id: string) {
-  listeners.get(triggers)?.forEach(notify => notify(id));
 }
 
 async function inspect(triggers: Triggers, card: PortComparisonArtifact): Promise<Status> {
@@ -82,6 +75,7 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
   const deadline = portSavingsDeadline(card.comparison);
   const expired = useDeadlinePassed(deadline);
   const [status, setStatus] = useState<Status>('checking');
+  const [pendingHeight, setPendingHeight] = useState<number>();
   const [fresh, setFresh] = useState<PortComparisonEvidence>();
   const version = useRef(0);
   const busy = useRef(false);
@@ -108,15 +102,13 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
         setStatus('inactive');
       } else refresh();
     };
-    const group = listeners.get(triggers) ?? new Set();
-    listeners.set(triggers, group);
-    group.add(removed);
+    const unsubscribe = onWatchRemoved(triggers, removed);
     refresh();
     document.addEventListener('visibilitychange', refresh);
     return () => {
       ++version.current;
       document.removeEventListener('visibilitychange', refresh);
-      group.delete(removed);
+      unsubscribe();
     };
   }, [card, expired, future, triggers]);
 
@@ -137,6 +129,9 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
     restoreFocus.current = event.detail === 0 && document.activeElement === event.currentTarget;
     busy.current = true;
     const attempt = ++version.current;
+    // Collapsing to a short progress message clamps the scroll range, which
+    // can leave half the receipt below the fold at large text sizes.
+    if (!check) setPendingHeight(event.currentTarget.parentElement?.getBoundingClientRect().height);
     setStatus(check ? 'checking' : 'saving');
     try {
       if (check) {
@@ -164,7 +159,8 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
     amount: formatUsdDecimal(fresh?.result?.net_savings_usd), until: watchTime(deadline, i18n.language),
   };
   return (
-    <div data-testid="port-savings-action" className="mt-1">
+    <div data-testid="port-savings-action" className="mt-1"
+      style={state === 'saving' ? { minHeight: pendingHeight } : undefined}>
       <p id={description} ref={notice} tabIndex={-1} role="status">{t(`portSavings.${state}`, params)}</p>
       {action && !expired && <button type="button" onClick={run} aria-describedby={description}
         className="desk-market-question text-sm">

@@ -1,3 +1,4 @@
+import type { PhysicalOfferDraft, PhysicalOfferAlert } from './physicalAlerts';
 import type { SpreadMonitorArtifact } from './spreadMonitor';
 import type { PortSavingsSnapshot } from './portSavings';
 import type { PortComparisonArtifact } from './portComparison';
@@ -432,6 +433,7 @@ export interface ProactiveOpportunityArtifact {
   morning_brief?: MorningBrief | null;
   annual_availability?: AnnualAvailability | null;
   port_savings?: PortSavingsSnapshot | null;
+  physical_offer_alert?: PhysicalOfferAlert | null;
   provenance: Provenance;
 }
 
@@ -469,6 +471,7 @@ export type DeskArtifact =
   | AlertChangeArtifact
   | AlertDraftArtifact
   | VoyageAttentionArtifact
+  | PhysicalOfferDraft
   | VoyageDraftArtifact
   | VoyageQuoteArtifact
   | SpreadMonitorArtifact
@@ -510,6 +513,8 @@ export interface DeskCapabilities {
   port_savings?: boolean;
   port_comparison_replies?: boolean;
   manage_port_savings?: boolean;
+  physical_offer_alerts?: boolean;
+  manage_physical_offer_alerts?: boolean;
 }
 
 /** Defaults the assistant applies when a request omits them. */

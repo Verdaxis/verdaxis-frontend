@@ -553,6 +553,40 @@
       "source": "Source"
     }
   },
+  "physicalAlert": {
+    "title": "Offer matched · alert ended",
+    "save": "Save alert",
+    "cancel": "Cancel alert for {{vessel}}",
+    "retry": "Check alert status",
+    "details": "Alert details",
+    "history": "Alert request · {{vessel}}",
+    "paused": "Offer checks are paused.",
+    "lt": "below {{amount}}",
+    "lte": "at {{amount}} or less",
+    "cutoff": "Until booking closes · {{until}}",
+    "question": "Would you like one alert if a {{port}} SPOT offer covers all {{quantity}} MT of {{product}} for {{vessel}} {{limit}}, excluding delivery?",
+    "terms": "One alert if a {{port}} SPOT offer covers all {{quantity}} MT of {{product}} for {{vessel}} {{limit}}, excluding delivery.",
+    "below": "At {{when}}, one {{port}} SPOT offer covered all {{quantity}} MT of {{product}} for {{vessel}} at {{ask}} before delivery costs, below your {{amount}} limit.",
+    "atLimit": "At {{when}}, one {{port}} SPOT offer covered all {{quantity}} MT of {{product}} for {{vessel}} at your exact limit of {{amount}} before delivery costs.",
+    "ended": "This was a one-time alert. Checking offers won’t restart it.",
+    "status": {
+      "checking": "Checking alert status…",
+      "pending": "Ready to save for {{vessel}} {{limit}}, excluding delivery, until {{until}}.",
+      "saving": "Saving your alert…",
+      "active": "Alert saved for {{vessel}}. All {{quantity}} MT {{limit}} before delivery costs. Ends {{until}}.",
+      "paused": "Alert saved for {{vessel}} · {{port}}. Offer checks are paused. Ends {{until}}.",
+      "already_met": "Your price condition was already met. No alert was set.",
+      "inactive": "This alert is no longer active.",
+      "fired": "Your one-time alert was sent.",
+      "expired": "Booking closed. This alert request has ended.",
+      "unconfirmed": "No alert was saved from this request.",
+      "unknown": "I couldn’t verify the alert status.",
+      "stale": "The booking or request changed. Check the voyage before asking again.",
+      "unavailable": "I can’t set this offer alert right now.",
+      "duplicate": "An alert is already active for this voyage. You can manage it in Settings.",
+      "limit": "You have 20 alerts. Remove one in Settings before saving another."
+    }
+  },
   "portSavings": {
     "metBefore": "The target was already met when you asked. Recheck both ports for current offers.",
     "offer": "I can alert you if {{alternate}} saves at least {{goal}} by {{until}}.",

@@ -330,16 +330,16 @@ describe('Saved port alerts and immutable observations', () => {
     expect(writes()).toEqual([]);
   });
 
-  it.each([true, false])('offers cancellation only and retires the receipt when owner settings remove the alert (restricted=%s)', async savingsOnly => {
+  it.each([true, false])('offers cancellation only and retires the receipt when owner settings remove the alert (restricted=%s)', async oneTimeOnly => {
     const { api, writes } = open({ triggers: [trigger] });
     await screen.findByText(/I’ll alert you once/);
-    render(<TriggersSection api={api} savingsOnly={savingsOnly} />);
+    render(<TriggersSection api={api} oneTimeOnly={oneTimeOnly} />);
     const row = await screen.findByTestId('desk-port-savings');
     expect(row.textContent).toContain('500 MT Bio Methanol · Busan vs Shanghai');
     expect(row.textContent).toContain('12 h at $1,000/h');
     expect(within(row).queryByRole('switch')).toBeNull();
     expect(within(row).queryByText('Edit')).toBeNull();
-    expect(!!document.querySelector('[data-add-alert]')).toBe(!savingsOnly);
+    expect(!!document.querySelector('[data-add-alert]')).toBe(!oneTimeOnly);
     const cancel = () => fireEvent.click(within(row).getByRole('button', { name: /Cancel alert for/ }));
     cancel();
     fireEvent.click(within(row).getByRole('button', { name: 'Keep alert' }));

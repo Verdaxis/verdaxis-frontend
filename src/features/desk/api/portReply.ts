@@ -1,10 +1,7 @@
 import type { DeskEvent, DeskTurnInput } from './deskTypes';
 import { isReviewTurnId } from './reviewPlan';
 import { utcInstant } from './utcInstant';
-import { voyageId } from './voyageChecks';
-
-const validId = (id: unknown): id is string => typeof id === 'string' && voyageId.test(id)
-  && id !== '00000000-0000-0000-0000-000000000000';
+import { latestCheckedCard, validId } from './oneTimeAlerts';
 
 // Like a saved plan review, a short recheck must never be retried as an
 // unbound text turn if an older history response drops the source ID.
@@ -39,19 +36,8 @@ export function matchesPortReply(user: DeskEvent, input: DeskTurnInput) {
 /** The two actions share the same checked source. A new message, a live
  * call or an unpaired history page cannot replace the buyer's original terms. */
 export function latestPortComparison(events: readonly DeskEvent[], threadId?: string | null) {
-  const answer = events.at(-1);
-  const request = events.at(-2);
-  if (!threadId || !answer || !request || answer.thread_id !== threadId || request.thread_id !== threadId
-    || answer.kind !== 'assistant_turn' || (answer.mode !== 'type' && answer.mode !== 'dictate')
-    || answer.content.guard?.replaced !== false || answer.content.stopped != null
-    || !validId(answer.id) || !validId(request.id) || answer.content.reply_to !== request.id
-    || request.seq + 1 !== answer.seq || (request.kind !== 'user_text' && request.kind !== 'user_voice')
-    || request.mode !== answer.mode || request.content.attached_untrusted_text != null
-    || (request.turn_state != null && request.turn_state !== 'completed') || answer.artifacts.length !== 1) return;
-  const [card] = answer.artifacts;
-  if (card.artifact_type !== 'port_comparison' || !validId(card.artifact_id)) return;
-  if (events.slice(0, -1).some(event => event.artifacts.some(other => other.artifact_id === card.artifact_id))) return;
-  return card;
+  const card = latestCheckedCard(events, threadId);
+  return card?.artifact_type === 'port_comparison' ? card : undefined;
 }
 
 export function directPortReply(events: readonly DeskEvent[], threadId?: string | null) {

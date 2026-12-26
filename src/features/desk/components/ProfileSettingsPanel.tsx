@@ -3,6 +3,7 @@ import { ChevronDown, Loader2, MessageCircle, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
+import { physicalAlertMode } from '../api/physicalAlerts';
 import type { DeskCapabilities, DeskMemoryItem, DeskProfile, DeskProfileUpdate } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey } from './DeskActionsContext';
@@ -438,8 +439,8 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
   const { t } = useTranslation('desk');
   const profile = useDeskResource(api.profile.get);
   const canManageAlerts = capabilities.enabled && capabilities.proactive_enabled && !capabilities.paused;
-  const canCancelSavings = capabilities.enabled && !capabilities.paused && capabilities.role === 'BUYER'
-    && capabilities.manage_port_savings === true;
+  const canCancelAlerts = capabilities.enabled && !capabilities.paused && capabilities.role === 'BUYER'
+    && (capabilities.manage_port_savings === true || capabilities.manage_physical_offer_alerts === true);
   const showProcurement = capabilities.procurement_enabled === true && capabilities.role === 'BUYER'
     && profile.data?.role === 'BUYER';
   const title = t(showProcurement ? 'settingsChat.buyingDefaults' : 'settingsChat.defaults');
@@ -468,8 +469,10 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
             manageBrief={canManageAlerts ? manageBrief : undefined} />
         )}
       </section>
-      {canManageAlerts || canCancelSavings ? (
-        <TriggersSection api={api} savingsOnly={!canManageAlerts} sectionRef={alerts} brief={profile.data ? {
+      {canManageAlerts || canCancelAlerts ? (
+        <TriggersSection api={api} oneTimeOnly={!canManageAlerts} sectionRef={alerts}
+          physicalOffers={physicalAlertMode(capabilities)}
+          brief={profile.data ? {
           time: draftFrom(profile.data).briefTime,
           edit: () => editTime.current?.(),
         } : undefined} />

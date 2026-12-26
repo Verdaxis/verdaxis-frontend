@@ -27,6 +27,7 @@ import { VoyageReply } from './voyages/VoyageReply';
 import { WatchHandoff, type Reading } from './voyages/watchReading';
 import { BookingReminder } from './voyages/BookingReminder';
 import { DeskPriceCheck } from './DeskPriceCheck';
+import { PhysicalAlertNotice, PhysicalAlertReply } from './voyages/PhysicalAlertReply';
 import { PortSavingsNotice } from './artifacts/PortComparisonReply';
 import { PriceDraftContext } from './PriceDraftComparison';
 import './DeskFeed.css';
@@ -264,12 +265,14 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
   // A standalone invitation belongs to its decision, including on reload.
   // Mixed replies keep their original explanation and other artifacts.
   const draft = card && card.artifact_type === 'voyage_draft' && event.mode !== 'proactive' ? card : undefined;
+  const alert = card && card.artifact_type === 'physical_offer_draft' && event.mode !== 'proactive' ? card : undefined;
   const review = card && card.artifact_type === 'spread_monitor' && card.kind === 'review'
     && event.mode !== 'proactive' ? card : undefined;
   const past = review?.question && pastQuestions[review.question.kind];
   return (
     <div className="flex min-w-0 flex-col items-start" role="group" aria-label={t('shell.agent')}>
       {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body} />
+        : alert ? <PhysicalAlertReply key={JSON.stringify([alert.artifact_id, alert.terms])} card={alert} event={event} invitation={body} />
         : review ? <SpreadMonitor source={review} directReply={latest} invitation={body} history={
         <details className="desk-reply-detail desk-watch-history" data-testid="monitor-history">
           {past ? <PastWatchLabel topic={past[0]} vessel={review.vessel} port={review.port} /> : <summary>
@@ -333,6 +336,19 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   });
   const reminderLabel = reminder?.heads_up_hours ? t('bookingNudge.early', { hours: reminder.heads_up_hours })
     : t('voyages.reminderTitle');
+  if (opportunity?.physical_offer_alert && !rest.length && event.mode === 'proactive') {
+    // An owner's notifications have a separate feed thread from their chat.
+    if (source?.role !== 'BUYER') return null;
+    return <div data-testid="desk-proactive-card" className="desk-activity">
+      <div className="desk-update">
+        <p className="desk-update-title">
+          <span><Bell aria-hidden="true" size={16} />{t('physicalAlert.title')}</span>
+        </p>
+        {text && !repeated && <p>{text}</p>}
+        <PhysicalAlertNotice alert={opportunity.physical_offer_alert} />
+      </div>
+    </div>;
+  }
   if (opportunity?.port_savings && !rest.length && event.mode === 'proactive') {
     if (source?.role !== 'BUYER') return null;
     const observed = opportunity.port_savings.comparison.as_of;
