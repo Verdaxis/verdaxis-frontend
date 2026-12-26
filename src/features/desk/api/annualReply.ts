@@ -25,7 +25,10 @@ export function isNetVolume(text: string) {
 
 export function matchesAnnualReply(event: DeskEvent, input: DeskTurnInput) {
   const id = input.annual_brief_id;
-  if (id == null) return event.content?.annual_brief_id == null;
+  const language = input.annual_brief_language;
+  if (event.content?.annual_brief_language !== language) return false;
+  if (id == null) return language == null && event.content?.annual_brief_id == null;
+  if (language !== undefined && language !== 'en' && language !== 'zh') return false;
   return isBriefId(id) && event.content?.annual_brief_id === id && event.content.text === input.text
     && event.kind === 'user_text' && event.mode === 'type' && event.content.attached_untrusted_text == null
     && event.content.clarification == null && event.content.review_plan_id == null && isNetVolume(input.text);

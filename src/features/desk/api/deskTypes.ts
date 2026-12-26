@@ -1,4 +1,6 @@
 import type { SpreadMonitorArtifact } from './spreadMonitor';
+import type { PortSavingsSnapshot } from './portSavings';
+import type { PortComparisonArtifact } from './portComparison';
 import type { VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
 
 // Wire types of the Desk v2 routes (`/api/desk/*`).
@@ -426,6 +428,7 @@ export interface ProactiveOpportunityArtifact {
   price_alert?: PriceAlert | null;
   morning_brief?: MorningBrief | null;
   annual_availability?: AnnualAvailability | null;
+  port_savings?: PortSavingsSnapshot | null;
   provenance: Provenance;
 }
 
@@ -450,6 +453,7 @@ export interface ExecutionReceiptArtifact {
 
 export type DeskArtifact =
   | OfferTableArtifact
+  | PortComparisonArtifact
   | CompliantCostArtifact
   | HedgeCheckArtifact
   | SpreadSnapshotArtifact
@@ -497,6 +501,10 @@ export interface DeskCapabilities {
   procurement_enabled?: boolean;
   /** A buyer may reference the latest morning brief in a quantity reply. */
   annual_brief_replies?: boolean;
+  /** May create one owner-scoped saving alert from a saved comparison. */
+  port_savings?: boolean;
+  port_comparison_replies?: boolean;
+  manage_port_savings?: boolean;
 }
 
 /** Defaults the assistant applies when a request omits them. */
@@ -598,7 +606,9 @@ export interface DeskEventContent {
   clarification?: DeskTurnInput['clarification'];
   /** Identifies the saved cost ranking on a request to prepare a bid. */
   review_plan_id?: string | null;
+  port_comparison_id?: string | null;
   annual_brief_id?: string | null;
+  annual_brief_language?: 'en' | 'zh';
   /** The user event answered by this assistant turn, including a completed voice turn. */
   reply_to?: string | null;
   /** Only a complete, verified assistant answer may be used to prepare a bid. */
@@ -636,8 +646,11 @@ export interface DeskTurnInput {
   mode: DeskTurnMode;
   attached_untrusted_text?: string;
   review_plan_id?: string;
+  /** Recheck the buyer’s saved costs against both current books. */
+  port_comparison_id?: string;
   /** Recheck the market in this brief using the buyer's exact typed words. */
   annual_brief_id?: string;
+  annual_brief_language?: 'en' | 'zh';
   client_turn_id?: string;
   /** Only accept the first turn while the thread is still empty. */
   expected_seq?: 0;

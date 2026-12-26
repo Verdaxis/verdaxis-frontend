@@ -16,7 +16,7 @@ import MarkdownRenderer from '../../../components/ui/MarkdownRenderer';
 import { formatMarketProduct } from '../../../utils/marketProduct';
 import { formatDateTime } from '../format';
 import { ProactiveOpportunityCard, standardLastLook } from './artifacts/ProactiveOpportunityCard';
-import { MorningBriefReply, standardBrief } from './artifacts/MorningBriefReply';
+import { AnnualReplyTarget, MorningBriefReply, standardBrief } from './artifacts/MorningBriefReply';
 import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
 import { ExecutionReceiptCard, repeatedReceipt } from './artifacts/ExecutionReceiptCard';
 import type { AnswerQuestion, QuestionSource } from './clarificationReplies';
@@ -27,6 +27,7 @@ import { VoyageReply } from './voyages/VoyageReply';
 import { WatchHandoff, type Reading } from './voyages/watchReading';
 import { BookingReminder } from './voyages/BookingReminder';
 import { DeskPriceCheck } from './DeskPriceCheck';
+import { PortSavingsNotice } from './artifacts/PortComparisonReply';
 import { PriceDraftContext } from './PriceDraftComparison';
 import './DeskFeed.css';
 
@@ -301,6 +302,8 @@ const WatchAlerts = createContext<{
 const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event, linked }) => {
   const { t, i18n } = useTranslation('desk');
   const latest = React.useContext(LatestMonitor);
+  const briefTarget = useContext(AnnualReplyTarget);
+  const source = useContext(PriceDraftContext);
   const alerts = useContext(WatchAlerts);
   const [first, ...rest] = event.artifacts;
   const crossing = first?.artifact_type === 'spread_monitor' && first.kind !== 'review'
@@ -330,11 +333,25 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   });
   const reminderLabel = reminder?.heads_up_hours ? t('bookingNudge.early', { hours: reminder.heads_up_hours })
     : t('voyages.reminderTitle');
+  if (opportunity?.port_savings && !rest.length && event.mode === 'proactive') {
+    if (source?.role !== 'BUYER') return null;
+    const observed = opportunity.port_savings.comparison.as_of;
+    return <div data-testid="desk-proactive-card" className="desk-activity">
+      <div className="desk-update">
+        <p className="desk-update-title">
+          <span><Bell aria-hidden="true" size={16} />{t('portSavings.title')}</span>
+          <time dateTime={observed}>{formatDateTime(observed, i18n.language)}</time>
+        </p>
+        {text && !repeated && <p>{text}</p>}
+        <PortSavingsNotice snapshot={opportunity.port_savings} />
+      </div>
+    </div>;
+  }
   const brief = opportunity && !rest.length && (!text || repeated) && standardBrief(opportunity);
   if (brief && opportunity) {
     return <div data-testid="desk-proactive-card" className="desk-activity">
       <div className="desk-update">
-        <MorningBriefReply brief={brief} annual={opportunity.annual_availability} sent={sent} />
+        <MorningBriefReply brief={brief} annual={opportunity.annual_availability} sent={sent} ask={briefTarget === event.id} />
       </div>
     </div>;
   }

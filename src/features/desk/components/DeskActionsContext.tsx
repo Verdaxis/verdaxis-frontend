@@ -14,6 +14,7 @@ import type {
   WebAuthnAssertion,
   WebAuthnPurpose,
 } from '../api/deskTypes';
+import type { PortComparisonArtifact } from '../api/portComparison';
 import { sameTerms } from '../api/proposalTerms';
 import { PasskeyError, getPasskeyAssertion } from '../api/webauthn';
 import { type DeskAccount, forgetApproval, hasPendingLadder, interruptedApproval, rememberApproval } from '../hooks/pendingTurn';
@@ -50,6 +51,8 @@ export interface DeskActions extends Pick<MandateActions, 'activateMandatePropos
   bookMonitoring?: boolean;
   mandatePauseActions?: { api: DeskApi; hasPasskey: boolean; account?: DeskAccount };
   alertDraftApi?: Pick<DeskApi, 'triggers' | 'profile'>;
+  portSavings?: { source: PortComparisonArtifact; triggers: DeskApi['triggers'] };
+  portRecheck?: { card: PortComparisonArtifact; deadline: number; send: () => void };
   activationKind: MandateKind | null;
   /** Suspend actions on the affected cards until a conflicting history page is resolved. */
   conflictingOrders?: ReadonlySet<string>;
@@ -569,6 +572,7 @@ export function actionErrorKey(error: unknown): string {
     return `errors.passkey.${error.reason}`;
   }
   if (error instanceof DeskApiError) {
+    if (error.code === 'PORT_COMPARISON_CHANGED') return 'portComparison.changed';
     if (error.code === 'DESK_BRIEF_CHANGED') return 'briefing.changed';
     if (error.code === 'DESK_PLAN_CHANGED' || error.code === 'DESK_PLAN_NOT_FOUND') return 'procurement.marketChanged';
     if (error.code === 'DESK_REVIEW_UNAVAILABLE') return 'procurement.reviewUnavailable';

@@ -6,6 +6,7 @@ import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import type { DeskEvent, DeskThread, DeskTurnInput } from '../api/deskTypes';
 import { isReviewTurnId, matchesReview, reviewTurnId } from '../api/reviewPlan';
+import { isPortTurnId, matchesPortReply, validPortReply } from '../api/portReply';
 import { isBriefId, isNetVolume, matchesAnnualReply } from '../api/annualReply';
 import { findClientTurn, turnProgress, useReplyRecovery, type Retry } from './useReplyRecovery';
 import { mergeEvents } from './mergeEvents';
@@ -23,7 +24,7 @@ export type ThreadLoadState = 'loading' | 'ready' | 'error' | 'unavailable';
 export type TurnRequest = Omit<DeskTurnInput, 'client_turn_id'>;
 export type TurnOutcome = boolean | 'stale';
 
-export type PendingQuestion = Pick<TurnRequest, 'text' | 'mode' | 'clarification' | 'review_plan_id' | 'annual_brief_id'> & {
+export type PendingQuestion = Pick<TurnRequest, 'text' | 'mode' | 'clarification' | 'review_plan_id' | 'port_comparison_id' | 'annual_brief_id' | 'annual_brief_language'> & {
   clientTurnId: string;
   after: number;
 };
@@ -84,10 +85,11 @@ function waitForProbe(signal: AbortSignal, when: 'slow' | 'return'): Promise<voi
 }
 
 /** Older history may only identify a completed turn through its paired answer. */
-export function hasAcceptedTurn(events: DeskEvent[], clientTurnId: string, planId?: string, annual?: TurnRequest): boolean {
+export function hasAcceptedTurn(events: DeskEvent[], clientTurnId: string, planId?: string, request?: TurnRequest): boolean {
   const user = findClientTurn(events, clientTurnId);
   if (planId && (!user || !matchesReview(user, planId))) return false;
-  if (annual?.annual_brief_id && (!user || !matchesAnnualReply(user, annual))) return false;
+  if (request?.annual_brief_id && (!user || !matchesAnnualReply(user, request))) return false;
+  if (request?.port_comparison_id && (!user || !matchesPortReply(user, request))) return false;
   return Boolean(user && (user.turn_state === 'running' || user.turn_state === 'completed'
     || events.some((event) => event.kind === 'assistant_turn' && event.content?.reply_to === user.id)));
 }
@@ -195,7 +197,7 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
     return saved ? undefined : question;
   }, [events, question]);
   const [gap, setGap] = useState<PostGap>();
-  const [failure, setFailure] = useState<{ id: string; error: unknown; planId?: string }>();
+  const [failure, setFailure] = useState<{ id: string; error: unknown; planId?: string; port?: TurnRequest }>();
   const threadIdRef = useRef<string | null>(null);
   const freshThread = useRef<string | null>(null);
   // Advance only after a history read. A submitted turn can skip intervening events.
@@ -243,7 +245,9 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
       if (account?.active !== false && turn.generation === getAuthGeneration() && !getMarketSupportContextId()) {
         if (turn.uncertain) setRecoveringTurnId(turn.question.clientTurnId);
         const planId = turn.question.review_plan_id;
-        setFailure({ id: turn.question.clientTurnId, error, planId });
+        const port = turn.question.port_comparison_id ? turn.question : undefined;
+        setFailure({ id: turn.question.clientTurnId, error, planId, port });
+        if (port && error instanceof DeskApiError && error.code === 'PORT_COMPARISON_CHANGED') return 'stale';
         if (planId && refusedReview(error)) return 'stale';
         const id = threadIdRef.current;
         if (id && error instanceof DeskApiError && error.status === 409) {
@@ -706,6 +710,12 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
     if (account?.active === false || owner.current !== getAuthGeneration()
       || getMarketSupportContextId() || currentTurn(api, account)) return false;
     const planId = retry.request.review_plan_id;
+    const port = retry.request.port_comparison_id;
+    if (port !== undefined || isPortTurnId(retry.clientTurnId)) {
+      const original = findClientTurn(events, retry.clientTurnId);
+      if (!threadIdRef.current || !validPortReply(retry.request) || isReviewTurnId(retry.clientTurnId)
+        || (original && (original.thread_id !== threadIdRef.current || !matchesPortReply(original, retry.request)))) return false;
+    }
     const annual = retry.request.annual_brief_id;
     if (annual !== undefined) {
       const original = findClientTurn(events, retry.clientTurnId);
@@ -833,14 +843,15 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
     // Keep only the question for display. Never copy the quoted email into
     // the pending bubble or manufacture a sequence number for a local row.
     const { text, mode, clarification } = retry.request;
-    const question = { text, mode, clarification, review_plan_id: planId, annual_brief_id: annual,
+    const question = { text, mode, clarification, review_plan_id: planId, port_comparison_id: port, annual_brief_id: annual,
+      annual_brief_language: retry.request.annual_brief_language,
       clientTurnId: retry.clientTurnId, after: events.at(-1)?.seq ?? 0 };
     const turn: ActiveTurn = { generation, thread, response, question, account };
     activeTurns.set(api, turn);
     return observe(turn);
   }, [account, api, ensureThread, events, observe]);
 
-  const sendError = useMemo(() => failure && !hasAcceptedTurn(events, failure.id, failure.planId)
+  const sendError = useMemo(() => failure && !hasAcceptedTurn(events, failure.id, failure.planId, failure.port)
     ? failure.error : null, [events, failure]);
   const retry = !missing ? progress.retry : undefined;
   const send = useCallback(async (request: TurnRequest, clientTurnId: string = crypto.randomUUID()) =>
@@ -862,6 +873,7 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
     },
     retryLastId: retry?.clientTurnId,
     interruptedReview: retry?.request.review_plan_id ? retry : undefined,
+    interruptedPort: retry?.request.port_comparison_id ? retry : undefined,
     retryLast: retry && !sending ? () => send(retry.request, retry.clientTurnId) : undefined,
   };
 }

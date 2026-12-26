@@ -13,6 +13,7 @@ import { HedgeCheckCard } from './HedgeCheckCard';
 import { LadderProposalCard } from './LadderProposalCard';
 import { MandateProposalCard } from './MandateProposalCard';
 import { OfferTableCard } from './OfferTableCard';
+import { PortComparisonReply } from './PortComparisonReply';
 import { OrderProposalCard } from './OrderProposalCard';
 import { ProactiveOpportunityCard } from './ProactiveOpportunityCard';
 import { SpreadCard } from './SpreadCard';
@@ -30,6 +31,8 @@ export const ArtifactRenderer: React.FC<{
   switch (artifact.artifact_type) {
     case 'offer_table':
       return <OfferTableCard artifact={artifact} />;
+    case 'port_comparison':
+      return <PortComparisonReply key={artifact.artifact_id} artifact={artifact} event={event} />;
     case 'compliant_cost_ranking':
       return <CompliantCostCard key={artifact.artifact_id} artifact={artifact} />;
     case 'alert_change':

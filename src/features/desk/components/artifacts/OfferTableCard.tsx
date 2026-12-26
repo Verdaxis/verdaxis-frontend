@@ -6,6 +6,7 @@ import type { OfferTableArtifact } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { useAlertDraftApi, useCostActions } from '../DeskActionsContext';
 import { marketTerms, MarketQuestion } from './MarketQuestion';
+import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { formatDateTime, formatDecimal, formatUsdDecimal } from '../../format';
 import {
   ArtifactFrame,
@@ -27,6 +28,7 @@ function AnnualOffers({ artifact }: { artifact: OfferTableArtifact }) {
   const { annual_screen: screen, availability_window: window, searched_points, market_product, rows } = artifact;
   const terms = marketTerms(market_product, window, searched_points);
   const year = Number(window.slice(0, 4));
+  const expired = useDeadlinePassed(screen?.expires_at ? Date.parse(screen.expires_at) : undefined);
   const valid = screen && terms && window.endsWith('-CAL') && utcInstant(screen.as_of)
     && year > new Date(screen.as_of).getUTCFullYear()
     && Number.isInteger(screen.max_age_minutes) && screen.max_age_minutes >= 1 && screen.max_age_minutes <= 1440
@@ -42,6 +44,7 @@ function AnnualOffers({ artifact }: { artifact: OfferTableArtifact }) {
       <details className="desk-reply-detail">
         <summary>
           {t(rows.length ? 'offers.calendar' : 'offers.calendarEmpty', { year, product: terms.product })}
+          {expired && <span className="text-xs font-normal">{t('offers.needsRefresh')}</span>}
           <ChevronDown size={16} aria-hidden />
         </summary>
         <div className="space-y-2 text-sm">
@@ -58,7 +61,7 @@ function AnnualOffers({ artifact }: { artifact: OfferTableArtifact }) {
           <p className="text-xs text-[var(--desk-muted)]">
             <time dateTime={screen.as_of}>{t('offers.asOf', { date: formatDateTime(screen.as_of, i18n.language) })}</time>
             {screen.expires_at && <> · <time dateTime={screen.expires_at}>
-              {t('offers.recheckBy', { date: formatDateTime(screen.expires_at, i18n.language) })}
+              {t(expired ? 'offers.validThrough' : 'offers.recheckBy', { date: formatDateTime(screen.expires_at, i18n.language) })}
             </time></>}
           </p>
           {year > new Date().getUTCFullYear() && artifact.certified_only === false

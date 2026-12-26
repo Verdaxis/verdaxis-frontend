@@ -11,6 +11,8 @@ import { utcInstant } from './utcInstant';
 import type { AlertSnapshot, DeskArtifact, DeskArtifactType } from './deskTypes';
 import { voyageId, validHeadsUp, validVoyageDraft, validVoyageQuote } from './voyageChecks';
 import { validHedgeCheck } from './hedgeCheck';
+import { validSavingsAlert } from './portSavings';
+import { validPortComparison as validPortComparisonArtifact } from './portComparison';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -313,6 +315,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     && optionalFieldsPass(artifact, ['recommendation'], isProcurementPlan)
   ),
   hedge_check: validHedgeCheck,
+  port_comparison: validPortComparisonArtifact,
   alert_draft: draft => alertId(draft.artifact_id) && validAlertTerms(draft),
   alert_change: validAlertChange,
   voyage_attention: validVoyageAttention,
@@ -354,7 +357,8 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     && Number.isSafeInteger(a.revision) && Number(a.revision) > 0
     && isString(a.cutoff_at) && /(?:Z|\+00:00)$/.test(a.cutoff_at) && Number.isFinite(Date.parse(a.cutoff_at))
     && [a.vessel, a.port, a.timezone].every(v => isString(v) && v.trim() !== '' && v.length <= 240),
-  proactive_opportunity: (artifact) => isString(artifact.headline) && isString(artifact.summary),
+  proactive_opportunity: (artifact) => isString(artifact.headline) && isString(artifact.summary)
+    && (artifact.trigger_kind === 'port_savings' ? validSavingsAlert(artifact) : artifact.port_savings == null),
   execution_receipt: (artifact) => hasStringFields(artifact, EXECUTION_RECEIPT_KEYS)
     && optionalFieldsPass(artifact, ['reconciled'], isBoolean),
 };

@@ -4,6 +4,11 @@
 // checks each route's envelope. Both are local to the Desk so that the Desk
 // chunk loads only when a Desk view opens.
 
+import {
+  type PortSavingsReceipt, type PortSavingsStatus, type StoredTrigger, validSavingsDecision, validSavingsReceipt,
+} from './portSavings';
+import type { PortComparisonArtifact } from './portComparison';
+import { matchesPortReply } from './portReply';
 import { matchesAnnualReply } from './annualReply';
 import {
   DESK_BASE_PATH,
@@ -232,7 +237,7 @@ function readTurnResult(result: DeskTurnResult, threadId: string, input: DeskTur
     || (event.id != null && (typeof event.id !== 'string' || !event.id.trim()))
     || (event.seq != null && (!Number.isSafeInteger(event.seq) || event.seq < 1 || event.seq > MAX_EVENT_SEQ)))
     || (user.kind != null && user.kind !== kind)
-    || !matchesAnnualReply(user, input)
+    || !matchesAnnualReply(user, input) || !matchesPortReply(user, input)
     || (input.review_plan_id != null
       ? !matchesReview(user, input.review_plan_id)
       : user.content?.review_plan_id != null)
@@ -711,7 +716,20 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
           'POST', `/triggers/from-chat/${encodeId(artifactId)}`, {}, { objects: ['trigger'] }, signal,
         )
       ).trigger),
-      list: () => getList<DeskTrigger>('/triggers', 'triggers'),
+      comparisonStatus: (id: string) => withDeskDeadline(12_000, async signal => {
+        const path = '/triggers?comparison_id=' + encodeId(id);
+        const body = await transport<unknown>(DESK_BASE_PATH + path, { signal, cache: 'no-store' });
+        const result = readEnvelope<PortSavingsStatus>(body, path, { arrays: ['triggers'] });
+        if (!validSavingsDecision(result.decision, id)) throw unexpectedResponse(path);
+        return result;
+      }),
+      fromComparison: (card: PortComparisonArtifact, expires: string) => withDeskDeadline(12_000, async signal => {
+        const path = '/triggers/from-comparison/' + encodeId(card.artifact_id);
+        const body = await sendFor<PortSavingsReceipt>('POST', path, { expires_at: expires }, { objects: ['trigger'] }, signal);
+        if (!validSavingsReceipt(body, card.artifact_id, expires, card.comparison.terms)) throw unexpectedResponse(path);
+        return body;
+      }),
+      list: () => getList<StoredTrigger>('/triggers', 'triggers'),
       create: (input: DeskTriggerInput) => sendForItem<DeskTrigger>('POST', '/triggers', input, 'trigger'),
       update: (id: string, update: DeskTriggerUpdate) => (
         sendForItem<DeskTrigger>('PATCH', `/triggers/${encodeId(id)}`, update, 'trigger')

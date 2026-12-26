@@ -13,7 +13,8 @@ import { DeskReloadOwner, forgetPendingTurn, type LadderReturn } from '../hooks/
 import { useDeskLive, useSettledApprovals } from '../hooks/useDeskLive';
 import type { DeskVisit } from '../hooks/useDeskNotification';
 import { hasAcceptedTurn, useDeskThread } from '../hooks/useDeskThread';
-import { briefReference } from './artifacts/MorningBriefReply';
+import { AnnualReplyTarget, briefReference } from './artifacts/MorningBriefReply';
+import { useDeadlinePassed } from '../hooks/useDeadlinePassed';
 import { deepLinkedEventId, deskLiveStore, matchesDeepLink, prepareChatTimeline } from '../liveUpdates';
 import { bindMutedChat, useDeskVoice, VOICE_ERROR, voiceStartBlock } from '../voice/useDeskVoice';
 import { voiceSocketUrl, type VoiceMode } from '../voice/voiceProtocol';
@@ -37,6 +38,8 @@ import { DeskUnsent } from './DeskUnsent';
 import { usePlanReview } from './usePlanReview';
 import { DeskFeed } from './DeskFeed';
 import { VoyagePanel } from './voyages/VoyagePanel';
+import { directPortReply, newPortTurnId } from '../api/portReply';
+import { watchSource } from '../api/portSavings';
 import { PriceQuestionContext } from './DeskPriceCheck';
 import { DeskDraftScope, useDeskCardReply, useDeskDraft, useDeskDraftIds, useDeskSelection } from './DeskDraftScope';
 import { DeskConversations } from './DeskConversations';
@@ -181,6 +184,7 @@ const Conversation: React.FC<DeskSessionProps & {
   const events = useMemo(() => timeline?.(feedEvents) ?? thread.events, [thread.events, feedEvents, timeline]);
   const last = events.at(-1);
   const brief = useMemo(() => briefReference(last), [last]);
+  const briefExpired = useDeadlinePassed(brief?.validUntil);
   // One state, so that every change applies to the newest text and dictated flag together.
   const [draft, setDraft] = useDeskDraft(EMPTY_DRAFT, thread.reviewing ? null : thread.threadId);
   const restoredId = draft.retry?.clientTurnId;
@@ -366,7 +370,9 @@ const Conversation: React.FC<DeskSessionProps & {
     target?.scrollIntoView?.({ block: 'nearest' });
   };
   const retryPlan = thread.interruptedReview?.request.review_plan_id;
-  const retryLast = retryPlan
+  const canRecheck = !!account?.active && !!prepare && capabilities.port_comparison_replies === true;
+  const stalePort = !!thread.sendError && actionErrorKey(thread.sendError) === 'portComparison.changed';
+  const retryLast = thread.interruptedPort && (!canRecheck || stalePort) ? undefined : retryPlan
     ? thread.retryLast && prepare && canReview?.(retryPlan) ? () => prepare(retryPlan) : undefined
     : thread.retryLast && thread.retryLastId ? retryAction(thread.retryLastId, thread.retryLast) : undefined;
   const cards = useCallCards(voice.liveArtifacts, thread.events, voiceBlock !== 'disabled', voice.priorOrders);
@@ -431,6 +437,28 @@ const Conversation: React.FC<DeskSessionProps & {
     && capabilities.watch_mode === 'manual' && !capabilities.paused && !voice.active;
   const openVoyage = useCallback((watchId?: string) => setVoyagesOpen({ watchId }), []);
   const closeVoyage = useCallback(() => setVoyagesOpen(undefined), []);
+  const portRecheck = useMemo(() => {
+    if (!canRecheck || thread.sendError || thread.running || thread.sending || last !== thread.events.at(-1)) return;
+    const source = directPortReply(thread.events, thread.threadId);
+    if (!source) return;
+    const send = () => {
+      const active = chat.current;
+      if (active.id !== thread.threadId || directPortReply(active.events, active.id)?.card !== source.card) return;
+      const retry = {
+        clientTurnId: newPortTurnId(),
+        request: { mode: 'type' as const, text: t('portComparison.recheck'), port_comparison_id: source.card.artifact_id },
+      };
+      // Only an uncertain send gets a retry. It retains both IDs and never
+      // falls into the free-text editor, even if another draft has started.
+      void thread.sendCard(retry, () => setDraft(current => ({
+        ...current, unsent: [...(current.unsent ?? []), retry],
+      })));
+    };
+    return { ...source, send };
+  }, [canRecheck, last, thread.events, thread.threadId, thread.sendError, thread.running, thread.sending, thread.sendCard, setDraft, t]);
+  const portSource = useMemo(() => !stalePort && capabilities.port_savings === true && account?.active && prepare
+    && capabilities.proactive_enabled ? watchSource(thread.events, thread.threadId) : undefined,
+  [stalePort, capabilities.port_savings, capabilities.proactive_enabled, account?.active, prepare, thread.events, thread.threadId]);
   const actions = useMemo<DeskActions>(() => {
     const approval = { api, account, hasPasskey: capabilities.has_passkey };
     const mandates = createMandateActions(approval);
@@ -441,6 +469,8 @@ const Conversation: React.FC<DeskSessionProps & {
       activationKind: mandateActivationKind(capabilities),
       mandatePauseActions: mandateActivationKind(capabilities) ? approval : undefined,
       alertDraftApi: mandateActivationKind(capabilities) ? api : undefined,
+      portRecheck,
+      portSavings: portSource ? { source: portSource, triggers: api.triggers } : undefined,
       bookMonitoring: canOpenVoyages && capabilities.book_monitoring === true && capabilities.spread_monitoring !== true,
       spreadMonitoring: canOpenVoyages && capabilities.spread_monitoring === true,
       openVoyage: canOpenVoyages ? openVoyage : undefined,
@@ -474,7 +504,7 @@ const Conversation: React.FC<DeskSessionProps & {
       sending,
       paused: capabilities.paused,
     };
-  }, [account, api, capabilities, canOpenVoyages, openVoyage, checkMandate, prepare, canReview, sendText, answers, choiceMode, returnChoice, sending, conflictingOrders]);
+  }, [account, api, capabilities, portSource, portRecheck, canOpenVoyages, openVoyage, checkMandate, prepare, canReview, sendText, answers, choiceMode, returnChoice, sending, conflictingOrders]);
 
   const choose = useCallback((id: string | null) => onChoose(id, thread.threads), [onChoose, thread.threads]);
   const draftIds = useDeskDraftIds(thread.threads, thread.loadState === 'unavailable' ? thread.threadId : null);
@@ -563,6 +593,10 @@ const Conversation: React.FC<DeskSessionProps & {
     }
     : undefined;
 
+  const replyTarget = capabilities.annual_brief_replies === true && capabilities.procurement_enabled === true
+    && capabilities.proactive_enabled && capabilities.role === 'BUYER' && !capabilities.paused
+    && thread.loadState === 'ready' && !thread.running && !reviewPending && !retryLast
+    && !briefExpired && !sending && !sendError && (!linkedId || linkedId === brief?.id) && !voice.active ? brief : undefined;
   return (
     <DeskActionsProvider value={actions}>
       <div ref={session} className="desk-session flex min-h-0 flex-1 flex-col">
@@ -583,15 +617,17 @@ const Conversation: React.FC<DeskSessionProps & {
               <PriceQuestionContext.Provider value={suggestion}>
                 <ClarificationDraftContext.Provider value={followUp}>
                   <ReceiptRuleContext.Provider value={voice.active ? undefined : openRule}>
-                    <DeskFeed revealChoice={revealChoice} events={events} sending={sending} liveArtifacts={voice.liveArtifacts}
-                      threadId={thread.threadId} role={capabilities.role}
-                      linkedId={linkedId ?? thread.approvalEvent} visitKey={visit?.key}
-                      returnLadder={!linkedId && ladder && thread.approvalEvent === ladder.eventId ? ladder.groupId : undefined}
-                      receiptId={!thread.recoveringTurnId && opening.receipt?.key === visit?.key ? opening.receipt?.id : undefined}
-                      recoveringTurnId={thread.recoveringTurnId} answerQuestion={answerQuestion}
-                      earlierFeed={earlierFeed} cachedFeedStart={cachedFeedStart}
-                      voiceActive={voice.active} callCards={cards}
-                      captions={checkedCaptions ?? (inCall ? { heard: voice.heard, said: voice.said } : undefined)} examples={examples} earlier={thread.earlier} pending={thread.pending} />
+                    <AnnualReplyTarget.Provider value={replyTarget?.id}>
+                      <DeskFeed revealChoice={revealChoice} events={events} sending={sending} liveArtifacts={voice.liveArtifacts}
+                        threadId={thread.threadId} role={capabilities.role}
+                        linkedId={linkedId ?? thread.approvalEvent} visitKey={visit?.key}
+                        returnLadder={!linkedId && ladder && thread.approvalEvent === ladder.eventId ? ladder.groupId : undefined}
+                        receiptId={!thread.recoveringTurnId && opening.receipt?.key === visit?.key ? opening.receipt?.id : undefined}
+                        recoveringTurnId={thread.recoveringTurnId} answerQuestion={answerQuestion}
+                        earlierFeed={earlierFeed} cachedFeedStart={cachedFeedStart}
+                        voiceActive={voice.active} callCards={cards}
+                        captions={checkedCaptions ?? (inCall ? { heard: voice.heard, said: voice.said } : undefined)} examples={examples} earlier={thread.earlier} pending={thread.pending} />
+                    </AnnualReplyTarget.Provider>
                   </ReceiptRuleContext.Provider>
                 </ClarificationDraftContext.Provider>
               </PriceQuestionContext.Provider>
@@ -635,9 +671,16 @@ const Conversation: React.FC<DeskSessionProps & {
             )}
             {unsent && unsent.length > 0 && !sending && (
               <DeskUnsent messages={unsent} alert={reviewError} disabled={capabilities.paused || voice.active || Boolean(thread.running)}
-                reviewCards={reviewCards} canReview={canReview}
+                reviewCards={reviewCards} canReview={canReview} allowPortRecheck={canRecheck}
                 onDismiss={removeUnsent}
                 onRetry={async ({ request, clientTurnId }) => {
+                  if (request.port_comparison_id !== undefined) {
+                    if (!canRecheck) return;
+                    const result = await thread.sendCard({ request, clientTurnId });
+                    if (result) setDraft(current => ({ ...current,
+                      unsent: current.unsent?.filter(item => item.clientTurnId !== clientTurnId) }));
+                    return;
+                  }
                   if (request.review_plan_id !== undefined) {
                     await prepare?.(request.review_plan_id);
                     return;
@@ -667,10 +710,7 @@ const Conversation: React.FC<DeskSessionProps & {
               textRef={textRef}
               draft={draft}
               briefChanged={sendError === 'briefing.changed'}
-              brief={capabilities.annual_brief_replies === true && capabilities.procurement_enabled === true
-                && capabilities.proactive_enabled && capabilities.role === 'BUYER' && !capabilities.paused
-                && thread.loadState === 'ready' && !thread.running && !reviewPending && !retryLast
-                && !sending && !sendError && (!linkedId || linkedId === brief?.id) && !voice.active ? brief : undefined}
+              brief={replyTarget}
               onDraftChange={setDraft}
               onSend={send}
               onReview={reviewTypedBid}

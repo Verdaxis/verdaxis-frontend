@@ -24,6 +24,7 @@ import {
 import { alertTerms } from './artifacts/AlertDraftReply';
 import { useStartInChat } from './StartInChat';
 import { settingsRow, chatAction } from './settingsParts';
+import { PortSavingsItem } from './PortSavingsItem';
 import { useSettingsEdit } from './SettingsScope';
 
 export const TRIGGER_KINDS: TriggerKind[] = [
@@ -420,8 +421,9 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
 export const TriggersSection: React.FC<{
   api: DeskApi;
   sectionRef?: React.RefObject<HTMLElement | null>;
+  savingsOnly?: boolean;
   brief?: BriefTime;
-}> = ({ api, sectionRef, brief }) => {
+}> = ({ api, sectionRef, brief, savingsOnly = false }) => {
   const { t } = useTranslation('desk');
   const start = useStartInChat();
   const triggers = useDeskResource(api.triggers.list);
@@ -461,7 +463,7 @@ export const TriggersSection: React.FC<{
       {triggers.state === 'loading' && triggers.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}
-      {start && !creating && (
+      {!savingsOnly && start && !creating && (
         <div className="flex flex-wrap items-center gap-x-4">
           <button type="button" data-chat-price-alert className={chatAction} onClick={() => start(t('settingsChat.pricePrompt'))}>
             <MessageCircle aria-hidden="true" className="h-4 w-4" />
@@ -476,11 +478,18 @@ export const TriggersSection: React.FC<{
         </div>
       )}
       {triggers.state === 'error' && <LoadError message={t('triggers.loadError')} onRetry={triggers.reload} />}
-      {!start && triggers.state === 'ready' && triggers.data?.length === 0 && (
+      {triggers.state === 'ready' && (savingsOnly
+        ? !triggers.data?.some(trigger => trigger.kind === 'port_savings')
+        : !start && triggers.data?.length === 0) && (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.empty')}</p>
       )}
       <ul className="flex flex-col gap-1.5">
-        {(triggers.data ?? []).map((trigger) => (
+        {(triggers.data ?? []).map((trigger) => trigger.kind === 'port_savings' ? (
+          <PortSavingsItem key={trigger.id} trigger={trigger} api={api} onRemoved={id => {
+            setData(current => (current ?? []).filter(entry => entry.id !== id));
+            headingRef.current?.focus({ preventScroll: true });
+          }} />
+        ) : savingsOnly ? null : (
           <TriggerItem
             key={trigger.id}
             trigger={trigger}
@@ -492,7 +501,7 @@ export const TriggersSection: React.FC<{
           />
         ))}
       </ul>
-      {creating ? (
+      {savingsOnly ? null : creating ? (
         <TriggerForm trigger={null} brief={brief} onSave={create} onCancel={() => setCreating(false)} />
       ) : (
         <div>

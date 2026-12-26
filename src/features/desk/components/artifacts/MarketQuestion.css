@@ -10,6 +10,13 @@
 .desk-cost-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 1rem; }
 .desk-cost-actions details[open] { width: 100%; }
 .desk-cost-actions summary { cursor: pointer; padding-block: .75rem; }
+.desk-cost-actions.desk-port-actions {
+  column-gap: .5rem;
+  align-items: center;
+}
+.desk-port-actions .desk-reply-detail:first-child {
+  margin-top: 0;
+}
 
 /* Keep the product and period in the disclosure and retain any certification badge. */
 .desk-reply-detail > .desk-artifact:has(.desk-offers) > header :is(.desk-artifact-icon, div),

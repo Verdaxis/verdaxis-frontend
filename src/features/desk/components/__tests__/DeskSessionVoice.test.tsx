@@ -70,6 +70,7 @@ function fakeApi() {
       create: vi.fn(),
       sendTurn,
     },
+    proposals: { getForEvent: vi.fn() },
     voice: {
       ticket: vi.fn(async (_threadId: string, _mode: string) => ({ ticket: 'voice-ticket-1', expires_at: '2026-12-04T10:00:00Z' })),
     },
@@ -1705,9 +1706,52 @@ describe('DeskSession call conversation', () => {
     const record = within(log()).getByTestId('artifact-order-proposal');
     expect(record.tagName).toBe('DETAILS');
     expect(record.hasAttribute('open')).toBe(false);
-    expect(record.querySelector('summary')?.textContent).toContain('B30 · Singapore · 2,500 MT · $748.00/MT');
+    expect(record.querySelector('summary')?.textContent).toContain('B30 · Singapore · 2,500 MT · Limit $748.00/MT');
     expect(within(record).getByText('Order ID: order-9')).toBeTruthy();
   });
+
+  it.each(['confirmed', 'rejected', 'expired'] as const)(
+    'reads fills only for a confirmed bid in saved call history (%s)', async status => {
+      const { api, savedEvents } = fakeApi();
+      const order = status === 'confirmed' ? 'order-9' : null;
+      const event = answerEvent();
+      event.artifacts = [orderProposal({ status, order_id: order })];
+      savedEvents.push(heardEvent(), event);
+      const transport = vi.fn().mockResolvedValue({
+        proposal: {
+          ...proposalRow('proposal-1'), status, order_id: order, event_id: event.id, total_value_usd: '1870000.00',
+          execution: {
+            order_id: order, order_status: 'FILLED', order_version: 2, as_of: '2026-12-26T08:00:00Z',
+            trade_count: 2, matched_quantity_mt: '2500', matched_value_usd: '1850000.00',
+            average_price_usd_per_mt: '740.00', below_limit_usd: '20000.00',
+            remaining_quantity_mt: '0', pending_quantity_mt: '0',
+          },
+        },
+      });
+      api.proposals = createDeskApi(transport).proposals;
+      render(<DeskReloadOwner.Provider value={{ id: 'voice-buyer', active: true }}>
+        <DeskSession api={api} capabilities={capabilities({ voice_enabled: true })} />
+      </DeskReloadOwner.Provider>);
+      const record = await screen.findByTestId('artifact-order-proposal');
+      const summary = record.querySelector('summary')!;
+      expect(summary.textContent).toContain('B30 · Singapore · 2,500 MT · ');
+      expect(transport).not.toHaveBeenCalled();
+      fireEvent.click(summary);
+      if (status === 'confirmed') {
+        const fills = await within(record).findByTestId('bid-execution');
+        expect(summary.textContent).toContain('Limit $748.00/MT');
+        expect(fills.textContent).toContain('2,500 MT matched at $740.00/MT on average');
+        expect(transport).toHaveBeenCalledExactlyOnceWith('/desk/proposals/proposal-1',
+          { signal: expect.any(AbortSignal), cache: 'no-store' });
+      } else {
+        await act(async () => undefined);
+        expect(summary.textContent).toContain('2,500 MT · $748.00/MT');
+        expect(summary.textContent).not.toContain('Limit');
+        expect(within(record).queryByTestId('bid-execution')).toBeNull();
+        expect(transport).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   // In this order: the card remembers a confirm for a moment, and the first case needs none before it.
   it.each(['before', 'after'])('shows a drawn check on the record when the feed reports the confirm %s its response', async (order) => {

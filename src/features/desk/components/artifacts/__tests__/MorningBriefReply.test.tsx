@@ -145,7 +145,8 @@ describe('Calendar offer follow-up', () => {
     expect(screen.queryByText(/10,375|LIVE/)).toBeNull();
     expect(screen.getByText(/Updated within 45 minutes/)).toBeTruthy();
     expect(screen.getByText(/^Checked/).getAttribute('datetime')).toBe(market.annual_screen?.as_of);
-    expect(screen.getByText(/^Recheck by/).getAttribute('datetime')).toBe(market.annual_screen?.expires_at);
+    expect(screen.getByText('Recheck needed')).toBeTruthy();
+    expect(screen.getByText(/^Recheck was due/).getAttribute('datetime')).toBe(market.annual_screen?.expires_at);
     expect(draft).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Recheck 2027 supply' }));
     expect(draft.mock.calls[0][0]).toMatch(/Bio Methanol.*Singapore.*2027-CAL/);

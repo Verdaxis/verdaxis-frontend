@@ -201,7 +201,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   voice,
   openVoyages,
 }) => {
-  const { t } = useTranslation('desk');
+  const { t, i18n } = useTranslation('desk');
   const { mode } = draft;
   const textId = useId();
   const briefId = useId();
@@ -261,7 +261,11 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       && !draft.attachedText && !voice?.active ? onReview?.(trimmedText) : undefined;
     if (review === 'blocked') return;
     const request: TurnRequest = draft.retry?.request ?? (mode === 'type'
-      ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type', ...(reply && { annual_brief_id: reply.id }) }
+      ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type', ...(reply && {
+        annual_brief_id: reply.id,
+        ...(i18n.language.startsWith('zh') && /^[\d,.\s]+mt[.。]?$/i.test(trimmedText)
+          && { annual_brief_language: 'zh' as const }),
+      }) }
       : {
         text: trimmedText || t('composer.forwardedDefaultInstruction'),
         mode: 'forwarded',

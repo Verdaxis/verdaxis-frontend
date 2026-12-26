@@ -438,6 +438,8 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
   const { t } = useTranslation('desk');
   const profile = useDeskResource(api.profile.get);
   const canManageAlerts = capabilities.enabled && capabilities.proactive_enabled && !capabilities.paused;
+  const canCancelSavings = capabilities.enabled && !capabilities.paused && capabilities.role === 'BUYER'
+    && capabilities.manage_port_savings === true;
   const showProcurement = capabilities.procurement_enabled === true && capabilities.role === 'BUYER'
     && profile.data?.role === 'BUYER';
   const title = t(showProcurement ? 'settingsChat.buyingDefaults' : 'settingsChat.defaults');
@@ -466,8 +468,8 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
             manageBrief={canManageAlerts ? manageBrief : undefined} />
         )}
       </section>
-      {canManageAlerts ? (
-        <TriggersSection api={api} sectionRef={alerts} brief={profile.data ? {
+      {canManageAlerts || canCancelSavings ? (
+        <TriggersSection api={api} savingsOnly={!canManageAlerts} sectionRef={alerts} brief={profile.data ? {
           time: draftFrom(profile.data).briefTime,
           edit: () => editTime.current?.(),
         } : undefined} />

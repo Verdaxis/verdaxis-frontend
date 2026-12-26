@@ -11,6 +11,7 @@ interface Props {
   messages: Retry[];
   disabled: boolean;
   alert?: boolean;
+  allowPortRecheck?: boolean;
   reviewCards?: ReadonlyMap<string, CompliantCostArtifact>;
   canReview?: (id: string) => boolean;
   onRetry: (message: Retry) => void;
@@ -19,7 +20,7 @@ interface Props {
 
 /** A newer draft occupies the fields. Let the user review the exact previous
  * request before retrying it, without putting either message into the other. */
-export function DeskUnsent({ messages, disabled, onRetry, onDismiss, alert, reviewCards, canReview }: Props) {
+export function DeskUnsent({ messages, disabled, onRetry, onDismiss, alert, reviewCards, canReview, allowPortRecheck }: Props) {
   const { t } = useTranslation('desk');
   const [selected, select] = useState<string>();
   const index = messages.findIndex((item) => item.clientTurnId === selected);
@@ -27,7 +28,8 @@ export function DeskUnsent({ messages, disabled, onRetry, onDismiss, alert, revi
   const planId = reviewing?.request.review_plan_id;
   const card = planId ? reviewCards?.get(planId) : undefined;
   const leg = card?.recommendation?.legs[0];
-  const blocked = disabled || (planId !== undefined && !canReview?.(planId));
+  const portUnavailable = !!reviewing?.request.port_comparison_id && !allowPortRecheck;
+  const blocked = disabled || portUnavailable || (planId !== undefined && !canReview?.(planId));
   return (
     <>
       <div role={alert ? 'alert' : undefined} className="desk-recovery">
@@ -44,7 +46,7 @@ export function DeskUnsent({ messages, disabled, onRetry, onDismiss, alert, revi
           title={messages.length > 1
             ? t('session.reviewMessagePosition', { position: index + 1, total: messages.length })
             : t('session.reviewMessage')}
-          description={t(planId && !canReview?.(planId) ? 'procurement.reviewUnavailable' : 'session.keepDraft')}
+          description={t(portUnavailable ? 'portComparison.unavailable' : planId && !canReview?.(planId) ? 'procurement.reviewUnavailable' : 'session.keepDraft')}
           busy={false}
           confirmLabel={t('actions.retry')}
           confirmDisabled={blocked}

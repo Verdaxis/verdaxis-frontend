@@ -65,7 +65,9 @@ export function briefReference(event?: DeskEvent, now = Date.now()): BriefRefere
   return { id: event.id, product: terms.product, point: terms.points, year, validUntil };
 }
 
-const AnnualNote: React.FC<{ snapshot: AnnualAvailability }> = ({ snapshot }) => {
+export const AnnualReplyTarget = React.createContext<string | undefined>(undefined);
+
+const AnnualNote: React.FC<{ snapshot: AnnualAvailability; ask?: boolean }> = ({ snapshot, ask }) => {
   const { t, i18n } = useTranslation('desk');
   const terms = annualTerms(snapshot);
   if (!terms) return null;
@@ -83,7 +85,7 @@ const AnnualNote: React.FC<{ snapshot: AnnualAvailability }> = ({ snapshot }) =>
       })}</p>
       {yearAhead && (
         <>
-          <p className="mt-1">{t('briefing.question', { year })}</p>
+          {ask && <p className="mt-1">{t('briefing.question', { year })}</p>}
           <MarketQuestion label={t('briefing.recheck', { year })}
             question={t('briefing.ask', { product: terms.product, port: terms.points, window: terms.window })} />
         </>
@@ -96,7 +98,8 @@ export const MorningBriefReply: React.FC<{
   brief: MorningBrief;
   annual?: AnnualAvailability | null;
   sent?: React.ReactNode;
-}> = ({ brief, annual, sent }) => {
+  ask?: boolean;
+}> = ({ brief, annual, sent, ask }) => {
   const { t } = useTranslation('desk');
   const highlight = annual && annualTerms(annual) ? annual : null;
   const activity = [
@@ -126,7 +129,7 @@ export const MorningBriefReply: React.FC<{
         <h3>{t('briefing.title')}</h3>
         {sent}
       </div>
-      {highlight && <AnnualNote snapshot={highlight} />}
+      {highlight && <AnnualNote snapshot={highlight} ask={ask} />}
       {brief.pending_proposals > 0 ? (
         <p>{t('briefing.pending', { count: brief.pending_proposals })}</p>
       ) : !highlight && !activity && <p>{t('briefing.empty')}</p>}

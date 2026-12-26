@@ -129,6 +129,26 @@ describe('Answering a morning brief', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith({ text: message, mode: 'type' }, expect.any(String)));
   });
 
+  it('keeps a numeric answer in Chinese without changing the request, including interrupted retries', async () => {
+    await i18n.changeLanguage('zh');
+    await loadNamespace('desk');
+    try {
+      send.mockClear();
+      const { container } = render(<Chat />);
+      write('8,000 MT');
+      fireEvent.click(container.querySelector('button[type=submit]')!);
+      const short = { ...request, text: '8,000 MT', annual_brief_language: 'zh' as const };
+      await waitFor(() => expect(send).toHaveBeenCalledWith(short, expect.any(String)));
+      const pending = deskEvent({ kind: 'user_text', mode: 'type', client_turn_id: crypto.randomUUID(),
+        turn_state: 'interrupted', content: { annual_brief_id: brief.id, text: short.text, annual_brief_language: 'zh' } });
+      expect(turnProgress([pending]).retry).toEqual({ request: short, clientTurnId: pending.client_turn_id });
+      expect(matchesAnnualReply(pending, { ...short, annual_brief_language: 'en' })).toBe(false);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('only retries the original short answer after the thread is reloaded', () => {
     const pending = deskEvent({ kind: 'user_text', mode: 'type', client_turn_id: crypto.randomUUID(),
       turn_state: 'interrupted', content: { annual_brief_id: brief.id, text: message } });

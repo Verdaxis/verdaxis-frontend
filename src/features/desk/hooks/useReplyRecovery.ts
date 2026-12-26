@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getAuthGeneration } from '../../../services/authToken';
 import type { DeskEvent, DeskTurnInput } from '../api/deskTypes';
 import { isReviewTurnId, matchesReview } from '../api/reviewPlan';
+import { isPortTurnId, matchesPortReply } from '../api/portReply';
 import { matchesAnnualReply } from '../api/annualReply';
 
 export interface Retry {
@@ -18,8 +19,14 @@ function interruptedTurn(event: DeskEvent): Retry | undefined {
   if (event.turn_state !== 'interrupted' || !event.client_turn_id || event.mode === 'call') return;
   const { text, attached_untrusted_text: attached, review_plan_id: planId } = event.content;
   if (!text?.trim()) return;
+  if (event.content.port_comparison_id != null || isPortTurnId(event.client_turn_id)) {
+    const request = { text, mode: 'type' as const, port_comparison_id: event.content.port_comparison_id ?? undefined };
+    if (!matchesPortReply(event, request)) return;
+    return { clientTurnId: event.client_turn_id, request };
+  }
   if (event.content.annual_brief_id != null) {
-    const request = { text, mode: 'type' as const, annual_brief_id: event.content.annual_brief_id };
+    const request = { text, mode: 'type' as const, annual_brief_id: event.content.annual_brief_id,
+      ...(event.content.annual_brief_language && { annual_brief_language: event.content.annual_brief_language }) };
     if (!matchesAnnualReply(event, request) || isReviewTurnId(event.client_turn_id)) return;
     return { clientTurnId: event.client_turn_id, request };
   }
