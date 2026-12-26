@@ -58,6 +58,97 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const physicalOffer = {
+  delivery_point: 'Singapore', market_product: 'BIO_METHANOL', availability_window: '2042-01',
+  ask_usd_per_mt: '912.35', quantity_mt: '500', available_mt: '535', max_age_minutes: 10,
+  updated_at: '2042-01-08T13:48:00Z', as_of: '2042-01-08T13:49:00Z', expires_at: '2042-01-08T13:58:00Z',
+};
+const physicalRecap = {
+  watch_id: reminder.watch_id, revision: reminder.revision, objective: 'physical' as const, last_check: null,
+  physical_offer: physicalOffer,
+};
+
+it.each(['en', 'zh'])('dates the exact %s physical offer and hides it on expiry without losing voyage details', async language => {
+  await i18n.changeLanguage(language);
+  await loadNamespace('desk');
+  vi.useFakeTimers({ now: Date.parse(physicalOffer.as_of) });
+  read.mockResolvedValue(physicalRecap);
+  await act(async () => { render(view({ ...reminder, port: 'singapore' })); });
+  const quote = screen.getByTestId('voyage-physical-offer');
+  for (const amount of ['500', 'Bio Methanol', '$912.35', '21:49', language === 'en' ? 'Jan 2042' : '2042年1月',
+    language === 'en' ? 'before delivery costs' : '未含配送费']) {
+    expect(quote.textContent).toContain(amount);
+  }
+  expect(quote.textContent).not.toMatch(/swap|spread|535|掉期|价差/i);
+  expect(screen.queryByTestId('voyage-reminder')).toBeNull();
+  const details = screen.getByTestId('voyage-reminder-details');
+  details.focus();
+  act(() => {
+    if (language === 'en') vi.advanceTimersByTime(9 * 60_000);
+    else {
+      vi.setSystemTime(Date.parse(physicalOffer.expires_at));
+      window.dispatchEvent(new Event('pageshow'));
+    }
+  });
+  expect(screen.queryByTestId('voyage-physical-offer')).toBeNull();
+  expect(document.activeElement).toBe(details);
+  fireEvent.click(details);
+  expect(actions.openVoyage).toHaveBeenCalledWith(reminder.watch_id);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(suggest).not.toHaveBeenCalled();
+});
+
+it.each([
+  { delivery_point: 'Busan' }, { expires_at: '2042-01-08T14:00:00.000000001Z' },
+  { expires_at: '2042-01-08T13:49:20Z' }, { as_of: '2042-01-08T13:51:00Z' },
+])('keeps the physical reminder private and withholds an inapplicable offer %o', async changes => {
+  vi.useFakeTimers({ now: Date.parse('2042-01-08T13:50:00Z') });
+  read.mockResolvedValue({ ...physicalRecap, physical_offer: { ...physicalOffer, ...changes } });
+  await act(async () => { render(view()); });
+  expect(screen.getByTestId('voyage-reminder-details')).toBeTruthy();
+  expect(screen.queryByTestId('voyage-physical-offer')).toBeNull();
+  expect(screen.queryByTestId('voyage-reminder')).toBeNull();
+  expect(screen.getByTestId('booking-recap').textContent).not.toContain('$');
+});
+
+it('does not prefill a hedge question if a fresh recap no longer identifies a hedged voyage', async () => {
+  render(view());
+  const button = await screen.findByTestId('voyage-reminder');
+  read.mockResolvedValue({ ...physicalRecap, physical_offer: undefined });
+  fireEvent.click(button);
+  await waitFor(() => expect(screen.queryByTestId('voyage-reminder')).toBeNull());
+  expect(suggest).not.toHaveBeenCalled();
+  expect(screen.getByTestId('voyage-reminder-details')).toBeTruthy();
+});
+
+it('replaces the automatic physical hint with a private read and removes the old price as soon as checking starts', async () => {
+  const now = Date.now();
+  read.mockResolvedValue({ ...physicalRecap, physical_offer: { ...physicalOffer,
+    as_of: new Date(now - 1_000).toISOString(), expires_at: new Date(now + 60_000).toISOString(),
+  } });
+  render(<DeskActionsProvider value={{ ...actions, checkPhysicalOffers: true }}>
+    <PriceQuestionContext.Provider value={suggest}>
+      <BookingReminder reminder={reminder} />
+    </PriceQuestionContext.Provider>
+  </DeskActionsProvider>);
+  expect((await screen.findByTestId('voyage-physical-offer')).textContent).toContain('$912.35');
+  const refresh = screen.getByRole('button', { name: 'Refresh offers' });
+  let finish!: (v: VoyageRecap) => void;
+  read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  refresh.focus();
+  fireEvent.click(refresh);
+  expect(screen.queryByTestId('voyage-physical-offer')).toBeNull();
+  expect(refresh.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(refresh);
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => finish({ watch_id: reminder.watch_id, revision: reminder.revision,
+    objective: 'physical', last_check: null, physical_offer_status: 'no_match' }));
+  expect(screen.getByTestId('voyage-offer-status').textContent).toContain('No fresh offer');
+  expect(screen.getByTestId('booking-recap').textContent).not.toContain('$');
+  expect(document.activeElement).toBe(refresh);
+  expect(suggest).not.toHaveBeenCalled();
+});
+
 describe.each(['en', 'zh'])('booking reminders in %s', language => {
   it('compares signed spreads exactly and dates the quote in the port zone', async () => {
     await i18n.changeLanguage(language);

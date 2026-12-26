@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import type { HedgeCheckArtifact } from '../../api/deskTypes';
-import type { VoyageTerms } from '../../api/voyages';
+import type { HedgedVoyageTerms } from '../../api/voyages';
 import { validQuote } from '../../api/hedgeCheck';
 import { formatDecimal } from '../../format';
 import { bookingInstants, bookingLabel } from './bookingTime';
@@ -19,7 +19,7 @@ export function CreateVoyage({ initialHedge, step, next, save, busy }: {
   initialHedge?: HedgeCheckArtifact;
   step: number;
   next: () => void;
-  save: (terms: VoyageTerms) => void;
+  save: (terms: HedgedVoyageTerms) => void;
   busy: boolean;
 }) {
   const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
@@ -31,7 +31,7 @@ export function CreateVoyage({ initialHedge, step, next, save, busy }: {
     vessel: '', port: book?.delivery_point ?? '', product: formatMarketProduct(book?.market_product),
     delivery_window: book?.availability_window ?? '', quantity_mt: initialHedge?.quantity_mt ?? '', hedge_period: '',
     entry_usd_per_mt: initialHedge?.entry_usd_per_mt ?? '', target_usd_per_mt: initialHedge?.target_usd_per_mt ?? '',
-    comparator: (initialHedge ? 'lte' : 'lt') as VoyageTerms['comparator'],
+    comparator: (initialHedge ? 'lte' : 'lt') as HedgedVoyageTerms['comparator'],
     matched_long: false, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     local: '', occurrence: '',
   });
@@ -50,7 +50,7 @@ export function CreateVoyage({ initialHedge, step, next, save, busy }: {
     Boolean(timeError),
     invalidText || !validEntry || !validTarget || !draft.matched_long || !validQuote(draft.quantity_mt) || Boolean(timeError),
   ][step];
-  const terms: VoyageTerms = {
+  const terms: HedgedVoyageTerms = {
     vessel: draft.vessel.trim(), port: draft.port.trim(), product: draft.product.trim(),
     delivery_window: draft.delivery_window.trim(), quantity_mt: draft.quantity_mt,
     hedge_period: draft.hedge_period.trim(), entry_usd_per_mt: draft.entry_usd_per_mt,
@@ -92,7 +92,7 @@ export function CreateVoyage({ initialHedge, step, next, save, busy }: {
           <div className="voyage-pair">
             <label>{t('comparator')}
               <select name="comparator" value={draft.comparator} onChange={e =>
-                setDraft({ ...draft, comparator: e.target.value as VoyageTerms['comparator'] })}>
+                setDraft({ ...draft, comparator: e.target.value as HedgedVoyageTerms['comparator'] })}>
                 <option value="lt">{t('lt')}</option>
                 <option value="lte">{t('lte')}</option>
               </select>

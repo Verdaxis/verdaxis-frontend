@@ -17,6 +17,11 @@
     "any": "Any positive bid qualified"
   },
   "voyageAttention": {
+    "checkIn": {
+      "pending": "Early reminder",
+      "sent": "Early reminder sent",
+      "suppressed": "Early reminder skipped"
+    },
     "asOf": "Booking deadlines as of {{time}}",
     "empty": "No booking deadlines due today or in the next 30 minutes.",
     "urgent": "Closes within 30 min",
@@ -206,6 +211,18 @@
     }
   },
   "bookingNudge": {
+    "checkOffers": "Check offers",
+    "refreshOffers": "Refresh offers",
+    "offer": {
+      "checking": "Checking offers for the full amount…",
+      "needs_window": "I can only check spot, monthly, quarterly or calendar-year offers. Which period works for you?",
+      "unsupported": "I can’t check offers for this fuel, port, quantity or period.",
+      "no_match": "No fresh offer covered the full amount for this delivery window.",
+      "unavailable": "I couldn’t check offers this time. Please try again.",
+      "expired": "That price expired. Refresh for a new check.",
+      "changed": "This reminder changed or closed. Open Voyage details for its current status."
+    },
+    "physicalOffer": "At {{time}}, one {{window}} offer covered {{quantity}} MT of {{product}} at {{ask}} before delivery costs.",
     "askAbove": "{{window}} {{product}} was offered at {{ask}} ({{time}}). You’d need an exit bid above {{bid}} plus any excluded charges.",
     "askMinimum": "{{window}} {{product}} was offered at {{ask}} ({{time}}). You’d need an exit bid of at least {{bid}} plus any excluded charges.",
     "early": "{{hours}}-hour heads-up",
@@ -224,6 +241,12 @@
     "anyBid": "At those same costs, any positive swap bid would work."
   },
   "voyages": {
+    "saveReminder": "Save reminder",
+    "changeInChat": "Need a change? Tell me here before saving.",
+    "newReminderOff": "I can’t save new booking reminders right now.",
+    "bookingIntro": "Tell me the vessel, fuel, quantity, port and booking deadline. I’ll ask you to confirm before I save a reminder.",
+    "manualHedge": "Enter a hedged voyage manually",
+    "stopBookingNote": "This stops the reminder in Vela. Your booking stays as it is.",
     "start": "Remind me before I need to book fuel.",
     "newChat": "Start in chat",
     "manualEntry": "Enter voyage manually",
@@ -574,6 +597,7 @@
     "confirm": "Yes, cancel alert"
   },
   "portComparison": {
+    "earlier": "Earlier quotes and costs",
     "standalone": "Compare separately (SPOT)",
     "edit": "Change costs",
     "sendHint": "Send a new check using these same costs.",

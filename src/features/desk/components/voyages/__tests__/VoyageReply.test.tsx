@@ -8,14 +8,14 @@ import { voyagesApi } from '../../../api/voyages';
 import { DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
 import { VoyageReply } from '../VoyageReply';
 
-const draft: VoyageDraftArtifact = {
+const draft = {
   artifact_type: 'voyage_draft', artifact_id: crypto.randomUUID(),
   terms: {
     vessel: 'Aurora', port: 'Rotterdam', product: 'Biomethanol', quantity_mt: '500', delivery_window: '11–12 Jan',
     entry_usd_per_mt: '2000', hedge_period: 'Jan 2042', matched_long: true, target_usd_per_mt: '35',
     comparator: 'lt', timezone: 'Europe/Amsterdam', cutoff_at: '2042-01-08T14:00:00.000Z',
   },
-};
+} satisfies VoyageDraftArtifact;
 const watch = {
   ...draft.terms, watch_id: crypto.randomUUID(), revision: 1, status: 'active' as const,
   remind_at: '2042-01-08T13:30:00.000Z', reminded_at: null,
@@ -33,7 +33,7 @@ const quote: VoyageQuoteArtifact = {
   },
 };
 const actions = { openVoyage: vi.fn() } as unknown as DeskActions;
-const show = (artifact = draft) => (
+const show = (artifact: VoyageDraftArtifact = draft) => (
   <DeskActionsProvider value={actions}><VoyageReply artifact={artifact} /></DeskActionsProvider>
 );
 

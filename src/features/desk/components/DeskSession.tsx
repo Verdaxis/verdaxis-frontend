@@ -474,6 +474,9 @@ const Conversation: React.FC<DeskSessionProps & {
       bookMonitoring: canOpenVoyages && capabilities.book_monitoring === true && capabilities.spread_monitoring !== true,
       spreadMonitoring: canOpenVoyages && capabilities.spread_monitoring === true,
       openVoyage: canOpenVoyages ? openVoyage : undefined,
+      physicalVoyages: canOpenVoyages ? capabilities.physical_voyages : undefined,
+      checkPhysicalOffers: canOpenVoyages && typeof capabilities.physical_voyages === 'boolean'
+        && capabilities.procurement_enabled === true,
       checkMandate,
       readBid: account?.active && capabilities.enabled && !capabilities.paused && capabilities.role === 'BUYER'
         ? api.proposals.getForEvent : undefined,

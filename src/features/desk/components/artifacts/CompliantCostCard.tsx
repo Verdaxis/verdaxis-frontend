@@ -15,6 +15,7 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
   const { t } = useTranslation('desk');
   const actions = useCostActions();
   const [editing, setEditing] = useState(false);
+  const [opened, setOpened] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const { assumptions, recommendation: plan, quantity_mt: quantity } = artifact;
   const product = formatMarketProduct(artifact.market_product);
@@ -68,11 +69,13 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
 
   // The server ranks by unit cost. For a purchase show full coverage first,
   // retaining the server's price order within each group and in older rankings.
-  const options = plan
+  const options = plan && opened
     ? [...artifact.options].sort((left, right) =>
       Number(isPartialOption(left, quantity)) - Number(isPartialOption(right, quantity)))
     : artifact.options;
-  const comparison = (
+  // Keep unopened historical plans light. Once seen, retain the comparison
+  // and any unsent cost edits when the buyer folds it away.
+  const comparison = (!plan || opened) && (
     <>
       {options.length > 0 && <div className="desk-costs overflow-x-auto fade-edges-x" data-plan-costs={plan ? true : undefined}>
         <table className={tableClass}>
@@ -171,7 +174,9 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
       <section data-testid="artifact-compliant-cost" className="min-w-0 text-sm">
         <ProcurementPlanPanel key={plan.observed_at} artifact={artifact} plan={plan} editing={editing}
           refresh={draft ? fee => recalculate(assumptions, fee) : undefined} />
-        <details className="desk-plan-comparison">
+        <details className="desk-plan-comparison" onToggle={event => {
+          if (event.currentTarget.open) setOpened(true);
+        }}>
           <summary>{t(options.length ? 'procurement.compare' : 'procurement.terms')}</summary>
           {comparison}
         </details>

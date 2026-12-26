@@ -1,7 +1,7 @@
 import type { SpreadMonitorArtifact } from './spreadMonitor';
 import type { PortSavingsSnapshot } from './portSavings';
 import type { PortComparisonArtifact } from './portComparison';
-import type { VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
+import type { HedgedVoyageWatch, VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
 
 // Wire types of the Desk v2 routes (`/api/desk/*`).
 //
@@ -348,6 +348,9 @@ export interface AlertDraftArtifact {
 }
 
 export interface VoyageDeadline {
+  objective?: 'physical';
+  check_in_at?: string;
+  check_in_reminder?: 'pending' | 'sent' | 'suppressed';
   vessel: string;
   port: string;
   cutoff_at: string;
@@ -372,7 +375,7 @@ export interface VoyageDraftArtifact {
 export interface VoyageQuoteArtifact {
   artifact_type: 'voyage_quote';
   artifact_id: string;
-  watch: VoyageWatch;
+  watch: HedgedVoyageWatch;
   quote: VoyageQuote;
   result: VoyageReview;
   previous_check?: VoyageCheck;
@@ -482,6 +485,8 @@ export type DeskArtifactType = DeskArtifact['artifact_type'];
 export interface DeskCapabilities {
   /** Older servers omit this capability. The manual pilot never monitors prices. */
   watch_mode?: 'off' | 'manual';
+  /** Both boolean values support reading existing physical voyages. Only true enables new saves. */
+  physical_voyages?: boolean;
   spread_monitoring?: boolean;
   book_monitoring?: boolean;
   idempotent_thread_creation?: boolean;

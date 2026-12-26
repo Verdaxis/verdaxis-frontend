@@ -3,7 +3,8 @@
 const START_TIMEOUT_MS = 2_000;
 const digits = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const zhDigits = '零一二三四五六七八九';
-const amount = /([+−-])?((?:US)?\$|USD\s+)?([+−-])?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*(USD\b|美元))?(\s*(?:\/\s*|per\s+)(?:mt\b|(?:metric\s+)?tonne\b|公吨|吨))?/gi;
+const amount = /([+−-])?((?:US)?\$|USD\s+)?([+−-])?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:\s*(USD\b|美元))?(?:(\s*(?:\/\s*|per\s+)(?:mt\b|(?:metric\s+)?tonne\b|公吨|吨))|(\s*mt(?![\w/-])))?/gi;
+const priceUnit = /(^|[^\w./+-])USD\s*\/\s*MT(?![\w/-])/gi;
 const comparisons: Record<string, [string, string]> = {
   '<': ['below', '低于'], '≤': ['at or below', '不高于'],
   '>': ['above', '高于'], '≥': ['at least', '不低于'],
@@ -15,22 +16,24 @@ export function forSpeech(text: string, chinese: boolean) {
   const words = text.replaceAll('<=', '≤').replaceAll('>=', '≥')
     .replace(/\s*([<>≤≥])\s*(?=[+−$\d-]|USD)/gi,
       (_, operator) => chinese ? comparisons[operator][1] : ' ' + comparisons[operator][0] + ' ');
-  return words.replace(amount, (raw, sign, dollars, innerSign, integer, fraction, currency, rate, index) => {
-    if (index && /[a-zA-Z0-9]/.test(words[index - 1])) return raw;
+  return words.replace(amount, (raw, sign, dollars, innerSign, integer, fraction, currency, rate, volume, index) => {
+    if (index && (/[a-zA-Z0-9]/.test(words[index - 1]) || (volume && /[_./]/.test(words[index - 1])))) return raw;
     const polarity = sign || innerSign;
     const usd = dollars || currency;
-    if (!usd && !rate && !polarity) return raw;
+    if ((!usd && !rate && !volume && !polarity) || (volume && usd)) return raw;
     const negative = polarity && polarity !== '+';
     const whole = integer.replaceAll(',', '');
     if (chinese) {
       const decimal = fraction ? '点' + [...fraction].map(d => zhDigits[+d]).join('') : '';
-      return (rate ? '每吨' : '') + (negative ? '负' : polarity ? '正' : '') + whole + decimal + (usd ? '美元' : '');
+      return (rate ? '每吨' : '') + (negative ? '负' : polarity ? '正' : '') + whole + decimal + (usd ? '美元' : volume ? '公吨' : '');
     }
     const decimal = fraction ? ' point ' + [...fraction].map(d => digits[+d]).join(' ') : '';
     // Some local engines pronounce "US" as the pronoun.
-    const unit = usd ? whole === '1' && !fraction ? ' U S dollar' : ' U S dollars' : '';
+    const singular = whole === '1' && !fraction;
+    const unit = usd ? singular ? ' U S dollar' : ' U S dollars'
+      : volume ? singular ? ' metric tonne' : ' metric tonnes' : '';
     return (negative ? 'negative ' : polarity ? 'plus ' : '') + whole + decimal + unit + (rate ? ' per metric tonne' : '');
-  });
+  }).replace(priceUnit, (_, before) => before + (chinese ? '美元每公吨' : 'U S dollars per metric tonne'));
 }
 
 function voiceFor(voices: SpeechSynthesisVoice[], chinese: boolean) {

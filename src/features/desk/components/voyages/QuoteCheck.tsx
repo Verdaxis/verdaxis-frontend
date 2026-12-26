@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { getAuthGeneration } from '../../../../services/authToken';
 import { validQuote } from '../../api/hedgeCheck';
 import { DeskApiError } from '../../api/deskTransport';
-import { matchesVoyageReview, voyagesApi, type VoyageReview, type VoyageWatch } from '../../api/voyages';
+import { matchesVoyageReview, voyagesApi, type VoyageReview, type HedgedVoyageWatch } from '../../api/voyages';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { Field } from './VoyageFields';
 import { DeliveryLimit } from './DeliveryLimit';
 
 const fields = ['physical_ask_usd_per_mt', 'exit_bid_usd_per_mt', 'delivery_usd_per_mt', 'other_costs_usd_per_mt'] as const;
 
-export function QuoteCheck({ watch, owner, onStale }: { watch: VoyageWatch; owner: number; onStale: () => void }) {
+export function QuoteCheck({ watch, owner, onStale }: { watch: HedgedVoyageWatch; owner: number; onStale: () => void }) {
   const { t } = useTranslation('desk', { keyPrefix: 'voyages' });
   const [quote, setQuote] = useState({
     physical_ask_usd_per_mt: '', exit_bid_usd_per_mt: '', delivery_usd_per_mt: '', other_costs_usd_per_mt: '',

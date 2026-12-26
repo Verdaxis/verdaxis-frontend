@@ -1,26 +1,34 @@
 import { sameBookReference, validBookReference, validMonitor, type BookReference, type MonitorSnapshot } from './spreadMonitor';
 import { withDeskDeadline } from './deskApi';
 import { DESK_BASE_PATH, DeskApiError, deskFetch, UNEXPECTED_RESPONSE_CODE } from './deskTransport';
-import { isReview, isWatch, voyageId, record, isRecap } from './voyageChecks';
+import { isReview, isWatch, voyageId, record, isRecap, validDraftTerms, matchesVoyageTerms } from './voyageChecks';
 export { matchesVoyageReview } from './voyageChecks';
 
-export interface VoyageTerms {
+interface BookingTerms {
   vessel: string;
   port: string;
   product: string;
   delivery_window: string;
   quantity_mt: string;
-  entry_usd_per_mt: string;
-  hedge_period: string;
-  matched_long: true;
-  target_usd_per_mt: string;
-  comparator: 'lt' | 'lte';
   cutoff_at: string;
   timezone: string;
   heads_up_hours?: number;
 }
 
-export interface VoyageWatch extends VoyageTerms {
+export interface HedgedVoyageTerms extends BookingTerms {
+  objective?: never;
+  entry_usd_per_mt: string;
+  hedge_period: string;
+  matched_long: true;
+  target_usd_per_mt: string;
+  comparator: 'lt' | 'lte';
+}
+
+// The absence of an objective is the original, explicitly matched swap.
+// Physical bookings never carry any of the swap or spread fields.
+export type VoyageTerms = HedgedVoyageTerms | (BookingTerms & { objective: 'physical' });
+
+interface WatchState {
   watch_id: string;
   revision: number;
   status: 'active' | 'paused' | 'stopped' | 'expired';
@@ -28,6 +36,9 @@ export interface VoyageWatch extends VoyageTerms {
   reminded_at: string | null;
   reminder_suppressed?: boolean;
 }
+
+export type VoyageWatch = VoyageTerms & WatchState;
+export type HedgedVoyageWatch = HedgedVoyageTerms & WatchState;
 
 export interface VoyageQuote {
   expected_revision: number;
@@ -56,11 +67,34 @@ export interface VoyageCheck {
   target_met: boolean;
 }
 
-export interface VoyageRecap {
+export interface PhysicalOffer {
+  market_product: string;
+  delivery_point: string;
+  availability_window: string;
+  quantity_mt: string;
+  as_of: string;
+  updated_at: string;
+  expires_at: string;
+  max_age_minutes: number;
+  ask_usd_per_mt: string;
+  available_mt: string;
+}
+
+export interface PhysicalRecap {
+  watch_id: string;
+  revision: number;
+  objective: 'physical';
+  last_check: null;
+  physical_offer?: PhysicalOffer;
+  physical_offer_status?: 'needs_window' | 'unsupported' | 'no_match' | 'unavailable';
+}
+
+export interface HedgedVoyageRecap {
+  objective?: never;
   watch_id: string;
   revision: number;
   target_usd_per_mt: string;
-  comparator: VoyageTerms['comparator'];
+  comparator: HedgedVoyageTerms['comparator'];
   last_check: VoyageCheck | null;
   physical_book?: {
     market_product: string;
@@ -72,6 +106,8 @@ export interface VoyageRecap {
     bid_before_charges_usd_per_mt: string;
   };
 }
+
+export type VoyageRecap = PhysicalRecap | HedgedVoyageRecap;
 
 // Invalidate open recaps without broadcasting prices or retaining them in a store.
 const listeners = new Set<(id: string) => void>();
@@ -94,8 +130,8 @@ const request = (path: string, body?: unknown, parent?: AbortSignal) =>
   }), parent);
 
 export const voyagesApi = {
-  async list(signal?: AbortSignal): Promise<VoyageWatch[]> {
-    const res = await request('', undefined, signal);
+  async list(signal?: AbortSignal, includePhysical = false): Promise<VoyageWatch[]> {
+    const res = await request(includePhysical ? '?include_physical=true' : '', undefined, signal);
     if (!record(res) || !Array.isArray(res.watches) || !res.watches.every(isWatch)) return invalid();
     return res.watches;
   },
@@ -122,8 +158,9 @@ export const voyagesApi = {
     return isRecap(v) && v.watch_id === id ? v : invalid();
   },
   async create(terms: VoyageTerms, commandId: string): Promise<VoyageWatch> {
+    if (!validDraftTerms(terms)) return invalid();
     const v = await request('', { ...terms, command_id: commandId });
-    return isWatch(v) ? v : invalid();
+    return isWatch(v) && matchesVoyageTerms(terms, v) ? v : invalid();
   },
   async change(id: string, action: 'pause' | 'resume' | 'stop', revision: number, commandId: string): Promise<VoyageWatch> {
     const v = await request(pathFor(id) + '/' + action, { expected_revision: revision, command_id: commandId });

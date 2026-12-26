@@ -1,9 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { VoyageQuote, VoyageTerms } from '../../api/voyages';
+import type { VoyageQuote, HedgedVoyageTerms } from '../../api/voyages';
 import { compareDecimals, formatUsdDecimal, multiplyDecimals, sumDecimals } from '../../format';
 
-type Watch = Pick<VoyageTerms, 'target_usd_per_mt' | 'comparator' | 'quantity_mt'>;
+type Watch = Pick<HedgedVoyageTerms, 'target_usd_per_mt' | 'comparator' | 'quantity_mt'>;
 type Prices = Pick<VoyageQuote, 'physical_ask_usd_per_mt' | 'exit_bid_usd_per_mt' | 'other_costs_usd_per_mt'>;
 
 // This is the entire excluded delivery charge, not an additional allowance

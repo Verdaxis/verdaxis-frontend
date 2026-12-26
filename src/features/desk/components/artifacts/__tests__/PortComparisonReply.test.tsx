@@ -115,6 +115,55 @@ function show({ override, role = 'BUYER', canEdit = true, canBuy = true, compari
 }
 
 describe('Two-port reply', () => {
+  it.each(['en', 'zh'])('keeps the previous %s evidence and standalone action inside the same disclosure', async language => {
+    await i18n.changeLanguage(language);
+    const first = deskEvent({ content: { text: lead }, artifacts: [{ ...card, voyage_linked: true }] });
+    const question = deskEvent({ seq: 2, id: 'next', kind: 'user_text', content: { text: 'Recheck.' } });
+    const next = deskEvent({ seq: 3, id: 'next-answer', content: { text: 'No full-size offer.' },
+      artifacts: [{ ...card, artifact_id: crypto.randomUUID(),
+        comparison: { ...evidence, alternate: null, result: null, terms: { ...terms, extra_hours: '30' } } }] });
+    const change = vi.fn();
+    const actions = deskActions({ prepareReviewBid: vi.fn(async () => true) });
+    const view = (...events: DeskEvent[]) => <DeskActionsProvider value={actions}>
+      <PriceQuestionContext.Provider value={change}>
+        <DeskFeed threadId="thread-1" events={events} role="BUYER" sending={false} />
+      </PriceQuestionContext.Provider>
+    </DeskActionsProvider>;
+    const { rerender } = render(view(first));
+    const disclosure = screen.getByTestId('artifact-port-comparison').querySelector('details')!;
+    const standalone = i18n.t('desk:portComparison.standalone');
+    const folded = i18n.t('desk:portComparison.earlier');
+    fireEvent.click(disclosure.querySelector('summary')!);
+    rerender(view(first, question));
+    expect(screen.getByText(standalone).closest('details')).toBeNull();
+    expect(screen.queryByText(folded)).toBeNull();
+    rerender(view(first, question, next));
+    const [earlier, latest] = screen.getAllByTestId('artifact-port-comparison');
+    expect(screen.getByText(lead)).toBeTruthy();
+    expect(earlier.querySelector('details')).toBe(disclosure);
+    expect(disclosure.open).toBe(true);
+    expect(disclosure.querySelector('summary')!.textContent).toContain(folded);
+    expect(disclosure.querySelector('summary')!.textContent).toContain('500');
+    expect(disclosure.querySelectorAll('li')).toHaveLength(2);
+    const oldAction = screen.getByText(standalone);
+    expect(oldAction.closest('details')).toBe(disclosure);
+    expect(oldAction.compareDocumentPosition(disclosure.querySelector('ul')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(earlier.querySelector('p')!.closest('details')).toBe(disclosure);
+    expect(latest.querySelector('p')!.closest('details')).toBeNull();
+    expect(latest.querySelector('button')!.closest('details')).toBeNull();
+    fireEvent.click(oldAction);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(change.mock.calls[0][0]).toContain('12');
+    expect(change.mock.calls[0][0]).not.toMatch(/30 hours|30 小时|2,?060|2,?020/);
+    expect(actions.sendText).not.toHaveBeenCalled();
+    expect(actions.prepareReviewBid).not.toHaveBeenCalled();
+    fireEvent.click(disclosure.querySelector('summary')!);
+    expect(disclosure.open).toBe(false);
+    rerender(view(first, question, { ...next, content: { stopped: 'interrupted' } }));
+    expect(screen.queryByText(folded)).toBeNull();
+    expect(screen.getByText(standalone).closest('details')).toBeNull();
+  });
+
   it('leaves the checked lead to the conversation and keeps two quotes and the detour behind one summary', () => {
     const { prefill, actions } = show();
     expect(screen.getAllByText(lead)).toHaveLength(1);

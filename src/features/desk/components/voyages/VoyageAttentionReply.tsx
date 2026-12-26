@@ -4,7 +4,7 @@ import type { VoyageAttentionArtifact, VoyageDeadline } from '../../api/deskType
 import { formatDateTime } from '../../format';
 import { useOpenVoyage } from '../DeskActionsContext';
 import { PriceQuestionContext } from '../DeskPriceCheck';
-import { bookingLabel } from './bookingTime';
+import { bookingLabel, relatedBookingLabel } from './bookingTime';
 import { canSuggestQuotes } from './quoteQuestion';
 import './VoyageReply.css';
 
@@ -13,6 +13,12 @@ function Deadline({ item }: { item: VoyageDeadline }) {
   return (
     <li>
       <strong>{item.vessel}</strong> · {item.port}
+      {item.check_in_at && item.check_in_reminder && <p>
+        {t(`voyageAttention.checkIn.${item.check_in_reminder}`)} · <time dateTime={item.check_in_at}
+          aria-label={bookingLabel(item.check_in_at, item.timezone, i18n.language)}>
+          {relatedBookingLabel(item.check_in_at, item.cutoff_at, item.timezone, i18n.language)}
+        </time>
+      </p>}
       <small>
         {t(`voyageAttention.${item.priority}`)} · <time dateTime={item.cutoff_at} title={item.timezone}>
           {bookingLabel(item.cutoff_at, item.timezone, i18n.language)}
@@ -49,7 +55,7 @@ export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionAr
   const { t, i18n } = useTranslation('desk');
   const { as_of, items, total } = artifact.summary;
   const [first] = items;
-  const canAsk = first && (first.priority === 'urgent' || first.priority === 'today')
+  const canAsk = first && first.objective !== 'physical' && (first.priority === 'urgent' || first.priority === 'today')
     && !items.slice(1).some(row => row.vessel === first.vessel && row.port === first.port);
   const rows = items.map((item, index) => <Deadline key={index} item={item} />);
   return (

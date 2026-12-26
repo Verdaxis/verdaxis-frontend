@@ -4,7 +4,7 @@ import { formatAvailabilityWindow, MONTH_WINDOW_RE } from '../../../../utils/ava
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { sameBookReference, shortensWatch, type BookReference, type MonitorPair, type MonitorSnapshot, type MonitorTerms, type SpreadMonitorArtifact, type SpreadQuestion } from '../../api/spreadMonitor';
 import { utcInstant } from '../../api/utcInstant';
-import type { VoyageWatch } from '../../api/voyages';
+import type { HedgedVoyageWatch } from '../../api/voyages';
 import { compactMoney, compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, multiplyDecimals, sumDecimals } from '../../format';
 import { PriceQuestionContext } from '../DeskPriceCheck';
 import { useBookMonitoring, useSpreadMonitoring } from '../DeskActionsContext';
@@ -102,7 +102,7 @@ function Pair({ data, context, question, movement, crossing, expanded, onExpand 
   </div>;
 }
 
-type Source = VoyageWatch | SpreadMonitorArtifact;
+type Source = HedgedVoyageWatch | SpreadMonitorArtifact;
 const referenceFields = [
   ['exit_bid_usd_per_mt', 'bookMonitor.assumed'],
   ['delivery_usd_per_mt', 'monitor.delivery'],

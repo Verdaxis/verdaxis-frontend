@@ -103,9 +103,9 @@ function ComparisonBasis({ comparison }: { comparison: PortComparisonEvidence })
   </p>;
 }
 
-function QuoteDetails({ comparison, latest, edit, linked, alert, baseline }: {
+function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, historical }: {
   comparison: PortComparisonEvidence; latest?: boolean; edit?: boolean; linked?: boolean;
-  alert?: boolean; baseline?: PortBaseline;
+  alert?: boolean; baseline?: PortBaseline; historical?: boolean;
 }) {
   const { t } = useTranslation('desk');
   const { terms, result, as_of: observed } = comparison;
@@ -114,14 +114,17 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline }: {
     Date.parse(comparison.planned.expires_at), Date.parse(comparison.alternate.expires_at),
   ) : undefined);
   const summary = alert ? t(expired ? 'portSavings.earlier' : 'portSavings.atAlert')
-    : t(latest ? 'portSavings.source' : 'portComparison.source');
+    : t(latest ? 'portSavings.source' : historical ? 'portComparison.earlier' : 'portComparison.source');
   const ask = (price: string | null) => price == null ? t('portSavings.noFull')
     : t('portSavings.unit', { price: formatUsdDecimal(price) });
   return (
     <details className="desk-reply-detail">
-      <summary>{summary}<ChevronDown size={16} aria-hidden /></summary>
+      <summary>{summary}{historical && <span className="sr-only">
+        {t('voyages.volume', { amount: formatDecimal(terms.quantity_mt) })} · {formatMarketProduct(terms.market_product)}
+      </span>}<ChevronDown size={16} aria-hidden /></summary>
       <div className="space-y-2 pb-1 tabular-nums">
-        {alert && <ComparisonBasis comparison={comparison} />}
+        {(alert || historical) && <ComparisonBasis comparison={comparison} />}
+        {historical && edit && <Recheck terms={terms} standalone={linked} />}
         {baseline && <p>
           {t('portSavings.whenSet', {
             time: stamp(baseline.as_of), planned: terms.planned_port, plannedAsk: ask(baseline.planned_ask_usd_per_mt),
@@ -152,14 +155,14 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline }: {
           })}</>}
         </p>
         {goal && <p>{t('portComparison.goal', { goal: formatUsdDecimal(goal) })}</p>}
-        {edit && <Recheck terms={terms} edit standalone={linked} />}
+        {!historical && edit && <Recheck terms={terms} edit standalone={linked} />}
       </div>
     </details>
   );
 }
 
-function ComparisonBody({ comparison, editable, card }: {
-  comparison: PortComparisonEvidence; editable: boolean; card?: PortComparisonArtifact;
+function ComparisonBody({ comparison, editable, card, historical }: {
+  comparison: PortComparisonEvidence; editable: boolean; card?: PortComparisonArtifact; historical: boolean;
 }) {
   const { t } = useTranslation('desk');
   const { terms } = comparison;
@@ -167,15 +170,16 @@ function ComparisonBody({ comparison, editable, card }: {
   const recheck = useCostActions()?.portRecheck;
   const current = card && recheck?.card === card ? recheck : undefined;
   const expired = useDeadlinePassed(current?.deadline);
-  const direct = editable && prefill && !expired && current;
+  const direct = !historical && editable && prefill && !expired && current;
   return <>
-    <ComparisonBasis comparison={comparison} />
+    {!historical && <ComparisonBasis comparison={comparison} />}
     <div className="desk-cost-actions desk-port-actions text-sm">
-      <QuoteDetails comparison={comparison} edit={!!direct} linked={card?.voyage_linked} />
+      <QuoteDetails comparison={comparison} historical={historical}
+        edit={historical ? editable : !!direct} linked={card?.voyage_linked} />
       {direct ? <button type="button" className="desk-market-question" data-port-send=""
         aria-description={t('portComparison.sendHint')} onClick={direct.send}>
         <Send aria-hidden size={16} />{t('portComparison.recheck')}
-      </button> : editable && <Recheck terms={terms} standalone={card?.voyage_linked} />}
+      </button> : !historical && editable && <Recheck terms={terms} standalone={card?.voyage_linked} />}
     </div>
   </>;
 }
@@ -215,11 +219,18 @@ export function PortComparisonReply({ artifact, event }: { artifact: PortCompari
     && samePortTerms(row.artifacts[0].port_savings.comparison.terms, comparison.terms);
   const index = event && source ? source.events.indexOf(event) : -1;
   const adjacent = index >= 0 && alert(source?.events[index + 1]);
+  // Only a later saved comparison takes over the visible controls. A pending
+  // turn, an unrelated message or a failed recheck leaves the last one in place.
+  const historical = !!source && !!event && index >= 0 && source.events.some((row, i) =>
+    i > index && row.seq > event.seq && row.thread_id === event.thread_id && row.kind === 'assistant_turn'
+    && ['type', 'dictate', 'call'].includes(row.mode) && (row.turn_state == null || row.turn_state === 'completed')
+    && !row.content.stopped && !row.content.guard?.replaced && row.artifacts.length === 1
+    && row.artifacts[0].artifact_type === 'port_comparison' && row.artifacts[0].artifact_id !== artifact.artifact_id);
   const crossed = adjacent || (watch?.source === artifact && source?.events.some(alert));
   return (
     <section data-testid="artifact-port-comparison" className="w-full min-w-0 [overflow-wrap:anywhere]">
       {!event?.content.text?.trim() && <ComparisonLead evidence={comparison} />}
-      <ComparisonBody comparison={comparison} editable={editable && !adjacent} card={artifact} />
+      <ComparisonBody comparison={comparison} historical={historical} editable={editable && !adjacent} card={artifact} />
       {watch?.source === artifact && event && !crossed && (
         <PortSavingsAction card={artifact} triggers={watch.triggers} ready={editable}
           latest={fresh => <QuoteDetails comparison={fresh} latest />} />

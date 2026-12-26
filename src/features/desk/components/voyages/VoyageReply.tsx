@@ -5,10 +5,12 @@ import type { VoyageDraftArtifact, VoyageQuoteArtifact } from '../../api/deskTyp
 import { matchesVoyageTerms } from '../../api/voyageChecks';
 import { voyagesApi, type VoyageWatch } from '../../api/voyages';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
-import { useOpenVoyage } from '../DeskActionsContext';
+import { useCostActions, useOpenVoyage, usePhysicalVoyages } from '../DeskActionsContext';
+import { SavedBookingOffer } from './BookingOffer';
 import { SpreadMonitor } from './SpreadMonitor';
 import { DeliveryLimit } from './DeliveryLimit';
 import { bookingLabel, relatedBookingLabel } from './bookingTime';
+import { onReceipt } from './receiptUpdates';
 import { earlyCheckAt, FINAL_ONLY_MS, PreviousCheck, QuoteChange, VoyageReminderTimes } from './VoyageFollowup';
 import './VoyageReply.css';
 
@@ -16,6 +18,10 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
   const { terms, artifact_id } = artifact;
   const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
   const open = useOpenVoyage();
+  const physical = terms.objective === 'physical';
+  const physicalEnabled = usePhysicalVoyages() === true;
+  const checkOffers = useCostActions()?.checkPhysicalOffers;
+  const canSave = open && (!physical || physicalEnabled);
   const [owner] = useState(getAuthGeneration);
   const [confirmed, setConfirmed] = useState<VoyageWatch>();
   const saved = artifact.saved_watch;
@@ -37,6 +43,14 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
   }, [watch]);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
+    if (!watch) return;
+    return onReceipt((generation, update) => {
+      if (generation !== owner || update.watch_id !== watch.watch_id || update.revision <= watch.revision) return;
+      setConfirmed(previous => previous && previous.revision >= update.revision
+        ? previous : { ...watch, ...update });
+    });
+  }, [owner, watch]);
+  useEffect(() => {
     if (expired) return;
     const next = early != null && !watch && now < early ? early
       : early != null && !watch && now < cutoff - FINAL_ONLY_MS ? cutoff - FINAL_ONLY_MS
@@ -46,7 +60,7 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
   }, [cutoff, due, early, expired, now, watch]);
 
   async function save(event: React.MouseEvent<HTMLButtonElement>) {
-    if (!open || pending.current || watch || getAuthGeneration() !== owner || Date.now() >= cutoff) return;
+    if (!canSave || pending.current || watch || getAuthGeneration() !== owner || Date.now() >= cutoff) return;
     keyboardSave.current = event.detail === 0 && event.currentTarget === document.activeElement;
     const request = new AbortController();
     pending.current = request;
@@ -81,8 +95,10 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
   const details = <>
     <p><strong>{terms.vessel}</strong> · {t('draftStem', { quantity: formatDecimal(terms.quantity_mt),
       product: terms.product, port: terms.port, window: terms.delivery_window, nest: false })}</p>
-    <p>{t(watch ? 'savedLong' : 'draftLong', { period: terms.hedge_period, entry: perTonne(terms.entry_usd_per_mt), nest: false })}</p>
-    <p>{t('comparator')} · {t(terms.comparator)} {perTonne(terms.target_usd_per_mt)}</p>
+    {!physical && <>
+      <p>{t(watch ? 'savedLong' : 'draftLong', { period: terms.hedge_period, entry: perTonne(terms.entry_usd_per_mt), nest: false })}</p>
+      <p>{t('comparator')} · {t(terms.comparator)} {perTonne(terms.target_usd_per_mt)}</p>
+    </>}
   </>;
 
   if (watch) {
@@ -116,8 +132,11 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
           </details>
           {open && <button type="button" data-testid="voyage-open-saved"
             onClick={() => open(watch.watch_id)}>{t('terms')}</button>}
+          {open && checkOffers && status === 'active' && watch.objective === 'physical' && (
+            <SavedBookingOffer key={watch.watch_id + ':' + watch.revision} watch={watch} />
+          )}
         </div>
-        {status === 'active' && <SpreadMonitor source={watch} artifactId={artifact.artifact_id} />}
+        {status === 'active' && watch.objective !== 'physical' && <SpreadMonitor source={watch} artifactId={artifact.artifact_id} />}
       </section>
     );
   }
@@ -128,14 +147,14 @@ function Draft({ artifact, invitation }: { artifact: VoyageDraftArtifact; invita
       data-testid="voyage-draft" data-desk-busy={busy || undefined}>
       {details}
       {deadline}
-      {expired ? <p role="status">{t('expired')}</p> : open && <>
+      {expired ? <p role="status">{t('expired')}</p> : canSave ? <>
         <small>{early != null ? <VoyageReminderTimes terms={terms} now={now} />
           : t(now >= due ? 'draftNow' : 'draftBefore')}</small>
-        <p>{t('matchTerms')}</p>
+        <p>{t(physical ? 'changeInChat' : 'matchTerms')}</p>
         <button type="button" className="voyage-reply-save" data-testid="voyage-save-draft" disabled={busy} onClick={save}>
-          {t(busy ? 'saving' : 'confirmMatch')}
+          {t(busy ? 'saving' : physical ? 'saveReminder' : 'confirmMatch')}
         </button>
-      </>}
+      </> : open && physical && <small>{t('newReminderOff')}</small>}
       {failed && <p role="alert">{t('uncertain')}</p>}
       {open && failed && <button type="button" data-testid="voyage-open-saved" onClick={() => open()}>{t('viewSaved')}</button>}
     </section>

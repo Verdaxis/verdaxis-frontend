@@ -2225,8 +2225,12 @@ it('keeps stored drafts read-only while the feed handshake stalls, checking olde
     });
     const { hook, api, listProposals } = renderStream(true, undefined, deskLiveStore);
     const session = createDeskApi(transport);
-    render(<DeskSession api={{ ...session, streamToken: api.streamToken }} capabilities={capabilities({ proactive_enabled: true })} />);
-    expect(await screen.findAllByText('Discarded')).toHaveLength(4);
+    // Flush all four immediately-resolved mock reads as one render.
+    // The fifth stays deliberately unresolved until scrolled into view.
+    await act(async () => {
+      render(<DeskSession api={{ ...session, streamToken: api.streamToken }} capabilities={capabilities({ proactive_enabled: true })} />);
+    });
+    await waitFor(() => expect(screen.getAllByText('Discarded')).toHaveLength(4));
     expect(hook.result.current).toBe('connecting');
     expect(listProposals).not.toHaveBeenCalled();
     expect(transport.mock.calls.slice(2).map(([path]) => path)).toEqual(

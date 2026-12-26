@@ -83,6 +83,41 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(screen.getByText(i18n.t('desk:voyageAttention.limited', { total: 14 }))).toBeTruthy();
   });
 
+  it('keeps a physical deadline visible without offering a swap question on either row', () => {
+    vi.useFakeTimers({ now: Date.parse(at) });
+    const physical = { ...first, objective: 'physical' as const };
+    const snapshot = card([physical, { ...first, vessel: 'Argo' }]);
+    expect(isValidDeskArtifact(snapshot)).toBe(true);
+    for (const bad of [{ objective: 'hedged' }, { objective: null }, { matched_long: true }]) {
+      expect(isValidDeskArtifact({ ...snapshot, summary: { ...snapshot.summary,
+        items: [{ ...physical, ...bad }, first] } })).toBe(false);
+    }
+    render(<DeskActionsProvider value={deskActions({ openVoyage: vi.fn() })}>
+      <PriceQuestionContext.Provider value={vi.fn()}><ArtifactRenderer artifact={snapshot} /></PriceQuestionContext.Provider>
+    </DeskActionsProvider>);
+    expect(screen.getByText('Aurora')).toBeTruthy();
+    expect(screen.getByText('Argo')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('labels today’s early check-in separately from the later booking deadline', () => {
+    const early = { ...first, objective: 'physical' as const, priority: 'today' as const, reminder: 'pending' as const,
+      check_in_at: '2042-01-08T11:30:00Z', check_in_reminder: 'sent' as const, cutoff_at: '2042-01-09T11:30:00Z' };
+    for (const check_in_reminder of ['pending', 'sent', 'suppressed'] as const) {
+      expect(isValidDeskArtifact(card([{ ...early, check_in_reminder }]))).toBe(true);
+    }
+    for (const bad of [{ check_in_at: undefined }, { check_in_reminder: undefined }, { check_in_reminder: 'closed' },
+      { check_in_at: early.cutoff_at }, { check_in_at: 'invalid' }, { priority: 'urgent' }, { supplier: 'untrusted' }]) {
+      expect(isValidDeskArtifact({ ...card([early]), summary: { as_of: at, total: 1, items: [{ ...early, ...bad }] } })).toBe(false);
+    }
+    render(<ArtifactRenderer artifact={card([early])} />);
+    const row = screen.getByRole('listitem');
+    expect(row.textContent).toContain(i18n.t('desk:voyageAttention.checkIn.sent'));
+    expect(row.textContent).toContain(i18n.t('desk:voyageAttention.today'));
+    expect(Array.from(row.querySelectorAll('time'), el => el.dateTime)).toEqual([early.check_in_at, early.cutoff_at]);
+    expect(row.textContent).not.toContain(i18n.t('desk:voyages.reminded'));
+  });
+
   it('does not assume an ambiguous, paused or elapsed voyage can be quoted', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(at));

@@ -6,9 +6,10 @@ import { getAuthGeneration } from '../../../../services/authToken';
 import { DeskApiError, isIdentityChangeAbort } from '../../api/deskTransport';
 import { voyagesApi, type VoyageTerms, type VoyageWatch } from '../../api/voyages';
 import { formatDecimal } from '../../format';
-import { useBookMonitoring, useSpreadMonitoring } from '../DeskActionsContext';
+import { useBookMonitoring, usePhysicalVoyages, useSpreadMonitoring } from '../DeskActionsContext';
 import { SpreadMonitor } from './SpreadMonitor';
 import { bookingLabel } from './bookingTime';
+import { publishReceipt } from './receiptUpdates';
 import { canSuggestQuotes } from './quoteQuestion';
 import { CreateVoyage, creationSteps } from './CreateVoyage';
 import { QuoteCheck } from './QuoteCheck';
@@ -35,6 +36,8 @@ export function VoyagePanel(props: Props) {
 function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onCompose }: Props) {
   const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
   const book = useBookMonitoring();
+  const physicalVoyages = usePhysicalVoyages();
+  const includePhysical = typeof physicalVoyages === 'boolean';
   const monitoring = useSpreadMonitoring();
   const { t: monitor } = useTranslation('desk', { keyPrefix: 'monitor' });
   const dialog = useRef<HTMLDialogElement>(null);
@@ -88,9 +91,13 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
         if (owner !== getAuthGeneration()) return;
         if (selected) {
           const item = await voyagesApi.get(selected, controller.signal);
-          if (!controller.signal.aborted) setWatch(item);
+          if (!controller.signal.aborted && owner === getAuthGeneration() && item.watch_id === selected) {
+            publishReceipt(owner, item);
+            setWatch(item);
+            if (item.objective === 'physical') setView('browse');
+          }
         } else {
-          const items = await voyagesApi.list(controller.signal);
+          const items = includePhysical ? await voyagesApi.list(controller.signal, true) : await voyagesApi.list(controller.signal);
           if (!controller.signal.aborted) setList(items);
         }
       } catch (e) {
@@ -106,7 +113,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
     };
     void load();
     return () => controller.abort();
-  }, [selected, reload, owner, seed]);
+  }, [selected, reload, owner, seed, includePhysical]);
 
   // Update the due indicator and retire actions at cutoff without a reload.
   useEffect(() => {
@@ -145,7 +152,12 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
       const result = typeof action === 'string'
         ? await voyagesApi.change(watch!.watch_id, action, watch!.revision, id)
         : await voyagesApi.create(action, id);
-      // Retried commands can return a prior revision. Fetch the current state.
+      // Closing during the follow-up read must not leave an old active receipt.
+      // A replay can return a prior revision, so only trust its fresh GET.
+      if (owner !== getAuthGeneration()) return;
+      if (!uncertain && watch?.watch_id === result.watch_id && typeof action === 'string') {
+        publishReceipt(owner, result);
+      }
       browse(result.watch_id);
     } catch (e) {
       if (isIdentityChangeAbort(e)) return;
@@ -166,7 +178,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
 
   if (owner !== getAuthGeneration()) return null;
 
-  const title = view === 'create' ? creationSteps[step] : view === 'quote' && (loading || status === 'active')
+  const title = view === 'create' ? creationSteps[step] : view === 'quote' && status === 'active' && watch?.objective !== 'physical'
     ? 'quoteTitle' : selected ? 'terms' : 'open';
   const formatTime = (w: VoyageWatch, iso: string) => bookingLabel(iso, w.timezone, i18n.language);
   return (
@@ -208,11 +220,11 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
         </> : view === 'create' ? (
           <CreateVoyage initialHedge={seed} step={step} busy={busy} next={() => setStep(n => n + 1)} save={mutate} />
         ) : showingList ? <>
-          {list.length === 0 && <><h3>{t('empty')}</h3><p>{t('intro')}</p></>}
+          {list.length === 0 && <><h3>{t('empty')}</h3><p>{t(physicalVoyages ? 'bookingIntro' : 'intro')}</p></>}
           {onCompose && <button className="voyage-primary" type="button" data-testid="voyage-compose"
             onClick={() => onCompose(t('start') + ' ')}>{t('newChat')}</button>}
           <button type="button" data-testid="voyage-new"
-            onClick={() => setView('create')}><Plus size={18} aria-hidden />{t('manualEntry')}</button>
+            onClick={() => setView('create')}><Plus size={18} aria-hidden />{t(physicalVoyages ? 'manualHedge' : 'manualEntry')}</button>
           <ul>{list.map(item => (
             <li key={item.watch_id}>
               <button data-testid="voyage-row" type="button" onClick={() => browse(item.watch_id)}>
@@ -226,13 +238,13 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
             </li>
           ))}</ul>
         </> : watch && (
-          view === 'quote' && status === 'active'
+          view === 'quote' && status === 'active' && watch.objective !== 'physical'
             ? <QuoteCheck watch={watch} owner={owner} onStale={() => setError('changed')} />
             : <>
               <small>{t(status!)}</small>
               <h3>{watch.vessel} · {watch.port}</h3>
               {view === 'stop' && status !== 'expired' ? <>
-                <strong>{t('stopTitle')}</strong><p>{t('stopNote')}</p>
+                <strong>{t('stopTitle')}</strong><p>{t(watch.objective === 'physical' ? 'stopBookingNote' : 'stopNote')}</p>
                 <div className="voyage-actions">
                   <button type="button" onClick={back} disabled={busy}>{t('cancel')}</button>
                   <button type="button" className="voyage-primary" data-testid="voyage-confirm-stop"
@@ -246,19 +258,21 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                     : <p><strong>{t(watch.reminded_at ? 'reminded'
                       : Date.parse(watch.remind_at) <= clock ? 'due' : 'reminder')}</strong><br />
                       {formatTime(watch, watch.reminded_at ?? watch.remind_at)}</p>}
-                  {onCompose && canSuggestQuotes(watch) && <button className="voyage-primary" type="button" disabled={busy} data-testid="voyage-ask"
-                    onClick={() => {
-                      if (Date.now() < Date.parse(watch.cutoff_at)) {
-                        onCompose(t('askQuotes', { vessel: watch.vessel, port: watch.port, nest: false }) + ' ');
-                      }
-                    }}>{t('check')}</button>}
-                  <button type="button" data-testid="voyage-check" disabled={busy}
-                    onClick={() => { setView('quote'); setError(undefined); }}>{t('manualQuotes')}</button>
-                  {!busy && <SpreadMonitor source={watch} onCompose={onCompose} />}
+                  {watch.objective !== 'physical' && <>
+                    {onCompose && canSuggestQuotes(watch) && <button className="voyage-primary" type="button" disabled={busy} data-testid="voyage-ask"
+                      onClick={() => {
+                        if (Date.now() < Date.parse(watch.cutoff_at)) {
+                          onCompose(t('askQuotes', { vessel: watch.vessel, port: watch.port, nest: false }) + ' ');
+                        }
+                      }}>{t('check')}</button>}
+                    <button type="button" data-testid="voyage-check" disabled={busy}
+                      onClick={() => { setView('quote'); setError(undefined); }}>{t('manualQuotes')}</button>
+                    {!busy && <SpreadMonitor source={watch} onCompose={onCompose} />}
+                  </>}
                 </>}
-                {status === 'paused' && <p>{t('pausedNote')}</p>}
+                {status === 'paused' && watch.objective !== 'physical' && <p>{t('pausedNote')}</p>}
                 <Terms terms={watch} includeDeadline={status !== 'active'} />
-                {(monitoring || book) && (status === 'active' || status === 'paused') && (
+                {watch.objective !== 'physical' && (monitoring || book) && (status === 'active' || status === 'paused') && (
                   <small>{monitor(status === 'active' ? 'pause' : book ? 'bookPaused' : 'resume')}</small>
                 )}
                 {(status === 'active' || status === 'paused') && (

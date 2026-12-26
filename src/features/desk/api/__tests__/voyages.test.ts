@@ -24,6 +24,19 @@ const answer: VoyageReview = {
   target_met: true, required_bid_usd_per_mt: '2045',
 };
 
+const booking = {
+  objective: 'physical' as const, vessel: terms.vessel, port: terms.port, product: terms.product,
+  delivery_window: '2027-01', quantity_mt: '500', timezone: terms.timezone, cutoff_at: terms.cutoff_at, heads_up_hours: 24,
+};
+const booked = {
+  ...booking, watch_id: other, revision: 1, status: 'active' as const, remind_at: watch.remind_at, reminded_at: null,
+};
+const physicalOffer = {
+  market_product: 'BIO_METHANOL', delivery_point: 'Rotterdam', availability_window: '2027-01', quantity_mt: '500',
+  ask_usd_per_mt: '905.25', available_mt: '500.00', max_age_minutes: 10,
+  updated_at: '2027-01-06T10:00:00.000000321Z', as_of: '2027-01-06T10:01:00Z', expires_at: '2027-01-06T10:10:00.000000321Z',
+};
+
 describe('manual voyage client', () => {
   const transport = vi.fn();
   const send = (value: unknown) => transport.mockResolvedValueOnce(Response.json(value));
@@ -76,6 +89,87 @@ describe('manual voyage client', () => {
     await expect(voyagesApi.review(id, quote)).rejects.toMatchObject(invalid);
     send(watch);
     await expect(voyagesApi.change(id, 'pause', 1, other)).rejects.toMatchObject(invalid);
+  });
+
+  it('posts only the confirmed physical booking and opts into dual reads explicitly', async () => {
+    send(booked);
+    await expect(voyagesApi.create(booking, id)).resolves.toEqual(booked);
+    send({ watches: [booked, watch] });
+    await expect(voyagesApi.list(undefined, true)).resolves.toEqual([booked, watch]);
+    send(booked);
+    await expect(voyagesApi.get(other)).resolves.toEqual(booked);
+    expect(transport.mock.calls.map(([url, init]) => [
+      url.split('/desk/watches')[1], init.method ?? 'GET', init.body && JSON.parse(init.body),
+    ])).toEqual([
+      ['', 'POST', { ...booking, command_id: id }], ['?include_physical=true', 'GET', undefined],
+      ['/' + other, 'GET', undefined],
+    ]);
+    send({ ...booked, quantity_mt: '501' });
+    await expect(voyagesApi.create(booking, id)).rejects.toMatchObject(invalid);
+  });
+
+  it('rejects mixed, null and unknown objectives at read, receipt and write boundaries', async () => {
+    const draft = { artifact_type: 'voyage_draft', artifact_id: id, terms: booking };
+    expect(isValidDeskArtifact(draft)).toBe(true);
+    expect(isValidDeskArtifact({ ...draft, saved_watch: { ...booked, quantity_mt: '500.000000' } })).toBe(true);
+    for (const changed of [watch, { ...booked, heads_up_hours: 12 }, { ...booked, product: 'B30' },
+      { ...booked, cutoff_at: '2027-01-08T14:00:00.000000001Z' }]) {
+      expect(isValidDeskArtifact({ ...draft, saved_watch: changed })).toBe(false);
+    }
+    const bad = [
+      { ...terms, objective: 'physical' }, { ...terms, objective: null }, { ...terms, objective: 'hedged' },
+      { ...booking, objective: undefined }, { ...booking, objective: null }, { ...booking, quantity_mt: '0' },
+      { ...booking, cutoff_at: '2027-01-08T14:00:00.0000000001Z' },
+      ...['matched_long', 'entry_usd_per_mt', 'hedge_period', 'comparator', 'target_usd_per_mt']
+        .map(key => ({ ...booking, [key]: null })),
+    ];
+    for (const input of [...bad, { ...booking, command_id: other }]) {
+      expect(isValidDeskArtifact({ ...draft, terms: input })).toBe(false);
+      await expect(voyagesApi.create(input as VoyageTerms, id)).rejects.toMatchObject(invalid);
+    }
+    expect(transport).not.toHaveBeenCalled();
+    for (const input of bad) {
+      send({ ...booked, ...input });
+      await expect(voyagesApi.get(other)).rejects.toMatchObject(invalid);
+    }
+    expect(matchesVoyageReview(booked, quote, { ...answer, watch_id: other })).toBe(false);
+    expect(isValidDeskArtifact({ artifact_type: 'voyage_quote', artifact_id: id, watch: booked, quote,
+      result: { ...answer, watch_id: other } })).toBe(false);
+  });
+
+  it('accepts a private booking recap without a price and a single complete, current period offer', async () => {
+    const recap = { watch_id: other, revision: 1, objective: 'physical', last_check: null };
+    send(recap);
+    await expect(voyagesApi.recap(other)).resolves.toEqual(recap);
+    for (const physical_offer_status of ['needs_window', 'unsupported', 'no_match', 'unavailable']) {
+      const current = { ...recap, physical_offer_status };
+      send(current);
+      await expect(voyagesApi.recap(other)).resolves.toEqual(current);
+    }
+    for (const availability_window of ['SPOT', '2027-01', '2027-Q1', '2027-CAL']) {
+      const valid = { ...recap, physical_offer: { ...physicalOffer, availability_window } };
+      send(valid);
+      await expect(voyagesApi.recap(other)).resolves.toEqual(valid);
+    }
+    for (const extra of [{ last_check: {} }, { comparator: null }, { target_usd_per_mt: '25' }, { physical_book: null },
+      { objective: null }, { physical_offer: null }, { last_check: undefined }, { physical_offer_status: null },
+      { physical_offer_status: 'booked' }, { physical_offer_status: 'no_match', physical_offer: physicalOffer }]) {
+      send({ ...recap, ...extra });
+      await expect(voyagesApi.recap(other)).rejects.toMatchObject(invalid);
+    }
+    for (const extra of [
+      { availability_window: 'JANUARY' }, { availability_window: '2026-12' }, { availability_window: '2026-Q4' },
+      { availability_window: '2026-CAL' }, { market_product: 'UCOME_B100' }, { delivery_point: 'Unknown' },
+      { quantity_mt: '500.001' }, { available_mt: '499.99' }, { ask_usd_per_mt: '0' }, { max_age_minutes: 16 },
+      { updated_at: '2027-01-06T10:01:00.000000001Z' }, { expires_at: physicalOffer.as_of },
+      { expires_at: '2027-01-06T10:10:00.000000322Z' },
+    ]) {
+      send({ ...recap, physical_offer: { ...physicalOffer, ...extra } });
+      await expect(voyagesApi.recap(other)).rejects.toMatchObject(invalid);
+    }
+    send({ watch_id: other, revision: 1, last_check: null, comparator: 'lt', target_usd_per_mt: '20',
+      physical_offer: physicalOffer });
+    await expect(voyagesApi.recap(other)).rejects.toMatchObject(invalid);
   });
 
   it('keeps the private recap on its owner path and rejects inconsistent historical targets', async () => {

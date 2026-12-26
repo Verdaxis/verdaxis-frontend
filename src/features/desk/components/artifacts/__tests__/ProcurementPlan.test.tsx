@@ -61,9 +61,11 @@ describe('Procurement plan', () => {
     expect(screen.getByText(/limit bid can fill in parts across sellers/)).toBeTruthy();
     const disclosure = screen.getByText('Compare offers & costs');
     expect(disclosure.closest('details')?.open).toBe(false);
+    expect(screen.queryByRole('table', { hidden: true })).toBeNull();
     fireEvent.click(disclosure);
     expect(disclosure.closest('details')?.open).toBe(true);
-    expect(screen.getByText('300 of 2,000 MT available')).toBeTruthy();
+    expect(await screen.findByText('300 of 2,000 MT available')).toBeTruthy();
+    expect(actions.sendText).not.toHaveBeenCalled();
     expect(screen.queryByText('$1,510,600.00')).toBeNull();
     expect(screen.getByText('$1,510,000.00')).toBeTruthy();
     expect(screen.getByText('est. with compliance')).toBeTruthy();
@@ -78,7 +80,7 @@ describe('Procurement plan', () => {
     expect(actions.confirmProposal).not.toHaveBeenCalled();
   });
 
-  it('puts viable volume ahead of a cheap partial without changing the saved unit cost ranking', () => {
+  it('puts viable volume ahead of a cheap partial without changing the saved unit cost ranking', async () => {
     const card = buyerRecommendation();
     card.options.push({
       ...card.options[0], rank: 2, available_quantity_mt: '2000', covers_requested_quantity: true,
@@ -87,12 +89,50 @@ describe('Procurement plan', () => {
     const original = structuredClone(card);
     setup(card);
     fireEvent.click(screen.getByText('Compare offers & costs'));
-    const rows = screen.getAllByRole('row').slice(1);
+    const rows = (await screen.findAllByRole('row')).slice(1);
     expect(within(rows[0]).getByText('$1,510,000.00')).toBeTruthy();
     expect(within(rows[1]).getByText('300 of 2,000 MT available')).toBeTruthy();
     expect(within(rows[1]).getByText('—')).toBeTruthy();
     expect(screen.queryByText('$1,510,600.00')).toBeNull();
     expect(card).toEqual(original);
+  });
+
+  it('opens the saved comparison by native disclosure and retains unsent values across folds', async () => {
+    const { actions } = setup(buyerRecommendation());
+    const summary = screen.getByText('Compare offers & costs');
+    const details = summary.closest('details')!;
+    summary.focus();
+    details.open = true;
+    const table = await screen.findByRole('table');
+    expect(document.activeElement).toBe(summary);
+    fireEvent.click(button('Edit assumptions'));
+    const charge = screen.getByLabelText('EU ETS price (EUR/t)');
+    fireEvent.change(charge, { target: { value: '81.65' } });
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    expect(prepare()).toHaveProperty('disabled', true);
+    fireEvent.click(summary);
+    expect(screen.getByRole('table')).toBe(table);
+    expect(screen.getByLabelText('EU ETS price (EUR/t)')).toHaveProperty('value', '81.65');
+    expect(actions.sendText).not.toHaveBeenCalled();
+    expect(actions.prepareReviewBid).not.toHaveBeenCalled();
+  });
+
+  it('mounts only the chosen comparison when several historical plans are visible', async () => {
+    const first = buyerRecommendation(true);
+    const second = { ...buyerRecommendation(), artifact_id: 'current' };
+    const actions = deskActions();
+    render(<DeskActionsProvider value={actions}>
+      <ArtifactRenderer artifact={first} />
+      <ArtifactRenderer artifact={second} />
+    </DeskActionsProvider>);
+    const [older, newer] = screen.getAllByText('Compare offers & costs');
+    expect(screen.getAllByTestId('desk-procurement-plan')).toHaveLength(2);
+    expect(screen.queryByRole('table', { hidden: true })).toBeNull();
+    fireEvent.click(older);
+    expect(await screen.findByRole('table')).toBe(older.parentElement?.querySelector('table'));
+    expect(newer.parentElement?.querySelector('table')).toBeNull();
+    expect(actions.sendText).not.toHaveBeenCalled();
   });
 
   it('shows a split charge but leaves savings unverified without a full-volume offer', () => {
@@ -195,7 +235,7 @@ describe('Procurement plan', () => {
     const { actions, suggest } = setup(card);
     expect(prepare()).toBeNull();
     fireEvent.click(screen.getByText('Compare offers & costs'));
-    fireEvent.click(button('Try different costs'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try different costs' }));
     expect(actions.sendText).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(button('Recheck prices')); });
     const question = suggest.mock.calls[0][0];

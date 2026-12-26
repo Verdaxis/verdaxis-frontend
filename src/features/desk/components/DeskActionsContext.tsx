@@ -47,6 +47,8 @@ export interface DeskActions extends Pick<MandateActions, 'activateMandatePropos
   canReviewPlan?: (artifactId: string) => boolean;
   /** Re-read one saved voyage, or open the list if no ID is known. */
   openVoyage?: (watchId?: string) => void;
+  physicalVoyages?: boolean;
+  checkPhysicalOffers?: boolean;
   spreadMonitoring?: boolean;
   bookMonitoring?: boolean;
   mandatePauseActions?: { api: DeskApi; hasPasskey: boolean; account?: DeskAccount };
@@ -115,6 +117,11 @@ export function useSpreadMonitoring() {
 
 export function useOpenVoyage() {
   return useContext(DeskActionsContext)?.openVoyage;
+}
+
+export function usePhysicalVoyages() {
+  const actions = useContext(DeskActionsContext);
+  return actions?.paused ? undefined : actions?.physicalVoyages;
 }
 
 export function useMandatePauseActions() {

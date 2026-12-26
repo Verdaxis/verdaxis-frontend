@@ -1,20 +1,19 @@
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AUTH_IDENTITY_CHANGED_EVENT, getAuthGeneration } from '../../../../services/authToken';
-import { getMarketSupportContextId } from '../../../../services/marketSupportContextStore';
 import { formatAvailabilityWindow, MONTH_WINDOW_RE } from '../../../../utils/availabilityWindow';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import type { BookingReminderArtifact } from '../../api/deskTypes';
-import { DeskApiError } from '../../api/deskTransport';
-import { subscribeVoyageChanges, voyagesApi, type VoyageRecap } from '../../api/voyages';
+import type { HedgedVoyageRecap } from '../../api/voyages';
 import { compareDecimals, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../../format';
 import { DeskReloadOwner } from '../../hooks/pendingTurn';
 import { useOpenVoyage } from '../DeskActionsContext';
 import { PriceQuestionContext } from '../DeskPriceCheck';
 import { bookingLabel, relatedBookingLabel } from './bookingTime';
 import { canSuggestQuotes } from './quoteQuestion';
+import { CheckOffers, OfferResult } from './BookingOffer';
+import { useBookingRecap } from './useBookingRecap';
 
-function LastCheck({ recap, reminder }: { recap: VoyageRecap; reminder: BookingReminderArtifact }) {
+function LastCheck({ recap, reminder }: { recap: HedgedVoyageRecap; reminder: BookingReminderArtifact }) {
   const { t, i18n } = useTranslation('desk');
   const { last_check: check, target_usd_per_mt: target, comparator } = recap;
   const label = (instant: string) => relatedBookingLabel(instant, reminder.cutoff_at, reminder.timezone, i18n.language);
@@ -51,110 +50,25 @@ function LastCheck({ recap, reminder }: { recap: VoyageRecap; reminder: BookingR
   </div>;
 }
 
-// The feed event contains only a dated reminder. Prices stay in this private,
-// short-lived read and are never added to the event or notification payload.
 function PrivateRecap({ reminder, visible }: { reminder: BookingReminderArtifact; visible: boolean }) {
   const { t } = useTranslation('desk');
-  const { watch_id: id, revision, cutoff_at, vessel, port } = reminder;
-  const account = useContext(DeskReloadOwner);
-  const [owner] = useState(getAuthGeneration);
-  const revoked = useRef(false);
-  const [recap, setRecap] = useState<VoyageRecap | 'retry'>();
-  const [checking, setChecking] = useState(false);
-  const request = useRef<AbortController | null>(null);
+  const { watch_id: id, vessel, port } = reminder;
   const open = useOpenVoyage();
   const suggest = useContext(PriceQuestionContext);
-  const currentSuggestion = useRef(suggest);
-  useLayoutEffect(() => { currentSuggestion.current = suggest; }, [suggest]);
-
-  const allowed = useCallback(() => !revoked.current && owner === getAuthGeneration() && account?.active !== false
-    && !getMarketSupportContextId() && Date.now() < Date.parse(cutoff_at), [owner, account, cutoff_at]);
-
-  const refresh = useCallback(async (question?: string) => {
-    request.current?.abort();
-    if (!allowed()) {
-      setRecap(undefined);
-      return;
-    }
-    const controller = new AbortController();
-    request.current = controller;
-    setChecking(true);
-    try {
-      const result = await voyagesApi.recap(id, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!allowed() || result.watch_id !== id || result.revision !== revision) {
-        setRecap(undefined);
-        return;
-      }
-      setRecap(result);
-      if (question) currentSuggestion.current?.(question);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      // An expired, paused or replaced voyage is historical. A temporary
-      // network error can be retried without repeating the buyer's action.
-      const retry = !(error instanceof DeskApiError) || error.status === 408
-        || error.status === 429 || error.status >= 500;
-      setRecap(retry ? 'retry' : undefined);
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setChecking(false);
-      }
-    }
-  }, [allowed, id, revision]);
-
-  useLayoutEffect(() => {
-    const clear = () => {
-      revoked.current = true;
-      request.current?.abort();
-      request.current = null;
-      setRecap(undefined);
-    };
-    const onFocus = () => { if (visible && !request.current) void refresh(); };
-    const onOffline = () => {
-      const pending = Boolean(request.current);
-      request.current?.abort();
-      request.current = null;
-      setChecking(false);
-      setRecap(previous => pending || previous ? 'retry' : undefined);
-    };
-    // A read started on the old connection may still be pending. Replace it
-    // on reconnect without replaying any request to fill the composer.
-    const onOnline = () => { if (visible) void refresh(); };
-    const unsubscribe = subscribeVoyageChanges(watchId => {
-      if (watchId !== id) return;
-      if (visible) void refresh();
-      else setRecap(undefined);
-    });
-    window.addEventListener(AUTH_IDENTITY_CHANGED_EVENT, clear);
-    window.addEventListener('verdaxis:auth-logout', clear);
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('offline', onOffline);
-    window.addEventListener('online', onOnline);
-    if (visible) void refresh();
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      unsubscribe();
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('offline', onOffline);
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener(AUTH_IDENTITY_CHANGED_EVENT, clear);
-      window.removeEventListener('verdaxis:auth-logout', clear);
-    };
-  }, [id, refresh, visible]);
-
-  if (!open || !allowed()) return null;
-  if (recap === 'retry') return <div className="flex flex-wrap items-center gap-x-3 text-sm">
+  const read = useBookingRecap(reminder, visible);
+  const { recap, allowed, checking, refresh } = read;
+  if (!open || !allowed() || !recap || recap === 'inactive') return null;
+  if (recap === 'retry' && !read.requested) return <div className="flex flex-wrap items-center gap-x-3 text-sm">
     <p role="status">{t('bookingNudge.readError')}</p>
     <button type="button" className="min-h-11 font-bold text-[var(--desk-accent)]"
       disabled={checking} onClick={() => void refresh()}>{t('actions.retry')}</button>
   </div>;
-  if (!recap) return null;
-  const canAsk = suggest && canSuggestQuotes(reminder);
-  return <div data-booking-recap="" className="space-y-1">
-    <LastCheck recap={recap} reminder={reminder} />
+  const physical = recap === 'retry' || recap.objective === 'physical';
+  const canAsk = !physical && suggest && canSuggestQuotes(reminder);
+  return <div data-booking-recap="" className="space-y-1" data-testid={physical ? 'booking-recap' : undefined}>
+    {physical ? <OfferResult source={reminder} read={read} /> : <LastCheck recap={recap} reminder={reminder} />}
     <div className="flex flex-wrap gap-x-4 text-sm text-[var(--desk-accent)]">
+      {physical && <CheckOffers read={read} />}
       {canAsk && <button type="button" data-testid="voyage-reminder" disabled={checking}
         className="min-h-11 font-bold"
         onClick={() => void refresh(t('voyages.askQuotes', { vessel, port, nest: false }) + ' ')}>

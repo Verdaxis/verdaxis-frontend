@@ -1,4 +1,8 @@
+import { APPROVED_TRADING_PORTS } from '../../../data';
+import { CALENDAR_WINDOW_RE, MONTH_WINDOW_RE, QUARTER_WINDOW_RE } from '../../../utils/availabilityWindow';
+import { isOrderbookMarketProduct, LANE_RESTRICTED_MARKET_PRODUCTS } from '../../../utils/marketProduct';
 import { compareDecimals, multiplyDecimals, sumDecimals } from '../format';
+import { ask, instant, MAX_RATE, units } from './marketAsk';
 import { utcInstant as timestamp } from './utcInstant';
 import { hedgeScenario, validQuote } from './hedgeCheck';
 import type { VoyageTerms, VoyageWatch, VoyageQuote, VoyageReview, VoyageRecap } from './voyages';
@@ -22,9 +26,39 @@ function validPrior(v: unknown, op: unknown, target: string) {
   return cmp !== null && v.target_met === (cmp < 0 || (cmp === 0 && op === 'lte'));
 }
 
+const hedgeKeys = ['matched_long', 'entry_usd_per_mt', 'hedge_period', 'target_usd_per_mt', 'comparator'];
+
+// A dated offer must have covered the full quantity in one canonical window.
+// Expiry at the exact UTC end of that window is allowed, even at nanosecond precision.
+function validPhysicalOffer(value: unknown) {
+  if (!record(value) || typeof value.market_product !== 'string' || !isOrderbookMarketProduct(value.market_product)
+    || LANE_RESTRICTED_MARKET_PRODUCTS.has(value.market_product)
+    || !APPROVED_TRADING_PORTS.some(port => port === value.delivery_point)) return false;
+  const quantity = units(value.quantity_mt, MAX_RATE, 2);
+  const observed = instant(value.as_of);
+  const expires = instant(value.expires_at);
+  const age = value.max_age_minutes;
+  if (!quantity || observed == null || expires == null || typeof age !== 'number' || !Number.isInteger(age)
+    || age < 1 || age > 15 || !ask(value, quantity, observed, BigInt(age) * 60_000_000_000n)) return false;
+  const period = value.availability_window;
+  if (period === 'SPOT') return true;
+  if (typeof period !== 'string') return false;
+  const month = MONTH_WINDOW_RE.test(period) ? Number(period.slice(5))
+    : QUARTER_WINDOW_RE.test(period) ? Number(period.slice(6)) * 3
+    : CALENDAR_WINDOW_RE.test(period) ? 12 : 0;
+  return month > 0 && expires <= BigInt(Date.UTC(Number(period.slice(0, 4)), month, 1)) * 1_000_000n;
+}
+
 export function isRecap(v: unknown): v is VoyageRecap {
   if (!record(v) || typeof v.watch_id !== 'string' || !voyageId.test(v.watch_id)
-    || !Number.isSafeInteger(v.revision) || Number(v.revision) <= 0 || !comparator(v.comparator)
+    || !Number.isSafeInteger(v.revision) || Number(v.revision) <= 0) return false;
+  if (v.objective === 'physical') {
+    if (v.last_check !== null || 'physical_book' in v || hedgeKeys.some(key => key in v)) return false;
+    if ('physical_offer' in v) return !('physical_offer_status' in v) && validPhysicalOffer(v.physical_offer);
+    return !('physical_offer_status' in v) || (typeof v.physical_offer_status === 'string'
+      && ['needs_window', 'unsupported', 'no_match', 'unavailable'].includes(v.physical_offer_status));
+  }
+  if ('objective' in v || 'physical_offer' in v || 'physical_offer_status' in v || !comparator(v.comparator)
     || typeof v.target_usd_per_mt !== 'string' || !validQuote(v.target_usd_per_mt.replace(/^-/, ''), true)
     || (v.last_check !== null && !validPrior(v.last_check, v.comparator, v.target_usd_per_mt))) return false;
   const book = v.physical_book;
@@ -40,11 +74,14 @@ export function isRecap(v: unknown): v is VoyageRecap {
 }
 
 function validTerms(v: unknown): v is VoyageTerms {
-  if (!record(v) || v.matched_long !== true || !comparator(v.comparator)
-    || !validQuote(v.quantity_mt) || !validQuote(v.entry_usd_per_mt)
-    || typeof v.target_usd_per_mt !== 'string' || !validQuote(v.target_usd_per_mt.replace(/^-/, ''), true)
-    || !timestamp(v.cutoff_at) || !validHeadsUp(v.heads_up_hours)
-    || ![v.vessel, v.port, v.product, v.delivery_window, v.hedge_period, v.timezone].every(text)) return false;
+  if (!record(v) || !validQuote(v.quantity_mt)
+    || instant(v.cutoff_at) == null || !validHeadsUp(v.heads_up_hours)
+    || ![v.vessel, v.port, v.product, v.delivery_window, v.timezone].every(text)) return false;
+  if (v.objective === 'physical') {
+    if (hedgeKeys.some(key => key in v)) return false;
+  } else if ('objective' in v || v.matched_long !== true || !comparator(v.comparator)
+    || !text(v.hedge_period) || !validQuote(v.entry_usd_per_mt)
+    || typeof v.target_usd_per_mt !== 'string' || !validQuote(v.target_usd_per_mt.replace(/^-/, ''), true)) return false;
   try {
     new Intl.DateTimeFormat('en', { timeZone: String(v.timezone) });
     return true;
@@ -71,7 +108,7 @@ export function isReview(v: unknown): v is VoyageReview {
 
 /** Validate the returned calculation against this exact revision and these four inputs. */
 export function matchesVoyageReview(watch: VoyageWatch, input: VoyageQuote, result: VoyageReview): boolean {
-  if (!isReview(result) || watch.watch_id !== result.watch_id || result.revision !== watch.revision
+  if (watch.objective === 'physical' || !isReview(result) || watch.watch_id !== result.watch_id || result.revision !== watch.revision
     || input.expected_revision !== watch.revision || watch.comparator !== result.comparator) return false;
   const terms = { ...input, entry_usd_per_mt: watch.entry_usd_per_mt, target_usd_per_mt: watch.target_usd_per_mt };
   const prices = hedgeScenario(terms);
@@ -92,24 +129,28 @@ export function matchesVoyageReview(watch: VoyageWatch, input: VoyageQuote, resu
 
 // Only these exact terms can be submitted by a chat draft. Extra keys must
 // not cross the authority boundary, even if a future service accepts them.
-const draftKeys: (keyof VoyageTerms)[] = [
-  'vessel', 'port', 'product', 'delivery_window', 'quantity_mt', 'entry_usd_per_mt',
-  'hedge_period', 'matched_long', 'target_usd_per_mt', 'comparator', 'cutoff_at', 'timezone', 'heads_up_hours',
-];
+const draftKeys = new Set([
+  'vessel', 'port', 'product', 'delivery_window', 'quantity_mt', 'cutoff_at', 'timezone', 'heads_up_hours',
+  'objective', ...hedgeKeys,
+]);
+
+export function validDraftTerms(v: unknown): v is VoyageTerms {
+  return validTerms(v) && Object.keys(v).every(key => draftKeys.has(key));
+}
 
 export function matchesVoyageTerms(terms: VoyageTerms, watch: VoyageWatch) {
-  return draftKeys.every(key => {
-    if (key === 'cutoff_at') return Date.parse(terms.cutoff_at) === Date.parse(watch.cutoff_at);
-    if (key === 'entry_usd_per_mt' || key === 'target_usd_per_mt' || key === 'quantity_mt') {
-      return compareDecimals(terms[key], watch[key]) === 0;
-    }
-    return terms[key] === watch[key];
-  });
+  if (terms.vessel !== watch.vessel || terms.port !== watch.port || terms.product !== watch.product
+    || terms.delivery_window !== watch.delivery_window || terms.timezone !== watch.timezone
+    || terms.heads_up_hours !== watch.heads_up_hours || instant(terms.cutoff_at) !== instant(watch.cutoff_at)
+    || compareDecimals(terms.quantity_mt, watch.quantity_mt) !== 0) return false;
+  if (terms.objective === 'physical' || watch.objective === 'physical') return terms.objective === watch.objective;
+  return terms.hedge_period === watch.hedge_period && terms.matched_long === watch.matched_long
+    && terms.comparator === watch.comparator && compareDecimals(terms.entry_usd_per_mt, watch.entry_usd_per_mt) === 0
+    && compareDecimals(terms.target_usd_per_mt, watch.target_usd_per_mt) === 0;
 }
 
 export function validVoyageDraft(a: Record<string, unknown>) {
-  return typeof a.artifact_id === 'string' && voyageId.test(a.artifact_id) && validTerms(a.terms)
-    && Object.keys(a.terms).every(key => draftKeys.includes(key as keyof VoyageTerms))
+  return typeof a.artifact_id === 'string' && voyageId.test(a.artifact_id) && validDraftTerms(a.terms)
     && (a.saved_watch === undefined || (isWatch(a.saved_watch) && matchesVoyageTerms(a.terms, a.saved_watch)));
 }
 
@@ -121,7 +162,7 @@ function validQuoteInput(q: unknown): q is VoyageQuote {
 
 export function validVoyageQuote(a: Record<string, unknown>) {
   return typeof a.artifact_id === 'string' && voyageId.test(a.artifact_id)
-    && isWatch(a.watch) && a.watch.status === 'active' && validQuoteInput(a.quote)
+    && isWatch(a.watch) && a.watch.objective !== 'physical' && a.watch.status === 'active' && validQuoteInput(a.quote)
     && (a.previous_check === undefined || validPrior(a.previous_check, a.watch.comparator, a.watch.target_usd_per_mt))
     && isReview(a.result) && matchesVoyageReview(a.watch, a.quote, a.result);
 }

@@ -203,7 +203,8 @@ describe('DeskSession bid review', () => {
 
   it('does not bypass unsaved edits on a cost comparison', async () => {
     const { post } = await open();
-    fireEvent.click(button('Edit assumptions'));
+    fireEvent.click(screen.getByText('Compare offers & costs'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit assumptions' }));
     expect(button(prepare)).toHaveProperty('disabled', true);
     expect(ask(draft)).toHaveProperty('value', draft);
     expect(post).not.toHaveBeenCalled();

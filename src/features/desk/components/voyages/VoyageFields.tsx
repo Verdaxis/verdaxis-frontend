@@ -41,9 +41,11 @@ export function Terms({ terms, includeDeadline = true }: { terms: VoyageTerms; i
     <dl>
       <div><dt>{t('product')}</dt><dd>{terms.product} · {t('volume', { amount: formatDecimal(terms.quantity_mt) })}</dd></div>
       <div><dt>{t('delivery_window')}</dt><dd>{terms.delivery_window}</dd></div>
-      <div><dt>{t('hedge_period')}</dt><dd>{terms.hedge_period}</dd></div>
-      <div><dt>{t('entry_usd_per_mt')}</dt><dd>{formatUsdDecimal(terms.entry_usd_per_mt)}</dd></div>
-      <div><dt>{t('comparator')}</dt><dd>{t(terms.comparator)} {t('perTonne', { amount: formatUsdDecimal(terms.target_usd_per_mt) })}</dd></div>
+      {terms.objective !== 'physical' && <>
+        <div><dt>{t('hedge_period')}</dt><dd>{terms.hedge_period}</dd></div>
+        <div><dt>{t('entry_usd_per_mt')}</dt><dd>{formatUsdDecimal(terms.entry_usd_per_mt)}</dd></div>
+        <div><dt>{t('comparator')}</dt><dd>{t(terms.comparator)} {t('perTonne', { amount: formatUsdDecimal(terms.target_usd_per_mt) })}</dd></div>
+      </>}
       {includeDeadline && <BookingDeadline terms={terms} />}
     </dl>
   );
