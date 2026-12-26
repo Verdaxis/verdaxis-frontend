@@ -29,8 +29,10 @@ export function BookingDeadline({ terms }: { terms: VoyageTerms }) {
   const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
   return (
     <div><dt>{t('deadline')}</dt><dd>
-      <time dateTime={terms.cutoff_at}>{bookingLabel(terms.cutoff_at, terms.timezone, i18n.language)}</time>
-      <small>{terms.timezone}</small>
+      <time dateTime={terms.cutoff_at} title={terms.timezone}>
+        {bookingLabel(terms.cutoff_at, terms.timezone, i18n.language, Date.parse(terms.cutoff_at) % 60_000 >= 1_000)}
+      </time>
+      {!/^(?:Etc\/)?(?:UTC|GMT)$/i.test(terms.timezone) && <small>{terms.timezone}</small>}
     </dd></div>
   );
 }

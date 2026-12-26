@@ -7,6 +7,7 @@ import type { VoyageDraftArtifact, VoyageQuoteArtifact } from '../../../api/desk
 import { voyagesApi } from '../../../api/voyages';
 import { DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
 import { VoyageReply } from '../VoyageReply';
+import { BookingDeadline } from '../VoyageFields';
 
 const draft = {
   artifact_type: 'voyage_draft', artifact_id: crypto.randomUUID(),
@@ -38,6 +39,19 @@ const show = (artifact: VoyageDraftArtifact = draft) => (
 );
 
 afterEach(() => vi.restoreAllMocks());
+
+it('shows the exact booking cutoff once in UTC and names a local port zone', () => {
+  const deadline = (timezone: string, cutoff_at: string) =>
+    <dl><BookingDeadline terms={{ ...draft.terms, timezone, cutoff_at }} /></dl>;
+  const { container, rerender } = render(deadline('UTC', '2042-01-08T14:00:23Z'));
+  expect(container.textContent).toContain('14:00:23');
+  expect(container.textContent?.match(/UTC/g)).toHaveLength(1);
+  expect(container.querySelector('time')?.getAttribute('dateTime')).toBe('2042-01-08T14:00:23Z');
+  rerender(deadline('Europe/Amsterdam', draft.terms.cutoff_at));
+  expect(container.textContent).toContain('15:00');
+  expect(container.textContent).not.toContain('15:00:00');
+  expect(container.querySelector('small')?.textContent).toBe('Europe/Amsterdam');
+});
 
 it('checks all draft, quote, revision and result fields before rendering the reply', () => {
   expect(isValidDeskArtifact(draft)).toBe(true);
