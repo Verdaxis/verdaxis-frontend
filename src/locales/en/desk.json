@@ -255,12 +255,14 @@
       "changed": "This reminder changed or closed. Open Voyage details for its current status."
     },
     "physicalOffer": "At {{time}}, one {{window}} offer covered {{quantity}} MT of {{product}} at {{ask}} before delivery costs.",
-    "askAbove": "{{window}} {{product}} was offered at {{ask}} ({{time}}). You’d need an exit bid above {{bid}} plus any excluded charges.",
-    "askMinimum": "{{window}} {{product}} was offered at {{ask}} ({{time}}). You’d need an exit bid of at least {{bid}} plus any excluded charges.",
+    "details": "Price details",
+    "listed": "{{window}} {{product}} · {{quantity}} MT listed at {{ask}} ({{time}}).",
+    "askAbove": "If the {{ask}} ask from {{time}} still holds, you’d need a swap bid above {{bid}} plus any excluded charges.",
+    "askMinimum": "If the {{ask}} ask from {{time}} still holds, you’d need a swap bid of at least {{bid}} plus any excluded charges.",
     "early": "{{hours}}-hour heads-up",
     "latest": "See latest reminder",
     "readError": "Couldn’t refresh voyage details.",
-    "check": "Check fresh quotes",
+    "check": "Enter fresh quotes",
     "below": "Your spread target is below {{target}}.",
     "atMost": "Your spread target is {{target}} or less.",
     "last": "Your last spread was {{spread}}, {{result}} ({{time}}).",
@@ -268,9 +270,9 @@
     "under": "{{gap}} below target",
     "justMet": "right on target",
     "justMissed": "right at the limit but still short of your goal",
-    "aboveBid": "With costs unchanged, you’d need a swap bid above {{bid}}.",
-    "minimumBid": "With costs unchanged, you’d need a swap bid of at least {{bid}}.",
-    "anyBid": "At those same costs, any positive swap bid would work."
+    "aboveBid": "If costs are unchanged since {{time}}, you’d need a swap bid above {{bid}}.",
+    "minimumBid": "If costs are unchanged since {{time}}, you’d need a swap bid of at least {{bid}}.",
+    "anyBid": "If costs are unchanged since {{time}}, any positive swap bid would meet your target."
   },
   "voyages": {
     "saveReminder": "Save reminder",

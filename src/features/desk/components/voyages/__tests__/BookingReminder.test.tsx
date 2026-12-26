@@ -11,7 +11,7 @@ import { DeskActionsProvider } from '../../DeskActionsContext';
 import { DeskFeed } from '../../DeskFeed';
 import { PriceQuestionContext } from '../../DeskPriceCheck';
 import { BookingReminder } from '../BookingReminder';
-import { bookingLabel } from '../bookingTime';
+import { bookingLabel, relatedBookingLabel } from '../bookingTime';
 
 const { read, subscriptions } = vi.hoisted(() => ({
   read: vi.fn(), subscriptions: new Set<(id: string) => void>(),
@@ -183,11 +183,27 @@ describe.each(['en', 'zh'])('booking reminders in %s', language => {
     render(view({ ...reminder, heads_up_hours: 24 }));
     const details = await screen.findByTestId('booking-recap');
     expect(details.dataset.met).toBe('false');
+    const lead = screen.getByTestId('booking-decision');
+    expect(lead.textContent).not.toContain('+$2.015');
+    expect(lead.textContent).toContain(bookingLabel(checked.checked_at, reminder.timezone, language));
+    expect(lead.textContent).toContain('$1,999.85');
+    expect(lead.textContent).toContain(language === 'zh' ? '若成本' : 'If costs are unchanged');
+    const evidence = screen.getByTestId('booking-evidence');
+    const disclosure = evidence.closest('details')!;
+    expect(disclosure.open).toBe(false);
+    const summary = screen.getByText(i18n.t('desk:bookingNudge.details'));
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(true);
+    expect(evidence.textContent).toContain('+$2.015');
+    expect(evidence.textContent).toContain('$5.115');
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(false);
     for (const value of ['-$3.10', '+$2.015', '$5.115', '$1,999.85', bookingLabel(checked.checked_at, reminder.timezone, language)]) {
       expect(details.textContent).toContain(value);
     }
     expect(details.textContent).toContain(i18n.t('desk:bookingNudge.aboveBid', {
       bid: i18n.t('desk:voyages.perTonne', { amount: '$1,999.85' }),
+      time: bookingLabel(checked.checked_at, reminder.timezone, language),
     }));
     expect(read).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:voyages.terms') }));
@@ -205,6 +221,7 @@ describe.each(['en', 'zh'])('booking reminders in %s', language => {
     await i18n.changeLanguage(language);
     await loadNamespace('desk');
     const stamp = '2042-01-07T14:00:00Z';
+    vi.useFakeTimers({ now: Date.parse(stamp), toFake: ['Date'] });
     const event = deskEvent({ kind: 'proactive_card', mode: 'proactive', created_at: stamp,
       artifacts: [{ ...reminder, heads_up_hours: 24 }] });
     read.mockResolvedValue({ ...recap, comparator, target_usd_per_mt: '35', last_check: {
@@ -222,7 +239,9 @@ describe.each(['en', 'zh'])('booking reminders in %s', language => {
     const target = i18n.t('desk:voyages.perTonne', { amount: '+$35' });
     const bid = i18n.t('desk:voyages.perTonne', { amount: '$2,045' });
     expect(details.textContent).toContain(i18n.t(comparator === 'lt' ? 'desk:bookingNudge.below' : 'desk:bookingNudge.atMost', { target }));
-    expect(details.textContent).toContain(i18n.t(comparator === 'lt' ? 'desk:bookingNudge.aboveBid' : 'desk:bookingNudge.minimumBid', { bid }));
+    const time = relatedBookingLabel('2042-01-07T10:15:00Z', reminder.cutoff_at, reminder.timezone, language);
+    expect(screen.getByTestId('booking-decision').textContent).toContain(i18n.t(
+      comparator === 'lt' ? 'desk:bookingNudge.aboveBid' : 'desk:bookingNudge.minimumBid', { bid, time }));
   });
 });
 
@@ -232,7 +251,7 @@ it.each(['lt', 'lte'] as const)('treats equality explicitly for %s, including a 
   render(view());
   const text = (await screen.findByTestId('booking-recap')).textContent;
   expect(text).toContain(i18n.t('desk:bookingNudge.' + (comparator === 'lte' ? 'justMet' : 'justMissed')));
-  expect(text).toContain(i18n.t('desk:bookingNudge.anyBid'));
+  expect(text).toContain(i18n.t('desk:bookingNudge.anyBid', { time: bookingLabel(checked.checked_at, reminder.timezone, 'en') }));
   expect(text).toContain('+$35');
 });
 
@@ -411,6 +430,49 @@ it('drops private details at cutoff and does not request them for historical rem
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+it('hides an expanded receipt when a suspended tab resumes at cutoff', async () => {
+  vi.useFakeTimers({ now: Date.parse(reminder.cutoff_at) - 500, toFake: ['Date'] });
+  render(view());
+  const details = (await screen.findByTestId('booking-evidence')).closest('details')!;
+  fireEvent.click(details.querySelector('summary')!);
+  expect(details.open).toBe(true);
+  vi.setSystemTime(Date.parse(reminder.cutoff_at));
+  act(() => { window.dispatchEvent(new Event('pageshow')); });
+  expect(screen.queryByTestId('booking-recap')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { delivery_point: 'Rotterdam' }, { observed_at: '2042-01-06T16:00:00Z' },
+  { availability_window: 'tomorrow' }, { market_product: 'UNKNOWN' },
+])('omits an unrelated or unsupported price observation %j and a future spread', async invalid => {
+  vi.useFakeTimers({ now: Date.parse('2026-02-01T00:00:00Z'), toFake: ['Date'] });
+  read.mockResolvedValue({ ...recap, last_check: { ...checked, checked_at: '2042-01-06T16:00:00Z' },
+    physical_book: {
+      market_product: 'B30', delivery_point: 'Singapore', availability_window: 'SPOT', observed_at: '2026-01-03T11:15:00Z',
+      available_mt: '900', ask_usd_per_mt: '905', bid_before_charges_usd_per_mt: '908.10', ...invalid,
+    } });
+  render(view());
+  const card = await screen.findByTestId('booking-recap');
+  expect(card.textContent).toBe('Your spread target is below -$3.10/MT.');
+  expect(screen.queryByTestId('booking-evidence')).toBeNull();
+  expect(screen.getByTestId('voyage-reminder')).toBeTruthy();
+});
+
+it('keeps unpriced charges explicit even with a negative boundary on the observed ask', async () => {
+  read.mockResolvedValue({ ...recap, target_usd_per_mt: '920', last_check: null,
+    physical_book: {
+      market_product: 'B30', delivery_point: 'Singapore', availability_window: 'SPOT', observed_at: checked.checked_at,
+      available_mt: '1025.05', ask_usd_per_mt: '905.123', bid_before_charges_usd_per_mt: '-14.877',
+    } });
+  render(view());
+  const lead = await screen.findByTestId('booking-decision');
+  expect(lead.textContent).toContain('above -$14.877/MT plus any excluded charges');
+  expect(lead.textContent).not.toContain('any positive');
+  expect(screen.getByTestId('booking-evidence').textContent).toContain('1,025.05 MT listed at $905.123/MT');
+});
+
 it.each(['lt', 'lte'] as const)('uses a dated full-size physical offer for the %s boundary', async comparator => {
   const physical_book = {
     market_product: 'B30', delivery_point: 'Singapore', availability_window: comparator === 'lt' ? 'SPOT' : '2042-Q1', observed_at: '2026-01-03T11:15:00Z',
@@ -420,7 +482,14 @@ it.each(['lt', 'lte'] as const)('uses a dated full-size physical offer for the %
     last_check: comparator === 'lt' ? { ...checked, target_met: true } : null });
   render(view());
   const text = (await screen.findByTestId('booking-recap')).textContent;
-  expect(text).toContain(comparator === 'lt' ? 'Spot B30 was offered at $905/MT' : '2042-Q1 B30 was offered at $905/MT');
+  const lead = screen.getByTestId('booking-decision');
+  expect(lead.textContent).toContain('If the $905/MT ask from');
+  expect(lead.textContent).toContain('still holds');
+  const receipt = screen.getByTestId('booking-evidence');
+  expect(receipt.closest('details')!.open).toBe(false);
+  expect(receipt.textContent).toContain(comparator === 'lt' ? 'Spot B30' : '2042-Q1 B30');
+  expect(receipt.textContent).toContain('900 MT listed at $905/MT');
+  if (comparator === 'lt') expect(receipt.textContent).toContain('+$2.015');
   expect(text).toContain(bookingLabel(physical_book.observed_at, reminder.timezone, 'en'));
   expect(text).toContain(comparator === 'lt' ? 'above $870/MT' : 'at least $870/MT');
   expect(text).toContain('plus any excluded charges');
@@ -461,6 +530,7 @@ it('follows an arriving heads-up and a growing recap only while the reader is at
 it.each([['en', 'Jan 2027 Bio Methanol'], ['zh', '2027年1月 Bio Methanol']])(
   'identifies the physical product and delivery month separately from the quote timestamp in %s',
   async (language, market) => {
+    vi.useFakeTimers({ now: Date.parse('2027-01-01T00:00:00Z'), toFake: ['Date'] });
     await i18n.changeLanguage(language);
     await loadNamespace('desk');
     const physical_book = {
@@ -471,6 +541,11 @@ it.each([['en', 'Jan 2027 Bio Methanol'], ['zh', '2027年1月 Bio Methanol']])(
     read.mockResolvedValue({ ...recap, target_usd_per_mt: '35', last_check: null, physical_book });
     render(view());
     const text = (await screen.findByTestId('booking-recap')).textContent;
+    const lead = screen.getByTestId('booking-decision');
+    expect(lead.textContent).toContain(language === 'zh' ? '卖价仍有效' : 'still holds');
+    expect(lead.textContent).toContain(language === 'zh' ? '未计入的费用' : 'excluded charges');
+    expect(lead.textContent).not.toContain('900');
+    expect(screen.getByTestId('booking-evidence').textContent).toContain(market);
     expect(text).toContain(market);
     expect(text).toContain(bookingLabel(physical_book.observed_at, reminder.timezone, language));
     expect(text).toContain('$2,064');

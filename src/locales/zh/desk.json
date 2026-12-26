@@ -255,12 +255,14 @@
       "changed": "提醒已变更或结束，请打开航次详情查看最新状态。"
     },
     "physicalOffer": "{{time}}，有一笔{{window}} {{product}} 报价可覆盖全部 {{quantity}} 公吨，单价 {{ask}}，未含配送费。",
-    "askAbove": "{{window}} {{product}} 的卖价为 {{ask}}（{{time}}）。按此价格，平仓买价需高于 {{bid}} 加上未计入的费用。",
-    "askMinimum": "{{window}} {{product}} 的卖价为 {{ask}}（{{time}}）。按此价格，平仓买价至少需达到 {{bid}} 加上未计入的费用。",
+    "details": "查看价格明细",
+    "listed": "{{window}} {{product}} · {{time}}，卖价为 {{ask}} 的挂单共 {{quantity}} 公吨。",
+    "askAbove": "若 {{time}} 看到的 {{ask}} 卖价仍有效，掉期平仓买价需高于 {{bid}} 加上未计入的费用。",
+    "askMinimum": "若 {{time}} 看到的 {{ask}} 卖价仍有效，掉期平仓买价至少需达到 {{bid}} 加上未计入的费用。",
     "early": "提前 {{hours}} 小时提醒",
     "latest": "查看最新提醒",
     "readError": "暂时无法更新航次详情。",
-    "check": "核对新报价",
+    "check": "输入最新报价",
     "below": "目标价差低于 {{target}}。",
     "atMost": "目标价差不高于 {{target}}。",
     "last": "上次价差 {{spread}}（{{time}}），{{result}}。",
@@ -268,9 +270,9 @@
     "under": "低于目标 {{gap}}",
     "justMet": "刚好达到目标",
     "justMissed": "刚好等于上限，尚未达到目标",
-    "aboveBid": "若成本不变，掉期买价需高于 {{bid}}。",
-    "minimumBid": "若成本不变，掉期买价至少要达到 {{bid}}。",
-    "anyBid": "若成本不变，任何正数掉期买价都能达到目标。"
+    "aboveBid": "若成本与 {{time}} 核对时相同，掉期平仓买价需高于 {{bid}}。",
+    "minimumBid": "若成本与 {{time}} 核对时相同，掉期平仓买价至少需达到 {{bid}}。",
+    "anyBid": "若成本与 {{time}} 核对时相同，任何正数掉期平仓买价都能达到目标。"
   },
   "voyages": {
     "saveReminder": "保存提醒",

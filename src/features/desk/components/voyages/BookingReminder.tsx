@@ -1,10 +1,14 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { formatAvailabilityWindow, MONTH_WINDOW_RE } from '../../../../utils/availabilityWindow';
-import { formatMarketProduct } from '../../../../utils/marketProduct';
+import {
+  CALENDAR_WINDOW_RE, formatAvailabilityWindow, MONTH_WINDOW_RE, QUARTER_WINDOW_RE,
+} from '../../../../utils/availabilityWindow';
+import { formatMarketProduct, isOrderbookMarketProduct } from '../../../../utils/marketProduct';
 import type { BookingReminderArtifact } from '../../api/deskTypes';
 import type { HedgedVoyageRecap } from '../../api/voyages';
-import { compareDecimals, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../../format';
+import { compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../../format';
+import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { DeskReloadOwner } from '../../hooks/pendingTurn';
 import { useOpenVoyage } from '../DeskActionsContext';
 import { PriceQuestionContext } from '../DeskPriceCheck';
@@ -15,38 +19,63 @@ import { useBookingRecap } from './useBookingRecap';
 
 function LastCheck({ recap, reminder }: { recap: HedgedVoyageRecap; reminder: BookingReminderArtifact }) {
   const { t, i18n } = useTranslation('desk');
-  const { last_check: check, target_usd_per_mt: target, comparator } = recap;
+  const { target_usd_per_mt: target, comparator, physical_book: snapshot } = recap;
+  const now = Date.now();
+  const check = recap.last_check && Date.parse(recap.last_check.checked_at) <= now ? recap.last_check : null;
+  // The book records an observation, not an expiry or a firm supplier quote.
+  const book = snapshot && snapshot.delivery_point.toLowerCase() === reminder.port.toLowerCase()
+    && Date.parse(snapshot.observed_at) <= now && isOrderbookMarketProduct(snapshot.market_product)
+    && (snapshot.availability_window === 'SPOT'
+      || [MONTH_WINDOW_RE, QUARTER_WINDOW_RE, CALENDAR_WINDOW_RE].some(re => re.test(snapshot.availability_window)))
+    ? snapshot : null;
   const label = (instant: string) => relatedBookingLabel(instant, reminder.cutoff_at, reminder.timezone, i18n.language);
   const perTonne = (amount: string) => t('voyages.perTonne', { amount });
   const goal = t(comparator === 'lt' ? 'bookingNudge.below' : 'bookingNudge.atMost',
     { target: perTonne(formatUsdDifference(target)) });
-  const book = recap.physical_book;
-  const physical = book && t(comparator === 'lt' ? 'bookingNudge.askAbove' : 'bookingNudge.askMinimum', {
-    product: formatMarketProduct(book.market_product),
-    window: book.availability_window === 'SPOT' || MONTH_WINDOW_RE.test(book.availability_window)
-      ? formatAvailabilityWindow(book.availability_window, i18n.language) : book.availability_window,
-    ask: perTonne(formatUsdDecimal(book.ask_usd_per_mt)), nest: false,
-    bid: perTonne(formatUsdDecimal(book.bid_before_charges_usd_per_mt)),
-    time: label(book.observed_at),
-  });
-  if (!check) return <div data-testid="booking-recap" className="space-y-1">
-    <p>{goal}</p>
-    {physical && <p>{physical}</p>}
-  </div>;
-  const { spread_usd_per_mt: spread, required_bid_usd_per_mt: bid } = check;
-  const difference = sumDecimals([spread, target.startsWith('-') ? target.slice(1) : '-' + target])!;
-  const direction = compareDecimals(difference, '0');
-  const gap = perTonne(formatUsdDecimal(difference.replace(/^-/, '')));
-  const result = direction === 0
-    ? t(check.target_met ? 'bookingNudge.justMet' : 'bookingNudge.justMissed')
-    : t(direction === 1 ? 'bookingNudge.over' : 'bookingNudge.under', { gap });
-  const boundary = compareDecimals(bid, '0') !== 1 ? t('bookingNudge.anyBid')
-    : t(comparator === 'lt' ? 'bookingNudge.aboveBid' : 'bookingNudge.minimumBid', { bid: perTonne(formatUsdDecimal(bid)) });
-  return <div data-testid="booking-recap" data-met={check.target_met} className="space-y-1">
-    <p>{goal} {t('bookingNudge.last', {
-      time: label(check.checked_at), spread: perTonne(formatUsdDifference(spread)), result,
-    })}</p>
-    <p>{physical || boundary}</p>
+
+  let decision = goal;
+  let listing;
+  if (book) {
+    const ask = perTonne(formatUsdDecimal(book.ask_usd_per_mt));
+    const time = label(book.observed_at);
+    decision = t(comparator === 'lt' ? 'bookingNudge.askAbove' : 'bookingNudge.askMinimum', {
+      ask, time, bid: perTonne(formatUsdDecimal(book.bid_before_charges_usd_per_mt)),
+    });
+    listing = t('bookingNudge.listed', {
+      window: book.availability_window === 'SPOT' || MONTH_WINDOW_RE.test(book.availability_window)
+        ? formatAvailabilityWindow(book.availability_window, i18n.language) : book.availability_window,
+      product: formatMarketProduct(book.market_product), quantity: formatDecimal(book.available_mt), ask, time, nest: false,
+    });
+  } else if (check) {
+    const time = label(check.checked_at);
+    const bid = check.required_bid_usd_per_mt;
+    decision = compareDecimals(bid, '0') !== 1 ? t('bookingNudge.anyBid', { time })
+      : t(comparator === 'lt' ? 'bookingNudge.aboveBid' : 'bookingNudge.minimumBid', { bid: perTonne(formatUsdDecimal(bid)), time });
+  }
+
+  let previous;
+  if (check) {
+    const spread = check.spread_usd_per_mt;
+    const difference = sumDecimals([spread, target.startsWith('-') ? target.slice(1) : '-' + target])!;
+    const direction = compareDecimals(difference, '0');
+    const gap = perTonne(formatUsdDecimal(difference.replace(/^-/, '')));
+    const result = direction === 0
+      ? t(check.target_met ? 'bookingNudge.justMet' : 'bookingNudge.justMissed')
+      : t(direction === 1 ? 'bookingNudge.over' : 'bookingNudge.under', { gap });
+    previous = t('bookingNudge.last', { time: label(check.checked_at), spread: perTonne(formatUsdDifference(spread)), result });
+  }
+  return <div data-testid="booking-recap" data-met={check?.target_met} className="space-y-1">
+    <p data-testid="booking-decision">{decision}</p>
+    {(listing || previous) && <details className="desk-reply-detail" onToggle={({ currentTarget }) => {
+      if (currentTarget.open) currentTarget.closest('.desk-update')?.scrollIntoView?.({ block: 'nearest' });
+    }}>
+      <summary><ChevronDown aria-hidden size={16} />{t('bookingNudge.details')}</summary>
+      <div className="space-y-1 text-sm" data-testid="booking-evidence">
+        <p>{goal}</p>
+        {listing && <p>{listing}</p>}
+        {previous && <p>{previous}</p>}
+      </div>
+    </details>}
   </div>;
 }
 
@@ -96,15 +125,8 @@ export function BookingReminder({ reminder }: { reminder: BookingReminderArtifac
   const anchor = useRef<HTMLParagraphElement>(null);
   // Retain the height of a visited reminder as it leaves the viewport.
   const [visible, setVisible] = useState<boolean | null>(() => typeof IntersectionObserver === 'undefined' ? true : null);
-  const [now, setNow] = useState(Date.now);
   const deadline = Date.parse(reminder.cutoff_at);
-  const expired = now >= deadline;
-
-  useEffect(() => {
-    if (expired) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_000_000_000, Math.max(0, deadline - Date.now())));
-    return () => clearTimeout(timer);
-  }, [deadline, expired, now]);
+  const expired = useDeadlinePassed(deadline);
 
   // Scrolling through history should not fetch every past voyage.
   useEffect(() => {
