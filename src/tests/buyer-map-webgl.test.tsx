@@ -46,11 +46,11 @@ vi.mock('mapbox-gl', () => ({
 describe('BuyerMap without WebGL', () => {
   it('falls back to the basic map with a banner that explains how to get the full map', async () => {
     renderWithProviders(<BuyerMap active onPortSelect={vi.fn()} onNavigate={vi.fn()} />);
-    await act(async () => { await Promise.resolve(); });
+    // The fallback loads Leaflet on demand after the WebGL error.
+    await act(() => vi.dynamicImportSettled());
 
     expect(construction.attempts).toBe(1);
     // The basic (Leaflet) map takes the map region, with its port markers.
-    // The basic map loads on demand.
     const region = await screen.findByRole('region', { name: 'buyerMap.mapLabel' });
     expect(region.classList.contains('verdaxis-basic-map')).toBe(true);
     expect(region.querySelectorAll('path.leaflet-interactive').length).toBeGreaterThan(0);
