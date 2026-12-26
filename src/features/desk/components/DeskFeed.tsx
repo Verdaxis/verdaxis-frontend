@@ -1120,11 +1120,13 @@ export const DeskFeed = React.memo(function DeskFeed({
         jump.scroll();
         jump.top = viewport.scrollTop;
       }
-      // A reminder or spread alert may grow on a private read or when a quote
-      // arrives later in chat. Follow that growth only for readers at the end.
+      // A private quote or a focused order check can grow after its first
+      // render. Follow it at the end so the jump row cannot hide Refresh.
       // Opening an unrelated disclosure must still preserve the reading position.
       let privateStatusGrew = false;
-      for (const status of log.querySelectorAll<HTMLElement>('[data-booking-recap], [data-monitor-status]')) {
+      const statusPanels = '[data-booking-recap], [data-monitor-status], [data-desk-check]';
+      for (const status of log.querySelectorAll<HTMLElement>(statusPanels)) {
+        if (status.hasAttribute('data-desk-check') && !status.contains(document.activeElement)) continue;
         const height = status.offsetHeight;
         if (height > (privateHeights.get(status) ?? 0) && !status.querySelector('details[open]')) privateStatusGrew = true;
         privateHeights.set(status, height);

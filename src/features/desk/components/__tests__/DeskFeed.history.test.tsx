@@ -242,6 +242,40 @@ it('keeps the last message visible when the composer grows unless the user left 
   expect(disconnect).toHaveBeenCalled();
 });
 
+it.each(['focused', 'unfocused', 'scrolled'])('keeps a new order check in view only for a reader following it (%s)', mode => {
+  let resize!: (entries: Pick<ResizeObserverEntry, 'target'>[]) => void;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(onResize: typeof resize) { resize = onResize; }
+    observe() {}
+    disconnect() {}
+  });
+  const event = deskEvent({ artifacts: [orderProposal({ order_recovery_required: true })] });
+  render(<DeskActionsProvider value={deskActions()}>
+    <DeskFeed events={[event]} sending={false} />
+  </DeskActionsProvider>);
+  const log = screen.getByRole('log');
+  const viewport = log.parentElement!;
+  const refresh = screen.getByRole('button', { name: 'Refresh status' });
+  Object.defineProperty(refresh.closest('[data-desk-check]')!, 'offsetHeight', { value: 112 });
+  // At 320 × 740 the recovery message adds 58px. A jump button would
+  // take another 44px and obscure the bottom of the focused action.
+  let offset = 0;
+  Object.defineProperties(viewport, {
+    clientHeight: { value: 605 },
+    scrollHeight: { value: 663 },
+    scrollTop: { get: () => offset, set: (top: number) => { offset = Math.min(top, 58); } },
+  });
+  if (mode !== 'unfocused') refresh.focus();
+  if (mode === 'scrolled') {
+    viewport.scrollTop = 12;
+    fireEvent.scroll(viewport);
+  }
+  const before = viewport.scrollTop;
+  act(() => resize([{ target: log }]));
+  expect(offset).toBe(mode === 'focused' ? 58 : before);
+  expect(Boolean(screen.queryByRole('button', { name: 'Jump to latest' }))).toBe(mode !== 'focused');
+});
+
 it('announces a new alert from a different thread while earlier chat messages are loading', () => {
   const chat = deskEvent({ seq: 145 });
   const earlierPage = { threadId: chat.thread_id, before: 145, load: vi.fn(), loading: false, error: false };
