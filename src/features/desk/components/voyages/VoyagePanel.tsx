@@ -287,7 +287,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                       {formatTime(watch, watch.reminded_at ?? watch.remind_at)}</p>}
                   {watch.objective !== 'physical' && <>
                     {watch.coverage_hold_id && <>
-                      {watch.open_balance && <strong data-testid="voyage-open-balance"><SavedAmounts pair={watch.open_balance} /></strong>}
+                      {watch.open_balance && <strong className="text-balance" data-testid="voyage-open-balance"><SavedAmounts pair={watch.open_balance} /></strong>}
                       <p>{coverage(watch.open_balance ? 'amountsDiffer' : 'replyInChat')}</p>
                       <ConfirmCoverage watch={watch} busy={busy} setBusy={setBusy} onResult={result => {
                         if (typeof result === 'string') setError(result === 'changed' ? 'changed' : 'coverage');
@@ -314,7 +314,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                 </>}
                 {status === 'paused' && watch.objective !== 'physical' && <p>{t('pausedNote')}</p>}
                 {status === 'paused' && watch.coverage_hold_id && <>
-                  {watch.open_balance && <strong data-testid="voyage-open-balance"><SavedAmounts pair={watch.open_balance} /></strong>}
+                  {watch.open_balance && <strong className="text-balance" data-testid="voyage-open-balance"><SavedAmounts pair={watch.open_balance} /></strong>}
                   <p>{coverage(watch.open_balance ? 'amountsDiffer' : 'paused')}</p>
                 </>}
                 {watch.open_balance ? <details>
