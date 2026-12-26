@@ -313,7 +313,7 @@ describe('ProfileSettingsPanel', () => {
       expect(refresh).not.toHaveBeenCalled();
       await act(async () => accept());
       unsubscribe();
-      expect(refresh).toHaveBeenCalledExactlyOnceWith('trigger-1');
+      expect(refresh).toHaveBeenCalledExactlyOnceWith('trigger-1', 'inactive');
       expect(screen.queryByTestId('desk-trigger')).toBeNull();
       expect(document.activeElement?.id).toBe('desk-triggers');
     });
