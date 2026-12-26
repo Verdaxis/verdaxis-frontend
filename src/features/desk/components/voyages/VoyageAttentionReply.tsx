@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { VoyageAttentionArtifact, VoyageDeadline } from '../../api/deskTypes';
 import { formatDateTime } from '../../format';
-import { useOpenVoyage } from '../DeskActionsContext';
+import { useOpenVoyage, usePhysicalVoyages } from '../DeskActionsContext';
 import { PriceQuestionContext } from '../DeskPriceCheck';
 import { bookingLabel, relatedBookingLabel } from './bookingTime';
 import { canSuggestQuotes } from './quoteQuestion';
@@ -33,7 +33,7 @@ function Deadline({ item }: { item: VoyageDeadline }) {
 
 // Keep the original snapshot readable in history. Only the first active deadline
 // can suggest a question, and only until that specific booking closes.
-function QuoteQuestion({ item }: { item: VoyageDeadline }) {
+function BookingAction({ item }: { item: VoyageDeadline }) {
   const { t } = useTranslation('desk');
   const open = useOpenVoyage();
   const suggest = useContext(PriceQuestionContext);
@@ -47,7 +47,9 @@ function QuoteQuestion({ item }: { item: VoyageDeadline }) {
   if (!open || expired) return null;
   // The dated summary carries no private watch ID. Let the buyer choose
   // the current voyage, even if a draft is already in the composer.
-  if (item.coverage_required) return <button type="button" onClick={() => open()}>{t('voyages.viewSaved')}</button>;
+  if (item.coverage_required || item.objective === 'physical') {
+    return <button type="button" onClick={() => open()}>{t('voyages.viewSaved')}</button>;
+  }
   if (!suggest || !canSuggestQuotes(item)) return null;
   return (
     <button type="button" onClick={() => {
@@ -60,8 +62,10 @@ export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionAr
   const { t, i18n } = useTranslation('desk');
   const { as_of, items, total } = artifact.summary;
   const [first] = items;
-  const canAsk = first && first.objective !== 'physical' && (first.priority === 'urgent' || first.priority === 'today')
-    && !items.slice(1).some(row => row.vessel === first.vessel && row.port === first.port);
+  const physical = usePhysicalVoyages();
+  const canReview = first && (first.priority === 'urgent' || first.priority === 'today')
+    && (first.objective === 'physical' ? typeof physical === 'boolean'
+      : !items.slice(1).some(row => row.vessel === first.vessel && row.port === first.port));
   const rows = items.map((item, index) => <Deadline key={index} item={item} />);
   return (
     <section className="voyage-reply" data-testid="voyage-attention">
@@ -72,7 +76,7 @@ export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionAr
         <ol start={4} className="space-y-3">{rows.slice(3)}</ol>
         {total > items.length && <small>{t('voyageAttention.limited', { total })}</small>}
       </details>}
-      {canAsk && <QuoteQuestion key={artifact.artifact_id} item={first} />}
+      {canReview && <BookingAction key={artifact.artifact_id} item={first} />}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import { capabilities, deskEvent } from '../../../__tests__/fixtures';
 import type { DeskApi } from '../../../api/deskApi';
-import type { BookingReminderArtifact, DeskCapabilities, VoyageDraftArtifact } from '../../../api/deskTypes';
+import type { BookingReminderArtifact, DeskCapabilities, VoyageAttentionArtifact, VoyageDraftArtifact } from '../../../api/deskTypes';
 import { notifyVoyageChange, voyagesApi, type PhysicalRecap, type VoyageWatch } from '../../../api/voyages';
 import { getAuthGeneration } from '../../../../../services/authToken';
 import { DeskSession } from '../../DeskSession';
@@ -36,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function session(artifact: BookingReminderArtifact | VoyageDraftArtifact, text = '', flags: Partial<DeskCapabilities> = {}) {
+async function session(artifact: BookingReminderArtifact | VoyageAttentionArtifact | VoyageDraftArtifact, text = '', flags: Partial<DeskCapabilities> = {}) {
   vi.stubGlobal('IntersectionObserver', undefined);
   const event = deskEvent({
     ...(artifact.artifact_type === 'booking_reminder' ? { kind: 'proactive_card' as const, mode: 'proactive' as const } : {}),
@@ -103,6 +103,51 @@ it.each(['en', 'zh'])('checks a saved SPOT booking only on request in %s, with n
   expect(screen.getByTestId('voyage-draft').textContent).not.toContain('$731.91');
   expect(input).toHaveProperty('value', 'Keep this unfinished.');
   expect(create).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each(['en', 'zh'])('opens the current voyage list from a %s physical deadline and checks only the chosen booking', async lang => {
+  await i18n.changeLanguage(lang);
+  await loadNamespace('desk');
+  const now = Date.now();
+  const first = {
+    ...savedSpot.saved_watch,
+    remind_at: new Date(now - 10 * 60_000).toISOString(), cutoff_at: new Date(now + 20 * 60_000).toISOString(),
+  };
+  const second = { ...first, watch_id: crypto.randomUUID(), vessel: 'Argo' };
+  const item = { vessel: first.vessel, port: first.port, timezone: first.timezone, cutoff_at: first.cutoff_at,
+    objective: 'physical' as const, priority: 'urgent' as const, reminder: 'sent' as const };
+  const card: VoyageAttentionArtifact = {
+    artifact_type: 'voyage_attention', artifact_id: crypto.randomUUID(),
+    summary: { as_of: new Date(now).toISOString(), items: [item], total: 1 },
+  };
+  const list = vi.spyOn(voyagesApi, 'list').mockResolvedValue([first, second]);
+  const get = vi.spyOn(voyagesApi, 'get').mockResolvedValue(second);
+  const read = vi.spyOn(voyagesApi, 'recap').mockResolvedValue({
+    ...physicalRead, watch_id: second.watch_id, physical_offer: currentOffer(),
+  });
+  const send = await session(card, '', { physical_voyages: false, procurement_enabled: true });
+  const editor = screen.getByRole('textbox');
+  fireEvent.change(editor, { target: { value: 'Unsent' } });
+  const summary = within(screen.getByTestId('voyage-attention'));
+  fireEvent.click(summary.getByRole('button', { name: i18n.t('desk:voyages.viewSaved') }));
+  const rows = await screen.findAllByTestId('voyage-row');
+  expect(list).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), true);
+  expect(get).not.toHaveBeenCalled();
+  fireEvent.click(rows[1]);
+  const panel = within(screen.getByTestId('voyage-dialog'));
+  const check = await panel.findByTestId('voyage-check-offers');
+  expect(get).toHaveBeenCalledExactlyOnceWith(second.watch_id, expect.any(AbortSignal));
+  expect(panel.getByText(/Argo/)).toBeTruthy();
+  expect(panel.queryByTestId('voyage-ask')).toBeNull();
+  expect(panel.queryByTestId('voyage-check')).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  check.focus();
+  fireEvent.click(check);
+  expect((await panel.findByTestId('voyage-physical-offer')).textContent).toContain('$731.91');
+  expect(document.activeElement).toBe(check);
+  expect(read).toHaveBeenCalledExactlyOnceWith(second.watch_id, expect.any(AbortSignal));
+  expect(editor).toHaveProperty('value', 'Unsent');
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -225,6 +270,7 @@ it.each([true, false, undefined])('opens a stored receipt and uses the correct w
   expect(screen.queryByTestId('voyage-check-offers')).toBeNull();
   fireEvent.click(await screen.findByTestId('voyage-open-saved'));
   await screen.findByTestId('voyage-pause');
+  expect(screen.queryByTestId('voyage-check-offers')).toBeNull();
   fireEvent.click(screen.getByTestId('voyage-back'));
   const rows = await screen.findAllByTestId('voyage-row');
   expect(rows).toHaveLength(enabled === undefined ? 1 : 2);
@@ -256,7 +302,10 @@ it.each(['en', 'zh'])('updates the %s receipt through pause, resume and stop bef
       await act(async () => { fireEvent.click(screen.getByTestId('voyage-confirm-stop')); });
     }
     expect(status.textContent).toBe(i18n.t('desk:voyages.' + (result === 'active' ? 'savedDraft' : result)));
-    expect(Boolean(screen.queryByTestId('voyage-check-offers'))).toBe(result === 'active');
+    const receipt = within(screen.getByTestId('voyage-draft'));
+    const panel = within(screen.getByTestId('voyage-dialog'));
+    expect(Boolean(receipt.queryByTestId('voyage-check-offers'))).toBe(result === 'active');
+    expect(Boolean(panel.queryByTestId('voyage-check-offers'))).toBe(result === 'active');
   }
   fireEvent.click(screen.getByTestId('voyage-close'));
   expect(status.textContent).toBe(i18n.t('desk:voyages.stopped'));

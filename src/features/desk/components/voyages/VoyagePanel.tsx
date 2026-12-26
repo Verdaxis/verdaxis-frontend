@@ -6,11 +6,12 @@ import { getAuthGeneration } from '../../../../services/authToken';
 import { DeskApiError, isIdentityChangeAbort } from '../../api/deskTransport';
 import { voyagesApi, type VoyageTerms, type VoyageWatch } from '../../api/voyages';
 import { formatDecimal } from '../../format';
-import { useBookMonitoring, usePhysicalVoyages, useSpreadMonitoring } from '../DeskActionsContext';
+import { useBookMonitoring, useCostActions, usePhysicalVoyages, useSpreadMonitoring } from '../DeskActionsContext';
 import { SpreadMonitor } from './SpreadMonitor';
 import { bookingLabel } from './bookingTime';
 import { publishReceipt } from './receiptUpdates';
 import { canSuggestQuotes } from './quoteQuestion';
+import { SavedBookingOffer } from './BookingOffer';
 import { CreateVoyage, creationSteps } from './CreateVoyage';
 import { ConfirmCoverage } from './CoverageReply';
 import { SavedAmounts } from './BalanceReview';
@@ -38,6 +39,7 @@ export function VoyagePanel(props: Props) {
 function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onCompose }: Props) {
   const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
   const book = useBookMonitoring();
+  const checkOffers = useCostActions()?.checkPhysicalOffers;
   const physicalVoyages = usePhysicalVoyages();
   const includePhysical = typeof physicalVoyages === 'boolean';
   const monitoring = useSpreadMonitoring();
@@ -100,7 +102,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
     const controller = new AbortController();
     const load = async () => {
       try {
-        if (owner !== getAuthGeneration()) return;
+        if (controller.signal.aborted || owner !== getAuthGeneration()) return;
         if (selected) {
           const item = await voyagesApi.get(selected, controller.signal);
           if (!controller.signal.aborted && owner === getAuthGeneration() && item.watch_id === selected) {
@@ -123,7 +125,8 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
         }
       }
     };
-    void load();
+    // A synchronous remount can cancel the list before it reaches the network.
+    void Promise.resolve().then(load);
     return () => controller.abort();
   }, [selected, reload, owner, seed, includePhysical]);
 
@@ -318,6 +321,11 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                   <summary>{t('originalTerms', { vessel: watch.vessel, nest: false })}</summary>
                   <Terms terms={watch} includeDeadline={status !== 'active'} />
                 </details> : <Terms terms={watch} includeDeadline={status !== 'active'} />}
+                {status === 'active' && !busy && checkOffers && watch.objective === 'physical' && (
+                  <div className="voyage-offer-check">
+                    <SavedBookingOffer key={watch.watch_id + ':' + watch.revision} watch={watch} />
+                  </div>
+                )}
                 {watch.objective !== 'physical' && (monitoring || book) && (status === 'active' || status === 'paused') && (
                   <small>{monitor(status === 'active' ? 'pause' : book ? 'bookPaused' : 'resume')}</small>
                 )}

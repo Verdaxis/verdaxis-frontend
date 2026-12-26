@@ -38,6 +38,13 @@ async function open(w = watch) {
 }
 afterEach(() => vi.restoreAllMocks());
 
+it('reads one current voyage list across a synchronous remount', async () => {
+  const list = vi.spyOn(voyagesApi, 'list').mockResolvedValue([watch]);
+  render(<React.StrictMode><VoyagePanel onClose={vi.fn()} /></React.StrictMode>);
+  await screen.findByTestId('voyage-row');
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
 describe.each(['en', 'zh'])('voyages in %s', language => {
   beforeAll(async () => {
     await i18n.changeLanguage(language);

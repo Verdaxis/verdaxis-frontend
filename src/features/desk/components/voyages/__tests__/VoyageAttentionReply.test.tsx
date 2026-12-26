@@ -100,6 +100,23 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('routes even ambiguous physical deadlines to the owner list until the first cutoff', () => {
+    vi.useFakeTimers({ now: Date.parse(at) });
+    const physical = { ...first, objective: 'physical' as const };
+    const openVoyage = vi.fn();
+    const suggest = vi.fn();
+    render(<DeskActionsProvider value={deskActions({ openVoyage, physicalVoyages: true })}>
+      <PriceQuestionContext.Provider value={suggest}>
+        <ArtifactRenderer artifact={card([physical, physical])} />
+      </PriceQuestionContext.Provider>
+    </DeskActionsProvider>);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:voyages.viewSaved') }));
+    expect(openVoyage).toHaveBeenCalledExactlyOnceWith();
+    expect(suggest).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(20 * 60_000));
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('routes a held reminder to the current voyage list and never suggests a spread check', () => {
     vi.useFakeTimers({ now: Date.parse(at) });
     const held = { ...first, coverage_required: true as const };

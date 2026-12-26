@@ -62,9 +62,10 @@
 .voyage-body strong { color: var(--desk-ink, #102e35); }
 .voyage-dialog :is(button:enabled, summary):hover { background: var(--desk-tint, #f4f8f8); }
 .voyage-dialog button:disabled { opacity: .55; cursor: default; }
-.voyage-dialog .voyage-primary { background: var(--v-accent); color: var(--v-surface); border-radius: 1.5rem; padding-block: .625rem; }
-.voyage-dialog button.voyage-primary:focus-visible { outline-offset: 2px; }
-.voyage-dialog button.voyage-primary:enabled:hover { background: var(--desk-ink, #102e35); }
+.voyage-offer-check { display: grid; gap: .375rem; }
+.voyage-dialog .voyage-primary, .voyage-offer-check button { background: var(--v-accent); color: var(--v-surface); border-radius: 1.5rem; padding-block: .625rem; }
+.voyage-dialog button.voyage-primary:focus-visible, .voyage-offer-check button:focus-visible { outline-offset: 2px; }
+.voyage-dialog button.voyage-primary:enabled:hover, .voyage-dialog .voyage-offer-check button:enabled:hover { background: var(--desk-ink, #102e35); }
 .voyage-dialog ul button { width: 100%; justify-content: space-between; text-align: start; padding: .875rem .375rem; }
 .voyage-dialog li + li { border-top: 1px solid var(--v-line); }
 .voyage-dialog li svg { flex-shrink: 0; }
@@ -122,6 +123,10 @@
   .voyage-pair { grid-template-columns: minmax(0, 1fr); }
   .voyage-dialog dl > div { display: block; }
   .voyage-dialog dd { text-align: start; max-width: none; }
+}
+@media (max-height: 38rem) {
+  .voyage-body:has(.voyage-offer-check) { gap: .75rem; }
+  .voyage-body:has(.voyage-offer-check) dl > div { padding-block: .375rem; }
 }
 @media (max-width: 30rem) {
   .voyage-dialog { margin: auto auto 0; border-radius: 1.5rem 1.5rem 0 0; }
