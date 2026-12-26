@@ -425,9 +425,10 @@ export const TriggersSection: React.FC<{
   api: DeskApi;
   sectionRef?: React.RefObject<HTMLElement | null>;
   oneTimeOnly?: boolean;
+  portVoyageSavings?: boolean;
   physicalOffers?: 'active' | 'paused';
   brief?: BriefTime;
-}> = ({ api, sectionRef, brief, oneTimeOnly = false, physicalOffers }) => {
+}> = ({ api, sectionRef, brief, oneTimeOnly = false, physicalOffers, portVoyageSavings }) => {
   const { t } = useTranslation('desk');
   const start = useStartInChat();
   const includePhysical = !!physicalOffers;
@@ -496,7 +497,8 @@ export const TriggersSection: React.FC<{
       )}
       <ul className="flex flex-col gap-1.5">
         {(triggers.data ?? []).map((trigger) => trigger.kind === 'port_savings' ? (
-          <PortSavingsItem key={trigger.id} trigger={trigger} api={api} onRemoved={removed} />
+          <PortSavingsItem key={trigger.id} trigger={trigger} api={api} onRemoved={removed}
+            paused={!!trigger.voyage && !portVoyageSavings} />
         ) : trigger.kind === 'physical_offer' ? (
           includePhysical && <PhysicalAlertItem key={trigger.id} trigger={trigger} api={api}
             paused={physicalOffers === 'paused'} onRemoved={removed} />

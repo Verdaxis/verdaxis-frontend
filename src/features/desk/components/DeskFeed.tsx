@@ -359,12 +359,12 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   }
   if (opportunity?.port_savings && !rest.length && event.mode === 'proactive') {
     if (source?.role !== 'BUYER') return null;
-    const observed = opportunity.port_savings.comparison.as_of;
+    const { comparison: { as_of: observed }, voyage } = opportunity.port_savings;
     return <div data-testid="desk-proactive-card" className="desk-activity">
       <div className="desk-update">
         <p className="desk-update-title">
           <span><Bell aria-hidden="true" size={16} />{t('portSavings.title')}</span>
-          <time dateTime={observed}>{alertLabel(observed, 'UTC', i18n.language)}</time>
+          <time dateTime={observed}>{alertLabel(observed, voyage?.timezone ?? 'UTC', i18n.language, !!voyage)}</time>
         </p>
         {text && !repeated && <p>{text}</p>}
         <PortSavingsNotice snapshot={opportunity.port_savings} event={event} />

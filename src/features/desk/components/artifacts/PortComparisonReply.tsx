@@ -5,14 +5,16 @@ import { formatMarketProduct } from '../../../../utils/marketProduct';
 import type { DeskEvent } from '../../api/deskTypes';
 import {
   type PortAsk, type PortBaseline, type PortComparisonArtifact, type PortComparisonEvidence, type PortComparisonTerms,
-  samePortTerms, validPortBaseline,
+  type PortVoyage, samePortTerms, validPortBaseline,
 } from '../../api/portComparison';
+import { matchesPortAlert, matchesVoyage } from '../../api/portReply';
 import { positiveGoal, type PortSavingsSnapshot } from '../../api/portSavings';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { PriceQuestionContext } from '../DeskPriceCheck';
 import { useCostActions } from '../DeskActionsContext';
 import { PriceDraftContext } from '../PriceDraftComparison';
+import { alertLabel, bookingLabel, relatedBookingLabel } from '../voyages/bookingTime';
 import { MarketQuestion } from './MarketQuestion';
 import { PortSavingsAction } from './PortSavingsAction';
 import { PortSavingsSummary } from './PortSavingsSummary';
@@ -45,7 +47,7 @@ function stamp(value: string, observed?: string) {
   return value.slice(value.slice(0, 10) === observed?.slice(0, 10) ? 11 : 0, 19).replace('T', ' ');
 }
 
-function Quote({ port, planned, quote, delivery, delivered, total, observed }: {
+function Quote({ port, planned, quote, delivery, delivered, total, observed, voyage }: {
   port: string;
   planned?: boolean;
   quote: PortAsk | null;
@@ -53,8 +55,12 @@ function Quote({ port, planned, quote, delivery, delivered, total, observed }: {
   delivered?: string;
   total?: string;
   observed: string;
+  voyage?: PortVoyage;
 }) {
-  const { t } = useTranslation('desk');
+  const { t, i18n } = useTranslation('desk');
+  const time = (value: string, last = false) => voyage
+    ? relatedBookingLabel(value, observed, voyage.timezone, i18n.language, true, Date.parse(observed))
+    : stamp(value, observed) + (last ? ' UTC' : '');
   return (
     <li>
       <p className="font-semibold">
@@ -67,7 +73,7 @@ function Quote({ port, planned, quote, delivery, delivered, total, observed }: {
             price: formatUsdDecimal(quote.ask_usd_per_mt), size: formatDecimal(quote.available_mt),
           })}</p>
           <p className="text-[var(--desk-muted)]">{t('portComparison.times', {
-            updated: stamp(quote.updated_at, observed), expires: stamp(quote.expires_at, observed),
+            updated: time(quote.updated_at), expires: time(quote.expires_at, true),
           })}</p>
         </>
       ) : <p>{t('portComparison.noOffer')}</p>}
@@ -103,11 +109,13 @@ function ComparisonBasis({ comparison }: { comparison: PortComparisonEvidence })
   </p>;
 }
 
-function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, historical }: {
+function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, historical, voyage }: {
   comparison: PortComparisonEvidence; latest?: boolean; edit?: boolean; linked?: boolean;
-  alert?: boolean; baseline?: PortBaseline; historical?: boolean;
+  alert?: boolean; baseline?: PortBaseline; historical?: boolean; voyage?: PortVoyage;
 }) {
-  const { t } = useTranslation('desk');
+  const { t, i18n } = useTranslation('desk');
+  const time = (value: string, reference?: string) => voyage
+    ? alertLabel(value, voyage.timezone, i18n.language, true) : stamp(value, reference) + ' UTC';
   const { terms, result, as_of: observed, planned, alternate } = comparison;
   const goal = positiveGoal(terms);
   // The comparison can age out before either seller withdraws an offer.
@@ -128,7 +136,7 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
           <span>{terms.alternate_port} {ask(alternate.ask_usd_per_mt)}</span>
         </span>
         <span className="text-[var(--desk-muted)]">{expired ? t('portComparison.outdated')
-          : t('portComparison.validUntil', { time: stamp(new Date(until).toISOString(), observed) })}</span>
+          : t('portComparison.validUntil', { time: time(new Date(until).toISOString(), observed) })}</span>
       </p>
     )}
     <details className="desk-reply-detail">
@@ -137,10 +145,13 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
       </span>}<ChevronDown size={16} aria-hidden /></summary>
       <div className="space-y-2 pb-1 tabular-nums">
         {(alert || historical) && <ComparisonBasis comparison={comparison} />}
+        {voyage && !alert && <p>{voyage.vessel} · {t('portVoyage.cutoff', {
+          time: bookingLabel(voyage.cutoff_at, voyage.timezone, i18n.language, Date.parse(voyage.cutoff_at) % 60_000 >= 1000),
+        })} {t('portVoyage.ends')}</p>}
         {historical && edit && <Recheck terms={terms} standalone={linked} />}
         {baseline && <p>
           {t('portSavings.whenSet', {
-            time: stamp(baseline.as_of), planned: terms.planned_port, plannedAsk: ask(baseline.planned_ask_usd_per_mt),
+            time: time(baseline.as_of), planned: terms.planned_port, plannedAsk: ask(baseline.planned_ask_usd_per_mt),
             alternate: terms.alternate_port, alternateAsk: ask(baseline.alternate_ask_usd_per_mt),
           })}
           {baseline.net_savings_usd != null && <> {t('portSavings.priorSavings', {
@@ -148,13 +159,13 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
           })}</>}
         </p>}
         <p className="text-[var(--desk-muted)]">
-          {t('portComparison.book', { time: stamp(observed), minutes: comparison.max_age_minutes })}
+          {t('portComparison.book', { time: time(observed), minutes: comparison.max_age_minutes })}
         </p>
         <ul className="space-y-2">
-          <Quote port={terms.planned_port} planned quote={comparison.planned}
+          <Quote port={terms.planned_port} planned quote={comparison.planned} voyage={voyage}
             observed={observed} delivery={terms.planned_delivery_usd_per_mt}
             delivered={result?.planned_delivered_usd_per_mt} total={result?.planned_total_usd} />
-          <Quote port={terms.alternate_port} quote={comparison.alternate}
+          <Quote port={terms.alternate_port} quote={comparison.alternate} voyage={voyage}
             observed={observed} delivery={terms.alternate_delivery_usd_per_mt}
             delivered={result?.alternate_delivered_usd_per_mt} total={result?.alternate_total_usd} />
         </ul>
@@ -194,7 +205,7 @@ function ComparisonBody({ comparison, editable, card, historical }: {
   return <>
     {!historical && <ComparisonBasis comparison={comparison} />}
     <div className="desk-cost-actions desk-port-actions text-sm">
-      <QuoteDetails comparison={comparison} historical={historical}
+      <QuoteDetails comparison={comparison} historical={historical} voyage={card?.voyage}
         edit={historical ? editable : !!direct} linked={card?.voyage_linked} />
       {direct ? <CheckAgain send={direct.send} />
         : !historical && editable && <Recheck terms={terms} standalone={card?.voyage_linked} />}
@@ -212,6 +223,7 @@ function checkedComparison(row: DeskEvent) {
 
 /** A dated observation. Rechecking always uses today's book. */
 export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSnapshot; event?: DeskEvent }) {
+  const { t, i18n } = useTranslation('desk');
   const source = useContext(PriceDraftContext);
   const actions = useCostActions();
   const prefill = useContext(PriceQuestionContext);
@@ -219,7 +231,7 @@ export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSn
   const expired = useDeadlinePassed(recheck?.alert === snapshot ? recheck.deadline : undefined);
   const editable = !!actions?.prepareReviewBid && !actions.sending;
   const direct = editable && prefill && !expired && recheck?.alert === snapshot && recheck;
-  const { comparison } = snapshot;
+  const { comparison, voyage } = snapshot;
   const { result, terms } = comparison;
   if (source?.role !== 'BUYER' || !result?.meets_target) return null;
   const baseline = validPortBaseline(snapshot.baseline, comparison) ? snapshot.baseline : undefined;
@@ -229,16 +241,20 @@ export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSn
   const index = event ? source.events.indexOf(event) : -1;
   const historical = index >= 0 && source.events.some((row, i) => {
     if (i <= index || row.thread_id !== source.threadId) return false;
-    const newer = checkedComparison(row)?.comparison;
-    return !!newer && Date.parse(newer.as_of) > Date.parse(comparison.as_of)
-      && samePortTerms(newer.terms, terms);
+    const newer = checkedComparison(row);
+    return !!newer && matchesVoyage(newer, voyage) && Date.parse(newer.comparison.as_of) > Date.parse(comparison.as_of)
+      && samePortTerms(newer.comparison.terms, terms);
   });
   return (
     <section data-testid="port-savings-notice" className="w-full min-w-0 [overflow-wrap:anywhere]">
-      <PortSavingsSummary evidence={comparison} baseline={baseline} />
+      <PortSavingsSummary evidence={comparison} baseline={baseline} voyage={voyage} />
+      {voyage && <p className="text-sm text-[var(--desk-muted)]">{t('portVoyage.cutoff', {
+        time: alertLabel(voyage.cutoff_at, voyage.timezone, i18n.language, Date.parse(voyage.cutoff_at) % 60_000 >= 1000),
+      })}</p>}
       <div className="desk-cost-actions desk-port-actions text-sm">
-        <QuoteDetails comparison={comparison} alert baseline={baseline} historical={historical} edit={!historical && !!direct} />
-        {!historical && (direct ? <CheckAgain send={direct.send} /> : editable && <Recheck terms={terms} />)}
+        <QuoteDetails comparison={comparison} alert baseline={baseline} historical={historical}
+          edit={!historical && !!direct} voyage={voyage} linked={!!voyage} />
+        {!historical && (direct ? <CheckAgain send={direct.send} /> : editable && <Recheck terms={terms} standalone={!!voyage} />)}
       </div>
     </section>
   );
@@ -256,8 +272,7 @@ export function PortComparisonReply({ artifact, event }: { artifact: PortCompari
   const watch = actions?.portSavings;
   const alert = (row?: DeskEvent) => row?.kind === 'proactive_card' && row.mode === 'proactive'
     && row.artifacts.length === 1 && row.artifacts[0].artifact_type === 'proactive_opportunity'
-    && row.artifacts[0].port_savings?.trigger_id === artifact.artifact_id
-    && samePortTerms(row.artifacts[0].port_savings.comparison.terms, comparison.terms);
+    && matchesPortAlert(artifact, row.artifacts[0].port_savings);
   const index = event && source ? source.events.indexOf(event) : -1;
   const adjacent = index >= 0 && alert(source?.events[index + 1]);
   // Only a later saved comparison takes over the visible controls. A pending
@@ -275,7 +290,7 @@ export function PortComparisonReply({ artifact, event }: { artifact: PortCompari
         editable={editable && !adjacent && actions?.portRecheck?.alert?.trigger_id !== artifact.artifact_id} card={artifact} />
       {watch?.source === artifact && event && !crossed && (
         <PortSavingsAction card={artifact} triggers={watch.triggers} ready={editable}
-          latest={fresh => <QuoteDetails comparison={fresh} latest />} />
+          latest={fresh => <QuoteDetails comparison={fresh} latest voyage={artifact.voyage} />} />
       )}
     </section>
   );

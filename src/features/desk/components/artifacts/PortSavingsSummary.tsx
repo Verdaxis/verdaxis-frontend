@@ -1,12 +1,12 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PortBaseline, PortComparisonEvidence } from '../../api/portComparison';
+import type { PortBaseline, PortComparisonEvidence, PortVoyage } from '../../api/portComparison';
 import { compactMoney, compareDecimals, formatDecimal, formatUsdDecimal, sumDecimals } from '../../format';
 
 /** Describe a single price only if the other one stayed still. Otherwise
  * compare the change in the two asks' gap, not one port's partial effect. */
-export function PortSavingsSummary({ evidence, baseline }: {
-  evidence: PortComparisonEvidence; baseline?: PortBaseline;
+export function PortSavingsSummary({ evidence, baseline, voyage }: {
+  evidence: PortComparisonEvidence; baseline?: PortBaseline; voyage?: PortVoyage;
 }) {
   const { t } = useTranslation('desk');
   const { terms, result } = evidence;
@@ -45,6 +45,9 @@ export function PortSavingsSummary({ evidence, baseline }: {
       }
     }
   }
+  if (voyage) return <p>{t('portVoyage.crossed', {
+    planned, alternate, amount: formatUsdDecimal(result.net_savings_usd), target, vessel: voyage.vessel, nest: false,
+  })}{change && <> {change}</>}</p>;
   const line = mentioned === 'planned' ? 'portSavings.fromPlanned'
     : mentioned === 'alternate' ? 'portSavings.toAlternate' : 'portSavings.crossed';
   return <p>{change && <>{change} </>}{t(line, {

@@ -4,7 +4,7 @@
 // checks each route's envelope. Both are local to the Desk so that the Desk
 // chunk loads only when a Desk view opens.
 
-import { type PortSavingsReceipt, validSavingsReceipt } from './portSavings';
+import { type PortSavingsReceipt, validSavingsBinding, validSavingsReceipt } from './portSavings';
 import { type AlertStatus, type StoredTrigger, deletedAlertStatus, validDecision } from './oneTimeAlerts';
 import { type PhysicalOfferDraft, type PhysicalOfferReceipt, validPhysicalReceipt } from './physicalAlerts';
 import type { PortComparisonArtifact } from './portComparison';
@@ -735,8 +735,9 @@ export function createDeskApi(transport: DeskTransport = deskFetch) {
       }),
       fromComparison: (card: PortComparisonArtifact, expires: string) => withDeskDeadline(12_000, async signal => {
         const path = '/triggers/from-comparison/' + encodeId(card.artifact_id);
+        if (!validSavingsBinding(card)) throw unexpectedResponse(path);
         const body = await sendFor<PortSavingsReceipt>('POST', path, { expires_at: expires }, { objects: ['trigger'] }, signal);
-        if (!validSavingsReceipt(body, card.artifact_id, expires, card.comparison.terms)) throw unexpectedResponse(path);
+        if (!validSavingsReceipt(body, card.artifact_id, expires, card.comparison.terms, card.voyage)) throw unexpectedResponse(path);
         return body;
       }),
       list: (includePhysical = false) => getList<StoredTrigger>(

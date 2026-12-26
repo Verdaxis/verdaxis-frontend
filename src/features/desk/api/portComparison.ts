@@ -1,7 +1,7 @@
 import { APPROVED_TRADING_PORTS } from '../../../data';
 import { isOrderbookMarketProduct, LANE_RESTRICTED_MARKET_PRODUCTS } from '../../../utils/marketProduct';
 import { ask, instant, MAX_RATE, UNIT, units } from './marketAsk';
-import { record, voyageId } from './voyageChecks';
+import { record, validVoyageText, voyageId } from './voyageChecks';
 
 /** Only these buyer-supplied terms may be reused for a new market check. */
 export interface PortComparisonTerms {
@@ -48,9 +48,18 @@ export interface PortComparisonEvidence {
   result: PortResult | null;
 }
 
+/** Public context only. The server binds its own watch and revision to
+ * the comparison ID. A vessel name never identifies a source on its own. */
+export interface PortVoyage {
+  vessel: string;
+  timezone: string;
+  cutoff_at: string;
+}
+
 export interface PortComparisonArtifact {
   artifact_type: 'port_comparison';
   voyage_linked?: boolean;
+  voyage?: PortVoyage;
   artifact_id: string;
   comparison: PortComparisonEvidence;
 }
@@ -135,8 +144,25 @@ export function validPortEvidence(value: unknown): value is PortComparisonEviden
     && r.max_alternate_ask_usd_per_mt === ceiling(budget, quantity, floor);
 }
 
+export function validPortVoyage(v: unknown): v is PortVoyage {
+  if (!record(v) || Object.keys(v).length !== 3 || !validVoyageText(v.vessel)
+    || !validVoyageText(v.timezone) || !/^[a-z]/i.test(String(v.timezone)) || instant(v.cutoff_at) == null) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: String(v.timezone) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function samePortVoyage(a?: PortVoyage, b?: PortVoyage) {
+  if (a === undefined || b === undefined) return a === b;
+  return a.vessel === b.vessel && a.timezone === b.timezone && instant(a.cutoff_at) === instant(b.cutoff_at);
+}
+
 export function validPortComparison(card: Record<string, unknown>): boolean {
   return (card.voyage_linked === undefined || typeof card.voyage_linked === 'boolean')
+    && (card.voyage === undefined || (card.voyage_linked === true && validPortVoyage(card.voyage)))
     && typeof card.artifact_id === 'string' && voyageId.test(card.artifact_id)
     && card.artifact_id !== '00000000-0000-0000-0000-000000000000' && validPortEvidence(card.comparison);
 }

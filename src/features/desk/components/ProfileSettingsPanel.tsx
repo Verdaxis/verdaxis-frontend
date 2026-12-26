@@ -472,6 +472,7 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
       {canManageAlerts || canCancelAlerts ? (
         <TriggersSection api={api} oneTimeOnly={!canManageAlerts} sectionRef={alerts}
           physicalOffers={physicalAlertMode(capabilities)}
+          portVoyageSavings={canManageAlerts && capabilities.port_savings === true && capabilities.port_voyage_savings === true}
           brief={profile.data ? {
           time: draftFrom(profile.data).briefTime,
           edit: () => editTime.current?.(),

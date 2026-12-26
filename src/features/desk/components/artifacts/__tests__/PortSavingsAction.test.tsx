@@ -10,7 +10,8 @@ import { type PortComparisonArtifact, type PortComparisonEvidence, validPortBase
 import {
   portSavingsDeadline, type PortSavingsTrigger, validSavingsReceipt, watchSource,
 } from '../../../api/portSavings';
-import { isPortTurnId, matchesPortReply, newPortTurnId } from '../../../api/portReply';
+import { directPortReply, isPortTurnId, matchesPortReply, newPortTurnId } from '../../../api/portReply';
+import { notifyVoyageChange } from '../../../api/voyages';
 import { DeskReloadOwner } from '../../../hooks/pendingTurn';
 import { deskLiveStore } from '../../../liveUpdates';
 import { DeskDraftScope } from '../../DeskDraftScope';
@@ -599,5 +600,199 @@ describe('Changes since the actual alert start', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse(expires));
     fireEvent(document, new Event('visibilitychange'));
     await within(alert).findByText('Earlier quotes');
+  });
+});
+
+describe('Savings alerts tied to a named voyage', () => {
+  const caps = { port_voyage_savings: true, port_comparison_replies: true };
+  const cutoff = Math.floor(Date.now() / 60_000) * 60_000 + 4 * 3_600_000 + 43_000;
+  const expiry = new Date(cutoff - 43_000).toISOString();
+  const voyage = { vessel: 'Aurora', timezone: 'Asia/Kathmandu', cutoff_at: new Date(cutoff).toISOString() };
+  const linked = { ...card, voyage_linked: true, voyage };
+  const rows = [ask, { ...answer, artifacts: [linked] }];
+  const active = { ...trigger, voyage, expires_at: expiry };
+  const local = new Date(expiry).toLocaleTimeString('en-GB', {
+    timeZone: voyage.timezone, hour: '2-digit', minute: '2-digit',
+  });
+  const atAlert = { trigger_id: id, comparison: met, expires_at: expiry, voyage };
+  const event = (snapshot: typeof atAlert) => deskEvent({
+    id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
+    created_at: new Date().toISOString(), artifacts: [{ ...notice, port_savings: snapshot }], content: { text: notice.summary },
+  });
+
+  it('checks the exact public context and never treats a detached source as a standalone alert', () => {
+    expect(isValidDeskArtifact(linked)).toBe(true);
+    expect(watchSource(rows, thread.id)).toBeUndefined();
+    expect(watchSource(rows, thread.id, true)).toBe(linked);
+    expect(watchSource([ask, { ...answer, artifacts: [{ ...card, voyage_linked: true }] }], thread.id, true)).toBeUndefined();
+    for (const raw of [
+      { ...card, voyage }, { ...linked, voyage_linked: false }, { ...linked, voyage: null },
+      { ...linked, voyage: { ...voyage, watch_id: crypto.randomUUID() } },
+      { ...linked, voyage: { ...voyage, timezone: 'Invalid/Port' } },
+      { ...linked, voyage: { ...voyage, timezone: '+08:00' } },
+      { ...linked, voyage: { ...voyage, vessel: ' Aurora' } },
+      { ...linked, voyage: { ...voyage, cutoff_at: '2027-02-30T09:00:00Z' } },
+    ]) expect(isValidDeskArtifact(raw), JSON.stringify(raw)).toBe(false);
+    expect(portSavingsDeadline(quote, voyage)).toBe(Date.parse(expiry));
+    const later = { ...voyage, cutoff_at: new Date(cutoff + 86_400_000).toISOString() };
+    expect(portSavingsDeadline(quote, later)).toBe(Date.parse(until));
+    expect(validSavingsReceipt({ trigger: active }, id, expiry, terms, voyage)).toBe(true);
+    expect(validSavingsReceipt({ trigger: active }, id, expiry, terms)).toBe(false);
+    for (const other of [undefined, later, { ...voyage, vessel: 'Nova' }, { ...voyage, timezone: 'UTC' }]) {
+      expect(validSavingsReceipt({ trigger: { ...active, voyage: other } }, id, expiry, terms, voyage)).toBe(false);
+    }
+    const after = new Date(cutoff + 1).toISOString();
+    expect(validSavingsReceipt({ trigger: { ...active, expires_at: after } }, id, after, terms, voyage)).toBe(false);
+    expect(isValidDeskArtifact({ ...notice, port_savings: { ...atAlert, expires_at: after } })).toBe(false);
+    expect(isValidDeskArtifact({ ...notice, port_savings: { ...atAlert, voyage: { ...voyage, revision: 2 } } })).toBe(false);
+  });
+
+  it.each([{ port_savings: false }, { port_voyage_savings: false }, { port_voyage_savings: undefined },
+    { proactive_enabled: false }, { procurement_enabled: false }, { paused: true }])(
+    'does not initiate named approval without both capabilities and an active Desk %j', async patch => {
+      const { list, writes } = open({ caps: { ...caps, ...patch }, rows });
+      await screen.findByTestId('artifact-port-comparison');
+      expect(list).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('port-savings-action')).toBeNull();
+      expect(writes()).toEqual([]);
+    },
+  );
+
+  it.each(['en', 'zh'])('quotes the voyage deadline in its own zone and only sends one explicit approval in %s', async lang => {
+    await i18n.changeLanguage(lang);
+    const { list, submit, writes, reopen } = open({ caps, rows });
+    submit.mockResolvedValue({ trigger: active });
+    const button = await screen.findByRole('button', { name: lang === 'zh' ? '提醒我一次' : start });
+    const info = document.getElementById(button.getAttribute('aria-describedby')!)!;
+    for (const text of ['Aurora', 'Shanghai', '$5,000', local, 'GMT+5:45']) expect(info.textContent).toContain(text);
+    expect(writes()).toEqual([]);
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await screen.findByText(lang === 'zh' ? /我会提醒你一次/ : /I’ll alert you once/);
+    expect(writes()).toEqual([[savePath, 'POST', JSON.stringify({ expires_at: expiry })]]);
+    expect(document.activeElement?.textContent).toContain('Aurora');
+    list.mockResolvedValue({ triggers: [active], decision: { id, watch_status: 'active' } });
+    reopen();
+    await screen.findByText(lang === 'zh' ? /我会提醒你一次/ : /I’ll alert you once/);
+    expect(screen.getByTestId('port-savings-action').textContent).toContain(local);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('keeps the active decision in sync with voyage changes without rearming it', async () => {
+    const { list, writes } = open({ caps, rows, triggers: [active] });
+    await screen.findByText(/I’ll alert you once/);
+    list.mockResolvedValue({ triggers: [], decision: { id, watch_status: 'inactive' } });
+    notifyVoyageChange(crypto.randomUUID());
+    await screen.findByText(/This alert has ended for Aurora/);
+    expect(screen.queryByRole('button', { name: start })).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it('rechecks an approval overtaken by a voyage pause before showing a saved confirmation', async () => {
+    const { list, submit, writes } = open({ caps, rows });
+    let finish!: (receipt: unknown) => void;
+    submit.mockReturnValue(new Promise(done => { finish = done; }));
+    fireEvent.click(await screen.findByRole('button', { name: start }));
+    await screen.findByText(/Checking both ports/);
+    list.mockResolvedValue({ triggers: [], decision: { id, watch_status: 'inactive' } });
+    notifyVoyageChange(crypto.randomUUID());
+    finish({ trigger: active });
+    await screen.findByText(/This alert has ended for Aurora/);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/I’ll alert you once/)).toBeNull();
+    expect(writes()).toEqual([[savePath, 'POST', JSON.stringify({ expires_at: expiry })]]);
+  });
+
+  it('rejects detached submissions before any write and handles a changed saved voyage', async () => {
+    const { api, submit, writes } = open({ caps, rows });
+    const button = await screen.findByRole('button', { name: start });
+    await expect(api.triggers.fromComparison({ ...linked, voyage: undefined }, expiry)).rejects.toThrow();
+    await expect(api.triggers.fromComparison({ ...card, voyage }, expiry)).rejects.toThrow();
+    expect(writes()).toEqual([]);
+    submit.mockRejectedValue(new DeskApiError('server', 409, 'PORT_COMPARISON_CHANGED'));
+    fireEvent.click(button);
+    await screen.findByText(/Check the voyage and compare both ports again/);
+    expect(screen.queryByRole('button', { name: start })).toBeNull();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('never accepts another voyage or missing voyage terms as a receipt for this comparison', async () => {
+    const { list, submit } = open({ caps, rows });
+    submit.mockResolvedValue({ trigger: { ...active, voyage: { ...voyage, vessel: 'Other' } } });
+    fireEvent.click(await screen.findByRole('button', { name: start }));
+    const check = await screen.findByRole('button', { name: 'Check alert status' });
+    list.mockResolvedValue({ triggers: [{ ...trigger, expires_at: expiry }], decision: { id, watch_status: 'active' } });
+    fireEvent.click(check);
+    await screen.findByText(/Check the voyage and compare both ports again/);
+    expect(screen.queryByText(/I’ll alert you once/)).toBeNull();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains a quiet already-met snapshot in the right vessel zone', async () => {
+    const { submit } = open({ caps, rows });
+    submit.mockResolvedValue({ trigger: { ...active, watch_status: 'already_met', enabled: false }, comparison: met });
+    fireEvent.click(await screen.findByRole('button', { name: start }));
+    await screen.findByText(/Shanghai already saved \$5,000 for Aurora/);
+    const saved = screen.getByTestId('port-savings-action');
+    expect(saved.textContent).toContain('GMT+5:45');
+    expect(saved.textContent).toContain('No alert was set');
+    expect(within(saved).queryByRole('button')).toBeNull();
+  });
+
+  it('explains an expired opt-in and avoids network activity even when the original comparison was recent', async () => {
+    const late = { ...linked, voyage: { ...voyage, cutoff_at: asOf } };
+    const { list, writes } = open({ caps, rows: [ask, { ...answer, artifacts: [late] }] });
+    await screen.findByText(/alert window for Aurora ended/);
+    expect(screen.queryByText('Recheck both ports')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Compare separately (SPOT)' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: start })).toBeNull();
+    expect(list).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
+  });
+
+  it('allows cancellation after rollback and identifies the vessel without claiming active monitoring', async () => {
+    const { api, writes } = open({ caps: { port_voyage_savings: false }, rows, triggers: [active] });
+    render(<TriggersSection api={api} oneTimeOnly portVoyageSavings={false} />);
+    const row = await screen.findByTestId('desk-port-savings');
+    for (const text of ['Aurora', 'Checks paused', '$5,000', local, 'GMT+5:45']) expect(row.textContent).toContain(text);
+    expect(within(row).queryByRole('switch')).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: /Cancel alert for Aurora/ }));
+    expect(writes()).toEqual([]);
+    fireEvent.click(within(row).getByRole('button', { name: 'Yes, cancel alert' }));
+    await waitFor(() => expect(row.isConnected).toBe(false));
+    expect(writes()).toEqual([['/desk/triggers/' + id, 'DELETE', undefined]]);
+  });
+
+  it.each(['en', 'zh'])('dates the observed saving, booking cutoff and single recheck for the correct vessel in %s', async lang => {
+    await i18n.changeLanguage(lang);
+    const hit = event(atAlert);
+    expect(isValidDeskArtifact(hit.artifacts[0])).toBe(true);
+    deskLiveStore.addFeedEvents([hit]);
+    const { post } = open({ caps, rows });
+    const saved = await screen.findByTestId('port-savings-notice');
+    expect(saved.querySelector('p')?.textContent).toContain(lang === 'zh' ? '净省 $5,000' : 'could have saved $5,000');
+    expect(saved.querySelector('p')?.textContent).toContain('Aurora');
+    expect(saved.parentElement?.querySelector('time')?.textContent).toContain('GMT+5:45');
+    expect(saved.textContent).toContain(local + ':43');
+    expect(saved.textContent).not.toContain('UTC');
+    expect(saved.querySelectorAll('details')).toHaveLength(1);
+    expect(screen.queryByTestId('port-savings-action')).toBeNull();
+    const text = lang === 'zh' ? '重查两港报价' : 'Recheck both ports';
+    const recheck = await within(saved).findByRole('button', { name: text });
+    expect(recheck.hasAttribute('data-port-send')).toBe(true);
+    fireEvent.click(recheck);
+    await screen.findByText('I checked both ports again.');
+    expect(post).toHaveBeenCalledExactlyOnceWith({
+      mode: 'type', text, port_comparison_id: id, client_turn_id: expect.any(String),
+    });
+  });
+
+  it('cannot bind a feed notice to a different vessel, a legacy voyage, or an unrelated non-voyage comparison', () => {
+    expect(directPortReply(rows, thread.id, event(atAlert))?.card).toBe(linked);
+    expect(directPortReply(rows, thread.id, event({ ...atAlert, voyage: { ...voyage, vessel: 'Nova' } }))).toBeUndefined();
+    expect(directPortReply([ask, answer], thread.id, event(atAlert))).toBeUndefined();
+    const older = [ask, { ...answer, artifacts: [{ ...card, voyage_linked: true }] }];
+    expect(directPortReply(older, thread.id, event(atAlert))).toBeUndefined();
   });
 });

@@ -15,6 +15,7 @@ const amount = (v: unknown) => typeof v === 'string' && /^-?\d{1,11}(?:\.\d{1,12
 
 const text = (v: unknown) => typeof v === 'string' && !!v.trim() && v.trim() === v
   && !/[\u0000-\u001f\u007f-\u009f]/.test(v) && [...v].length <= 120;
+export { text as validVoyageText };
 
 export const validHeadsUp = (v: unknown) => v === undefined
   || (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 168);

@@ -1,6 +1,7 @@
 import type { DeskEvent, DeskTurnInput } from './deskTypes';
 import { isReviewTurnId } from './reviewPlan';
-import { samePortTerms } from './portComparison';
+import { type PortComparisonArtifact, type PortVoyage, samePortTerms, samePortVoyage } from './portComparison';
+import type { PortSavingsSnapshot } from './portSavings';
 import { utcInstant } from './utcInstant';
 import { latestCheckedCard, validId } from './oneTimeAlerts';
 
@@ -41,13 +42,24 @@ export function latestPortComparison(events: readonly DeskEvent[], threadId?: st
   return card?.artifact_type === 'port_comparison' ? card : undefined;
 }
 
+/** A legacy voyage comparison without display terms cannot be paired with
+ * an unbound alert, even if all public price inputs happen to be identical. */
+export function matchesVoyage(card: PortComparisonArtifact, voyage?: PortVoyage) {
+  return !!card.voyage_linked === !!voyage && samePortVoyage(card.voyage, voyage);
+}
+
+export function matchesPortAlert(card: PortComparisonArtifact, alert?: PortSavingsSnapshot | null) {
+  return !!alert && alert.trigger_id === card.artifact_id && alert.comparison.result?.meets_target === true
+    && matchesVoyage(card, alert.voyage) && samePortTerms(alert.comparison.terms, card.comparison.terms);
+}
+
 export function directPortReply(events: readonly DeskEvent[], threadId?: string | null, last = events.at(-1)) {
   const card = latestPortComparison(events, threadId);
   const answer = events.at(-1);
   if (!card || !answer || !utcInstant(answer.created_at) || events.some(row => row.kind === 'user_forwarded'
     || row.content.attached_untrusted_text?.trim())) return;
   const created = Date.parse(answer.created_at);
-  const deadline = created + 15 * 60_000;
+  const deadline = Math.min(created + 15 * 60_000, card.voyage ? Date.parse(card.voyage.cutoff_at) : Infinity);
   if (created > Date.now() || Date.now() >= deadline) return;
   if (last === answer) return { card, deadline };
   // A matching alert lives in the feed, separate from the chat. It may
@@ -57,6 +69,5 @@ export function directPortReply(events: readonly DeskEvent[], threadId?: string 
   if (item.artifact_type !== 'proactive_opportunity' || item.trigger_kind !== 'port_savings'
     || item.provenance !== 'LIVE') return;
   const alert = item.port_savings;
-  if (alert && alert.trigger_id === card.artifact_id && alert.comparison.result?.meets_target
-    && samePortTerms(alert.comparison.terms, card.comparison.terms)) return { card, deadline, alert };
+  if (alert && matchesPortAlert(card, alert)) return { card, deadline, alert };
 }

@@ -463,8 +463,10 @@ const Conversation: React.FC<DeskSessionProps & {
     return { ...source, send };
   }, [canRecheck, last, thread.events, thread.threadId, thread.sendError, thread.running, thread.sending, thread.sendCard, setDraft, t]);
   const portSource = useMemo(() => !stalePort && capabilities.port_savings === true && account?.active && prepare
-    && capabilities.proactive_enabled ? watchSource(thread.events, thread.threadId) : undefined,
-  [stalePort, capabilities.port_savings, capabilities.proactive_enabled, account?.active, prepare, thread.events, thread.threadId]);
+    && capabilities.proactive_enabled
+    ? watchSource(thread.events, thread.threadId, capabilities.port_voyage_savings === true) : undefined,
+  [stalePort, capabilities.port_savings, capabilities.port_voyage_savings, capabilities.proactive_enabled,
+    account?.active, prepare, thread.events, thread.threadId]);
   const currentReply = thread.loadState === 'ready' && !thread.sendError && !thread.running
     && !sending && last === thread.events.at(-1);
   const actions = useMemo<DeskActions>(() => {

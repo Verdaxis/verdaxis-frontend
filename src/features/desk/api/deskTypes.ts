@@ -535,6 +535,8 @@ export interface DeskCapabilities {
   annual_brief_replies?: boolean;
   /** May create one owner-scoped saving alert from a saved comparison. */
   port_savings?: boolean;
+  /** Additionally supports binding this alert to its original saved voyage. */
+  port_voyage_savings?: boolean;
   port_comparison_replies?: boolean;
   manage_port_savings?: boolean;
   physical_offer_alerts?: boolean;
