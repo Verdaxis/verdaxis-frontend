@@ -273,6 +273,9 @@
   text-wrap: balance;
 }
 @container desk-messages (width < 22rem) {
+  .desk-prose table { font-size: .8125rem; }
+  .desk-prose :is(th, td):first-child { padding-inline-start: 0; }
+  .desk-prose :is(th, td):last-child { padding-inline-end: 0; }
   .desk-update { padding: .75rem; }
 }
 .dark .desk-update { background: #30281f; border-color: #fdb65f; }
