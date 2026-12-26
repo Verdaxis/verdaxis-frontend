@@ -3,9 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import { isValidDeskArtifact } from '../../../api/artifactValidation';
+import { validBookingAttention } from '../../../api/voyageAttention';
 import type { VoyageAttentionArtifact, VoyageDeadline } from '../../../api/deskTypes';
-import { deskActions } from '../../../__tests__/fixtures';
+import { deskActions, deskEvent } from '../../../__tests__/fixtures';
 import { DeskActionsProvider } from '../../DeskActionsContext';
+import { DeskFeed } from '../../DeskFeed';
 import { PriceQuestionContext } from '../../DeskPriceCheck';
 import { bookingLabel } from '../bookingTime';
 import { ArtifactRenderer } from '../../artifacts/ArtifactRenderer';
@@ -22,6 +24,10 @@ const paused: VoyageDeadline = {
 const passed: VoyageDeadline = {
   ...first, vessel: 'Pearl', cutoff_at: '2042-01-08T23:49:00Z', priority: 'passed', reminder: 'sent',
 };
+const skipped: VoyageDeadline = {
+  ...first, priority: 'today', reminder: 'pending', check_in_reminder: 'suppressed',
+  check_in_at: '2042-01-08T23:10:43Z', cutoff_at: '2042-01-09T01:10:43Z',
+};
 const card = (items: VoyageDeadline[], total = items.length): VoyageAttentionArtifact => ({
   artifact_type: 'voyage_attention', artifact_id: crypto.randomUUID(),
   summary: { as_of: at, total, items },
@@ -37,6 +43,29 @@ it('rejects malformed snapshots and extra terms before they reach the conversati
     card([{ ...first, reminder: 'closed' }]), card([{ ...first, port: '' }]),
     { ...valid, summary: { ...valid.summary, items: [{ ...first, hedge_period: 'Jan' }, paused, passed] } },
   ]) expect(isValidDeskArtifact(invalid)).toBe(false);
+});
+
+it('accepts only recorded early skip reasons on both anonymous and owner deadlines', () => {
+  const check = (item: object, valid: boolean) => {
+    const summary = { as_of: at, total: 1, items: [item] };
+    const owner = { ...summary, items: [{ ...item, watch_id: crypto.randomUUID(), revision: 1 }] };
+    expect(isValidDeskArtifact({ ...card([]), summary })).toBe(valid);
+    expect(validBookingAttention(owner)).toBe(valid);
+    expect(isValidDeskArtifact({ ...card([]), summary: owner })).toBe(false);
+  };
+  check(skipped, true);
+  for (const check_in_skip_reason of ['daily_limit', 'reserved_for_closing', 'unknown']) {
+    check({ ...skipped, check_in_skip_reason }, true);
+    check({ ...first, check_in_skip_reason }, false);
+    for (const check_in_reminder of ['sent', 'pending']) {
+      check({ ...skipped, check_in_reminder, check_in_skip_reason }, false);
+    }
+  }
+  for (const check_in_skip_reason of [null, undefined, true, 'daily_cap', ['daily_limit']]) {
+    check({ ...skipped, check_in_skip_reason }, false);
+  }
+  check({ ...skipped, reminder_skip_reason: 'daily_limit' }, false);
+  check({ ...skipped, check_in_skip_reason: 'daily_limit', extra: true }, false);
 });
 
 afterEach(() => { vi.useRealTimers(); });
@@ -144,9 +173,7 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
 
   it('preserves a sub-minute cutoff and its early check across midnight', () => {
     vi.useFakeTimers({ now: Date.parse(at) });
-    const early = { ...first, priority: 'today' as const, reminder: 'pending' as const,
-      check_in_at: '2042-01-08T23:10:43Z', check_in_reminder: 'suppressed' as const, cutoff_at: '2042-01-09T01:10:43Z' };
-    render(<ArtifactRenderer artifact={card([early])} />);
+    render(<ArtifactRenderer artifact={card([skipped])} />);
     const row = screen.getByRole('listitem');
     const [check, deadline] = Array.from(row.querySelectorAll('time'));
     expect(check.textContent).toContain('23:10:43');
@@ -154,6 +181,38 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(deadline.textContent).toContain('01:10:43');
     expect(row.textContent).toContain(i18n.t('desk:voyageAttention.checkIn.suppressed'));
     expect(row.textContent).not.toContain(i18n.t('desk:voyages.suppressed'));
+  });
+
+  it('explains only a known reason and keeps the closing reminder separate', () => {
+    const reasons = ['daily_limit', 'reserved_for_closing', 'unknown'] as const;
+    render(<ArtifactRenderer artifact={card([skipped, ...reasons.map(check_in_skip_reason => ({
+      ...skipped, check_in_skip_reason,
+    }))])} />);
+    const labels = Array.from(screen.getByTestId('voyage-attention').querySelectorAll('li p'), p => p.textContent);
+    expect(labels).toHaveLength(4);
+    expect(labels[1]).toContain(i18n.t('desk:voyageAttention.checkIn.daily_limit'));
+    expect(labels[2]).toContain(i18n.t('desk:voyageAttention.checkIn.reserved_for_closing'));
+    expect(new Set(labels).size).toBe(3);
+    expect(labels[3]).toBe(labels[0]);
+  });
+
+  it('reveals dated outcomes on a replaced reply and lets the buyer collapse the extra rows', () => {
+    const snapshot = card([first, paused, passed, { ...skipped, vessel: 'Vega', check_in_skip_reason: 'reserved_for_closing' }]);
+    const feed = (replaced: boolean) => <DeskFeed sending={false} events={[deskEvent({
+      content: { text: 'Vela', guard: { replaced } }, artifacts: [snapshot],
+    })]} />;
+    const { rerender } = render(feed(false));
+    expect(screen.getByTestId('voyage-attention').closest('details')?.open).toBe(false);
+    rerender(feed(true));
+    const panel = screen.getByTestId('voyage-attention');
+    expect(panel.closest('details')).toBeNull();
+    expect(panel.querySelector('time')?.dateTime).toBe(at);
+    const more = screen.getByText('Vega').closest('details')!;
+    expect(more.open).toBe(true);
+    expect(more.textContent).toContain(i18n.t('desk:voyageAttention.checkIn.reserved_for_closing'));
+    fireEvent.click(screen.getByText(i18n.t('desk:voyageAttention.additional', { count: 1 })));
+    rerender(feed(true));
+    expect(more.open).toBe(false);
   });
 
   it('labels today’s early check-in separately from the later booking deadline', () => {

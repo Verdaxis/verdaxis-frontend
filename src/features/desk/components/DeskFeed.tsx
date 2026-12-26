@@ -223,7 +223,9 @@ const ArtifactList: React.FC<{ event: DeskEvent; cards?: DeskArtifact[]; compact
   return cards.length > 0 ? (
     <div className="mt-3 flex w-full min-w-0 flex-col gap-3">
       {cards.map(artifact => {
-        const label = compact && detailLabel(artifact, t);
+        // A replacement reply can refer the buyer to the dated reminder outcomes.
+        const showDeadlines = artifact.artifact_type === 'voyage_attention' && event.content.guard?.replaced;
+        const label = compact && !showDeadlines && detailLabel(artifact, t);
         const card = <FeedArtifact key={artifact.artifact_id} artifact={artifact} event={event} />;
         return label ? (
           <details key={artifact.artifact_id} className="desk-reply-detail">

@@ -21,7 +21,9 @@
     "checkIn": {
       "pending": "提前提醒",
       "sent": "已发送提前提醒",
-      "suppressed": "已跳过提前提醒"
+      "suppressed": "已跳过提前提醒",
+      "daily_limit": "已跳过提前提醒（已达每日提醒上限）",
+      "reserved_for_closing": "已跳过提前提醒，为截止提醒保留名额"
     },
     "asOf": "预订截止时间，更新于 {{time}}",
     "details": "预订截止时间 · {{total}}",
@@ -31,6 +33,7 @@
     "paused": "提醒已暂停",
     "passed": "已过截止时间",
     "more": "再看 {{count}} 个航次",
+    "additional": "其他航次 · {{count}}",
     "limited": "共 {{total}} 个预订截止时间，显示前 10 个。",
     "check": "核对 {{vessel}} 的报价"
   },

@@ -353,6 +353,7 @@ export interface VoyageDeadline {
   coverage_required?: true;
   check_in_at?: string;
   check_in_reminder?: 'pending' | 'sent' | 'suppressed';
+  check_in_skip_reason?: 'daily_limit' | 'reserved_for_closing' | 'unknown';
   vessel: string;
   port: string;
   cutoff_at: string;

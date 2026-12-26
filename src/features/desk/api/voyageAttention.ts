@@ -36,9 +36,13 @@ export function validAttentionSummary(summary: unknown, owner = false) {
     if (early && (item.priority !== 'today' || !isString(item.check_in_at) || !utcInstant(item.check_in_at)
       || Date.parse(item.check_in_at) >= Date.parse(item.cutoff_at) || !isString(item.check_in_reminder)
       || !['pending', 'sent', 'suppressed'].includes(item.check_in_reminder))) return false;
+    const hasReason = 'check_in_skip_reason' in item;
+    if (hasReason && (item.check_in_reminder !== 'suppressed' || !isString(item.check_in_skip_reason)
+      || !['daily_limit', 'reserved_for_closing', 'unknown'].includes(item.check_in_skip_reason))) return false;
     const held = item.coverage_required === true;
     if (held && ('objective' in item || item.priority === 'passed')) return false;
-    if (Object.keys(item).length !== 6 + (owner ? 2 : 0) + Number(item.objective === 'physical') + Number(held) + (early ? 2 : 0)) return false;
+    const optional = Number(item.objective === 'physical') + Number(held) + (early ? 2 : 0) + Number(hasReason);
+    if (Object.keys(item).length !== 6 + (owner ? 2 : 0) + optional) return false;
     const pending = item.priority === 'passed' ? 'closed' : item.priority === 'paused' ? 'paused' : 'pending';
     return item.reminder === pending || item.reminder === 'sent' || item.reminder === 'suppressed';
   });

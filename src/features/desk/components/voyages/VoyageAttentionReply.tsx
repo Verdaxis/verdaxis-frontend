@@ -14,13 +14,15 @@ function Deadline({ item, canQuote }: { item: VoyageDeadline; canQuote: boolean 
   const suggest = useContext(PriceQuestionContext);
   const cutoff = Date.parse(item.cutoff_at);
   const expired = useDeadlinePassed(cutoff);
+  const checkIn = item.check_in_reminder === 'suppressed' && item.check_in_skip_reason
+    && item.check_in_skip_reason !== 'unknown' ? item.check_in_skip_reason : item.check_in_reminder;
   // An early reminder is a whole number of hours before the same cutoff.
   const seconds = Date.parse(item.cutoff_at) % 60_000 >= 1_000;
   return (
     <li>
       <strong>{item.vessel}</strong> · {item.port}
-      {item.check_in_at && item.check_in_reminder && <p>
-        {t(`voyageAttention.checkIn.${item.check_in_reminder}`)} · <time dateTime={item.check_in_at}
+      {item.check_in_at && checkIn && <p>
+        {t(`voyageAttention.checkIn.${checkIn}`)} · <time dateTime={item.check_in_at}
           aria-label={bookingLabel(item.check_in_at, item.timezone, i18n.language, seconds)}>
           {relatedBookingLabel(item.check_in_at, item.cutoff_at, item.timezone, i18n.language, seconds)}
         </time>
@@ -44,7 +46,7 @@ function active(item: VoyageDeadline) {
   return item.priority === 'urgent' || item.priority === 'today';
 }
 
-export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionArtifact }) {
+export function VoyageAttentionReply({ artifact, showAll }: { artifact: VoyageAttentionArtifact; showAll?: boolean }) {
   const { t, i18n } = useTranslation('desk');
   const { as_of, items, total } = artifact.summary;
   const open = useOpenVoyage();
@@ -66,8 +68,8 @@ export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionAr
     <section className="voyage-reply" data-testid="voyage-attention">
       <small><time dateTime={as_of}>{t('voyageAttention.asOf', { time: formatDateTime(as_of, i18n.language) })}</time></small>
       {total === 0 ? <p>{t('voyageAttention.empty')}</p> : <ol className="space-y-3">{rows.slice(0, 3)}</ol>}
-      {items.length > 3 && <details>
-        <summary>{t('voyageAttention.more', { count: items.length - 3 })}</summary>
+      {items.length > 3 && <details open={showAll}>
+        <summary>{t(showAll ? 'voyageAttention.additional' : 'voyageAttention.more', { count: items.length - 3 })}</summary>
         <ol start={4} className="space-y-3">{rows.slice(3)}</ol>
         {total > items.length && <small>{t('voyageAttention.limited', { total })}</small>}
       </details>}

@@ -21,7 +21,9 @@
     "checkIn": {
       "pending": "Early reminder",
       "sent": "Early reminder sent",
-      "suppressed": "Early reminder skipped"
+      "suppressed": "Early reminder skipped",
+      "daily_limit": "Early reminder skipped (daily limit reached)",
+      "reserved_for_closing": "Early reminder skipped to leave room for final reminders"
     },
     "asOf": "Booking deadlines as of {{time}}",
     "details": "Booking deadlines · {{total}}",
@@ -31,6 +33,7 @@
     "paused": "Reminder paused",
     "passed": "Cutoff passed",
     "more": "Show {{count}} more",
+    "additional": "Other deadlines · {{count}}",
     "limited": "Showing the first 10 of {{total}} deadlines.",
     "check": "Check quotes for {{vessel}}"
   },

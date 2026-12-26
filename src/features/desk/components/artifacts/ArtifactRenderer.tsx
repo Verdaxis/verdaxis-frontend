@@ -45,7 +45,7 @@ export const ArtifactRenderer: React.FC<{
       return artifact.kind === 'review' && event?.mode !== 'proactive'
         ? <SpreadMonitor source={artifact} /> : null;
     case 'voyage_attention':
-      return <VoyageAttentionReply key={artifact.artifact_id} artifact={artifact} />;
+      return <VoyageAttentionReply key={artifact.artifact_id} artifact={artifact} showAll={event?.content.guard?.replaced} />;
     case 'voyage_draft':
     case 'voyage_quote':
       return <VoyageReply key={artifact.artifact_id} artifact={artifact} />;
