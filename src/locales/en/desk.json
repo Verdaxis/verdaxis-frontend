@@ -210,6 +210,17 @@
       "inactive": "Monitoring is unavailable."
     }
   },
+  "balance": {
+    "amounts": "Fuel needed {{fuel}} MT · Swap open {{swap}} MT",
+    "previous": "Last saved",
+    "manual": "Confirm only if the remaining fuel and unfixed swap match on this index and pricing period. Monitoring will be off.",
+    "stop": "To stop the reminder, open the voyage above and choose Stop.",
+    "unavailable": "I can’t update the saved amounts right now.",
+    "confirm": "Confirm {{fuel}} MT each",
+    "saveBoth": "Save {{fuel}} MT fuel and {{swap}} MT swap",
+    "matched": "I updated {{vessel}} to {{fuel}} MT on both sides. Send fresh quotes for the next spread check.",
+    "held": "Saved for {{vessel}}. Fuel needed {{fuel}} MT, swap open {{swap}} MT. Spread checks stayed on hold."
+  },
   "coverage": {
     "question": "I’ve kept the booking reminder and paused spread checks. How much fuel do you still need, and how much of the swap is still open?",
     "confirm": "Both still {{quantity}} MT",
@@ -273,6 +284,8 @@
     "matchRequired": "Your unfixed swap must cover all {{quantity}} MT for this index and pricing period.",
     "savedDraft": "Saved",
     "savedTerms": "Saved terms",
+    "originalTerms": "{{vessel}} · Original booking terms",
+    "differentAmounts": "Amounts differ",
     "savedLong": "Matched long swap at {{entry}} for {{period}}.",
     "originalMessage": "Original message",
     "draftBefore": "I’ll remind you here 30 minutes before booking closes.",

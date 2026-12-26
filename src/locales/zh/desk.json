@@ -210,6 +210,17 @@
       "inactive": "目前无法监测。"
     }
   },
+  "balance": {
+    "amounts": "待购实货 {{fuel}} 公吨 · 未平仓掉期 {{swap}} 公吨",
+    "previous": "上次保存",
+    "manual": "请确认剩余实货和未定价掉期的数量、指数及计价期一致。自动监测将关闭。",
+    "stop": "如需停止提醒，请打开上方航次并选择停止。",
+    "unavailable": "暂时无法更新已保存的数量。",
+    "confirm": "确认各 {{fuel}} 公吨",
+    "saveBoth": "保存实货 {{fuel}} 公吨、掉期 {{swap}} 公吨",
+    "matched": "已将 {{vessel}} 的实货和掉期更新为各 {{fuel}} 公吨。下次核对价差时，请发来最新报价。",
+    "held": "已为 {{vessel}} 保存待购实货 {{fuel}} 公吨和未平仓掉期 {{swap}} 公吨，价差检查继续暂停。"
+  },
   "coverage": {
     "question": "已保留订舱提醒，暂不计算价差。还需要多少实货，掉期还有多少未平仓？",
     "confirm": "两边仍各有 {{quantity}} 公吨",
@@ -274,6 +285,8 @@
     "savedDraft": "已保存",
     "savedTerms": "已保存的条款",
     "savedLong": "已确认匹配的掉期多头 · {{period}}，入场价 {{entry}}。",
+    "originalTerms": "{{vessel}} · 原预订条款",
+    "differentAmounts": "数量不匹配",
     "originalMessage": "原始消息",
     "draftBefore": "预订截止前 30 分钟在这里提醒你。",
     "draftNow": "提醒时间已到。",

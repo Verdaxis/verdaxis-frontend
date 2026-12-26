@@ -267,7 +267,8 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
   // A standalone invitation belongs to its decision, including on reload.
   // Mixed replies keep their original explanation and other artifacts.
   const draft = card && card.artifact_type === 'voyage_draft' && event.mode !== 'proactive' ? card : undefined;
-  const coverage = card && card.artifact_type === 'voyage_coverage' && event.mode === 'type' ? card : undefined;
+  const coverage = card && (card.artifact_type === 'voyage_coverage' || card.artifact_type === 'voyage_balance')
+    && event.mode === 'type' ? card : undefined;
   const alert = card && card.artifact_type === 'physical_offer_draft' && event.mode !== 'proactive' ? card : undefined;
   const review = card && card.artifact_type === 'spread_monitor' && card.kind === 'review'
     && event.mode !== 'proactive' ? card : undefined;

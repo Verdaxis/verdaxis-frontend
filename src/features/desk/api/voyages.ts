@@ -1,7 +1,11 @@
 import { sameBookReference, validBookReference, validMonitor, type BookReference, type MonitorSnapshot } from './spreadMonitor';
 import { withDeskDeadline } from './deskApi';
 import { DESK_BASE_PATH, DeskApiError, deskFetch, UNEXPECTED_RESPONSE_CODE } from './deskTransport';
-import { isReview, isWatch, voyageId, record, isRecap, validDraftTerms, matchesVoyageTerms } from './voyageChecks';
+import { compareDecimals } from '../format';
+import type { VoyageBalanceArtifact } from './deskTypes';
+import {
+  isReview, isWatch, voyageId, record, isRecap, validDraftTerms, matchesVoyageTerms, matchesCoverage, validVoyageBalance,
+} from './voyageChecks';
 export { matchesVoyageReview } from './voyageChecks';
 
 interface BookingTerms {
@@ -28,12 +32,21 @@ export interface HedgedVoyageTerms extends BookingTerms {
 // Physical bookings never carry any of the swap or spread fields.
 export type VoyageTerms = HedgedVoyageTerms | (BookingTerms & { objective: 'physical' });
 
+export interface OpenBalance {
+  fuel_needed_mt: string;
+  swap_open_mt: string;
+}
+
 interface WatchState {
   watch_id: string;
   revision: number;
   status: 'active' | 'paused' | 'stopped' | 'expired';
   /** Only a matched reminder whose two open quantities need confirmation. */
   coverage_hold_id?: string;
+  /** Only the pending paired review may amend or release this hold. */
+  balance_review_required?: true;
+  /** A previously approved unequal pair. Never a quantity to price. */
+  open_balance?: OpenBalance;
   remind_at: string;
   reminded_at: string | null;
   reminder_suppressed?: boolean;
@@ -180,7 +193,8 @@ export const voyagesApi = {
     return v;
   },
   async confirmCoverage(watch: HedgedVoyageWatch): Promise<HedgedVoyageWatch> {
-    if (!isWatch(watch) || watch.status !== 'active' || !watch.coverage_hold_id || Date.parse(watch.cutoff_at) <= Date.now()) {
+    if (!isWatch(watch) || watch.status !== 'active' || !watch.coverage_hold_id || watch.open_balance
+      || watch.balance_review_required || Date.parse(watch.cutoff_at) <= Date.now()) {
       return invalid();
     }
     const v = await request(pathFor(watch.watch_id) + '/confirm-coverage', {
@@ -190,6 +204,26 @@ export const voyagesApi = {
       || v.status !== 'active' || v.objective === 'physical' || v.coverage_hold_id || !matchesVoyageTerms(watch, v)) return invalid();
     notifyVoyageChange(watch.watch_id);
     return v;
+  },
+  async confirmBalance(watch: HedgedVoyageWatch, review: VoyageBalanceArtifact): Promise<HedgedVoyageWatch> {
+    if (!isWatch(watch) || !validVoyageBalance({ ...review }) || review.confirmed_revision
+      || !matchesCoverage(review, watch) || Date.parse(watch.cutoff_at) <= Date.now()) return invalid();
+    const { artifact_id, revision, coverage_hold_id, fuel_needed_mt, swap_open_mt } = review;
+    const matched = compareDecimals(fuel_needed_mt, swap_open_mt) === 0;
+    if (matched && (compareDecimals(fuel_needed_mt, '0') === 0
+      || (!watch.open_balance && compareDecimals(fuel_needed_mt, watch.quantity_mt) === 0))) return invalid();
+    const result = await request(pathFor(watch.watch_id) + '/confirm-balance', {
+      artifact_id, expected_revision: revision, coverage_hold_id, fuel_needed_mt, swap_open_mt,
+    });
+    const expected = matched ? { ...watch, quantity_mt: fuel_needed_mt } : watch;
+    if (!isWatch(result) || result.balance_review_required || result.watch_id !== watch.watch_id || result.revision !== watch.revision + 1
+      || result.status !== 'active' || result.objective === 'physical' || !matchesVoyageTerms(expected, result)
+      || result.remind_at !== watch.remind_at) return invalid();
+    if (matched ? result.coverage_hold_id != null : (!result.open_balance || result.coverage_hold_id === coverage_hold_id
+      || compareDecimals(result.open_balance.fuel_needed_mt, fuel_needed_mt) !== 0
+      || compareDecimals(result.open_balance.swap_open_mt, swap_open_mt) !== 0)) return invalid();
+    notifyVoyageChange(watch.watch_id);
+    return result;
   },
   async review(id: string, input: VoyageQuote, signal?: AbortSignal): Promise<VoyageReview> {
     const v = await request(pathFor(id) + '/review', input, signal);

@@ -480,6 +480,9 @@ const Conversation: React.FC<DeskSessionProps & {
       spreadMonitoring: canOpenVoyages && capabilities.spread_monitoring === true,
       openVoyage: canOpenVoyages ? openVoyage : undefined,
       physicalVoyages: canOpenVoyages ? capabilities.physical_voyages : undefined,
+      reviewVoyageBalances: account?.active && canOpenVoyages
+        ? { allowed: currentReply && capabilities.voyage_balances === true, read: api.threads.eventRange }
+        : undefined,
       physicalOfferAlerts: account?.active && alerts ? {
         triggers: api.triggers, paused: alerts === 'paused',
         canCreate: alerts === 'active' && canOpenVoyages && currentReply,

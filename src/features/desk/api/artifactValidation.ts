@@ -9,7 +9,7 @@ import { validMonitorArtifact } from './spreadMonitor';
 import { compareDecimals, sumDecimals } from '../format';
 import { utcInstant } from './utcInstant';
 import type { AlertSnapshot, DeskArtifact, DeskArtifactType } from './deskTypes';
-import { voyageId, validHeadsUp, validVoyageCoverage, validVoyageDraft, validVoyageQuote } from './voyageChecks';
+import { voyageId, validHeadsUp, validVoyageBalance, validVoyageCoverage, validVoyageDraft, validVoyageQuote } from './voyageChecks';
 import { validHedgeCheck } from './hedgeCheck';
 import { validSavingsAlert } from './portSavings';
 import { validPhysicalAlert, validPhysicalDraft } from './physicalAlerts';
@@ -328,6 +328,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
   alert_change: validAlertChange,
   voyage_attention: validVoyageAttention,
   voyage_coverage: validVoyageCoverage,
+  voyage_balance: validVoyageBalance,
   voyage_draft: validVoyageDraft,
   physical_offer_draft: validPhysicalDraft,
   voyage_quote: validVoyageQuote,

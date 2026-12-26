@@ -13,6 +13,7 @@ import { publishReceipt } from './receiptUpdates';
 import { canSuggestQuotes } from './quoteQuestion';
 import { CreateVoyage, creationSteps } from './CreateVoyage';
 import { ConfirmCoverage } from './CoverageReply';
+import { SavedAmounts } from './BalanceReview';
 import { QuoteCheck } from './QuoteCheck';
 import { BookingDeadline, Terms } from './VoyageFields';
 import { VoyageReminderTimes } from './VoyageFollowup';
@@ -251,7 +252,8 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
               <button data-testid="voyage-row" type="button" onClick={() => browse(item.watch_id)}>
                 <span>
                   <strong>{item.vessel} · {item.port}</strong>
-                  <small>{item.product} · {t('volume', { amount: formatDecimal(item.quantity_mt) })} · {item.delivery_window}</small>
+                  <small>{item.product} · {item.open_balance ? <SavedAmounts pair={item.open_balance} />
+                    : t('volume', { amount: formatDecimal(item.quantity_mt) })} · {item.delivery_window}</small>
                   <small>{t(item.status === 'active' ? 'deadline' : item.status)} · {formatTime(item, item.cutoff_at)}</small>
                   {item.coverage_hold_id && <small>{coverage('label')}</small>}
                 </span>
@@ -282,6 +284,7 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                       {formatTime(watch, watch.reminded_at ?? watch.remind_at)}</p>}
                   {watch.objective !== 'physical' && <>
                     {watch.coverage_hold_id && <>
+                      {watch.open_balance && <strong data-testid="voyage-open-balance"><SavedAmounts pair={watch.open_balance} /></strong>}
                       <p>{coverage('replyInChat')}</p>
                       <ConfirmCoverage watch={watch} busy={busy} setBusy={setBusy} onResult={result => {
                         if (typeof result === 'string') setError(result === 'changed' ? 'changed' : 'coverage');
@@ -303,12 +306,18 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
                       }}>{t('check')}</button>}
                     {!watch.coverage_hold_id && <button type="button" data-testid="voyage-check" disabled={busy}
                       onClick={() => { setView('quote'); setError(undefined); }}>{t('manualQuotes')}</button>}
-                    {!busy && <SpreadMonitor source={watch} onCompose={onCompose} />}
+                    {!busy && !watch.open_balance && <SpreadMonitor source={watch} onCompose={onCompose} />}
                   </>}
                 </>}
                 {status === 'paused' && watch.objective !== 'physical' && <p>{t('pausedNote')}</p>}
-                {status === 'paused' && watch.coverage_hold_id && <p>{coverage('paused')}</p>}
-                <Terms terms={watch} includeDeadline={status !== 'active'} />
+                {status === 'paused' && watch.coverage_hold_id && <>
+                  {watch.open_balance && <strong data-testid="voyage-open-balance"><SavedAmounts pair={watch.open_balance} /></strong>}
+                  <p>{coverage('paused')}</p>
+                </>}
+                {watch.open_balance ? <details>
+                  <summary>{t('originalTerms', { vessel: watch.vessel, nest: false })}</summary>
+                  <Terms terms={watch} includeDeadline={status !== 'active'} />
+                </details> : <Terms terms={watch} includeDeadline={status !== 'active'} />}
                 {watch.objective !== 'physical' && (monitoring || book) && (status === 'active' || status === 'paused') && (
                   <small>{monitor(status === 'active' ? 'pause' : book ? 'bookPaused' : 'resume')}</small>
                 )}

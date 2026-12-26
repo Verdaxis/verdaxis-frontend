@@ -5,7 +5,8 @@ import { compareDecimals, multiplyDecimals, sumDecimals } from '../format';
 import { ask, instant, MAX_RATE, units } from './marketAsk';
 import { utcInstant as timestamp } from './utcInstant';
 import { hedgeScenario, validQuote } from './hedgeCheck';
-import type { PhysicalOffer, VoyageTerms, VoyageWatch, VoyageQuote, VoyageReview, VoyageRecap } from './voyages';
+import type { VoyageBalanceArtifact, VoyageCoverageArtifact } from './deskTypes';
+import type { HedgedVoyageWatch, OpenBalance, PhysicalOffer, VoyageTerms, VoyageWatch, VoyageQuote, VoyageReview, VoyageRecap } from './voyages';
 
 export const voyageId = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const comparator = (op: unknown) => op === 'lt' || op === 'lte';
@@ -64,6 +65,34 @@ export function validVoyageCoverage(v: Record<string, unknown>) {
   }
 }
 
+function validPair(v: unknown, quantity: unknown): v is OpenBalance {
+  return record(v) && Object.keys(v).length === 2 && validQuote(quantity)
+    && validQuote(v.fuel_needed_mt, true) && validQuote(v.swap_open_mt, true)
+    && compareDecimals(v.fuel_needed_mt, quantity) !== 1 && compareDecimals(v.swap_open_mt, quantity) !== 1;
+}
+
+export function validVoyageBalance(v: Record<string, unknown>) {
+  const { fuel_needed_mt, swap_open_mt, confirmed_revision, ...source } = v;
+  const pair = { fuel_needed_mt, swap_open_mt };
+  return source.artifact_type === 'voyage_balance' && validVoyageCoverage(source)
+    && source.artifact_id !== source.watch_id && source.artifact_id !== source.coverage_hold_id
+    && validPair(pair, source.quantity_mt)
+    && (!('confirmed_revision' in v) || (Number.isSafeInteger(confirmed_revision)
+      && confirmed_revision === Number(source.revision) + 1
+      && (compareDecimals(pair.fuel_needed_mt, '0') === 1 || compareDecimals(pair.swap_open_mt, '0') === 1)));
+}
+
+/** An unchanged confirmation can clear a hold without a revision change.
+ * A changed balance must always be reviewed against a live, exact hold. */
+export function matchesCoverage(card: VoyageCoverageArtifact | VoyageBalanceArtifact, watch: VoyageWatch): watch is HedgedVoyageWatch {
+  return watch.objective !== 'physical' && watch.status === 'active' && watch.watch_id === card.watch_id
+    && !!watch.balance_review_required === (card.artifact_type === 'voyage_balance')
+    && watch.revision === card.revision && watch.vessel === card.vessel && watch.port === card.port
+    && compareDecimals(watch.quantity_mt, card.quantity_mt) === 0 && watch.timezone === card.timezone
+    && instant(watch.cutoff_at) === instant(card.cutoff_at) && (watch.coverage_hold_id === card.coverage_hold_id
+      || (!watch.coverage_hold_id && card.artifact_type === 'voyage_coverage'));
+}
+
 export function isRecap(v: unknown): v is VoyageRecap {
   if (!record(v) || typeof v.watch_id !== 'string' || !voyageId.test(v.watch_id)
     || !Number.isSafeInteger(v.revision) || Number(v.revision) <= 0) return false;
@@ -113,6 +142,9 @@ export function isWatch(v: unknown): v is VoyageWatch {
     && typeof v.status === 'string' && ['active', 'paused', 'stopped', 'expired'].includes(v.status)
     && (!('coverage_hold_id' in v) || (v.objective !== 'physical' && validId(v.coverage_hold_id)
       && v.coverage_hold_id !== v.watch_id && (v.status === 'active' || v.status === 'paused')))
+    && (!('balance_review_required' in v) || ('coverage_hold_id' in v && v.balance_review_required === true))
+    && (!('open_balance' in v) || ('coverage_hold_id' in v && validPair(v.open_balance, v.quantity_mt)
+      && compareDecimals(v.open_balance.fuel_needed_mt, v.open_balance.swap_open_mt) !== 0))
     && timestamp(v.remind_at) && (v.reminded_at === null || timestamp(v.reminded_at))
     && (v.reminder_suppressed === undefined || typeof v.reminder_suppressed === 'boolean');
 }
@@ -169,8 +201,14 @@ export function matchesVoyageTerms(terms: VoyageTerms, watch: VoyageWatch) {
 }
 
 export function validVoyageDraft(a: Record<string, unknown>) {
-  return typeof a.artifact_id === 'string' && voyageId.test(a.artifact_id) && validDraftTerms(a.terms)
-    && (a.saved_watch === undefined || (isWatch(a.saved_watch) && matchesVoyageTerms(a.terms, a.saved_watch)));
+  if (!validId(a.artifact_id) || !validDraftTerms(a.terms)) return false;
+  if ('superseded_watch' in a) {
+    const newer = a.superseded_watch;
+    return !('saved_watch' in a) && a.terms.objective !== 'physical' && record(newer)
+      && validId(newer.watch_id) && Number.isSafeInteger(newer.revision)
+      && Number(newer.revision) > 1 && Object.keys(newer).length === 2;
+  }
+  return a.saved_watch === undefined || (isWatch(a.saved_watch) && matchesVoyageTerms(a.terms, a.saved_watch));
 }
 
 function validQuoteInput(q: unknown): q is VoyageQuote {

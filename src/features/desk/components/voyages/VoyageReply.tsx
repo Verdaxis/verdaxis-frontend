@@ -27,6 +27,7 @@ function Draft({ artifact, invitation, invitationAsks }: Invitation & { artifact
   const [owner] = useState(getAuthGeneration);
   const [confirmed, setConfirmed] = useState<VoyageWatch>();
   const saved = artifact.saved_watch;
+  const newer = artifact.superseded_watch;
   const watch = saved && (!confirmed || saved.revision >= confirmed.revision) ? saved : confirmed;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -98,15 +99,46 @@ function Draft({ artifact, invitation, invitationAsks }: Invitation & { artifact
     <p><strong>{terms.vessel}</strong> · {t('draftStem', { quantity: formatDecimal(terms.quantity_mt),
       product: terms.product, port: terms.port, window: terms.delivery_window, nest: false })}</p>
     {!physical && <>
-      <p>{t(watch ? 'savedLong' : 'draftLong', { period: terms.hedge_period, entry: perTonne(terms.entry_usd_per_mt), nest: false })}</p>
+      <p>{t(watch || newer ? 'savedLong' : 'draftLong', { period: terms.hedge_period, entry: perTonne(terms.entry_usd_per_mt), nest: false })}</p>
       <p>{t('comparator')} · {t(terms.comparator)} {perTonne(terms.target_usd_per_mt)}</p>
     </>}
   </>;
 
+  // The original booking consent remains immutable after a resized hedge.
+  // Never offer to save it again or price the old quantity.
+  const revisedId = newer?.watch_id ?? (watch && compareDecimals(watch.quantity_mt, terms.quantity_mt) !== 0
+    ? watch.watch_id : undefined);
+  const reminder = () => {
+    const final = watch?.remind_at ?? new Date(due).toISOString();
+    return <>
+      <small>{t('timezone')} · {terms.timezone}</small>
+      <p>{early != null ? <VoyageReminderTimes terms={terms} watch={watch} now={now} scheduleOnly />
+        : <>{t('reminder')} · <time data-testid="voyage-final-at" dateTime={final}
+          aria-label={bookingLabel(final, terms.timezone, i18n.language, due % 60_000 >= 1000)}>
+          {relatedBookingLabel(final, terms.cutoff_at, terms.timezone, i18n.language, due % 60_000 >= 1000)}
+        </time></>}</p>
+      {invitation && <div className="voyage-original"><small>{t('originalMessage')}</small>{invitation}</div>}
+    </>;
+  };
+  if (revisedId) return (
+    <section className="voyage-reply w-full" data-testid="voyage-draft">
+      <div className="voyage-saved-actions">
+        <details>
+          <summary data-testid="voyage-saved-terms">{t('originalTerms', { vessel: terms.vessel, nest: false })}</summary>
+          {details}
+          {deadline}
+          {reminder()}
+        </details>
+        {open && <button type="button" data-testid="voyage-open-saved" onClick={() => open(revisedId)}>{t('terms')}</button>}
+      </div>
+    </section>
+  );
+
   if (watch) {
     const status = watch.status === 'stopped' ? 'stopped' : expired ? 'expired' : watch.status;
     const receipt = status !== 'active' ? t(status) : watch.reminder_suppressed ? t('suppressed')
-      : watch.reminded_at ? t('reminded') : now >= due ? t('due') : t('savedDraft');
+      : watch.reminded_at ? t('reminded') : now >= due ? t('due')
+      : t(watch.open_balance ? 'differentAmounts' : 'savedDraft');
     return (
       <section className="voyage-reply w-full" data-testid="voyage-draft">
         <div className="voyage-saved">
@@ -124,13 +156,7 @@ function Draft({ artifact, invitation, invitationAsks }: Invitation & { artifact
               {t('savedTerms')}<span className="sr-only"> · {watch.vessel} · {watch.port}</span>
             </summary>
             {details}
-            <small>{t('timezone')} · {watch.timezone}</small>
-            <p>{early != null ? <VoyageReminderTimes terms={terms} watch={watch} now={now} scheduleOnly />
-              : <>{t('reminder')} · <time data-testid="voyage-final-at" dateTime={watch.remind_at}
-                aria-label={bookingLabel(watch.remind_at, watch.timezone, i18n.language, due % 60_000 >= 1000)}>
-                {relatedBookingLabel(watch.remind_at, terms.cutoff_at, watch.timezone, i18n.language, due % 60_000 >= 1000)}
-              </time></>}</p>
-            {invitation && <div className="voyage-original"><small>{t('originalMessage')}</small>{invitation}</div>}
+            {reminder()}
           </details>
           {open && <button type="button" data-testid="voyage-open-saved"
             onClick={() => open(watch.watch_id)}>{t('terms')}</button>}
@@ -138,7 +164,8 @@ function Draft({ artifact, invitation, invitationAsks }: Invitation & { artifact
             <SavedBookingOffer key={watch.watch_id + ':' + watch.revision} watch={watch} />
           )}
         </div>
-        {status === 'active' && watch.objective !== 'physical' && <SpreadMonitor source={watch} artifactId={artifact.artifact_id} />}
+        {status === 'active' && watch.objective !== 'physical' && !watch.open_balance
+          && <SpreadMonitor source={watch} artifactId={artifact.artifact_id} />}
       </section>
     );
   }

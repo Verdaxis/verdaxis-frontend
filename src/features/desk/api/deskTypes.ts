@@ -2,7 +2,7 @@ import type { PhysicalOfferDraft, PhysicalOfferAlert } from './physicalAlerts';
 import type { SpreadMonitorArtifact } from './spreadMonitor';
 import type { PortSavingsSnapshot } from './portSavings';
 import type { PortComparisonArtifact } from './portComparison';
-import type { HedgedVoyageWatch, VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
+import type { HedgedVoyageWatch, OpenBalance, VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
 
 // Wire types of the Desk v2 routes (`/api/desk/*`).
 //
@@ -380,11 +380,18 @@ export interface VoyageCoverageArtifact {
   timezone: string;
 }
 
+export interface VoyageBalanceArtifact extends Omit<VoyageCoverageArtifact, 'artifact_type'>, OpenBalance {
+  artifact_type: 'voyage_balance';
+  /** Owner projection of a completed, explicit approval of this artifact. */
+  confirmed_revision?: number;
+}
+
 export interface VoyageDraftArtifact {
   artifact_type: 'voyage_draft';
   artifact_id: string;
   terms: VoyageTerms;
   saved_watch?: VoyageWatch;
+  superseded_watch?: Pick<VoyageWatch, 'watch_id' | 'revision'>;
 }
 
 export interface VoyageQuoteArtifact {
@@ -487,6 +494,7 @@ export type DeskArtifact =
   | VoyageAttentionArtifact
   | PhysicalOfferDraft
   | VoyageCoverageArtifact
+  | VoyageBalanceArtifact
   | VoyageDraftArtifact
   | VoyageQuoteArtifact
   | SpreadMonitorArtifact
@@ -505,6 +513,7 @@ export interface DeskCapabilities {
   watch_mode?: 'off' | 'manual';
   /** Both boolean values support reading existing physical voyages. Only true enables new saves. */
   physical_voyages?: boolean;
+  voyage_balances?: boolean;
   spread_monitoring?: boolean;
   book_monitoring?: boolean;
   idempotent_thread_creation?: boolean;

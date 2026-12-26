@@ -27,7 +27,7 @@ export function VoyageReminderTimes({ terms, watch, now, scheduleOnly }: {
   const label = (ms: number, preceding?: number) => relatedBookingLabel(new Date(ms).toISOString(),
     terms.cutoff_at, terms.timezone, i18n.language, ms % 60_000 >= 1000, preceding);
   const full = (ms: number) => bookingLabel(new Date(ms).toISOString(), terms.timezone, i18n.language, ms % 60_000 >= 1000);
-  const state = watch ? 'scheduled' : now >= final ? 'dueNow'
+  const state = watch || scheduleOnly ? 'scheduled' : now >= final ? 'dueNow'
     : now >= cutoff - FINAL_ONLY_MS ? 'finalOnly' : now >= early ? 'earlyDue' : 'both';
   return (
     <span data-testid="voyage-reminder-times">

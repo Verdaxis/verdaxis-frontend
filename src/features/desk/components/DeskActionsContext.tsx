@@ -49,6 +49,7 @@ export interface DeskActions extends Pick<MandateActions, 'activateMandatePropos
   /** Re-read one saved voyage, or open the list if no ID is known. */
   openVoyage?: (watchId?: string) => void;
   physicalVoyages?: boolean;
+  reviewVoyageBalances?: { allowed: boolean; read: DeskApi['threads']['eventRange'] };
   checkPhysicalOffers?: boolean;
   physicalOfferAlerts?: { triggers: DeskApi['triggers']; canCreate: boolean; paused: boolean };
   spreadMonitoring?: boolean;

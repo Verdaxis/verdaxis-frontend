@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, setAccessToken } from '../../../../services/authToken';
 import { isValidDeskArtifact } from '../artifactValidation';
+import type { VoyageBalanceArtifact } from '../deskTypes';
 import { UNEXPECTED_RESPONSE_CODE } from '../deskTransport';
 import { matchesVoyageReview, voyagesApi, subscribeVoyageChanges, type VoyageQuote, type VoyageReview, type VoyageTerms, type VoyageWatch } from '../voyages';
 
@@ -49,6 +50,106 @@ describe('manual voyage client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     clearAccessToken();
+  });
+
+  const heldReview = () => {
+    const active = { ...watch, cutoff_at: new Date(Date.now() + 7_200_000).toISOString(),
+      remind_at: new Date(Date.now() + 5_400_000).toISOString() };
+    const held = { ...active, coverage_hold_id: other, balance_review_required: true as const };
+    const review: VoyageBalanceArtifact = {
+      artifact_type: 'voyage_balance', artifact_id: crypto.randomUUID(), watch_id: id, revision: 1,
+      coverage_hold_id: other, vessel: held.vessel, port: held.port, cutoff_at: held.cutoff_at, timezone: held.timezone,
+      quantity_mt: held.quantity_mt, fuel_needed_mt: '300.000001', swap_open_mt: '300.000001',
+    };
+    return { held, review, active };
+  };
+
+  it('applies exact reported amounts to only this held watch after a deliberate balance approval', async () => {
+    const { held, review, active } = heldReview();
+    const approved = { ...active, revision: 2, quantity_mt: '300.000001' };
+    send(approved);
+    expect(await voyagesApi.confirmBalance(held, review)).toEqual(approved);
+    const [url, init] = transport.mock.calls[0];
+    expect(url).toMatch(new RegExp('/desk/watches/' + id + '/confirm-balance$'));
+    expect(init.method).toBe('POST');
+    expect(init.headers.get('Authorization')).toBe('Bearer synthetic');
+    expect(JSON.parse(init.body)).toEqual({
+      expected_revision: 1, coverage_hold_id: other, artifact_id: review.artifact_id,
+      fuel_needed_mt: '300.000001', swap_open_mt: '300.000001',
+    });
+    for (const patch of [
+      { revision: 1 }, { revision: 3 }, { status: 'paused' }, { coverage_hold_id: other },
+      { watch_id: crypto.randomUUID() }, { quantity_mt: '300' }, { comparator: 'lte' }, { delivery_window: 'SPOT' },
+      { hedge_period: 'different' }, { entry_usd_per_mt: '700' }, { target_usd_per_mt: '30' },
+      { remind_at: '2050-01-01T00:00:00Z' }, { heads_up_hours: 1 },
+    ]) {
+      send({ ...approved, ...patch });
+      await expect(voyagesApi.confirmBalance(held, review)).rejects.toMatchObject(invalid);
+    }
+  });
+
+  it('rejects stale, out-of-scope, confirmed and ambiguous balance requests locally', async () => {
+    const { held, review, active } = heldReview();
+    for (const patch of [
+      { revision: 2 }, { confirmed_revision: 2 }, { quantity_mt: '300' }, { watch_id: crypto.randomUUID() },
+      { coverage_hold_id: crypto.randomUUID() }, { cutoff_at: '2000-01-01T00:00:00Z' }, { port: 'Singapore' },
+      { fuel_needed_mt: '-1' }, { swap_open_mt: '500.000001' }, { swap_open_mt: '123.0000001' },
+      { swap_open_mt: '500', fuel_needed_mt: '500' }, { fuel_needed_mt: '0', swap_open_mt: '0.0' },
+      { artifact_id: 'bad' }, { vessel: 'Something else' },
+    ]) await expect(voyagesApi.confirmBalance(held, { ...review, ...patch })).rejects.toMatchObject(invalid);
+    await expect(voyagesApi.confirmBalance(active, review)).rejects.toMatchObject(invalid);
+    await expect(voyagesApi.confirmBalance({ ...active, coverage_hold_id: other }, review)).rejects.toMatchObject(invalid);
+    await expect(voyagesApi.confirmCoverage(held)).rejects.toMatchObject(invalid);
+    await expect(voyagesApi.confirmBalance({ ...held, status: 'paused' }, review)).rejects.toMatchObject(invalid);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('requires a new hold and preserves prices and deadline when saving an unequal pair', async () => {
+    const { held, review, active } = heldReview();
+    const open_balance = { fuel_needed_mt: '300', swap_open_mt: '500' };
+    const unequal = { ...review, ...open_balance };
+    const after = { ...active, revision: 2, coverage_hold_id: crypto.randomUUID(), open_balance };
+    send(after);
+    expect(await voyagesApi.confirmBalance(held, unequal)).toEqual(after);
+    await expect(voyagesApi.confirmCoverage(after)).rejects.toMatchObject(invalid);
+    expect(transport).toHaveBeenCalledTimes(1);
+    for (const patch of [
+      { open_balance: undefined }, { open_balance: { ...open_balance, fuel_needed_mt: '299' } },
+      { quantity_mt: '300' }, { coverage_hold_id: other }, { coverage_hold_id: undefined },
+    ]) {
+      send({ ...after, ...patch });
+      await expect(voyagesApi.confirmBalance(held, unequal)).rejects.toMatchObject(invalid);
+    }
+    send({ ...active, revision: 3 });
+    const restore = { ...unequal, revision: 2, fuel_needed_mt: '500', artifact_id: crypto.randomUUID(),
+      coverage_hold_id: after.coverage_hold_id };
+    expect(await voyagesApi.confirmBalance({ ...after, balance_review_required: true }, restore)).toEqual({ ...active, revision: 3 });
+  });
+
+  it('validates projected superseded receipts and refuses to mix a pair into an unrelated watch', async () => {
+    const { held, review, active } = heldReview();
+    const draft = { artifact_type: 'voyage_draft', artifact_id: crypto.randomUUID(), terms,
+      superseded_watch: { watch_id: id, revision: 2 } };
+    expect(isValidDeskArtifact(draft)).toBe(true);
+    for (const patch of [
+      { saved_watch: watch }, { terms: booking }, { superseded_watch: { watch_id: id, revision: 1 } },
+      { superseded_watch: { watch_id: 'bad', revision: 2 } }, { superseded_watch: null },
+    ]) expect(isValidDeskArtifact({ ...draft, ...patch })).toBe(false);
+    expect(isValidDeskArtifact(review)).toBe(true);
+    expect(isValidDeskArtifact({ ...review, confirmed_revision: 2 })).toBe(true);
+    for (const patch of [
+      { confirmed_revision: 3 }, { confirmed_revision: null }, { fuel_needed_mt: '500.000001' },
+      { spread_usd_per_mt: '35' }, { confirmed_revision: 2, fuel_needed_mt: '0', swap_open_mt: '0' },
+    ]) expect(isValidDeskArtifact({ ...review, ...patch })).toBe(false);
+    const pair = { fuel_needed_mt: '0', swap_open_mt: '500' };
+    for (const v of [
+      { ...active, open_balance: pair }, { ...booked, open_balance: pair }, { ...held, open_balance: null },
+      { ...active, balance_review_required: true }, { ...held, balance_review_required: false },
+      { ...held, open_balance: { ...pair, swap_open_mt: '0' } }, { ...held, open_balance: { ...pair, ask: '500' } },
+    ]) {
+      send(v);
+      await expect(voyagesApi.get(id)).rejects.toMatchObject(invalid);
+    }
   });
 
   it('binds a coverage confirmation only to the current matched quantity, hold and revision', async () => {

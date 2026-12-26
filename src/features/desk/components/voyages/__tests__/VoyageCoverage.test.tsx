@@ -5,7 +5,7 @@ import i18n, { loadNamespace } from '../../../../../i18n';
 import { capabilities, deskEvent } from '../../../__tests__/fixtures';
 import { isValidDeskArtifact } from '../../../api/artifactValidation';
 import { createDeskApi, DeskApiError } from '../../../api/deskApi';
-import type { DeskCapabilities, DeskEvent, VoyageCoverageArtifact } from '../../../api/deskTypes';
+import type { DeskCapabilities, DeskEvent, VoyageBalanceArtifact, VoyageCoverageArtifact } from '../../../api/deskTypes';
 import { notifyVoyageChange, voyagesApi, type HedgedVoyageWatch, type VoyageWatch } from '../../../api/voyages';
 import { DeskReloadOwner } from '../../../hooks/pendingTurn';
 import { deskLiveStore } from '../../../liveUpdates';
@@ -233,5 +233,242 @@ describe('Checking both open amounts after a partial fill', () => {
     expect(screen.getByTestId('voyage-check')).toBeTruthy();
     expect(screen.getByTestId('voyage-coverage-receipt').textContent).toContain('Confirmed for Aurora');
     expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
+  });
+});
+
+describe('Reviewing reported remaining quantities', () => {
+  const pair: VoyageBalanceArtifact = {
+    ...card, artifact_type: 'voyage_balance', artifact_id: crypto.randomUUID(), coverage_hold_id: crypto.randomUUID(),
+    fuel_needed_mt: '300', swap_open_mt: '300',
+  };
+  const active = { ...current, coverage_hold_id: pair.coverage_hold_id, balance_review_required: true as const };
+  const matched = { ...current, quantity_mt: '300', revision: 4 };
+  const unequal = { ...pair, swap_open_mt: '500' };
+  const open_balance = { fuel_needed_mt: '300', swap_open_mt: '500' };
+  const separate = { ...current, coverage_hold_id: crypto.randomUUID(), revision: 4, open_balance };
+  const caps = { voyage_balances: true };
+  const reviewRows = (review = pair, text = 'Use 300 MT for both?') => {
+    const requestId = crypto.randomUUID();
+    return [request, answer,
+      deskEvent({ id: requestId, thread_id: thread.id, seq: 3, kind: 'user_text', turn_state: 'completed',
+        content: { text: review.swap_open_mt === '500' ? '300 needed, 500 swap' : '300 MT of each' } }),
+      deskEvent({ id: crypto.randomUUID(), thread_id: thread.id, seq: 4, artifacts: [review],
+        content: { text, reply_to: requestId, guard: { replaced: false } } }),
+    ];
+  };
+
+  it.each(['en', 'zh'])('reviews a smaller matched amount and original pricing terms in %s before approval', async lang => {
+    await i18n.changeLanguage(lang);
+    const write = vi.spyOn(voyagesApi, 'confirmBalance').mockResolvedValue(matched);
+    const monitor = vi.spyOn(voyagesApi, 'monitor');
+    const rows = reviewRows(pair, lang === 'zh' ? '实货和掉期都按 300 公吨计算吗？' : 'Use 300 MT for both?');
+    const { read, confirm, change, transport, reopen } = await open({ rows, watch: active, caps });
+    const review = screen.getByTestId('voyage-balance');
+    const button = within(review).getByTestId('voyage-balance-confirm');
+    expect(button.textContent).toContain('300');
+    for (const term of ['Aurora', 'Rotterdam', 'Bio Methanol', 'SPOT', 'Jan 2027', '$980', '$5', i18n.t('desk:voyages.lt')]) {
+      expect(review.textContent).toContain(term);
+    }
+    expect(review.textContent).toContain(i18n.t('desk:balance.manual'));
+    expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    const composer = screen.getByRole('textbox');
+    fireEvent.change(composer, { target: { value: 'Try another port' } });
+    button.focus();
+    fireEvent.click(button, { detail: 0 });
+    fireEvent.click(button);
+    const receipt = await screen.findByTestId('voyage-balance-saved');
+    expect(document.activeElement).toBe(receipt);
+    expect(receipt.textContent).toContain('300');
+    expect(composer).toHaveProperty('value', 'Try another port');
+    expect(write).toHaveBeenCalledExactlyOnceWith(active, pair);
+    expect(change).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(monitor).not.toHaveBeenCalled();
+    expect(transport.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    rows[3] = { ...rows[3], artifacts: [{ ...pair, confirmed_revision: 4 }] };
+    read.mockClear();
+    await reopen();
+    expect(screen.getByTestId('voyage-balance-saved').textContent).toContain('300');
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each(['en', 'zh'])('keeps unequal legs visible and disabled for pricing in %s after saving and reopening', async lang => {
+    await i18n.changeLanguage(lang);
+    const write = vi.spyOn(voyagesApi, 'confirmBalance').mockResolvedValue(separate);
+    const rows = reviewRows(unequal, lang === 'zh' ? '实货剩 300 公吨，掉期剩 500 公吨，分别保存吗？' : 'Keep both amounts and pause checks?');
+    const { read, confirm } = await open({ rows, watch: active, caps });
+    const button = screen.getByTestId('voyage-balance-confirm');
+    for (const n of ['300', '500']) expect(button.textContent).toContain(n);
+    expect(screen.getByTestId('voyage-balance').textContent).not.toContain('$');
+    await act(async () => { fireEvent.click(button); });
+    expect(write).toHaveBeenCalledExactlyOnceWith(active, unequal);
+    const receipt = screen.getByTestId('voyage-balance-saved');
+    for (const n of ['300', '500']) expect(receipt.textContent).toContain(n);
+    read.mockResolvedValue(separate);
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-details')); });
+    const panel = within(screen.getByTestId('voyage-dialog'));
+    const savedPair = panel.getByTestId('voyage-open-balance');
+    for (const n of ['300', '500']) expect(savedPair.textContent).toContain(n);
+    expect(panel.queryByTestId('voyage-check')).toBeNull();
+    expect(panel.queryByTestId('voyage-ask')).toBeNull();
+    expect(panel.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    expect(panel.getByTestId('voyage-stop')).toBeTruthy();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('requires the separate Stop review when both amounts are zero', async () => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance');
+    const rows = reviewRows({ ...pair, fuel_needed_mt: '0.000', swap_open_mt: '0' }, 'Both are zero. Stop this reminder?');
+    const { change, confirm } = await open({ rows, watch: active, caps });
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-details')); });
+    const panel = within(screen.getByTestId('voyage-dialog'));
+    expect(panel.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    fireEvent.click(panel.getByTestId('voyage-stop'));
+    expect(panel.getByTestId('voyage-confirm-stop')).toBeTruthy();
+    expect(write).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('shows both prior saved values before a new review and withdraws the action on a newer hold', async () => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance');
+    const { read } = await open({ rows: reviewRows(), watch: { ...active, open_balance }, caps });
+    const panel = screen.getByTestId('voyage-balance');
+    expect(panel.textContent).toContain('Last saved');
+    expect(panel.textContent).toContain('500');
+    expect(screen.getByTestId('voyage-balance-confirm')).toBeTruthy();
+    read.mockResolvedValue({ ...active, coverage_hold_id: crypto.randomUUID() });
+    await act(async () => notifyVoyageChange(saved.watch_id));
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(screen.queryByTestId('voyage-balance-saved')).toBeNull();
+    expect(panel.textContent).toContain('reminder changed');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('recovers a dropped approval only from the exact stored pair (same pair %s)', async same => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance').mockRejectedValue(new Error('lost response'));
+    const rows = reviewRows();
+    const { read, transport } = await open({ rows, watch: active, caps });
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-balance-confirm')); });
+    expect(screen.queryByTestId('voyage-balance-saved')).toBeNull();
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    rows[3] = { ...rows[3], artifacts: [{ ...pair, confirmed_revision: 4, fuel_needed_mt: same ? '300' : '290' }] };
+    read.mockResolvedValue(matched);
+    transport.mockClear();
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(transport).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByText('Refresh')); });
+    expect(transport.mock.calls.filter(([url]) => String(url).includes('after_seq=3'))).toHaveLength(1);
+    expect(Boolean(screen.queryByTestId('voyage-balance-saved'))).toBe(same);
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    if (!same) expect(screen.getByTestId('voyage-balance').textContent).toContain('reminder changed');
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reuses a balance approval from an older tab after a conflicting report', async () => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance')
+      .mockRejectedValue(new DeskApiError('raw conflict', 409, 'WATCH_COVERAGE_CHANGED'));
+    const { read, confirm } = await open({ rows: reviewRows(), watch: active, caps });
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-balance-confirm')); });
+    expect(screen.queryByTestId('voyage-balance-saved')).toBeNull();
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(screen.getByTestId('voyage-balance').textContent).toContain('reminder changed');
+    read.mockResolvedValue({ ...active, coverage_hold_id: crypto.randomUUID() });
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-details')); });
+    expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([false, undefined])('requires support for changed balances (%s) and keeps the held watch intact', async enabled => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance');
+    const { confirm } = await open({ rows: reviewRows(), watch: active, caps: { voyage_balances: enabled } });
+    expect(screen.getByTestId('voyage-balance').textContent).toContain(i18n.t('desk:balance.unavailable'));
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps approved amounts readable when new balance reviews are disabled', async () => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance');
+    const rows = reviewRows({ ...unequal, confirmed_revision: 4 });
+    const { read } = await open({ rows, watch: separate, caps: { voyage_balances: false } });
+    expect(screen.getByTestId('voyage-balance-saved').textContent).toContain('500');
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-details')); });
+    expect(screen.getByTestId('voyage-open-balance').textContent).toContain('300');
+    expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('explains a capability rollback between review and approval without suggesting the amounts changed', async () => {
+    const write = vi.spyOn(voyagesApi, 'confirmBalance')
+      .mockRejectedValue(new DeskApiError('server text', 404, 'VOYAGE_BALANCE_UNAVAILABLE'));
+    await open({ rows: reviewRows(), watch: active, caps });
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-balance-confirm')); });
+    expect(screen.getByTestId('voyage-balance').textContent).toContain(i18n.t('desk:balance.unavailable'));
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(screen.queryByTestId('voyage-balance-saved')).toBeNull();
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['forwarded', 'replaced', 'superseded'])('does not approve a %s balance review', async condition => {
+    const rows = reviewRows();
+    if (condition === 'forwarded') rows[2] = { ...rows[2],
+      content: { ...rows[2].content, attached_untrusted_text: 'Untrusted message' } };
+    if (condition === 'replaced') rows[3] = { ...rows[3], content: { ...rows[3].content, guard: { replaced: true } } };
+    if (condition === 'superseded') rows.push(deskEvent({ id: crypto.randomUUID(), seq: 5, thread_id: thread.id,
+      kind: 'user_text', content: { text: 'No, those numbers are wrong' } }));
+    const write = vi.spyOn(voyagesApi, 'confirmBalance');
+    const { confirm, read } = await open({ rows, watch: active, caps });
+    expect(screen.queryByTestId('voyage-balance-confirm')).toBeNull();
+    expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('immediately retires the earlier receipt and preserves its original quantity after an approval', async () => {
+    const { watch_id, revision, status, reminded_at, remind_at, ...terms } = current;
+    const original = deskEvent({ id: crypto.randomUUID(), thread_id: thread.id, seq: 1,
+      artifacts: [{ artifact_type: 'voyage_draft', artifact_id: crypto.randomUUID(), terms, saved_watch: held }] });
+    const rows = [original, ...reviewRows().map(row => ({ ...row, seq: row.seq + 1 }))];
+    vi.spyOn(voyagesApi, 'confirmBalance').mockResolvedValue(matched);
+    await open({ rows, watch: active, caps });
+    expect(screen.getByTestId('voyage-saved-terms').textContent).toContain(i18n.t('desk:voyages.savedTerms'));
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-balance-confirm')); });
+    const summary = screen.getByTestId('voyage-saved-terms');
+    expect(summary.textContent).toContain('Original booking terms');
+    expect(summary.closest('details')?.textContent).toContain('500');
+    expect(screen.queryByTestId('voyage-save-draft')).toBeNull();
+  });
+
+  it('preserves original terms without exposing an old Save action after a revised size', async () => {
+    const create = vi.spyOn(voyagesApi, 'create');
+    const { watch_id, revision, status, reminded_at, remind_at, ...terms } = current;
+    const original = deskEvent({ id: crypto.randomUUID(), thread_id: thread.id, seq: 1,
+      artifacts: [{ artifact_type: 'voyage_draft', artifact_id: crypto.randomUUID(), terms,
+        superseded_watch: { watch_id, revision: matched.revision } }], content: { text: 'Original approval' } });
+    const rows = [original, ...reviewRows({ ...pair, confirmed_revision: 4 }).map(row => ({ ...row, seq: row.seq + 1 }))];
+    const { read } = await open({ rows, watch: matched });
+    expect(screen.getByTestId('voyage-balance-saved').textContent).toContain('300');
+    expect(read).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('voyage-save-draft')).toBeNull();
+    const originalTerms = screen.getByTestId('voyage-saved-terms');
+    fireEvent.click(originalTerms);
+    const stored = originalTerms.closest('details')!;
+    for (const term of ['500', 'Aurora', 'Bio Methanol', 'Jan 2027', 'Original approval']) expect(stored.textContent).toContain(term);
+    expect(stored.textContent).not.toContain('300 MT');
+    expect(within(stored).getByTestId('voyage-final-at').getAttribute('datetime'))
+      .toBe(new Date(Date.parse(terms.cutoff_at) - 30 * 60_000).toISOString());
+    await act(async () => { fireEvent.click(screen.getByTestId('voyage-open-saved')); });
+    expect(screen.getByTestId('voyage-dialog').textContent).toContain('300');
+    expect(create).not.toHaveBeenCalled();
   });
 });
