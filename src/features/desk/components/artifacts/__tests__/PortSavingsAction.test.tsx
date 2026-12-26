@@ -202,9 +202,20 @@ describe('Owner-only one-time port savings', () => {
     const { list, submit } = open();
     submit.mockRejectedValueOnce(new TypeError('lost response'));
     fireEvent.click(await screen.findByRole('button', { name: start }));
-    list.mockResolvedValue({ triggers: [trigger] });
-    fireEvent.click(await screen.findByRole('button', { name: 'Check alert status' }));
-    await screen.findByText(/I’ll alert you once/);
+    let finish!: (value: { triggers: PortSavingsTrigger[] }) => void;
+    list.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const check = await screen.findByRole('button', { name: 'Check alert status' });
+    const row = screen.getByTestId('port-savings-action');
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ height: 152 } as DOMRect);
+    check.focus();
+    fireEvent.click(check);
+    expect(row.style.minHeight).toBe('152px');
+    expect(within(row).getByRole('status').textContent).toBe('Checking alert status…');
+    expect(within(row).queryByRole('button')).toBeNull();
+    finish({ triggers: [trigger] });
+    const confirmed = await screen.findByText(/I’ll alert you once/);
+    expect(document.activeElement).toBe(confirmed);
+    expect(row.style.minHeight).toBe('');
     expect(submit).toHaveBeenCalledOnce();
   });
 

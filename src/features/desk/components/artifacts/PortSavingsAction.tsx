@@ -148,7 +148,7 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
     const attempt = ++version.current;
     // Collapsing to a short progress message clamps the scroll range, which
     // can leave half the receipt below the fold at large text sizes.
-    if (!check) setPendingHeight(event.currentTarget.parentElement?.getBoundingClientRect().height);
+    setPendingHeight(event.currentTarget.parentElement?.getBoundingClientRect().height);
     setStatus(check ? 'checking' : 'saving');
     try {
       let next: Status;
@@ -175,7 +175,8 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
     }
   };
 
-  if (future || (status === 'checking' && !(expired && voyage)) || (expired && status === 'offer' && !voyage)) return null;
+  const initial = status === 'checking' && pendingHeight === undefined;
+  if (future || (initial && !(expired && voyage)) || (expired && status === 'offer' && !voyage)) return null;
   const state = expired && ['active', 'unknown', 'saving', 'offer', 'checking'].includes(status) ? 'expired' : status;
   const action = state === 'offer' || state === 'unknown';
   if (action && (!prefill || !ready)) return null;
@@ -186,8 +187,8 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
   };
   const named = voyage && ['offer', 'active', 'already_met', 'stale', 'inactive', 'expired'].includes(state);
   return (
-    <div data-testid="port-savings-action" className="mt-1"
-      style={state === 'saving' ? { minHeight: pendingHeight } : undefined}>
+    <div data-testid="port-savings-action" className="mt-1" data-monitor-status=""
+      style={state === 'saving' || state === 'checking' ? { minHeight: pendingHeight } : undefined}>
       <p id={description} ref={notice} tabIndex={-1} role="status">
         {t((named ? 'portVoyage.' : 'portSavings.') + state, params)}
       </p>

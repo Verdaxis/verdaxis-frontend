@@ -645,6 +645,7 @@
     "offer": "{{until}} 前，若改靠 {{alternate}} 能净省至少 {{goal}}，我可以提醒你。",
     "start": "提醒我一次",
     "saving": "正在核对两港报价，再为你设置提醒…",
+    "checking": "正在查看提醒状态…",
     "active": "{{until}} 前，若改靠 {{alternate}} 能净省至少 {{goal}}，我会提醒你一次。",
     "already_met": "刚才核对时，改靠 {{alternate}} 已可净省 {{amount}}。没有设置提醒。",
     "source": "申请提醒时的报价",

@@ -645,6 +645,7 @@
     "offer": "I can alert you if {{alternate}} saves at least {{goal}} by {{until}}.",
     "start": "Alert me once",
     "saving": "Checking both ports before I set your alert…",
+    "checking": "Checking alert status…",
     "active": "I’ll alert you once if {{alternate}} saves at least {{goal}} by {{until}}.",
     "already_met": "At the latest check, {{alternate}} already saved {{amount}}. No alert was set.",
     "source": "Quotes when you asked for an alert",
