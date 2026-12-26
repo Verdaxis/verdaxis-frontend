@@ -92,6 +92,28 @@ describe('Checking both open amounts after a partial fill', () => {
     ]) expect(isValidDeskArtifact({ ...card, ...patch }), JSON.stringify(patch)).toBe(false);
   });
 
+  it.each(['en', 'zh'])('keeps the saved size out of the first reply after a lift in %s', async language => {
+    await i18n.changeLanguage(language);
+    const { confirm, change, reopen } = await open({ caps: { voyage_balances: true } });
+    const summary = screen.getByTestId('voyage-coverage-saved');
+    const action = screen.getByTestId('voyage-coverage-confirm');
+    expect(summary.textContent).toBe(language === 'en' ? 'Saved amounts' : '已保存的数量');
+    const previous = action.closest('details');
+    expect(previous).toBe(summary.parentElement);
+    expect(previous).toHaveProperty('open', false);
+    fireEvent.click(action);
+    fireEvent.click(summary);
+    expect(previous).toHaveProperty('open', true);
+    fireEvent.click(summary);
+    expect(previous).toHaveProperty('open', false);
+    fireEvent.click(action);
+    fireEvent.click(summary);
+    await reopen();
+    expect(screen.getByTestId('voyage-coverage-confirm').closest('details')).toHaveProperty('open', false);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+  });
+
   it.each(['en', 'zh'])('allows a single full-size confirmation in %s and keeps the receipt on reload', async language => {
     await i18n.changeLanguage(language);
     const label = language === 'zh' ? '已保留订舱提醒，暂不计算价差。还需要多少实货，掉期还有多少未平仓？' : question;
@@ -114,6 +136,9 @@ describe('Checking both open amounts after a partial fill', () => {
     expect(confirm).not.toHaveBeenCalled();
     const input = screen.getByRole('textbox');
     fireEvent.change(input, { target: { value: 'Check Singapore next' } });
+    fireEvent.click(screen.getByTestId('voyage-coverage-saved'));
+    expect(action.closest('details')).toHaveProperty('open', true);
+    expect(confirm).not.toHaveBeenCalled();
     action.focus();
     fireEvent.click(action, { detail: 0 });
     fireEvent.click(action);
@@ -183,6 +208,7 @@ describe('Checking both open amounts after a partial fill', () => {
   it.each([409, 503])('requires a fresh read after a %s error without repeating a confirmation', async status => {
     const { read, confirm } = await open();
     confirm.mockRejectedValue(new DeskApiError('server wording', status, 'WATCH_COVERAGE_CHANGED'));
+    fireEvent.click(screen.getByTestId('voyage-coverage-saved'));
     await act(async () => { fireEvent.click(screen.getByTestId('voyage-coverage-confirm')); });
     expect(screen.getByTestId('voyage-coverage').textContent).toContain(status === 409 ? 'This reminder changed' : 'couldn’t verify');
     expect(screen.queryByTestId('voyage-coverage-confirm')).toBeNull();
@@ -207,6 +233,7 @@ describe('Checking both open amounts after a partial fill', () => {
 
   it('does not send a confirmation from a retired account', async () => {
     const { owner, confirm } = await open();
+    fireEvent.click(screen.getByTestId('voyage-coverage-saved'));
     owner.active = false;
     fireEvent.click(screen.getByTestId('voyage-coverage-confirm'));
     expect(confirm).not.toHaveBeenCalled();
@@ -216,6 +243,7 @@ describe('Checking both open amounts after a partial fill', () => {
     vi.useFakeTimers();
     const { confirm } = await open();
     const button = screen.getByTestId('voyage-coverage-confirm');
+    fireEvent.click(screen.getByTestId('voyage-coverage-saved'));
     vi.setSystemTime(Date.parse(saved.cutoff_at));
     fireEvent.click(button);
     act(() => { window.dispatchEvent(new Event('pageshow')); });

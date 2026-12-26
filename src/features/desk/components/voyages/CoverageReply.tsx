@@ -22,16 +22,18 @@ type Card = VoyageCoverageArtifact | VoyageBalanceArtifact;
 
 /** An unchanged confirmation and a separate, checked balance review are
  * deliberately different operations. Never derive one leg from the other. */
-export function ConfirmCoverage({ watch, busy, setBusy, onResult, describedBy, review }: {
+export function ConfirmCoverage({ watch, busy, setBusy, onResult, describedBy, review, inChat }: {
   watch: HedgedVoyageWatch; busy: boolean; setBusy: (busy: boolean) => void;
-  onResult: (result: Resolution) => void; describedBy?: string; review?: VoyageBalanceArtifact;
+  onResult: (result: Resolution) => void; describedBy?: string; review?: VoyageBalanceArtifact; inChat?: boolean;
 }) {
   const { t } = useTranslation('desk');
   const account = useContext(DeskReloadOwner);
   const [owner] = useState(getAuthGeneration);
   const writing = useRef(false);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const current = () => owner === getAuthGeneration() && account?.active !== false && !getMarketSupportContextId();
   async function confirm() {
+    if (inChat && !review && !disclosure.current?.open) return;
     if (busy || writing.current || !current() || document.hidden || Date.now() >= Date.parse(watch.cutoff_at)) return;
     writing.current = true;
     setBusy(true);
@@ -59,12 +61,18 @@ export function ConfirmCoverage({ watch, busy, setBusy, onResult, describedBy, r
     </button>;
   }
   if (watch.open_balance || watch.balance_review_required) return null;
-  return <button type="button" className="voyage-coverage-link text-balance"
+  const unchanged = <button type="button" className="voyage-coverage-link text-balance"
     aria-describedby={describedBy} disabled={busy}
     data-testid="voyage-coverage-confirm" onClick={confirm}>
     {t(busy ? 'voyages.saving' : 'coverage.confirm', { quantity: formatDecimal(watch.quantity_mt) })}
     {!busy && <span className="sr-only"> · {t('coverage.confirmHelp')}</span>}
   </button>;
+  // After a lift, ask for both balances before suggesting the saved match.
+  // Voyage details are already an explicit review of the saved terms.
+  return inChat ? <details key={watch.coverage_hold_id} ref={disclosure}>
+    <summary data-testid="voyage-coverage-saved">{t('coverage.saved')}</summary>
+    {unchanged}
+  </details> : unchanged;
 }
 
 function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
@@ -162,7 +170,7 @@ function CurrentCoverage({ card: source, event, invitation, open, onSaved }: {
       {result === 'unavailable' ? t('balance.unavailable') : t('coverage.' + (watch ? 'confirmed' : result), terms)}
     </p>}
     <div className="voyage-saved-actions" ref={actions}>
-      {watch?.coverage_hold_id && (!review || canReview) && <ConfirmCoverage watch={watch} busy={busy} review={review}
+      {watch?.coverage_hold_id && (!review || canReview) && <ConfirmCoverage inChat watch={watch} busy={busy} review={review}
         describedBy={description} setBusy={next => {
         writing.current = next;
         setBusy(next);
