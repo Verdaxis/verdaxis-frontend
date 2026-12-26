@@ -193,6 +193,9 @@ body:has(.verdaxis-import-notice) .mobile-desk:is([data-keyboard=true], :has(.de
 }
 @container desk (max-width: 14rem) and (max-height: 10rem) {
   .mobile-desk[data-keyboard=true] .desk-forward { padding-block: 0; row-gap: 1px; }
+  /* The call drawer scrolls independently. Leave the Send button and
+     its focus outline clear of the rounded edge at large text sizes. */
+  .mobile-desk[data-keyboard=true] .desk-voice + details .desk-forward { padding-block-end: 4px; }
   .mobile-desk[data-keyboard=true] .desk-forward label { font-size: .625rem; line-height: 1.125; }
   .mobile-desk[data-keyboard=true] .desk-forward textarea {
     padding-block: 1px;
