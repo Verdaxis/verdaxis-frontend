@@ -5,6 +5,7 @@ import i18n, { loadNamespace } from '../../../../i18n';
 import { createDeskApi, DeskApiError, type DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
 import { deskLiveStore } from '../../liveUpdates';
+import { hedgeReplyUntil } from '../../api/hedgeReply';
 import { DeskDraftScope } from '../DeskDraftScope';
 import { DeskSession } from '../DeskSession';
 import { capabilities, clarification, offerTable, orderProposal, proposalRow } from '../../__tests__/fixtures';
@@ -503,5 +504,95 @@ describe('DeskSession', () => {
       unmount();
       await i18n.changeLanguage('en');
     }
+  });
+});
+
+describe('Manual hedge follow-up', () => {
+  const pair = (text: string, now = Date.now()) => {
+    const id = crypto.randomUUID();
+    const created_at = new Date(now).toISOString();
+    const quote = deskEvent(1, 'user_text', text, { id, created_at, turn_state: 'completed' });
+    const answer = deskEvent(2, 'assistant_turn', '', {
+      id: crypto.randomUUID(), created_at,
+      content: { reply: 'Calculated', reply_to: id, guard: { replaced: false } },
+      artifacts: [{
+        artifact_type: 'hedge_check', provenance: 'CALCULATED', artifact_id: crypto.randomUUID(),
+        quantity_mt: '500', entry_usd_per_mt: '2000', exit_bid_usd_per_mt: '2050',
+        physical_ask_usd_per_mt: '2060', delivery_usd_per_mt: '20', other_costs_usd_per_mt: '0',
+        delivered_usd_per_mt: '2080', spread_usd_per_mt: '30', swap_gain_usd_per_mt: '50',
+        effective_usd_per_mt: '2030', target_usd_per_mt: '35', target_met: true,
+      }],
+    });
+    return [quote, answer];
+  };
+
+  const long = 'Long 500 MT at $2,000. Physical $2,060, delivery $20, no other costs. Swap bid $2,050. Am I inside $35/MT?';
+
+  it.each([
+    ['en', long, 'Bid’s now $…', 'Bid’s now $2,040'],
+    ['zh', '掉期多头 500 吨，开仓价 2000，现货卖价 2060，交付费 20，其他费用 0，平仓买价 2050。目标每吨 35 美元。', '掉期买价改为…美元/吨', '掉期买价改为2040美元/吨'],
+  ])('sends just the new words in %s, keeping the chat open to any question', async (language, text, hint, update) => {
+    await i18n.changeLanguage(language);
+    await loadNamespace('desk');
+    const { api, sendTurn } = fakeApi({ existingEvents: pair(text) });
+    const { unmount } = render(<DeskSession api={api} capabilities={capabilities()} />);
+    try {
+      const field = await screen.findByPlaceholderText(hint);
+      expect(field).toHaveProperty('value', '');
+      expect(sendTurn).not.toHaveBeenCalled();
+      fireEvent.change(field, { target: { value: update } });
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:composer.send') }));
+      await screen.findByText('Answer to: ' + update);
+      expect(sendTurn).toHaveBeenCalledExactlyOnceWith('thread-1', {
+        text: update, mode: 'type', client_turn_id: expect.any(String),
+      });
+      expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe(i18n.t('desk:composer.textPlaceholder'));
+    } finally {
+      unmount();
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('withdraws the hint after the original ask ages out, including after a second correction', async () => {
+    const time = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(time);
+    const [buyer, card] = pair('Swap bid is now $2050');
+    const { api } = fakeApi({ existingEvents: [
+      ...pair(long, time - 890_000), { ...buyer, seq: 3 }, { ...card, seq: 4 },
+    ] });
+    const { unmount } = render(<DeskSession api={api} capabilities={capabilities()} />);
+    try {
+      const field = await screen.findByPlaceholderText('Bid’s now $…');
+      expect(screen.getAllByText('Change quotes')).toHaveLength(1);
+      clock.mockReturnValue(time + 10_000);
+      fireEvent(window, new Event('pageshow'));
+      expect(field.getAttribute('placeholder')).toBe('Ask Vela…');
+      expect(screen.queryByText('Change quotes')).toBeNull();
+    } finally {
+      unmount();
+      clock.mockRestore();
+    }
+  });
+
+  it('keeps the ordinary editor after a strict target, external terms or another message', () => {
+    const terms = pair(long);
+    const [buyer, answer] = terms;
+    const card = answer.artifacts[0];
+    if (card.artifact_type !== 'hedge_check') throw new Error('Expected a hedge calculation');
+    const physical_book = {
+      market_product: 'UCOME_B100', delivery_point: 'Rotterdam', availability_window: 'SPOT',
+      observed_at: buyer.created_at, available_mt: '500',
+    };
+    expect(hedgeReplyUntil(terms, 'thread-1')).toBeGreaterThan(Date.now());
+    for (const events of [
+      pair(long.replace('inside', 'below')), pair(long.replace('inside', '低于')),
+      pair(long, Date.now() - 901_000),
+      [{ ...buyer, mode: 'dictate' as const }, answer],
+      [{ ...buyer, content: { ...buyer.content, attached_untrusted_text: 'supplier' } }, answer],
+      [buyer, { ...answer, artifacts: [{ ...card, physical_book }] }],
+      [buyer, { ...answer, artifacts: [...answer.artifacts, ...answer.artifacts] }],
+      [buyer, { ...answer, content: { ...answer.content, guard: { replaced: true } } }],
+      [...terms, deskEvent(3, 'user_text', 'Any other offers?')],
+    ]) expect((hedgeReplyUntil(events, 'thread-1') ?? 0) <= Date.now()).toBe(true);
   });
 });

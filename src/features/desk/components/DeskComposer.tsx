@@ -74,6 +74,7 @@ export interface ComposerVoice {
 
 interface DeskComposerProps {
   textRef: React.Ref<HTMLTextAreaElement>;
+  hedgeHint?: boolean;
   /** The draft message. Dictation adds its final phrases here for the user to edit. */
   draft: ComposerDraft;
   brief?: BriefReference;
@@ -190,6 +191,7 @@ function DraftActions({ voice, forward, openVoyages }: {
  */
 export const DeskComposer: React.FC<DeskComposerProps> = ({
   textRef,
+  hedgeHint,
   draft,
   brief,
   briefChanged,
@@ -395,7 +397,8 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
           disabled={disabled}
           onChange={(event) => changeText(event.target)}
           onKeyDown={sendOnShortcut}
-          placeholder={mode === 'type' ? t('composer.textPlaceholder') : t('composer.instructionPlaceholder')}
+          placeholder={mode === 'type' ? t(hedgeHint ? 'composer.hedgePlaceholder' : 'composer.textPlaceholder')
+            : t('composer.instructionPlaceholder')}
           className="desk-field"
         />
       </div>

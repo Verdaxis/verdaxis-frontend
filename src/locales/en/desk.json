@@ -487,6 +487,7 @@
     "modeForwardedShort": "Forwarded",
     "textLabel": "Message",
     "textPlaceholder": "Ask Vela…",
+    "hedgePlaceholder": "Bid’s now $…",
     "instructionLabel": "Your request (optional)",
     "instructionPlaceholder": "Your question (optional)",
     "forwardedLabel": "Paste the forwarded message",

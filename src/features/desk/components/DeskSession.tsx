@@ -5,6 +5,7 @@ import { API_URL } from '../../../services/config';
 import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import type { DeskApi } from '../api/deskApi';
+import { hedgeReplyUntil } from '../api/hedgeReply';
 import { physicalAlertMode } from '../api/physicalAlerts';
 import { useCallCards } from '../hooks/useCallCards';
 import type { VelaScreen } from '../hooks/useVelaScreen';
@@ -186,6 +187,9 @@ const Conversation: React.FC<DeskSessionProps & {
   const last = events.at(-1);
   const brief = useMemo(() => briefReference(last), [last]);
   const briefExpired = useDeadlinePassed(brief?.validUntil);
+  const hedgeUntil = useMemo(() => capabilities.role === 'BUYER' ? hedgeReplyUntil(events, thread.threadId) : undefined,
+    [capabilities.role, events, thread.threadId]);
+  const hedgeExpired = useDeadlinePassed(hedgeUntil);
   // One state, so that every change applies to the newest text and dictated flag together.
   const [draft, setDraft] = useDeskDraft(EMPTY_DRAFT, thread.reviewing ? null : thread.threadId);
   const restoredId = draft.retry?.clientTurnId;
@@ -723,6 +727,7 @@ const Conversation: React.FC<DeskSessionProps & {
           {(!loading || refreshing) && (
             <DeskComposer
               textRef={textRef}
+              hedgeHint={!!suggestion && !!hedgeUntil && !hedgeExpired}
               draft={draft}
               briefChanged={sendError === 'briefing.changed'}
               brief={replyTarget}

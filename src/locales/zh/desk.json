@@ -487,6 +487,7 @@
     "modeForwardedShort": "转发",
     "textLabel": "消息",
     "textPlaceholder": "问问 Vela…",
+    "hedgePlaceholder": "掉期买价改为…美元/吨",
     "instructionLabel": "您的要求（选填）",
     "instructionPlaceholder": "您的问题（选填）",
     "forwardedLabel": "粘贴转发的消息",

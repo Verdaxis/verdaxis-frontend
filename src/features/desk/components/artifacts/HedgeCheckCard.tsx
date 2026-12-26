@@ -3,8 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import type { HedgeCheckArtifact } from '../../api/deskTypes';
 import { hedgeScenario, validQuote } from '../../api/hedgeCheck';
+import { hedgeReplyUntil } from '../../api/hedgeReply';
+import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../../format';
 import { PriceQuestionContext } from '../DeskPriceCheck';
+import { PriceDraftContext } from '../PriceDraftComparison';
 import { useOpenVoyage } from '../DeskActionsContext';
 import { secondaryButtonClass, TermList } from './cardParts';
 import { MarketQuestion } from './MarketQuestion';
@@ -78,6 +81,13 @@ export function HedgeCheckCard({ artifact }: { artifact: HedgeCheckArtifact }) {
   const { t } = useTranslation('desk');
   const openVoyage = useOpenVoyage();
   const suggest = React.useContext(PriceQuestionContext);
+  // Never copy numbers out of an old, forwarded or market-sourced
+  // calculation into a new buyer message. Its private preview stays local.
+  const source = React.useContext(PriceDraftContext);
+  const until = source?.role === 'BUYER' && !source.voice?.length
+    && source.events.at(-1)?.artifacts[0]?.artifact_id === artifact.artifact_id
+    ? hedgeReplyUntil(source.events, source.threadId) : undefined;
+  const expired = useDeadlinePassed(until);
   const minimumBid = minimumSwapBid(artifact);
   const book = artifact.physical_book;
   const [editing, setEditing] = useState(false);
@@ -131,9 +141,11 @@ export function HedgeCheckCard({ artifact }: { artifact: HedgeCheckArtifact }) {
                 { label: t('hedge.gain'), value: formatUsdDifference(artifact.swap_gain_usd_per_mt) },
               ]} />
               <p className="my-2 text-xs">{t('hedge.how')}</p>
-              <button ref={edit} type="button" onClick={() => setEditing(true)}>{t('hedge.edit')}</button>
+              <div className="flex flex-wrap justify-between gap-2">
+                <button ref={edit} type="button" onClick={() => setEditing(true)}>{t('hedge.edit')}</button>
+                {until !== undefined && !expired && <MarketQuestion label={t('marketChat.quotes')} question={scenario} />}
+              </div>
             </details>
-            <MarketQuestion label={t('marketChat.quotes')} question={scenario} />
             {openVoyage && suggest && (
               <button type="button" data-testid="voyage-from-hedge" onClick={() => suggest(t('voyages.askReminder', {
                 quantity: artifact.quantity_mt, entry: artifact.entry_usd_per_mt,

@@ -3,8 +3,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import { isValidDeskArtifact } from '../../../api/artifactValidation';
-import type { HedgeCheckArtifact } from '../../../api/deskTypes';
+import type { DeskEvent, HedgeCheckArtifact } from '../../../api/deskTypes';
 import { PriceQuestionContext } from '../../DeskPriceCheck';
+import { PriceDraftContext } from '../../PriceDraftComparison';
 import { ArtifactRenderer } from '../ArtifactRenderer';
 
 const artifact: HedgeCheckArtifact = {
@@ -19,6 +20,28 @@ const book = {
   market_product: 'UCOME_B100', delivery_point: 'Rotterdam', availability_window: 'SPOT',
   observed_at: '2026-12-18T12:37:45.245+00:00', available_mt: '120000.125',
 };
+
+function inChat(card: HedgeCheckArtifact, attached?: string) {
+  const suggest = vi.fn();
+  const time = new Date().toISOString();
+  const threadId = crypto.randomUUID();
+  const request = crypto.randomUUID();
+  const common = { thread_id: threadId, mode: 'type' as const, created_at: time };
+  const events: DeskEvent[] = [
+    { ...common, id: request, kind: 'user_text', seq: 1, content: {
+      text: 'Long 500 MT at $2000, physical $2060 + $20 delivery, no other costs, swap bid $2050. Inside $35/MT?',
+      attached_untrusted_text: attached,
+    }, artifacts: [] },
+    { ...common, id: crypto.randomUUID(), kind: 'assistant_turn', seq: 2,
+      content: { reply_to: request, guard: { replaced: false } }, artifacts: [card] },
+  ];
+  render(<PriceDraftContext.Provider value={{ threadId, events, role: 'BUYER', view: vi.fn() }}>
+    <PriceQuestionContext.Provider value={suggest}>
+      <ArtifactRenderer artifact={card} />
+    </PriceQuestionContext.Provider>
+  </PriceDraftContext.Provider>);
+  return suggest;
+}
 
 it('accepts a UTC snapshot only if its physical volume covers the hedge', () => {
   const valid = (physical_book: unknown) => isValidDeskArtifact({ ...artifact, physical_book });
@@ -82,19 +105,33 @@ describe.each(['en', 'zh'])('Hedge scenarios in %s', language => {
     expect(screen.queryByText(label('available'))).toBeNull();
   });
 
+  it('never copies a previously observed book ask into a buyer quote', () => {
+    const suggest = inChat({ ...artifact, physical_book: book });
+    fireEvent.click(screen.getByText(label('math')));
+    expect(screen.queryByText(i18n.t('desk:marketChat.quotes'))).toBeNull();
+    expect(button('edit')).toBeTruthy();
+    expect(suggest).not.toHaveBeenCalled();
+  });
+
+  it('keeps calculations local when the buyer attached an external price', () => {
+    const suggest = inChat(artifact, 'Supplier quote');
+    fireEvent.click(screen.getByText(label('math')));
+    expect(screen.queryByText(i18n.t('desk:marketChat.quotes'))).toBeNull();
+    fireEvent.click(button('edit'));
+    expect(screen.getAllByRole('textbox')).toHaveLength(4);
+    expect(suggest).not.toHaveBeenCalled();
+  });
+
   it('offers a hypothetical in the composer and keeps the local calculator in details', () => {
-    const suggest = vi.fn();
-    render(
-      <PriceQuestionContext.Provider value={suggest}>
-        <ArtifactRenderer artifact={artifact} />
-      </PriceQuestionContext.Provider>,
-    );
+    const suggest = inChat(artifact);
+    const action = screen.getByText(i18n.t('desk:marketChat.quotes'));
+    expect(action.closest('details')?.open).toBe(false);
+    fireEvent.click(screen.getByText(label('math')));
     fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:marketChat.quotes') }));
     const [message] = suggest.mock.calls[0];
     for (const term of ['500', '2000', '2060', '20', '2050', '35']) expect(message).toContain(term);
     expect(message).not.toMatch(/{{|marketChat/);
     expect(screen.queryByRole('textbox')).toBeNull();
-    fireEvent.click(screen.getByText(label('math')));
     fireEvent.click(button('edit'));
     fireEvent.click(button('done'));
     expect(document.activeElement).toBe(button('edit'));
