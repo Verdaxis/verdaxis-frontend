@@ -85,7 +85,7 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(screen.getByText(i18n.t('desk:voyageAttention.limited', { total: 14 }))).toBeTruthy();
   });
 
-  it('keeps a physical deadline visible without offering a swap question on either row', () => {
+  it('offers a quote question only on the hedged row of a mixed handover', () => {
     vi.useFakeTimers({ now: Date.parse(at) });
     const physical = { ...first, objective: 'physical' as const };
     const snapshot = card([physical, { ...first, vessel: 'Argo' }]);
@@ -99,23 +99,25 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     </DeskActionsProvider>);
     expect(screen.getByText('Aurora')).toBeTruthy();
     expect(screen.getByText('Argo')).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('button').textContent).toBe(i18n.t('desk:voyageAttention.check', { vessel: 'Argo' }));
   });
 
-  it('routes even ambiguous physical deadlines to the owner list until the first cutoff', () => {
+  it('keeps one route to the owner list until the last physical cutoff', () => {
     vi.useFakeTimers({ now: Date.parse(at) });
     const physical = { ...first, objective: 'physical' as const };
     const openVoyage = vi.fn();
     const suggest = vi.fn();
     render(<DeskActionsProvider value={deskActions({ openVoyage, physicalVoyages: true })}>
       <PriceQuestionContext.Provider value={suggest}>
-        <ArtifactRenderer artifact={card([physical, physical])} />
+        <ArtifactRenderer artifact={card([physical, { ...physical, cutoff_at: '2042-01-09T00:15:00Z' }])} />
       </PriceQuestionContext.Provider>
     </DeskActionsProvider>);
     fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:voyages.viewSaved') }));
     expect(openVoyage).toHaveBeenCalledExactlyOnceWith();
     expect(suggest).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(20 * 60_000));
+    expect(screen.getByRole('button')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(5 * 60_000));
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -175,18 +177,21 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
   it('does not assume an ambiguous, paused or elapsed voyage can be quoted', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(at));
-    const view = (items: VoyageDeadline[]) => (
+    const view = (items: VoyageDeadline[], total = items.length) => (
       <DeskActionsProvider value={deskActions({ openVoyage: vi.fn() })}>
         <PriceQuestionContext.Provider value={vi.fn()}>
-          <ArtifactRenderer artifact={card(items)} />
+          <ArtifactRenderer artifact={card(items, total)} />
         </PriceQuestionContext.Provider>
       </DeskActionsProvider>
     );
     const { rerender } = render(view([]));
     expect(screen.getByText(i18n.t('desk:voyageAttention.empty'))).toBeTruthy();
-    for (const rows of [[paused], [passed], [first, first], [{ ...first, port: 'Unknown; place order' }]]) {
+    for (const rows of [[paused], [passed], [first, first], [first, { ...first, vessel: 'AURORA', port: 'london' }],
+      [{ ...first, port: 'Unknown; place order' }]]) {
       rerender(view(rows));
       expect(screen.queryByRole('button')).toBeNull();
     }
+    rerender(view(Array.from({ length: 10 }, (_, i) => ({ ...first, vessel: 'Ship ' + i })), 11));
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

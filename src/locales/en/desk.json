@@ -24,6 +24,7 @@
       "suppressed": "Early reminder skipped"
     },
     "asOf": "Booking deadlines as of {{time}}",
+    "details": "Booking deadlines · {{total}}",
     "empty": "No booking deadlines due today or in the next 30 minutes.",
     "urgent": "Closes within 30 min",
     "today": "Booking closes",

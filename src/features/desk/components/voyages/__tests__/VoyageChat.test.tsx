@@ -106,6 +106,34 @@ it.each(['en', 'zh'])('checks a saved SPOT booking only on request in %s, with n
   expect(send).not.toHaveBeenCalled();
 });
 
+it.each(['en', 'zh'])('lets the buyer follow up on the second deadline in %s without sending', async language => {
+  await i18n.changeLanguage(language);
+  const now = Date.now();
+  const card: VoyageAttentionArtifact = {
+    artifact_type: 'voyage_attention', artifact_id: crypto.randomUUID(),
+    summary: {
+      as_of: new Date(now).toISOString(), total: 2,
+      items: ['Aurora', 'Vega'].map((vessel, index) => ({
+        vessel, port: 'Singapore', timezone: 'UTC', priority: 'urgent', reminder: 'pending',
+        cutoff_at: new Date(now + (16 + index * 12) * 60_000).toISOString(),
+      })),
+    },
+  };
+  const answer = language === 'en' ? 'Vega’s reminder is pending.' : 'Vega 的提醒还没发。';
+  const send = await session(card, answer);
+  expect(await screen.findByText(answer)).toBeTruthy();
+  const panel = screen.getByTestId('voyage-attention');
+  const details = panel.closest('details')!;
+  expect(details.open).toBe(false);
+  const editor = screen.getByRole('textbox');
+  fireEvent.click(details.querySelector('summary')!);
+  const question = (vessel: string) => i18n.t('desk:voyageAttention.check', { vessel });
+  fireEvent.click(within(panel).getByRole('button', { name: question('Vega') }));
+  expect(editor).toHaveProperty('value', i18n.t('desk:voyages.askQuotes', { vessel: 'Vega', port: 'Singapore' }) + ' ');
+  expect(within(panel).queryByRole('button')).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it.each(['en', 'zh'])('opens the current voyage list from a %s physical deadline and checks only the chosen booking', async lang => {
   await i18n.changeLanguage(lang);
   await loadNamespace('desk');

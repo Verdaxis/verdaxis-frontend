@@ -9,9 +9,11 @@ import { bookingLabel, relatedBookingLabel } from './bookingTime';
 import { canSuggestQuotes } from './quoteQuestion';
 import './VoyageReply.css';
 
-function Deadline({ item }: { item: VoyageDeadline }) {
+function Deadline({ item, canQuote }: { item: VoyageDeadline; canQuote: boolean }) {
   const { t, i18n } = useTranslation('desk');
-  const expired = useDeadlinePassed(Date.parse(item.cutoff_at));
+  const suggest = useContext(PriceQuestionContext);
+  const cutoff = Date.parse(item.cutoff_at);
+  const expired = useDeadlinePassed(cutoff);
   // An early reminder is a whole number of hours before the same cutoff.
   const seconds = Date.parse(item.cutoff_at) % 60_000 >= 1_000;
   return (
@@ -31,41 +33,35 @@ function Deadline({ item }: { item: VoyageDeadline }) {
       {item.reminder === 'suppressed' && <p>{t('voyages.suppressed')}</p>}
       {item.reminder === 'sent' && <p>{t('voyages.reminded')}</p>}
       {!expired && item.coverage_required && <p>{t('coverage.label')}</p>}
+      {!expired && canQuote && suggest && <button type="button" onClick={() => {
+        if (Date.now() < cutoff) suggest(t('voyages.askQuotes', { vessel: item.vessel, port: item.port, nest: false }) + ' ');
+      }}>{t('voyageAttention.check', { vessel: item.vessel, nest: false })}</button>}
     </li>
   );
 }
 
-// Keep the original snapshot readable in history. Only the first active deadline
-// can suggest a question, and only until that specific booking closes.
-function BookingAction({ item }: { item: VoyageDeadline }) {
-  const { t } = useTranslation('desk');
-  const open = useOpenVoyage();
-  const suggest = useContext(PriceQuestionContext);
-  const cutoff = Date.parse(item.cutoff_at);
-  const expired = useDeadlinePassed(cutoff);
-  if (!open || expired) return null;
-  // The dated summary carries no private watch ID. Let the buyer choose
-  // the current voyage, even if a draft is already in the composer.
-  if (item.coverage_required || item.objective === 'physical') {
-    return <button type="button" onClick={() => open()}>{t('voyages.viewSaved')}</button>;
-  }
-  if (!suggest || !canSuggestQuotes(item)) return null;
-  return (
-    <button type="button" onClick={() => {
-      if (Date.now() < cutoff) suggest(t('voyages.askQuotes', { vessel: item.vessel, port: item.port, nest: false }) + ' ');
-    }}>{t('voyageAttention.check', { vessel: item.vessel })}</button>
-  );
+function active(item: VoyageDeadline) {
+  return item.priority === 'urgent' || item.priority === 'today';
 }
 
 export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionArtifact }) {
   const { t, i18n } = useTranslation('desk');
   const { as_of, items, total } = artifact.summary;
-  const [first] = items;
+  const open = useOpenVoyage();
   const physical = usePhysicalVoyages();
-  const canReview = first && (first.priority === 'urgent' || first.priority === 'today')
-    && (first.objective === 'physical' ? typeof physical === 'boolean'
-      : !items.slice(1).some(row => row.vessel === first.vessel && row.port === first.port));
-  const rows = items.map((item, index) => <Deadline key={index} item={item} />);
+  // The snapshot has no private IDs. A fuel booking or quantity review
+  // opens the current owner list. A quote question belongs to its own row.
+  const reviewUntil = Math.max(0, ...items.filter(item => active(item)
+    && (item.coverage_required || (item.objective === 'physical' && typeof physical === 'boolean')))
+    .map(item => Date.parse(item.cutoff_at)));
+  const canReview = !useDeadlinePassed(reviewUntil);
+  const rows = items.map((item, index) => {
+    const canQuote = !!open && active(item) && item.objective !== 'physical' && !item.coverage_required
+      && total === items.length && canSuggestQuotes(item)
+      && !items.some((row, i) => i !== index && row.vessel.toLowerCase() === item.vessel.toLowerCase()
+        && row.port.toLowerCase() === item.port.toLowerCase());
+    return <Deadline key={index} item={item} canQuote={canQuote} />;
+  });
   return (
     <section className="voyage-reply" data-testid="voyage-attention">
       <small><time dateTime={as_of}>{t('voyageAttention.asOf', { time: formatDateTime(as_of, i18n.language) })}</time></small>
@@ -75,7 +71,7 @@ export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionAr
         <ol start={4} className="space-y-3">{rows.slice(3)}</ol>
         {total > items.length && <small>{t('voyageAttention.limited', { total })}</small>}
       </details>}
-      {canReview && <BookingAction key={artifact.artifact_id} item={first} />}
+      {open && canReview && <button type="button" onClick={() => open()}>{t('voyages.viewSaved')}</button>}
     </section>
   );
 }

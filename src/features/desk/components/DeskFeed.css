@@ -126,6 +126,9 @@
 .desk-prose strong { font-weight: 650; }
 .desk-prose li::marker { color: var(--desk-muted); }
 .desk-prose :is(li, td) { font-variant-numeric: tabular-nums; }
+/* Let a wide comparison scroll in its own wrapper before splitting a
+   vessel, price or time across lines. */
+.desk-prose table { overflow-wrap: normal; }
 .desk-spoken {
   float: inline-start;
   display: inline-flex;

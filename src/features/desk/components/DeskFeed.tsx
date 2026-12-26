@@ -126,10 +126,13 @@ const UserMessage: React.FC<{ event: DeskEvent; question?: QuestionSource }> = (
   );
 };
 
-// Only fold supporting tables. Keep warnings, missing quotes and actions
-// in the conversation, including the compliance details.
+// Fold supporting data when Vela has already answered in chat. Keep
+// warnings, unanswered quotes and approval controls in the conversation.
 function detailLabel(card: DeskArtifact, t: TFunction) {
   switch (card.artifact_type) {
+    case 'voyage_attention':
+      if (card.summary.total < 2 || card.summary.items.some(row => row.coverage_required)) return;
+      return t('voyageAttention.details', { total: card.summary.total });
     case 'trade_digest':
       if (card.includes_demo_trades || card.trades.some(row => row.provenance === 'DEMO')) return;
       return t('feed.tradeDetails', {
