@@ -1,8 +1,12 @@
 import { createPcmPlayer, startMicCapture, type MicCapture, type PcmPlayer } from './pcmAudio';
-import { parseServerFrame, type ClientVoiceFrame, type ServerVoiceFrame, type VoiceMode } from './voiceProtocol';
+import { createLocalSpeech } from './localSpeech';
+import { interruptsAnswer, parseServerFrame, type ClientVoiceFrame, type ServerVoiceFrame, type VoiceMode } from './voiceProtocol';
 
 /** How long a finished dictation waits for its last transcript before the client closes the socket. */
 export const DICTATION_FLUSH_MS = 4000;
+
+/** A single budget for acquiring a voice ticket and opening its socket, after mic setup. */
+export const VOICE_CONNECT_TIMEOUT_MS = 15_000;
 
 /**
  * The most microphone audio that may wait in the socket's send buffer: about
@@ -14,19 +18,18 @@ export const MAX_BUFFERED_AUDIO_BYTES = 64 * 1024;
 /** The WebSocket close code of a normal end. */
 const NORMAL_CLOSURE = 1000;
 
-/**
- * Why the socket closed:
- * - `finished`: a dictation ended normally;
- * - `interrupted`: a dictation was stopped, but its last transcript may be lost;
- * - `lost`: the socket closed while the session was still running.
- */
-export type VoiceCloseReason = 'finished' | 'interrupted' | 'lost';
+/** A dictation finished or was interrupted, the socket broke, or the microphone disconnected. */
+export type VoiceCloseReason = 'finished' | 'interrupted' | 'failed' | 'lost' | 'mic_lost';
 
 export interface VoiceConnectionEvents {
+  /** Disposes this session when its account or workspace no longer matches. */
+  stillAllowed: () => boolean;
   onFrame: (frame: ServerVoiceFrame) => void;
   onMicActive: (active: boolean) => void;
-  onPlaying: (playing: boolean) => void;
-  /** The socket closed without a hangup or `dispose`. */
+  onPlayback: (playing: boolean) => void;
+  onUnspoken: (text: string) => void;
+  onDictationFinishing: () => void;
+  /** The session ended without a hangup or `dispose`. */
   onClosed: (reason: VoiceCloseReason) => void;
 }
 
@@ -40,20 +43,19 @@ export class VoiceConnection {
   private socket: WebSocket | null = null;
   private mic: MicCapture | null = null;
   private readonly player: PcmPlayer | null;
+  private readonly localSpeech: ReturnType<typeof createLocalSpeech> | null;
+  private serverSpeech = false;
   /** Aborts a microphone that is still opening when the session is disposed. */
   private readonly micSetup = new AbortController();
+  private connectTimer: ReturnType<typeof setTimeout> | undefined;
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
   /** True after the socket opened. The server may then have heard words that a closing socket loses. */
   private socketOpened = false;
-  /** True after the user stopped the dictation. Its last audio can still be on its way. */
+  /** Dictation stopped. Its last audio can still be on its way. */
   private finishing = false;
   /** True after `end_turn` was sent: the server now sends the last transcript and ends the session. */
   private endTurnSent = false;
-  /**
-   * True when some dictated audio may not have reached the server: the worklet
-   * did not hand over its last words, or a full socket dropped a frame. Then no
-   * end of the dictation is normal.
-   */
+  /** The microphone cut out, the worklet missed its deadline, or the socket dropped a frame. */
   private lastAudioIncomplete = false;
   /**
    * True while a dictation has an interim phrase with words that the server
@@ -66,7 +68,8 @@ export class VoiceConnection {
 
   constructor(readonly mode: VoiceMode, private readonly events: VoiceConnectionEvents) {
     // Only a call plays speech. The player is made now, inside the user's click.
-    this.player = mode === 'call' ? createPcmPlayer(events.onPlaying) : null;
+    this.player = mode === 'call' ? createPcmPlayer(events.onPlayback) : null;
+    this.localSpeech = mode === 'call' ? createLocalSpeech(events) : null;
   }
 
   readPlaybackLevel(): number {
@@ -77,25 +80,39 @@ export class VoiceConnection {
   async open(resolveUrl: () => Promise<string>): Promise<void> {
     let mic: MicCapture;
     try {
-      mic = await startMicCapture((frame) => this.sendAudio(frame), this.micSetup.signal, this.events.onMicActive);
+      mic = await startMicCapture(
+        (frame) => this.sendAudio(frame),
+        this.micSetup.signal,
+        () => this.microphoneEnded(),
+        // Keep the track disabled through setup, ticket and socket negotiation.
+        true,
+        this.events.onMicActive,
+      );
     } catch (error) {
       // `dispose` aborted the setup: the microphone is already released and nothing failed.
       if (this.disposed) return;
       throw error;
     }
-    if (this.disposed) {
+    if (this.disposed || !this.events.stillAllowed()) {
       mic.stop();
       return;
     }
-    // Apply a mute that the user chose while the permission prompt was open.
-    mic.setMuted(this.muted);
     this.mic = mic;
-    const url = await resolveUrl();
-    if (this.disposed) return;
+    this.connectTimer = setTimeout(() => this.close('failed'), VOICE_CONNECT_TIMEOUT_MS);
+    // Thread creation may still be needed by the composer. Stop waiting for
+    // the ticket without cancelling that shared request or opening a late socket.
+    const stopped = new Promise<undefined>(resolve => {
+      this.micSetup.signal.addEventListener('abort', () => resolve(undefined), { once: true });
+    });
+    const url = await Promise.race([resolveUrl(), stopped]);
+    if (this.disposed || url === undefined || !this.events.stillAllowed()) return;
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
+      if (this.disposed || !this.events.stillAllowed()) return;
+      clearTimeout(this.connectTimer);
       this.socketOpened = true;
+      mic.setMuted(this.muted);
     };
     socket.onmessage = (event: MessageEvent) => this.receive(event.data);
     socket.onclose = (event: CloseEvent) => this.close(this.socketCloseReason(event));
@@ -104,13 +121,28 @@ export class VoiceConnection {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    this.mic?.setMuted(muted);
+    if (this.socketOpened && this.events.stillAllowed()) {
+      if (!muted && !this.mic?.cancelsEcho()) this.localSpeech?.stop(true);
+      this.mic?.setMuted(muted);
+    }
+  }
+
+  /** Called on the listening boundary, after all of the checked text and PCM.
+   * Leave the caller free to interrupt. Don't feed an unprotected microphone
+   * our own readback or switch capture off to hide it. */
+  readTextReply(text: string): void {
+    if (!this.localSpeech || this.disposed || this.serverSpeech || !this.events.stillAllowed()) return;
+    if (!this.muted && !this.mic?.cancelsEcho()) this.events.onUnspoken(text);
+    else this.localSpeech.read(text);
   }
 
   /** Tells the server that the user ended the session, then releases everything. */
-  hangup(): void {
+  hangup(): VoiceCloseReason {
     this.send({ type: 'hangup' });
     this.dispose();
+    // A forced stop (hidden page, time limit or access change) skips the
+    // last transcript, even if the user already asked to finish dictation.
+    return this.mode === 'dictate' && this.socketOpened ? 'interrupted' : 'finished';
   }
 
   /**
@@ -121,7 +153,7 @@ export class VoiceConnection {
    * that the last words may be lost.
    */
   finishDictation(): void {
-    if (this.finishing || this.disposed) return;
+    if (this.finishing || this.disposed || !this.events.stillAllowed()) return;
     this.finishing = true;
     if (this.socket?.readyState !== WebSocket.OPEN) {
       // Before the socket opens, nothing was heard: the dictation ends now. A
@@ -129,12 +161,26 @@ export class VoiceConnection {
       this.close(this.socketOpened ? 'interrupted' : 'finished');
       return;
     }
+    this.events.onDictationFinishing();
     void this.sendLastAudioAndEndTurn();
+  }
+
+  private microphoneEnded(): void {
+    if (this.finishing || this.disposed) return;
+    if (this.mode === 'dictate' && this.socket?.readyState === WebSocket.OPEN) {
+      // Recover the last available words, even though the device cut off mid-phrase.
+      this.lastAudioIncomplete = true;
+      this.finishDictation();
+      return;
+    }
+    this.close('mic_lost');
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.localSpeech?.stop();
+    clearTimeout(this.connectTimer);
     clearTimeout(this.flushTimer);
     this.micSetup.abort();
     this.mic?.stop();
@@ -158,7 +204,7 @@ export class VoiceConnection {
   private async sendLastAudioAndEndTurn(): Promise<void> {
     const allAudioSent = (await this.mic?.drain()) ?? true;
     // A hangup, an unmount or a closed socket ended the session during the drain.
-    if (this.disposed) return;
+    if (this.disposed || !this.events.stillAllowed()) return;
     this.mic?.stop();
     if (this.socket?.readyState !== WebSocket.OPEN) {
       // The socket started to close during the drain: `end_turn` cannot go out.
@@ -178,7 +224,7 @@ export class VoiceConnection {
    * closing handshake; the last transcript may then be lost.
    */
   private socketCloseReason(event: CloseEvent): VoiceCloseReason {
-    if (!this.finishing) return 'lost';
+    if (!this.finishing) return this.mode === 'dictate' && this.socketOpened ? 'interrupted' : 'lost';
     const normalClose = event.wasClean !== false && event.code === NORMAL_CLOSURE;
     return normalClose && !this.dictationEndsIncomplete() ? 'finished' : 'interrupted';
   }
@@ -200,7 +246,7 @@ export class VoiceConnection {
 
   private sendAudio(frame: ArrayBuffer): void {
     // After Stop, audio still goes out until `end_turn`: it is the end of what the user said.
-    if (this.muted || this.endTurnSent) return;
+    if (this.disposed || this.muted || this.endTurnSent || !this.events.stillAllowed()) return;
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN) return;
     if (socket.bufferedAmount > MAX_BUFFERED_AUDIO_BYTES) {
@@ -217,23 +263,42 @@ export class VoiceConnection {
   }
 
   private receive(data: unknown): void {
+    if (this.disposed || !this.events.stillAllowed()) return;
     if (data instanceof ArrayBuffer) {
+      this.serverSpeech = true;
+      this.localSpeech?.stop();
       this.player?.play(data);
       return;
     }
     if (typeof data !== 'string') return;
     const frame = parseServerFrame(data);
     if (!frame) return;
-    // The user talked over the model: drop its queued speech at once.
-    if (frame.type === 'barge_in') this.player?.flush();
+    // The gateway returns to listening as soon as it sends a checked answer.
+    // Playback can outlast that turn, so a follow-up may arrive without barge_in.
+    if (interruptsAnswer(frame)) {
+      this.serverSpeech = false;
+      this.localSpeech?.stop();
+      this.player?.flush();
+    } else if (frame.type === 'state' && frame.state === 'speaking') {
+      this.serverSpeech = true;
+      this.localSpeech?.stop();
+    } else if (frame.type === 'transcript_out') {
+      this.localSpeech?.stop();
+    }
     if (frame.type === 'transcript_in' && this.mode === 'dictate') {
       // A final frame replaces the interim phrase. An empty interim phrase has no words to lose.
       this.hasUnfinalizedInterim = !frame.final && frame.text.trim().length > 0;
     }
-    if (frame.type === 'state' && frame.state === 'ended' && this.dictationEndsIncomplete()) {
+    // The gateway sends its terminal error before closing. After Stop,
+    // the last phrase can be lost even if it never had a preview.
+    const failed = frame.type === 'error';
+    const ended = frame.type === 'state' && frame.state === 'ended';
+    if (this.mode === 'dictate' && (failed || ended)
+      && (this.dictationEndsIncomplete() || (failed && this.finishing))) {
       this.close('interrupted');
       return;
     }
     this.events.onFrame(frame);
+    if (frame.type === 'state' && frame.state === 'listening') this.serverSpeech = false;
   }
 }

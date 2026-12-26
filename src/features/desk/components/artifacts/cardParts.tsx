@@ -1,10 +1,13 @@
 import React from 'react';
+import { FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import '../../../../components/motion/motion.css';
 import type { MandateStatus, Provenance, ProposalStatus } from '../../api/deskTypes';
+import './cardParts.css';
 
 interface ArtifactFrameProps {
   title: string;
+  titleId?: string;
   subtitle?: string;
   badge?: React.ReactNode;
   testId: string;
@@ -13,23 +16,13 @@ interface ArtifactFrameProps {
 }
 
 /** The common frame of every artifact card in the Desk feed. */
-export const ArtifactFrame: React.FC<ArtifactFrameProps> = ({
-  title,
-  subtitle,
-  badge,
-  testId,
-  className = '',
-  children,
-}) => (
-  <section
-    data-testid={testId}
-    className={`w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-sm
-      dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${className}`}
-  >
-    <header className="mb-2 flex items-start justify-between gap-2">
-      <div className="min-w-0">
-        <h3 className="font-semibold leading-tight">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+export const ArtifactFrame: React.FC<ArtifactFrameProps> = ({ title, titleId, subtitle, badge, testId, className = '', children }) => (
+  <section data-testid={testId} className={`desk-artifact ${className}`}>
+    <header>
+      {subtitle && <FileText aria-hidden="true" className="desk-artifact-icon" />}
+      <div className="min-w-0 flex-1">
+        <h3 id={titleId} className="font-semibold">{title}</h3>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {badge}
     </header>
@@ -47,23 +40,25 @@ const PROVENANCE_STYLES: Record<Provenance, string> = {
 };
 
 /** Where a number came from: a live order, a benchmark, demo data or a calculation. */
-export const ProvenanceBadge: React.FC<{ provenance: Provenance }> = ({ provenance }) => {
+export const ProvenanceBadge: React.FC<{ provenance: Provenance; atAlert?: boolean }> = ({ provenance, atAlert }) => {
   const { t } = useTranslation('desk');
+  const historical = atAlert && provenance === 'LIVE';
   return (
     <span
       data-provenance={provenance}
-      title={t(`provenance.${provenance}.hint`)}
-      className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase
-        tracking-wide ${PROVENANCE_STYLES[provenance]}`}
+      title={historical ? t('priceCheck.sourceHint') : t(`provenance.${provenance}.hint`)}
+      className={`inline-flex shrink-0 items-center rounded border py-0.5 text-[10px] font-semibold
+        ${historical ? 'px-1' : 'px-1.5 uppercase tracking-wide'} ${PROVENANCE_STYLES[provenance]}`}
     >
-      {t(`provenance.${provenance}.label`)}
+      {historical ? t('priceCheck.source') : t(`provenance.${provenance}.label`)}
     </span>
   );
 };
 
-type DeskStatus = ProposalStatus | MandateStatus | 'proposed';
+type DeskStatus = ProposalStatus | MandateStatus | 'proposed' | 'unknown';
 
 const STATUS_STYLES: Record<DeskStatus, string> = {
+  unknown: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100',
   pending: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100',
   proposed: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100',
   confirmed: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100',
@@ -80,8 +75,7 @@ export const StatusBadge: React.FC<{ status: DeskStatus }> = ({ status }) => {
   return (
     <span
       data-status={status}
-      className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold
-        ${STATUS_STYLES[status]}`}
+      className={`desk-status-badge ${STATUS_STYLES[status]}`}
     >
       {t(`status.${status}`)}
     </span>
@@ -102,19 +96,19 @@ interface TermListProps {
   terms: Array<{ label: string; value: React.ReactNode }>;
 }
 
-/** Label and value pairs, two columns wide on wider screens. */
+/** Labels and exact values stay paired as the available width changes. */
 export const TermList: React.FC<TermListProps> = ({ terms }) => (
-  <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+  <dl className="desk-terms">
     {terms.map((term) => (
-      <div key={term.label} className="flex items-baseline justify-between gap-2">
-        <dt className="text-xs text-slate-500 dark:text-slate-400">{term.label}</dt>
-        <dd className="text-right font-mono text-xs tabular-nums">{term.value}</dd>
+      <div key={term.label}>
+        <dt>{term.label}</dt>
+        <dd>{term.value}</dd>
       </div>
     ))}
   </dl>
 );
 
-export const tableClass = 'w-full border-collapse text-left text-xs';
+export const tableClass = 'desk-artifact-table w-full border-collapse text-left';
 
 export const headerCellClass = 'border-b border-slate-200 px-1.5 py-1 font-medium text-slate-500 '
   + 'dark:border-slate-700 dark:text-slate-400';
@@ -123,21 +117,10 @@ export const cellClass = 'border-b border-slate-100 px-1.5 py-1 align-top dark:b
 
 export const numberCellClass = `${cellClass} text-right font-mono tabular-nums`;
 
-const buttonClass = 'motion-press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm '
-  + 'disabled:cursor-not-allowed disabled:opacity-50';
-
-export const primaryButtonClass = `${buttonClass} bg-verdaxis font-semibold text-slate-950 hover:bg-verdaxis-hover`;
-
-const outlineButtonClass = `${buttonClass} border border-slate-300 font-medium hover:bg-slate-100 dark:border-slate-600 `
-  + 'dark:hover:bg-slate-800';
-
-export const secondaryButtonClass = `${outlineButtonClass} text-slate-700 dark:text-slate-200`;
-
-/** Opens the question before a destructive action. It stands at the left end of its row, away from the main button. */
-export const dangerSecondaryButtonClass = `${outlineButtonClass} mr-auto text-red-700 dark:text-red-300`;
-
-/** Runs the destructive action, in its dialog. */
-export const dangerButtonClass = `${buttonClass} bg-red-600 font-semibold text-white hover:bg-red-700`;
+export const primaryButtonClass = 'motion-press desk-action desk-action-primary';
+export const secondaryButtonClass = 'motion-press desk-action desk-action-secondary';
+export const dangerSecondaryButtonClass = `${secondaryButtonClass} desk-action-remove mr-auto`;
+export const dangerButtonClass = 'motion-press desk-action bg-red-700 text-white hover:bg-red-800';
 
 export const ErrorText: React.FC<{ message: string | null; id?: string }> = ({ message, id }) => (
   message ? <p id={id} role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{message}</p> : null

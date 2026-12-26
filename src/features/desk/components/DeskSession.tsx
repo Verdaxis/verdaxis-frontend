@@ -1,32 +1,59 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { API_URL } from '../../../services/config';
+import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import type { DeskApi } from '../api/deskApi';
-import type { DeskArtifact, DeskCapabilities } from '../api/deskTypes';
-import { useDeskLive } from '../hooks/useDeskLive';
-import { useDeskDraft, type DeskDraft } from '../hooks/useDeskDraft';
-import { useDeskThread } from '../hooks/useDeskThread';
 import { useCallCards } from '../hooks/useCallCards';
 import type { VelaScreen } from '../hooks/useVelaScreen';
-import { mergeFeedEvents } from '../liveUpdates';
-import { useDeskVoice, voiceStartBlock } from '../voice/useDeskVoice';
+import type { DeskCapabilities, DeskThread } from '../api/deskTypes';
+import { feedStreamAllowed, useEarlierFeed } from '../hooks/useDeskFeedStream';
+import { DeskReloadOwner, forgetPendingTurn, type LadderReturn } from '../hooks/pendingTurn';
+import { useDeskLive, useSettledApprovals } from '../hooks/useDeskLive';
+import type { DeskVisit } from '../hooks/useDeskNotification';
+import { hasAcceptedTurn, useDeskThread } from '../hooks/useDeskThread';
+import { briefReference } from './artifacts/MorningBriefReply';
+import { deepLinkedEventId, deskLiveStore, matchesDeepLink, prepareChatTimeline } from '../liveUpdates';
+import { bindMutedChat, useDeskVoice, VOICE_ERROR, voiceStartBlock } from '../voice/useDeskVoice';
 import { voiceSocketUrl, type VoiceMode } from '../voice/voiceProtocol';
-import { DeskActionsProvider, actionErrorKey, createExecutionActions, type DeskActions } from './DeskActionsContext';
-import { DeskComposer, MAX_TEXT_LENGTH, type ComposerVoice } from './DeskComposer';
+import {
+  DeskActionsProvider,
+  actionErrorKey,
+  createExecutionActions,
+  mandateActivationKind,
+  type DeskActions,
+} from './DeskActionsContext';
+import {
+  clearSubmittedDraft,
+  DeskComposer,
+  ClarificationDraftContext,
+  EMPTY_DRAFT,
+  MAX_TEXT_LENGTH,
+  type ComposerDraft,
+  type ComposerVoice,
+} from './DeskComposer';
+import { DeskUnsent } from './DeskUnsent';
+import { usePlanReview } from './usePlanReview';
 import { DeskFeed } from './DeskFeed';
+import { VoyagePanel } from './voyages/VoyagePanel';
+import { PriceQuestionContext } from './DeskPriceCheck';
+import { DeskDraftScope, useDeskCardReply, useDeskDraft, useDeskDraftIds, useDeskSelection } from './DeskDraftScope';
+import { DeskConversations } from './DeskConversations';
 import { VoiceCallBar } from './VoiceCallBar';
 import { createMandateActions } from './mandateActions';
+import { ReceiptRuleContext, type OpenReceiptRule } from './artifacts/ExecutionReceiptCard';
 import { secondaryButtonClass } from './artifacts/cardParts';
 
 interface DeskSessionProps {
+  screen?: VelaScreen;
   api: DeskApi;
   capabilities: DeskCapabilities;
-  /** The workspace that a call can move. The mobile Desk has none. */
-  screen?: VelaScreen;
-  /** The unsent message, held by a parent that outlives this view. Without it, the message ends with the view. */
-  heldDraft?: DeskDraft;
+  visit?: DeskVisit;
+  prompt?: string;
+  openRule?: OpenReceiptRule;
+  returnReceipt?: string;
+  returnLadder?: LadderReturn;
 }
 
 /**
@@ -47,8 +74,6 @@ const cardInUse = () => document.querySelector(
   '[role="dialog"][aria-modal="true"], [data-testid="desk-live-artifacts"] [data-desk-busy]',
 ) !== null;
 
-const NO_ARTIFACTS: DeskArtifact[] = [];
-
 /**
  * Adds a dictated phrase to the draft, with a space between it and the text
  * before it. The result is cut to the composer's limit, as typing would be.
@@ -58,208 +83,612 @@ export const appendDictation = (draft: string, phrase: string): string => {
   return joined.slice(0, MAX_TEXT_LENGTH);
 };
 
-/** The event or artifact that the page URL links to, such as `/m/desk?event=<id>` from a push notification. */
-export function deepLinkedEventId(search: string): string | null {
-  const id = new URLSearchParams(search).get('event');
-  return id && id.trim() !== '' ? id : null;
-}
+export { deepLinkedEventId };
+
+const canPrefill = (draft: ComposerDraft) => (
+  draft.mode === 'type' && !draft.text && !draft.attachedText && !draft.dictated
+    && !draft.retry && !draft.unsent?.length && !draft.dictationInterrupted
+);
 
 /** The Desk conversation: the feed of the open thread, the voice status and the composer below it. */
-export const DeskSession: React.FC<DeskSessionProps> = ({ api, capabilities, screen, heldDraft }) => {
+export const DeskSession: React.FC<DeskSessionProps> = (props) => (
+  <DeskDraftScope><SessionContent {...props} /></DeskDraftScope>
+);
+
+// Remount the voice connection, feed position and recovery cursor only on
+// explicit navigation. Adopting a newly created thread keeps the active turn.
+const SessionContent: React.FC<DeskSessionProps> = (props) => {
+  const account = useContext(DeskReloadOwner);
+  const [selectedId, choose, , hasBlankDraft] = useDeskSelection();
+  // Carry only the picker entries across a switch. The new conversation
+  // still reads its own messages, and a different account gets no previews.
+  const [view, setView] = useState<{ key: number; api: DeskApi; generation: number; threads: DeskThread[] }>();
+  const onChoose = useCallback((id: string | null, threads: DeskThread[]) => {
+    forgetPendingTurn(account?.id);
+    props.visit?.clear?.();
+    choose(id, id === null && hasBlankDraft);
+    const generation = getAuthGeneration();
+    setView(current => ({ key: (current?.key ?? 0) + 1, api: props.api, generation, threads }));
+  }, [account, choose, hasBlankDraft, props.api, props.visit]);
+  const previous = selectedId !== undefined && view?.api === props.api && view.generation === getAuthGeneration()
+    ? view.threads : undefined;
+  return <Conversation key={view?.key} {...props} onChoose={onChoose} previous={previous} />;
+};
+
+const Conversation: React.FC<DeskSessionProps & {
+  onChoose: (id: string | null, threads: DeskThread[]) => void;
+  previous?: DeskThread[];
+}> = ({
+  api, capabilities, screen, onChoose, previous, visit, prompt, openRule, returnReceipt, returnLadder,
+}) => {
+  const restoreFocus = previous !== undefined;
   const { t } = useTranslation('desk');
-  const ownDraft = useDeskDraft();
-  // One state, so that every change applies to the newest text and dictated flag together.
-  const { draft, setDraft, pendingTurn } = heldDraft ?? ownDraft;
-  const thread = useDeskThread(api, pendingTurn);
-  const { send, sending, ensureThread, refresh } = thread;
+  // A notification guides the opening view. Picking another conversation
+  // should take the reader straight to its latest message.
+  const [opening] = useState(() => ({
+    ignored: restoreFocus ? visit?.key : undefined,
+    fallback: restoreFocus || returnLadder ? null : deepLinkedEventId(window.location.search),
+    ladder: !restoreFocus && !visit?.id ? returnLadder : undefined,
+    // Return only to a cached receipt. It must not select a chat or force a full history read.
+    receipt: !restoreFocus && returnReceipt ? { id: returnReceipt, key: visit?.key } : undefined,
+  }));
+  const linkedId = visit ? (visit.key === opening.ignored ? null : visit.id) : opening.fallback;
+  const account = useContext(DeskReloadOwner);
+  const [selectedId, select, bindNewThread, hasDraft, hasRetry, creation, hasEdits] = useDeskSelection();
+  const thread = useDeskThread(api, {
+    selectedId: opening.ladder?.threadId ?? selectedId,
+    ladder: opening.ladder,
+    hasEdits,
+    linked: Boolean(linkedId),
+    onCreated: (id) => {
+      bindMutedChat(account, creation, id);
+      bindNewThread(id);
+    },
+    creation,
+    keyedCreation: capabilities.idempotent_thread_creation === true,
+    firstThreadGuard: capabilities.first_thread_guard === true && capabilities.idempotent_thread_creation === true,
+    needsHistory: (id) => Boolean(linkedId) || hasRetry(id) || Boolean(creation.review && selectedId == null),
+  });
+  const { send, sending, ensureThread, refresh, checkMandate } = thread;
+  // Make this a normal chat selection only after confirming the exact card.
+  const ladder = opening.ladder;
+  useLayoutEffect(() => {
+    if (ladder && thread.approvalEvent === ladder.eventId) select(ladder.threadId);
+  }, [ladder, thread.approvalEvent, select]);
+  // A refused blank chat stays a separate draft, but its caller's mute
+  // still applies if they explicitly call the conversation shown for review.
+  useLayoutEffect(() => {
+    if (thread.reviewing && thread.threadId) bindMutedChat(account, creation, thread.threadId);
+  }, [account, creation, thread.reviewing, thread.threadId]);
+  const { sendText, answers, choiceMode, retryAction, locate, answerQuestion } = useDeskCardReply(
+    thread.threadId, thread.sendCard, thread.events, capabilities.clarification_guard === true, thread.staleCard,
+    thread.checkingMessage && thread.checkManually ? thread.recoveringTurnId : undefined,
+  );
+  const optionRef = useRef<HTMLButtonElement>(null);
+  const revealChoice = useRef<((option: HTMLButtonElement) => void) | null>(null);
+  const rejected = thread.staleCard ? locate(thread.failedId) : undefined;
+  const returnChoice = useMemo(() => rejected && rejected.card === thread.staleCard
+    ? { card: rejected.card, index: rejected.index, ref: optionRef } : undefined, [rejected, thread.staleCard]);
   // The proactive cards and receipts that the live feed stream delivered, shown in time order with the thread.
-  const { feedEvents } = useDeskLive();
-  const events = useMemo(() => mergeFeedEvents(thread.events, feedEvents), [thread.events, feedEvents]);
-  const [linkedId] = useState(() => deepLinkedEventId(window.location.search));
+  const { feedEvents, earlierFeed: feedBoundary, unavailableLinkedId, proposals } = useDeskLive();
+  useSettledApprovals(thread.loadState === 'ready' && account?.active ? account.id : undefined, proposals);
+  const earlierFeed = useEarlierFeed(api, feedStreamAllowed(capabilities));
+  // An isolated notification can arrive before the first page or beyond
+  // an unresolved gap. Only an exhausted feed can use its oldest cached row.
+  const cachedFeedStart = !feedBoundary && deskLiveStore.isFeedInitialized() ? feedEvents[0] : undefined;
+  const hasFeed = feedEvents.length > 0;
+  const timeline = useMemo(() => hasFeed ? prepareChatTimeline(thread.events) : null, [hasFeed, thread.events]);
+  const events = useMemo(() => timeline?.(feedEvents) ?? thread.events, [thread.events, feedEvents, timeline]);
+  const last = events.at(-1);
+  const brief = useMemo(() => briefReference(last), [last]);
+  // One state, so that every change applies to the newest text and dictated flag together.
+  const [draft, setDraft] = useDeskDraft(EMPTY_DRAFT, thread.reviewing ? null : thread.threadId);
+  const restoredId = draft.retry?.clientTurnId;
+  // A later history read or an explicit retry may confirm an earlier send.
+  // Only consume its restored draft if the user still hasn't edited it.
+  useEffect(() => {
+    if (!restoredId || !hasAcceptedTurn(thread.events, restoredId, undefined, draft.retry?.request)) return;
+    setDraft((current) => current.retry?.clientTurnId === restoredId ? clearSubmittedDraft(current) : current);
+  }, [restoredId, draft.retry, setDraft, thread.events]);
+  const unsent = draft.unsent;
+  // Remove the review action before the first paint that shows the saved reply.
+  useLayoutEffect(() => {
+    if (!unsent?.length || !thread.events.length) return;
+    const accepted = new Set(unsent.filter((item) => hasAcceptedTurn(thread.events, item.clientTurnId, item.request.review_plan_id, item.request))
+      .map((item) => item.clientTurnId));
+    if (!accepted.size) return;
+    setDraft((current) => ({ ...current, unsent: current.unsent?.filter((item) => !accepted.has(item.clientTurnId)) }));
+  }, [unsent, setDraft, thread.events]);
+  const removeUnsent = (id: string) => {
+    setDraft((current) => ({ ...current, unsent: current.unsent?.filter((item) => item.clientTurnId !== id) }));
+    thread.dismissError(id);
+  };
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const suggestedText = useRef<string | null>(null);
+  const prefill = useCallback((text: string) => {
+    suggestedText.current = text;
+    setDraft((current) => canPrefill(current) ? { ...current, text } : current);
+    textRef.current?.focus({ preventScroll: true });
+  }, [setDraft]);
+  // A short phone editor may fit only three lines. Reveal the new words
+  // without moving focus or pulling someone away from an earlier line.
+  const followDictation = useRef(false);
+  useLayoutEffect(() => {
+    const suggestion = suggestedText.current === draft.text;
+    suggestedText.current = null;
+    const follow = followDictation.current && draft.dictated;
+    followDictation.current = false;
+    if (!suggestion && !follow) return;
+    const field = textRef.current;
+    if (!field) return;
+    if (suggestion) {
+      if (document.activeElement !== field) return;
+      // At larger text sizes a focused textarea can hide the inserted price
+      // until the first keystroke. Reveal the caret once, after layout.
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
+    field.scrollTop = field.scrollHeight;
+  }, [draft]);
+
+  const focusNewChat = useRef(restoreFocus && selectedId === null);
+  useLayoutEffect(() => {
+    if (!focusNewChat.current || thread.loadState !== 'ready') return;
+    focusNewChat.current = false;
+    if (document.activeElement === document.body) textRef.current?.focus({ preventScroll: true });
+  }, [thread.loadState]);
   const callEndRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
   const savedTurnRetry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The gateway has saved a checked answer before it sends it. The
+  // history read can still lag, fail or contain only the caller's words.
+  const afterCallSeq = useRef(0);
+  const [checkedCall, keepCheckedCall] = useState<{
+    heard: string; said: string; after: number; threadId: string | null; generation: number;
+  }>();
   /** Clears the captions of the saved turns that the thread does not show yet. */
   const captionClears = useRef<(() => void)[]>([]);
-  const voicePanel = useRef<HTMLElement>(null);
-  const callButton = useRef<HTMLButtonElement>(null);
-  const dictateButton = useRef<HTMLButtonElement>(null);
-  const focusFrame = useRef<number | undefined>(undefined);
-  useEffect(() => () => {
-    clearTimeout(callEndRecheck.current);
-    clearTimeout(savedTurnRetry.current);
-    if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
-  }, []);
+  const callRead = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const reads = new AbortController();
+    callRead.current = reads;
+    return () => {
+      reads.abort();
+      callRead.current = null;
+      captionClears.current = [];
+      clearTimeout(callEndRecheck.current);
+      clearTimeout(savedTurnRetry.current);
+    };
+  }, [api, account]);
 
   /** Loads the turns that a call saved, once no card is in use. */
   const loadSavedTurns = useCallback(async () => {
     clearTimeout(savedTurnRetry.current);
+    const signal = callRead.current?.signal;
+    if (!signal || signal.aborted) return;
     const clears = [...captionClears.current];
-    const loaded = !cardInUse() && await refresh(() => !cardInUse());
+    const loaded = !cardInUse() && await refresh(signal, undefined, () => !cardInUse());
+    if (signal.aborted) return;
     if (loaded) {
       clears.forEach((clear) => clear());
       captionClears.current = captionClears.current.filter((clear) => !clears.includes(clear));
     } else if (cardInUse()) {
+      // Hangup clears the captions, but the saved turn is still due. Never
+      // remount a confirmation or editor just because the call ended.
       clearTimeout(savedTurnRetry.current);
       savedTurnRetry.current = setTimeout(() => void loadSavedTurns(), CARD_IN_USE_RETRY_MS);
     }
   }, [refresh]);
 
-  /** A voice control, which can go away with the session. An order card stays. */
-  const onVoiceControl = (element: Element | null) => (
-    element !== null && voicePanel.current?.contains(element) === true && !element.closest('.vela-voice__cards')
-  );
-  const restoreVoiceFocus = (mode: VoiceMode | null) => {
-    if (!onVoiceControl(document.activeElement) || document.visibilityState === 'hidden') return;
-    if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
-    focusFrame.current = window.requestAnimationFrame(() => {
-      focusFrame.current = undefined;
-      const active = document.activeElement;
-      if (active !== document.body && !onVoiceControl(active)) return;
-      const button = mode === 'dictate' ? dictateButton.current : callButton.current;
-      if (button?.disabled === false) button.focus();
-    });
-  };
-
   const voiceBlock = voiceStartBlock(capabilities, getMarketSupportContextId() !== null);
 
-  const hasScreen = screen !== undefined;
-  const resolveVoiceUrl = useCallback(async (mode: VoiceMode) => {
+  const resolveVoiceUrl = useCallback(async (mode: VoiceMode, isActive?: () => boolean) => {
     const threadId = await ensureThread();
+    if (isActive && !isActive()) throw new DOMException('Voice session ended', 'AbortError');
     // A ticket admits one socket, so each session start gets a new one.
-    const { ticket } = await api.voice.ticket(threadId, mode);
-    return voiceSocketUrl({ apiBase: API_URL, pageUrl: window.location.href, threadId, mode, ticket, screen: hasScreen && mode === 'call' });
-  }, [api, ensureThread, hasScreen]);
+    const { ticket } = mode === 'call' && capabilities.first_thread_guard && !thread.events.length
+      ? await api.voice.ticket(threadId, mode, 0)
+      : await api.voice.ticket(threadId, mode);
+    return voiceSocketUrl({ apiBase: API_URL, pageUrl: window.location.href, threadId, mode, ticket, screen: !!screen && mode === 'call' });
+  }, [api, ensureThread, capabilities.first_thread_guard, thread.events.length, screen]);
 
   const voice = useDeskVoice({
-    allowed: voiceBlock === null,
+    threadId: thread.threadId,
+    blankChat: creation,
+    creationConflict: thread.reviewing && !thread.threadId,
+    allowed: voiceBlock === null && thread.loadState === 'ready',
     resolveUrl: resolveVoiceUrl,
     onDictation: (phrase) => {
+      const field = textRef.current;
+      followDictation.current = !!field && field.scrollHeight - field.clientHeight - field.scrollTop <= 1;
       setDraft((current) => ({ ...current, text: appendDictation(current.text, phrase), dictated: true }));
     },
+    onDictationInterrupted: () => {
+      setDraft((current) => ({ ...current, dictationInterrupted: true }));
+    },
     // A call saves its turns and artifacts on the server; dictation saves nothing until Send.
-    onEnded: (mode) => {
-      restoreVoiceFocus(mode);
-      screen?.reset();
-      if (mode !== 'call') return;
-      captionClears.current = [];
+    onShowView: screen?.show,
+    onCheckedReply: (checked) => {
+      keepCheckedCall(checked && { ...checked, after: afterCallSeq.current,
+        threadId: thread.threadId, generation: getAuthGeneration() });
+    },
+    onTurnSaved: (clearCaptions, checked) => {
+      if (checked) clearCaptions();
+      else captionClears.current.push(clearCaptions);
       void loadSavedTurns();
+    },
+    onEnded: (mode, conflict) => {
+      screen?.reset();
+      captionClears.current = [];
+      if (mode !== 'call') return;
       clearTimeout(callEndRecheck.current);
+      // A refused creation already triggered its own read. A refused
+      // ticket or first spoken turn must review the very same chat.
+      if (conflict === 'DESK_ALREADY_STARTED') return;
+      if (conflict === 'DESK_CONVERSATION_CHANGED') return thread.reviewCall();
+      void loadSavedTurns();
       callEndRecheck.current = setTimeout(() => void loadSavedTurns(), CALL_END_RECHECK_MS);
     },
-    onShowView: screen?.show,
-    // The conversation grows during the call: the saved turn replaces its captions.
-    onTurnSaved: (clearCaptions) => {
-      captionClears.current.push(clearCaptions);
-      void loadSavedTurns();
-    },
   });
-  // Without the call bar, the cards wait in the conversation.
-  const cards = useCallCards(voiceBlock === 'disabled' ? NO_ARTIFACTS : voice.liveArtifacts);
-  const inCall = voice.active && voice.mode === 'call';
 
-  const startVoice = (mode: VoiceMode) => {
-    const launcher = mode === 'dictate' ? dictateButton.current : callButton.current;
-    const wasFocused = launcher !== null && document.activeElement === launcher;
-    // A call that ended with its view, for example on a tab change, leaves its last app view behind.
-    screen?.reset();
-    void voice.start(mode);
-    // The dictation button stays enabled as the Stop toggle, so it keeps its focus. The call button is disabled.
-    if (!wasFocused || mode === 'dictate') return;
-    if (focusFrame.current !== undefined) window.cancelAnimationFrame(focusFrame.current);
-    focusFrame.current = window.requestAnimationFrame(() => {
-      focusFrame.current = undefined;
-      const active = document.activeElement;
-      if (active !== document.body && active !== launcher) return;
-      const panel = voicePanel.current;
-      if (panel && panel.dataset.presence !== 'idle') panel.focus({ preventScroll: true });
+  // Keep an interrupted draft's warning after a tab change or drawer close.
+  // Active controls and other voice failures still take precedence.
+  const barVoice = draft.dictationInterrupted && voice.state === 'idle' ? {
+    ...voice,
+    state: 'error' as const,
+    error: VOICE_ERROR.dictationInterrupted,
+    dismissError: () => setDraft((current) => ({ ...current, dictationInterrupted: false })),
+  } : voice;
+
+  // The keyboard trigger disappears or becomes disabled on activation.
+  // Hand its focus to Mute or Stop without moving focus for a touch start.
+  const [focusVoice, setFocusVoice] = useState(false);
+  const { prepare, canReview, cards: reviewCards, typedReview } = usePlanReview(thread, capabilities, voice.active, unsent, setDraft);
+  const session = useRef<HTMLDivElement>(null);
+  const [heldReview, setHeldReview] = useState<{ draft: ComposerDraft; last: string | undefined }>();
+  const reviewTypedBid = (text: string) => {
+    const review = typedReview(text, id => {
+      // An open cost editor or changed split charge disables this exact
+      // button. A typed request must respect those unsaved changes too.
+      const buttons = session.current?.querySelectorAll<HTMLButtonElement>('[data-review-plan]:enabled');
+      return buttons?.length === 1 && buttons[0].dataset.reviewPlan === id;
     });
+    if (review === 'blocked') {
+      setHeldReview({ draft, last: thread.events.at(-1)?.id });
+      textRef.current?.focus();
+    }
+    return review;
   };
-
+  const showComparison = () => {
+    const checks = session.current?.querySelectorAll<HTMLElement>('[data-desk-plan]');
+    const latest = checks?.item(checks.length - 1);
+    const target = latest?.querySelector<HTMLButtonElement>('[data-refresh-plan]:enabled') ?? latest;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'nearest' });
+  };
+  const retryPlan = thread.interruptedReview?.request.review_plan_id;
+  const retryLast = retryPlan
+    ? thread.retryLast && prepare && canReview?.(retryPlan) ? () => prepare(retryPlan) : undefined
+    : thread.retryLast && thread.retryLastId ? retryAction(thread.retryLastId, thread.retryLast) : undefined;
+  const cards = useCallCards(voice.liveArtifacts, thread.events, voiceBlock !== 'disabled', voice.priorOrders);
+  const conflictingOrders = useMemo(() => cards.conflictingOrders.size
+    ? new Set([...(thread.conflictingOrders ?? []), ...cards.conflictingOrders])
+    : thread.conflictingOrders, [cards.conflictingOrders, thread.conflictingOrders]);
+  const inCall = voice.active && voice.mode === 'call';
+  const liveTurn = inCall && Boolean(voice.heard || voice.said || voice.state === 'thinking' || voice.state === 'speaking');
+  // Reconcile against actual call rows, including reads made independently
+  // on reconnect. A successful read of an earlier turn isn't an acknowledgement.
+  const checkedCaptions = useMemo(() => {
+    if (!checkedCall || liveTurn || !voice.mode || voiceBlock || checkedCall.threadId !== thread.threadId
+      || checkedCall.generation !== getAuthGeneration()) return;
+    const { after, heard, said } = checkedCall;
+    let heardSaved = false;
+    for (let i = thread.events.length - 1; i >= 0; i--) {
+      const row = thread.events[i];
+      if (row.seq <= after) break;
+      if (row.thread_id !== checkedCall.threadId) continue;
+      if (row.mode !== 'call') {
+        if (row.kind === 'user_text' || row.kind === 'user_forwarded' || row.kind === 'user_voice') return;
+        continue;
+      }
+      if (row.kind === 'user_voice' && row.content.text?.trim() === heard.trim()) heardSaved = true;
+      if (row.kind === 'assistant_turn' && row.content.text?.trim() === said.trim()
+        && (!heard || !row.content.heard || row.content.heard.trim() === heard.trim())) return;
+    }
+    return { heard: heardSaved ? '' : heard, said };
+  }, [checkedCall, liveTurn, thread.events, thread.threadId, voice.mode, voiceBlock]);
+  useLayoutEffect(() => {
+    if (!liveTurn) afterCallSeq.current = thread.events.at(-1)?.seq ?? 0;
+    if (checkedCall && !checkedCaptions) keepCheckedCall(undefined);
+  }, [checkedCall, checkedCaptions, liveTurn, thread.events]);
+  const startVoice = (event: React.MouseEvent<HTMLButtonElement>, mode: VoiceMode) => {
+    screen?.reset();
+    setFocusVoice(event.detail === 0 && document.activeElement === event.currentTarget);
+    void voice.start(mode);
+  };
   const composerVoice: ComposerVoice | undefined = voiceBlock === 'disabled' ? undefined : {
-    blocked: voiceBlock !== null,
+    blocked: voiceBlock !== null || thread.loadState !== 'ready',
     active: voice.active,
     dictating: voice.active && voice.mode === 'dictate',
+    finishing: voice.state === 'finishing',
     interim: voice.mode === 'dictate' ? voice.heard : '',
-    callButtonRef: callButton,
-    dictateButtonRef: dictateButton,
-    onStartCall: () => startVoice('call'),
-    onToggleDictation: () => {
+    dictationShown: voice.dictationShown,
+    onStartCall: event => startVoice(event, 'call'),
+    onToggleDictation: event => {
       if (voice.active) voice.finishDictation();
-      else startVoice('dictate');
+      else startVoice(event, 'dictate');
     },
   };
 
+  // Keep the original chat rows separate from the merged feed. Appending a
+  // message needn't replace the action context on every mounted card.
+  const chat = useRef({ id: thread.threadId, events: thread.events });
+  useLayoutEffect(() => {
+    chat.current = { id: thread.threadId, events: thread.events };
+  }, [thread.threadId, thread.events]);
+
+  const [voyagesOpen, setVoyagesOpen] = useState<{ watchId?: string }>();
+  const canOpenVoyages = capabilities.enabled && capabilities.role === 'BUYER'
+    && capabilities.watch_mode === 'manual' && !capabilities.paused && !voice.active;
+  const openVoyage = useCallback((watchId?: string) => setVoyagesOpen({ watchId }), []);
+  const closeVoyage = useCallback(() => setVoyagesOpen(undefined), []);
   const actions = useMemo<DeskActions>(() => {
-    const mandates = createMandateActions({ api, hasPasskey: capabilities.has_passkey });
+    const approval = { api, account, hasPasskey: capabilities.has_passkey };
+    const mandates = createMandateActions(approval);
+    const generation = getAuthGeneration();
     return {
-      ...createExecutionActions({ api, hasPasskey: capabilities.has_passkey }),
+      ...createExecutionActions(approval),
+      conflictingOrders,
+      activationKind: mandateActivationKind(capabilities),
+      mandatePauseActions: mandateActivationKind(capabilities) ? approval : undefined,
+      alertDraftApi: mandateActivationKind(capabilities) ? api : undefined,
+      bookMonitoring: canOpenVoyages && capabilities.book_monitoring === true && capabilities.spread_monitoring !== true,
+      spreadMonitoring: canOpenVoyages && capabilities.spread_monitoring === true,
+      openVoyage: canOpenVoyages ? openVoyage : undefined,
+      checkMandate,
+      readBid: account?.active && capabilities.enabled && !capabilities.paused && capabilities.role === 'BUYER'
+        ? api.proposals.getForEvent : undefined,
+      checkAlertPrice: capabilities.enabled && capabilities.proactive_enabled && !capabilities.paused
+        ? api.checkAlertPrice : undefined,
+      checkProposal: async (artifact) => {
+        const { id, events } = chat.current;
+        const event = events.find(row => row.artifacts.includes(artifact));
+        if (!id || !event?.id || event.thread_id !== id || artifact.status !== 'unknown'
+          || generation !== getAuthGeneration() || getMarketSupportContextId()) {
+          throw new Error('The proposal is outside the current conversation.');
+        }
+        const proposal = await api.proposals.getForEvent(artifact.proposal_id, id, event.id);
+        if (generation !== getAuthGeneration() || getMarketSupportContextId()
+          || chat.current.id !== id || !chat.current.events.includes(event)) {
+          throw new Error('The conversation changed while checking the proposal.');
+        }
+        return proposal;
+      },
       activateMandateProposal: mandates.activateMandateProposal,
       discardMandateProposal: mandates.discardMandateProposal,
-      sendText: (text: string) => send({ text, mode: 'type' }),
-      prepareReviewBid: (id: string) => send({ text: t('procurement.reviewMessage'), mode: 'type', review_plan_id: id }),
+      sendText,
+      prepareReviewBid: prepare,
+      canReviewPlan: canReview,
+      clarificationAnswers: answers,
+      choiceMode,
+      returnChoice,
       sending,
+      paused: capabilities.paused,
     };
-  }, [api, capabilities.has_passkey, send, sending, t]);
+  }, [account, api, capabilities, canOpenVoyages, openVoyage, checkMandate, prepare, canReview, sendText, answers, choiceMode, returnChoice, sending, conflictingOrders]);
 
-  if (thread.loadState === 'loading') {
+  const choose = useCallback((id: string | null) => onChoose(id, thread.threads), [onChoose, thread.threads]);
+  const draftIds = useDeskDraftIds(thread.threads, thread.loadState === 'unavailable' ? thread.threadId : null);
+  const loading = thread.loadState === 'loading';
+  // Keep the exact textarea mounted when a rejected card refreshes the same chat.
+  // Its draft can be edited during the read, while Send and voice stay blocked.
+  const refreshing = loading && Boolean(thread.staleCard && thread.threadId);
+  const choices = loading ? previous : thread.threads;
+  const picker = choices && (
+    <DeskConversations
+      threads={choices}
+      activeId={loading ? selectedId ?? null : thread.threadId}
+      hasDraft={hasDraft}
+      reviewing={thread.reviewing}
+      draftIds={draftIds}
+      restoreFocus={restoreFocus}
+      loading={loading}
+      disabled={sending || voice.active}
+      onChoose={choose}
+    />
+  );
+  const sendError = thread.sendError !== null ? actionErrorKey(thread.sendError) : null;
+  const alreadyAnswered = sendError === 'clarification.stale' && thread.staleCard && answers.has(thread.staleCard);
+  const reviewNotice = sendError === 'errors.firstUse' || sendError === 'clarification.stale';
+  const reviewError = sendError === 'errors.generic'
+    && unsent?.some((item) => item.clientTurnId === thread.failedId);
+  // A first-use conflict keeps its own editor even after a successful send.
+  // Wait for review and protect a separate parked draft in the open chat.
+  const reviewPending = thread.reviewing && (!thread.threadId || (sendError && sendError !== 'clarification.stale')
+    || draftIds.includes(thread.threadId));
+  const available = thread.loadState === 'ready' && !reviewPending && !thread.running && !retryLast
+    && !sending && !capabilities.paused && !voice.active && canPrefill(draft);
+  const suggestion = available && !(thread.threadId && hasRetry(thread.threadId)) ? prefill : null;
+  // Snapshot a single navigation intent, then wait for the selected chat's
+  // own draft to load. Never replace a parked draft or submit a suggestion.
+  const incoming = useRef(restoreFocus ? undefined : prompt);
+  const [protectedDraft, protect] = useState<ComposerDraft>();
+  useLayoutEffect(() => {
+    if (!incoming.current || thread.loadState !== 'ready') return;
+    const text = incoming.current;
+    incoming.current = undefined;
+    if (suggestion) suggestion(text);
+    else if (!canPrefill(draft)) {
+      protect(draft);
+      textRef.current?.focus({ preventScroll: true });
+    }
+  }, [draft, suggestion, thread.loadState]);
+
+  if (thread.loadState === 'error' || thread.loadState === 'unavailable') {
+    const unavailable = thread.loadState === 'unavailable';
     return (
-      <div role="status" className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-slate-500">
-        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-        {t('session.loading')}
-      </div>
+      <>
+        {unavailable && picker}
+        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm">
+          <p>{t(unavailable ? 'session.chatUnavailable' : 'session.loadError')}</p>
+          <button type="button" className={secondaryButtonClass} onClick={() => void thread.reload()}>
+            {t('actions.retry')}
+          </button>
+        </div>
+      </>
     );
   }
 
-  if (thread.loadState === 'error') {
-    return (
-      <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm">
-        <p>{t('session.loadError')}</p>
-        <button type="button" className={secondaryButtonClass} onClick={() => void thread.reload()}>
-          {t('actions.retry')}
-        </button>
-      </div>
-    );
-  }
+  // An earlier card's failed choice keeps its retry ID. A different choice
+  // may still fill the empty editor after first-use review has cleared.
+  const clearNotice = (text: string) => {
+    if (thread.failedId) thread.dismissError(thread.failedId);
+    prefill(text);
+  };
+  const followUp = available && thread.threadId
+    ? (sendError === 'clarification.stale' ? clearNotice : prefill) : null;
+  const showQuestion = () => {
+    const option = optionRef.current;
+    if (!option || option.disabled || !thread.failedId) return;
+    revealChoice.current?.(option);
+    thread.dismissError(thread.failedId);
+  };
+  const empty = events.length === 0 && voice.liveArtifacts.length === 0 && !sending;
+  const examples = empty && suggestion
+    ? {
+      role: capabilities.role,
+      alerts: capabilities.proactive_enabled,
+      procurement: capabilities.enabled && capabilities.procurement_enabled,
+      voyages: canOpenVoyages,
+      onSelect: suggestion,
+    }
+    : undefined;
 
   return (
     <DeskActionsProvider value={actions}>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <DeskFeed
-          events={events}
-          sending={sending}
-          liveArtifacts={voice.liveArtifacts}
-          linkedId={linkedId}
-          inCall={inCall}
-          captions={inCall ? voice : undefined}
-          cards={cards}
-        />
-        {thread.sendError !== null && (
-          <p role="alert" className="px-3 pb-1 text-xs text-red-700 dark:text-red-300">
-            {t(actionErrorKey(thread.sendError))}
-          </p>
-        )}
-        {voiceBlock !== 'disabled' && (
-          <VoiceCallBar
-            voice={voice}
-            blocked={voiceBlock !== null}
-            panelRef={voicePanel}
-            screen={screen}
-            cards={cards}
-            onDismiss={() => {
-              restoreVoiceFocus(voice.mode);
-              voice.dismissError();
-            }}
-          />
-        )}
-        <DeskComposer
-          draft={draft}
-          onDraftChange={setDraft}
-          onSend={send}
-          sending={sending}
-          disabled={capabilities.paused}
-          voice={composerVoice}
-        />
+      <div ref={session} className="desk-session flex min-h-0 flex-1 flex-col">
+        {picker}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {loading ? (
+            <div role="status" className="flex min-h-0 flex-1 items-center justify-center gap-2 overflow-hidden text-sm text-slate-500">
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+              {t('session.loading')}
+            </div>
+          ) : <>
+            {linkedId && unavailableLinkedId === linkedId && !events.some((event) => matchesDeepLink(event, linkedId)) && (
+              <p role="status" className="px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
+                {t('session.alertUnavailable')}
+              </p>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <PriceQuestionContext.Provider value={suggestion}>
+                <ClarificationDraftContext.Provider value={followUp}>
+                  <ReceiptRuleContext.Provider value={voice.active ? undefined : openRule}>
+                    <DeskFeed revealChoice={revealChoice} events={events} sending={sending} liveArtifacts={voice.liveArtifacts}
+                      threadId={thread.threadId} role={capabilities.role}
+                      linkedId={linkedId ?? thread.approvalEvent} visitKey={visit?.key}
+                      returnLadder={!linkedId && ladder && thread.approvalEvent === ladder.eventId ? ladder.groupId : undefined}
+                      receiptId={!thread.recoveringTurnId && opening.receipt?.key === visit?.key ? opening.receipt?.id : undefined}
+                      recoveringTurnId={thread.recoveringTurnId} answerQuestion={answerQuestion}
+                      earlierFeed={earlierFeed} cachedFeedStart={cachedFeedStart}
+                      voiceActive={voice.active} callCards={cards}
+                      captions={checkedCaptions ?? (inCall ? { heard: voice.heard, said: voice.said } : undefined)} examples={examples} earlier={thread.earlier} pending={thread.pending} />
+                  </ReceiptRuleContext.Provider>
+                </ClarificationDraftContext.Provider>
+              </PriceQuestionContext.Provider>
+            </div>
+            {thread.running && (
+              <div role="status" className="flex items-center gap-2 px-3 py-1 text-sm text-slate-600 dark:text-slate-300">
+                {thread.checkManually ? (
+                  <button type="button" className={secondaryButtonClass} onClick={thread.checkNow}>
+                    {t(thread.checkingMessage ? 'session.checkMessage' : 'session.checkReply')}
+                  </button>
+                ) : t(thread.checkingMessage ? 'session.checkingMessage' : 'session.awaitingReply')}
+              </div>
+            )}
+            {retryLast && !capabilities.paused && !unsent?.some((item) => item.clientTurnId === thread.retryLastId) && (
+              <div role="status" className="flex items-center justify-between gap-2 px-3 py-1 text-sm">
+                {t('session.interrupted')}
+                <button type="button" className={secondaryButtonClass} onClick={retryLast}>
+                  {t('actions.retry')}
+                </button>
+              </div>
+            )}
+            {reviewNotice && (
+              <div className={`flex flex-wrap items-center justify-between gap-x-2 px-3 pb-1 text-sm text-slate-600 dark:text-slate-300
+                ${sendError === 'clarification.stale' ? 'desk-stale-reply' : ''}`}>
+                <p role="status">{t(alreadyAnswered ? 'clarification.answered' : sendError)}</p>
+                {sendError === 'clarification.stale' && returnChoice && (
+                  <span aria-hidden="true" className="hidden">{t('clarification.unsent')}</span>
+                )}
+                {sendError === 'clarification.stale' && returnChoice && !capabilities.paused && (
+                  <button type="button" onClick={showQuestion}
+                    className="min-h-10 font-semibold text-teal-800 hover:underline dark:text-teal-300">
+                    {t('clarification.view')}
+                  </button>
+                )}
+              </div>
+            )}
+            {sendError && !reviewNotice && !reviewError && (
+              <p role="alert" className="px-3 pb-1 text-xs text-red-700 dark:text-red-300">
+                {t(sendError)}
+              </p>
+            )}
+            {unsent && unsent.length > 0 && !sending && (
+              <DeskUnsent messages={unsent} alert={reviewError} disabled={capabilities.paused || voice.active || Boolean(thread.running)}
+                reviewCards={reviewCards} canReview={canReview}
+                onDismiss={removeUnsent}
+                onRetry={async ({ request, clientTurnId }) => {
+                  if (request.review_plan_id !== undefined) {
+                    await prepare?.(request.review_plan_id);
+                    return;
+                  }
+                  if (await send(request, clientTurnId)) removeUnsent(clientTurnId);
+                }}
+              />
+            )}
+            {protectedDraft === draft && (
+              <p role="status" className="desk-protected-draft px-3 pb-1 text-xs">{t('session.keptDraft')}</p>
+            )}
+            {heldReview?.draft === draft && heldReview.last === thread.events.at(-1)?.id && (
+              <div className="flex flex-wrap items-center gap-x-3 px-3 text-sm">
+                <p role="status" className="min-w-0 flex-[1_1_11rem]">{t('procurement.chooseCheck')}</p>
+                <button type="button" className={secondaryButtonClass} onClick={showComparison}>
+                  {t('procurement.showCheck')}
+                </button>
+              </div>
+            )}
+            {voiceBlock !== 'disabled' && (
+              <VoiceCallBar voice={barVoice} blocked={voiceBlock !== null} focusOnStart={focusVoice}
+                screen={screen} cards={cards} />
+            )}
+          </>}
+          {(!loading || refreshing) && (
+            <DeskComposer
+              textRef={textRef}
+              draft={draft}
+              briefChanged={sendError === 'briefing.changed'}
+              brief={capabilities.annual_brief_replies === true && capabilities.procurement_enabled === true
+                && capabilities.proactive_enabled && capabilities.role === 'BUYER' && !capabilities.paused
+                && thread.loadState === 'ready' && !thread.running && !reviewPending && !retryLast
+                && !sending && !sendError && (!linkedId || linkedId === brief?.id) && !voice.active ? brief : undefined}
+              onDraftChange={setDraft}
+              onSend={send}
+              onReview={reviewTypedBid}
+              sending={sending || refreshing}
+              disabled={capabilities.paused}
+              voice={composerVoice}
+              openVoyages={canOpenVoyages ? openVoyage : undefined}
+            />
+          )}
+        </div>
       </div>
+      {canOpenVoyages && voyagesOpen && <VoyagePanel watchId={voyagesOpen.watchId} initialView="details"
+        onClose={closeVoyage} onCompose={suggestion ? text => {
+        // Close the modal before focusing the composer so mobile keyboards open.
+        closeVoyage();
+        suggestion(text);
+        requestAnimationFrame(() => textRef.current?.focus({ preventScroll: true }));
+      } : undefined} />}
     </DeskActionsProvider>
   );
 };

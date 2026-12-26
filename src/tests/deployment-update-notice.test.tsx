@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeploymentUpdateNotice, deployedEntryAssetChanged } from '../components/DeploymentUpdateNotice';
 
@@ -56,6 +56,26 @@ describe('DeploymentUpdateNotice', () => {
     renderNotice();
     const refresh = await screen.findByRole('button', { name: /refresh/i });
     expect([...refresh.classList]).toEqual(expect.arrayContaining(['bg-verdaxis', 'text-slate-900']));
+  });
+
+  it('lets the user defer this build without hiding the next release', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValue(response(newShell));
+    vi.stubGlobal('fetch', fetchMock);
+    renderNotice();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole('button', { name: /later/i }));
+    expect(screen.queryByRole('status')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    fetchMock.mockResolvedValue(response(newShell.replace('index-new', 'index-next')));
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(screen.getByRole('button', { name: /refresh/i })).toBeTruthy();
+    fetchMock.mockResolvedValue(response(oldShell));
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('offers a refresh when the deployed entry bundle changes', async () => {

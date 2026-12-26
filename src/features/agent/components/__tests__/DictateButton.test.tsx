@@ -6,6 +6,7 @@ import { api } from '../../../../services/api';
 import { AgentError, type AgentMessageInput } from '../../api/agentTypes';
 import { FINISH_TIMEOUT_MS } from '../../voice/dictation';
 import { loadNamespace } from '../../../../i18n';
+import copy from '../../../../locales/en/agent.json';
 import { FakeWebSocket, installVoiceFakes, speak, type VoiceFakes } from '../../../../tests/fakes/voiceFakes';
 
 const ability = vi.hoisted(() => ({ value: { allowed: true, reasonCode: null, reason: null } as unknown }));
@@ -72,7 +73,7 @@ function transcript(socket: FakeWebSocket, text: string, final: boolean) {
 }
 
 const audioEnd = { realtimeInput: { audioStreamEnd: true } };
-const finishingText = 'Writing the last words…';
+const finishingText = copy.dictate.finishing;
 
 /** Releases the button and checks that the dictation waits for the last words. */
 function releaseAndFinish(button: HTMLElement, socket: FakeWebSocket) {
@@ -122,7 +123,7 @@ describe('DictateButton in the composer', () => {
         fireEvent.pointerUp(button, { pointerId: 1 });
         expect(socket.sent.at(-1)).toEqual(audioEnd);
         expect(fakes.track.stop).toHaveBeenCalledOnce();
-        expect(screen.getByText('Writing the last words…')).toBeTruthy();
+        expect(screen.getByText(finishingText)).toBeTruthy();
         speak(500);
         expect(socket.audioMessages()).toHaveLength(1);
 
@@ -153,7 +154,7 @@ describe('DictateButton in the composer', () => {
         fireEvent.keyUp(button, { key: ' ' });
         expect(FakeWebSocket.last.sent.at(-1)).toEqual(audioEnd);
         act(() => FakeWebSocket.last.serverClose(1000, ''));
-        await waitFor(() => expect(screen.queryByText('Writing the last words…')).toBeNull());
+        await waitFor(() => expect(screen.queryByText(finishingText)).toBeNull());
 
         fireEvent.keyDown(button, { key: 'Enter' });
         await waitFor(() => expect(api.agent.transcriptionToken).toHaveBeenCalledTimes(2));

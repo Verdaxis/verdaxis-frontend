@@ -5,9 +5,30 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MobileDesktopGate } from '../components/MobileDesktopGate';
 import { renderWithProviders } from './test-utils';
 
+const { caps } = vi.hoisted(() => ({ caps: vi.fn() }));
+vi.mock('../features/desk/api/capabilities', () => ({ fetchDeskCapabilities: caps }));
+
 describe('MobileDesktopGate', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    caps.mockReset();
+  });
+
+  it('offers an enabled account the mobile conversation and clears access on a switch', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    caps.mockResolvedValueOnce({ enabled: true }).mockResolvedValueOnce({ enabled: false });
+    const gate = (owner?: string) => <MobileDesktopGate deskOwner={owner}>Workspace</MobileDesktopGate>;
+    const view = renderWithProviders(gate('first'));
+    await act(() => vi.dynamicImportSettled());
+    expect((await screen.findByRole('link', { name: 'Open Vela' })).getAttribute('href')).toBe('/m/desk');
+    view.rerender(gate('second'));
+    expect(screen.queryByRole('link', { name: 'Open Vela' })).toBeNull();
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole('link', { name: 'Open Vela' })).toBeNull();
+    view.rerender(gate());
+    await act(() => vi.dynamicImportSettled());
+    expect(caps).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('link', { name: 'Open Vela' })).toBeNull();
   });
 
   it('mounts the workspace only while the viewport is at least 768px wide', () => {

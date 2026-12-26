@@ -1,0 +1,60 @@
+/* The disclosure already names the comparison. Keep the currency and unit visible. */
+.desk-reply-detail > .desk-artifact:has(.desk-spread) > header :is(h3, .desk-artifact-icon) { @apply sr-only; }
+
+.desk-spread {
+  container: desk-spread / inline-size;
+}
+
+.desk-spread .font-mono { white-space: nowrap; }
+
+@container desk-spread (max-width: 24rem) {
+  .desk-spread :is(th, td) {
+    padding: .2rem;
+    line-height: 1.125rem;
+    overflow-wrap: normal;
+  }
+  .desk-spread :is(th, td):first-child { padding-left: 0; }
+  .desk-spread :is(th, td):last-child { padding-right: 0; }
+  .desk-spread th { text-wrap: balance; }
+  .desk-spread thead th:last-child { white-space: nowrap; }
+  .desk-spread .font-mono { font-family: inherit; }
+}
+
+/* Repeat the market and units when a line no longer fits all four columns.
+   The column headings stay in the accessibility tree. */
+@container desk-spread (width < 16rem) {
+  .desk-spread :is(table, tbody, tr, th) { display: block; }
+  .desk-spread thead { @apply sr-only; }
+  .desk-spread tbody th {
+    font-weight: 600;
+    padding-top: .6rem;
+    border: 0;
+  }
+  .desk-spread tbody th[data-units]::after {
+    content: attr(data-units) / "";
+    display: inline-block;
+    margin-inline-start: .3rem;
+    white-space: nowrap;
+    font-size: .75rem;
+    color: var(--desk-muted);
+    font-weight: 400;
+  }
+  .desk-spread td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    column-gap: .5rem;
+    padding-inline: 0;
+    overflow-wrap: anywhere;
+  }
+  .desk-spread td:not(:last-child) { border: 0; }
+  .desk-spread td:empty { display: none; }
+  .desk-spread td::before {
+    content: attr(data-source) / "";
+    font-weight: 400;
+    color: var(--desk-muted);
+    white-space: pre-line;
+    text-align: left;
+  }
+}

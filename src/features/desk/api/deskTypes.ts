@@ -1,3 +1,6 @@
+import type { SpreadMonitorArtifact } from './spreadMonitor';
+import type { VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
+
 // Wire types of the Desk v2 routes (`/api/desk/*`).
 //
 // The Desk keeps the backend's field names and exact decimal strings (for example
@@ -51,6 +54,11 @@ export interface OfferTableArtifact {
   region_alias_used?: string | null;
   certified_only: boolean;
   rows: OfferTableRow[];
+  annual_screen?: {
+    as_of: string;
+    max_age_minutes: number;
+    expires_at: string | null;
+  } | null;
 }
 
 export interface CompliantCostAssumptions {
@@ -100,6 +108,13 @@ export interface ProcurementPlan {
   estimated_total_compliant_usd: string | null;
   estimated_total_fuel_usd: string | null;
   limit_usd_per_mt: string | null;
+  /** Whole-stem allowance relative to a full-volume quote at the voyage origin. */
+  port_comparison?: {
+    origin: string;
+    origin_total_usd: string;
+    break_even_usd?: string | null;
+    max_extra_usd: string;
+  } | null;
   legs: {
     offer_id: string;
     offer_version: number;
@@ -120,6 +135,32 @@ export interface CompliantCostArtifact {
   assumptions: CompliantCostAssumptions;
   options: CompliantCostOption[];
   recommendation?: ProcurementPlan | null;
+}
+
+/** A calculated what-if for equal physical and long swap volumes. */
+export interface HedgeCheckArtifact {
+  artifact_type: 'hedge_check';
+  artifact_id: string;
+  provenance: 'CALCULATED';
+  quantity_mt: string;
+  entry_usd_per_mt: string;
+  exit_bid_usd_per_mt: string;
+  physical_ask_usd_per_mt: string;
+  delivery_usd_per_mt: string;
+  other_costs_usd_per_mt: string;
+  delivered_usd_per_mt: string;
+  spread_usd_per_mt: string;
+  swap_gain_usd_per_mt: string;
+  effective_usd_per_mt: string;
+  target_usd_per_mt: string | null;
+  target_met: boolean | null;
+  physical_book?: {
+    market_product: string;
+    delivery_point: string;
+    availability_window: string;
+    observed_at: string;
+    available_mt: string;
+  };
 }
 
 export interface SpreadSnapshotArtifact {
@@ -147,6 +188,7 @@ export interface TradeDigestTrade {
   value_usd: string;
   traded_at: string;
   is_yours: boolean;
+  provenance?: 'LIVE' | 'DEMO';
 }
 
 export interface TradeDigestArtifact {
@@ -158,6 +200,8 @@ export interface TradeDigestArtifact {
   trade_count: number;
   total_quantity_mt: string;
   total_value_usd?: string | null;
+  /** Covers the whole period, including trades outside the displayed page. */
+  includes_demo_trades?: boolean;
   trades: TradeDigestTrade[];
 }
 
@@ -174,8 +218,10 @@ export interface OrderProposalArtifact {
   total_value_usd?: string | null;
   expires_at?: string | null;
   compliance_profile_label?: string | null;
-  status: ProposalStatus;
+  status: ProposalStatus | 'unknown';
   order_id?: string | null;
+  /** An owned order uses this proposal key. Its terms are not yet verified. */
+  order_recovery_required?: boolean;
   /** True when the market has live liquidity that this order can trade against now. */
   executable_market: boolean;
   /**
@@ -193,7 +239,7 @@ export interface LadderProposalRow {
   quantity_mt: string;
   limit_price_usd: string;
   value_usd: string;
-  status: ProposalStatus;
+  status: ProposalStatus | 'unknown';
   order_id?: string | null;
   error_message?: string | null;
   /** From the outcome of a confirm-all; the server does not send it in a row. */
@@ -222,11 +268,8 @@ export interface ClarificationArtifact {
   options: string[];
 }
 
-export interface MandateProposalArtifact {
-  artifact_type: 'mandate_proposal';
-  artifact_id: string;
-  /** Set when the server already stores the proposed mandate. */
-  mandate_id?: string | null;
+/** The exact terms used for creation and signing, without request or status metadata. */
+export interface MandateTerms {
   kind: MandateKind;
   label: string;
   /** The market of the mandate, when the proposal names one. */
@@ -237,7 +280,139 @@ export interface MandateProposalArtifact {
   spread_over_index_usd?: string | null;
   last_look_threshold_mt?: string | null;
   expires_at: string;
+}
+
+/** A read-only snapshot. Only the saved artifact ID authorizes a pause request. */
+export interface MandatePauseArtifact {
+  artifact_type: 'mandate_pause';
+  artifact_id: string;
+  mandate: DeskMandate;
+  resume_at: string | null;
+}
+
+export interface MandateProposalArtifact extends MandateTerms {
+  artifact_type: 'mandate_proposal';
+  artifact_id: string;
+  /** Set when the server already stores the proposed mandate. */
+  mandate_id?: string | null;
   status: 'proposed' | MandateStatus;
+  /** Server revision of a stored mandate, UTC with six fractional digits. */
+  updated_at?: string;
+}
+
+/** The market and real level observed when the alert fired. */
+export interface PriceAlert {
+  market_product: string;
+  delivery_point: string;
+  availability_window: 'SPOT';
+  side: OrderSide;
+  threshold_usd_per_mt: string;
+  price_usd_per_mt: string;
+  quantity_mt: string;
+}
+
+export interface AlertPriceCheck {
+  event_id: string;
+  artifact_id: string;
+  price_alert: PriceAlert;
+  checked_at: string;
+  /** No real orders remain on the alert's side when the server returns null. */
+  current: {
+    price_usd_per_mt: string;
+    quantity_mt: string;
+    meets_threshold: boolean;
+  } | null;
+}
+
+export interface AlertSnapshot extends DeskTrigger {
+  config: Record<string, string>;
+  updated_at: string;
+  brief_schedule?: BriefSchedule | null;
+}
+
+export interface AlertChangeArtifact {
+  artifact_type: 'alert_change';
+  artifact_id: string;
+  before: AlertSnapshot;
+  after: AlertSnapshot;
+}
+
+export interface AlertDraftArtifact {
+  artifact_type: 'alert_draft';
+  artifact_id: string;
+  kind: TriggerKind;
+  config: Record<string, string>;
+  brief_schedule?: BriefSchedule | null;
+}
+
+export interface VoyageDeadline {
+  vessel: string;
+  port: string;
+  cutoff_at: string;
+  timezone: string;
+  priority: 'urgent' | 'today' | 'paused' | 'passed';
+  reminder: 'suppressed' | 'sent' | 'paused' | 'pending' | 'closed';
+}
+
+export interface VoyageAttentionArtifact {
+  artifact_type: 'voyage_attention';
+  artifact_id: string;
+  summary: { as_of: string; total: number; items: VoyageDeadline[] };
+}
+
+export interface VoyageDraftArtifact {
+  artifact_type: 'voyage_draft';
+  artifact_id: string;
+  terms: VoyageTerms;
+  saved_watch?: VoyageWatch;
+}
+
+export interface VoyageQuoteArtifact {
+  artifact_type: 'voyage_quote';
+  artifact_id: string;
+  watch: VoyageWatch;
+  quote: VoyageQuote;
+  result: VoyageReview;
+  previous_check?: VoyageCheck;
+}
+
+export type { SpreadMonitorArtifact } from './spreadMonitor';
+
+export interface BookingReminderArtifact {
+  artifact_type: 'booking_reminder';
+  heads_up_hours?: number;
+  artifact_id: string;
+  watch_id: string;
+  revision: number;
+  cutoff_at: string;
+  timezone: string;
+  vessel: string;
+  port: string;
+}
+
+export interface MorningBrief {
+  pending_proposals: number;
+  active_mandates: number;
+  mandate_orders_today: number;
+  markets: {
+    market_product: string;
+    delivery_point: string;
+    ask_usd_per_mt: string | null;
+    bid_usd_per_mt: string | null;
+  }[];
+}
+
+export interface AnnualAvailability {
+  market_product: string;
+  delivery_point: string;
+  availability_window: string;
+  remaining_mt: string;
+  recorded_mt: string;
+  delivery_months: number;
+  period_start: string;
+  period_end: string;
+  observed_at: string;
+  expires_at: string;
 }
 
 export interface ProactiveOpportunityArtifact {
@@ -248,6 +423,9 @@ export interface ProactiveOpportunityArtifact {
   summary: string;
   recommended_proposal_id?: string | null;
   savings_usd_per_mt?: string | null;
+  price_alert?: PriceAlert | null;
+  morning_brief?: MorningBrief | null;
+  annual_availability?: AnnualAvailability | null;
   provenance: Provenance;
 }
 
@@ -264,17 +442,30 @@ export interface ExecutionReceiptArtifact {
   quantity_mt: string;
   price_usd_per_mt: string;
   executed_via: ExecutionChannel;
+  /** Present on automatic feed receipts that identify the placing rule. */
+  mandate_id?: string;
+  /** A later verification linked an already existing order. */
+  reconciled?: boolean;
 }
 
 export type DeskArtifact =
   | OfferTableArtifact
   | CompliantCostArtifact
+  | HedgeCheckArtifact
   | SpreadSnapshotArtifact
   | TradeDigestArtifact
   | OrderProposalArtifact
   | LadderProposalArtifact
   | ClarificationArtifact
   | MandateProposalArtifact
+  | MandatePauseArtifact
+  | AlertChangeArtifact
+  | AlertDraftArtifact
+  | VoyageAttentionArtifact
+  | VoyageDraftArtifact
+  | VoyageQuoteArtifact
+  | SpreadMonitorArtifact
+  | BookingReminderArtifact
   | ProactiveOpportunityArtifact
   | ExecutionReceiptArtifact;
 
@@ -285,6 +476,13 @@ export type DeskArtifactType = DeskArtifact['artifact_type'];
 // ---------------------------------------------------------------------------
 
 export interface DeskCapabilities {
+  /** Older servers omit this capability. The manual pilot never monitors prices. */
+  watch_mode?: 'off' | 'manual';
+  spread_monitoring?: boolean;
+  book_monitoring?: boolean;
+  idempotent_thread_creation?: boolean;
+  first_thread_guard?: boolean;
+  clarification_guard?: boolean;
   enabled: boolean;
   voice_enabled: boolean;
   proactive_enabled: boolean;
@@ -297,6 +495,8 @@ export interface DeskCapabilities {
   vapid_public_key?: string | null;
   /** True once the server acts on the buying preferences. Absent on a server without them, which counts as off. */
   procurement_enabled?: boolean;
+  /** A buyer may reference the latest morning brief in a quantity reply. */
+  annual_brief_replies?: boolean;
 }
 
 /** Defaults the assistant applies when a request omits them. */
@@ -368,6 +568,9 @@ export interface DeskMemoryItem {
 }
 
 export interface DeskThread {
+  preview?: string | null;
+  /** Only an explicit true opts this chat into recent and before_seq reads. */
+  recent_history?: boolean;
   id: string;
   title: string;
   status: 'open' | 'archived';
@@ -387,8 +590,22 @@ export type DeskEventKind =
 export type DeskEventMode = 'type' | 'dictate' | 'call' | 'proactive';
 
 export interface DeskEventContent {
+  /** Raw assistant text on a fresh or replayed POST. History also supplies text. */
+  reply?: string | null;
   text?: string | null;
   attached_untrusted_text?: string | null;
+  /** The original option reference, when retained with a typed quick answer. */
+  clarification?: DeskTurnInput['clarification'];
+  /** Identifies the saved cost ranking on a request to prepare a bid. */
+  review_plan_id?: string | null;
+  annual_brief_id?: string | null;
+  /** The user event answered by this assistant turn, including a completed voice turn. */
+  reply_to?: string | null;
+  /** Only a complete, verified assistant answer may be used to prepare a bid. */
+  guard?: { replaced?: boolean } | null;
+  stopped?: string | null;
+  /** Final words heard from the caller, stored on a call's assistant event. */
+  heard?: string | null;
 }
 
 export interface DeskEvent {
@@ -398,6 +615,8 @@ export interface DeskEvent {
   kind: DeskEventKind;
   mode: DeskEventMode;
   client_turn_id?: string | null;
+  /** Projected on a history read for a user message with a recorded attempt. */
+  turn_state?: 'running' | 'interrupted' | 'completed' | null;
   content: DeskEventContent;
   artifacts: DeskArtifact[];
   created_at: string;
@@ -417,11 +636,34 @@ export interface DeskTurnInput {
   mode: DeskTurnMode;
   attached_untrusted_text?: string;
   review_plan_id?: string;
+  /** Recheck the market in this brief using the buyer's exact typed words. */
+  annual_brief_id?: string;
   client_turn_id?: string;
+  /** Only accept the first turn while the thread is still empty. */
+  expected_seq?: 0;
+  /** A short option requires its original question in this turn's context. */
+  clarification?: { event_id: string; artifact_id: string; option_index: number };
+}
+
+/** Original matched fuel only. Pending trades, delivery adjustments and payments are separate. */
+export interface BidExecution {
+  order_id: string;
+  order_status: 'OPEN' | 'PARTIALLY_FILLED' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
+  order_version: number;
+  as_of: string;
+  trade_count: number;
+  matched_quantity_mt: string;
+  pending_quantity_mt: string;
+  remaining_quantity_mt: string;
+  matched_value_usd: string;
+  average_price_usd_per_mt: string | null;
+  below_limit_usd: string | null;
 }
 
 export interface DeskProposal {
   id: string;
+  /** Missing on older list responses, null on automatic reservations. */
+  event_id?: string | null;
   thread_id: string;
   kind: 'single_order' | 'order_ladder' | 'mandate_change';
   ladder_group_id?: string | null;
@@ -432,18 +674,24 @@ export interface DeskProposal {
   availability_window: string;
   quantity_mt: string;
   limit_price_usd?: string | null;
+  total_value_usd?: string | null;
   expires_at?: string | null;
   compliance_profile_id?: string | null;
+  compliance_profile_label?: string | null;
+  source_text?: string;
   terms_digest: string;
   status: ProposalStatus;
+  /** Available only on a fresh detail read of an eligible single buyer order. */
+  execution?: BidExecution;
   order_id?: string | null;
+  order_recovery_required?: boolean;
   created_at: string;
   /** True when the market has live liquidity that this order can trade against now. */
   executable_market?: boolean;
   /**
    * True when the market accepts a real order now, also with an empty book
    * (the order then rests). False for a demo-only market. When the server
-   * omits both flags, the client treats the market as not taking orders.
+   * omits both flags, a single draft needs a market check before review.
    */
   accepts_orders?: boolean;
 }
@@ -468,6 +716,8 @@ export interface WebAuthnAssertion {
 }
 
 export interface ConfirmProposalInput {
+  /** Verify an existing order only. Never place an order or retry without this digest. */
+  reconcile_terms_digest?: string;
   webauthn_assertion?: WebAuthnAssertion;
 }
 
@@ -506,50 +756,31 @@ export interface LadderConfirmResult {
 }
 
 /** The market that a mandate or quote rule applies to, kept in its `rules`. */
-export interface MandateRules {
+export type MandateRules = {
   market_product?: string | null;
   delivery_point?: string | null;
-}
+};
 
-export interface DeskMandate {
+export interface DeskMandate extends MandateTerms {
+  resume_at?: string | null;
   id: string;
-  kind: MandateKind;
-  label: string;
   rules: MandateRules;
-  max_order_qty_mt: string;
-  max_daily_qty_mt: string;
-  max_price_usd?: string | null;
-  spread_over_index_usd?: string | null;
-  last_look_threshold_mt?: string | null;
-  expires_at: string;
   status: MandateStatus;
   created_at: string;
+  updated_at?: string;
 }
 
-export interface DeskMandateInput {
-  kind: MandateKind;
-  label: string;
+export interface DeskMandateInput extends MandateTerms {
   rules: MandateRules;
-  max_order_qty_mt: string;
-  max_daily_qty_mt: string;
-  max_price_usd?: string | null;
-  spread_over_index_usd?: string | null;
-  last_look_threshold_mt?: string | null;
-  expires_at: string;
-  /**
-   * A client-generated UUID. The passkey step-up of the activation is bound to
-   * it, and the server uses it to drop a repeated create.
-   */
+  /** Idempotency key for creation. A passkey signs the separate terms digest. */
   client_request_id: string;
   webauthn_assertion?: WebAuthnAssertion;
 }
 
 /** A pause, a resume or an activation of a stored mandate. */
-export interface DeskMandateStatusUpdate {
-  status: 'active' | 'paused';
-  /** Required for `active` when the user has a passkey. */
-  webauthn_assertion?: WebAuthnAssertion;
-}
+export type DeskMandateStatusUpdate =
+  | { status: 'paused'; expected_updated_at?: string }
+  | { status: 'active'; expected_updated_at: string; webauthn_assertion?: WebAuthnAssertion };
 
 export type TriggerKind =
   | 'price_below'
@@ -567,6 +798,7 @@ export interface DeskTrigger {
   cooldown_seconds: number;
   last_fired_at?: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface DeskTriggerInput {
@@ -586,6 +818,7 @@ export interface DeskFeedPage {
 /** One message of the live feed stream (`GET /api/desk/feed/stream`). */
 export type DeskFeedStreamMessage =
   | { type: 'proactive_card'; event: DeskEvent }
+  | { type: 'spread_unavailable' | 'spread_changed'; watch_id: string }
   | { type: 'execution_receipt'; event: DeskEvent }
   | { type: 'proposal_updated'; proposal: DeskProposal };
 
@@ -597,6 +830,8 @@ export interface DeskPushSubscriptionInput {
 }
 
 export interface DeskPushSubscription {
+  /** Returned by servers that bind alerts to one registration on this browser. */
+  subscription_binding?: string;
   id: string;
   endpoint: string;
   created_at: string;

@@ -8,7 +8,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     background: linear-gradient(160deg, #f8fafc 0%, #eff6ff 42%, #f0fdf4 100%);
     color: #0f172a;
   }
@@ -53,7 +54,8 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 0 2rem;
+    margin: auto;
+    padding: max(env(safe-area-inset-top), 1rem) 1.5rem max(env(safe-area-inset-bottom), 1.5rem);
     text-align: center;
   }
 
@@ -93,6 +95,25 @@
     color: #64748b;
     font-size: 0.875rem;
     line-height: 1.7;
+  }
+
+  .mobile-desktop-gate__vela {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 48px;
+    margin-top: 1.5rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 999px;
+    background: #353c80;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .mobile-desktop-gate__vela:focus-visible {
+    outline: 3px solid #147e74;
+    outline-offset: 4px;
   }
 
   .mobile-desktop-gate__pill {

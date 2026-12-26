@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Archive, Loader2, Plus } from 'lucide-react';
+import { Archive, Loader2, MessageCircle, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '../../../components/ui/InfoTip';
 import { ORDERBOOK_MARKET_PRODUCTS } from '../../../types';
@@ -7,6 +7,9 @@ import { formatMarketProduct } from '../../../utils/marketProduct';
 import type { DeskApi } from '../api/deskApi';
 import type { SupplyProfile, SupplyProfileInput } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
+import { useStartInChat } from './StartInChat';
+import { chatAction, disclosure, settingsRow } from './settingsParts';
+import { useSettingsEdit } from './SettingsScope';
 import { actionErrorKey } from './DeskActionsContext';
 import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
@@ -83,6 +86,7 @@ const SupplyProfileForm: React.FC<SupplyProfileFormProps> = ({ onCreate, onCance
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     const problem = inputProblem(input);
     setProblem(problem);
     setErrorKey(null);
@@ -192,6 +196,7 @@ const SupplyProfileItem: React.FC<{ profile: SupplyProfile; onArchive: (id: stri
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const yesNo = (value: boolean) => t(value ? 'common.yes' : 'common.no');
 
+  useSettingsEdit(confirming || busy);
   const archive = async () => {
     setBusy(true);
     setErrorKey(null);
@@ -210,7 +215,7 @@ const SupplyProfileItem: React.FC<{ profile: SupplyProfile; onArchive: (id: stri
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div>
-          <p className="font-semibold">{profile.label}</p>
+          <p className="break-all font-semibold">{profile.label}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">{formatMarketProduct(profile.market_product)}</p>
         </div>
         <button
@@ -225,18 +230,21 @@ const SupplyProfileItem: React.FC<{ profile: SupplyProfile; onArchive: (id: stri
           {t('supply.archive')}
         </button>
       </div>
-      <TermList
-        terms={[
-          { label: t('supply.fields.default_delivery_point'), value: profile.default_delivery_point ?? '—' },
-          { label: t('supply.fields.certification_scheme'), value: profile.certification_scheme },
-          { label: t('supply.fields.specification_standard'), value: profile.specification_standard },
-          { label: t('supply.fields.feedstock'), value: profile.feedstock },
-          { label: t('supply.fields.origin'), value: profile.origin },
-          { label: t('supply.fields.carbon_intensity_gco2_mj'), value: profile.carbon_intensity_gco2_mj },
-          { label: t('supply.fields.certification_declared'), value: yesNo(profile.certification_declared) },
-          { label: t('supply.fields.msds_available'), value: yesNo(profile.msds_available) },
-        ]}
-      />
+      <details>
+        <summary className={disclosure}>{t('settingsChat.details')}</summary>
+        <TermList
+          terms={[
+            { label: t('supply.fields.default_delivery_point'), value: profile.default_delivery_point ?? '—' },
+            { label: t('supply.fields.certification_scheme'), value: profile.certification_scheme },
+            { label: t('supply.fields.specification_standard'), value: profile.specification_standard },
+            { label: t('supply.fields.feedstock'), value: profile.feedstock },
+            { label: t('supply.fields.origin'), value: profile.origin },
+            { label: t('supply.fields.carbon_intensity_gco2_mj'), value: profile.carbon_intensity_gco2_mj },
+            { label: t('supply.fields.certification_declared'), value: yesNo(profile.certification_declared) },
+            { label: t('supply.fields.msds_available'), value: yesNo(profile.msds_available) },
+          ]}
+        />
+      </details>
       {confirming && (
         <ConfirmDialog
           title={t('supply.archiveTitle')}
@@ -258,12 +266,16 @@ const SupplyProfileItem: React.FC<{ profile: SupplyProfile; onArchive: (id: stri
 /** Reusable compliance declarations that a supplier attaches to ASK orders. */
 export const SupplyProfilesPanel: React.FC<{ api: DeskApi }> = ({ api }) => {
   const { t } = useTranslation('desk');
+  const start = useStartInChat();
   const profiles = useDeskResource(api.supplyProfiles.list);
   const [creating, setCreating] = useState(false);
 
+  useSettingsEdit(creating);
   const create = async (input: SupplyProfileInput) => {
     const created = await api.supplyProfiles.create(input);
-    profiles.setData((current) => [...(current ?? []), created]);
+    profiles.setData((current) => [...(current ?? []).filter((entry) => entry.id !== created.id), created]);
+    // A pending list can omit the new profile or already contain it.
+    if (profiles.state === 'loading') void profiles.reload();
     setCreating(false);
   };
 
@@ -273,7 +285,7 @@ export const SupplyProfilesPanel: React.FC<{ api: DeskApi }> = ({ api }) => {
   };
 
   return (
-    <section aria-labelledby="desk-supply-profiles" className="flex flex-col gap-3">
+    <section aria-labelledby="desk-supply-profiles" className={settingsRow}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1">
           <h2 id="desk-supply-profiles" className="text-base font-semibold">{t('supply.title')}</h2>
@@ -286,6 +298,12 @@ export const SupplyProfilesPanel: React.FC<{ api: DeskApi }> = ({ api }) => {
           </button>
         )}
       </div>
+      {start && !creating && Boolean(profiles.data?.length) && (
+        <button type="button" className={chatAction} onClick={() => start(t('settingsChat.supplyPrompt'))}>
+          <MessageCircle aria-hidden="true" className="h-4 w-4" />
+          {t('settingsChat.supply')}
+        </button>
+      )}
       {creating && <SupplyProfileForm onCreate={create} onCancel={() => setCreating(false)} />}
       {profiles.state === 'loading' && <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>}
       {profiles.state === 'error' && <LoadError message={t('supply.loadError')} onRetry={profiles.reload} />}

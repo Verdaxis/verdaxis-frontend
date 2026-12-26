@@ -1,0 +1,55 @@
+/* Match the conversation measure even when the drawer expands. */
+.desk-session .vela-voice:not([data-rest='empty']) {
+  width: calc(100% - 2 * var(--desk-gutter));
+  max-width: var(--desk-measure);
+  margin-inline: auto;
+}
+.vela-voice__card-list > .desk-artifact { flex: none; }
+.vela-voice__controls button { min-height: 36px; min-width: 36px; }
+.vela-voice__controls button[aria-disabled=true] { opacity: .7; cursor: wait; }
+.vela-voice__status { flex-wrap: wrap; }
+.vela-voice__status > span:first-child { overflow-wrap: anywhere; }
+.vela-voice__detail [role=timer] { flex: none; }
+
+/* A narrow drawer can share a large screen. Let the status and controls
+   use the full row in both layouts, including with enlarged text. */
+@container desk (max-width: 30rem) {
+  .vela-voice__name { display: none; }
+  .vela-voice__row { gap: .375rem; }
+}
+@container desk (max-width: 24rem) {
+  .desk-session .vela-voice:not([data-rest='empty']) { width: calc(100% - 1rem); }
+  .vela-voice__mark { display: none; }
+  .vela-voice__controls button { min-height: 40px; min-width: 40px; }
+  .vela-voice__status { gap: .125rem .375rem; }
+  .vela-voice__detail { flex-wrap: wrap; }
+  .vela-voice__detail p { overflow-wrap: anywhere; }
+}
+@container desk (max-width: 18rem) {
+  .vela-voice__row { flex-wrap: wrap; }
+  .vela-voice__lines { flex-basis: 9rem; }
+  .vela-voice__controls { margin-inline-start: auto; max-width: 100%; flex-wrap: wrap; }
+  .vela-voice__controls button { height: auto; }
+}
+@container desk (max-height: 360px) {
+  .desk-session .vela-voice:not([data-rest='empty']) {
+    margin-block: .125rem;
+    padding-block: .25rem;
+  }
+  .mobile-desk[data-keyboard=true] .vela-voice__detail > p { @apply sr-only; }
+  .mobile-desk[data-keyboard=true] .vela-voice__card-list { max-block-size: 20cqh; }
+}
+/* Let the final line of a quote stay in view at 200% text, even while
+   editing a draft. Keep the microphone state and controls visible. */
+@container desk (max-width: 18rem) and (max-height: 360px) {
+  .mobile-desk[data-keyboard=true] .vela-voice__detail [role=timer] { @apply sr-only; }
+}
+/* A landscape keyboard can leave just 154px for dictation, a forwarded
+   quote, the last words and Send. Keep the tap targets at full height. */
+@container desk (height < 220px) {
+  .mobile-desk[data-keyboard=true] .desk-session .vela-voice:not([data-rest='empty']) {
+    margin-block: 0;
+    padding-block: 2px;
+  }
+  .mobile-desk[data-keyboard=true] .vela-voice__body { gap: .125rem; }
+}

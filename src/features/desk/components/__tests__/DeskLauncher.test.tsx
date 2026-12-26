@@ -26,6 +26,9 @@ vi.mock('../../api/capabilities', () => ({
 beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
+  // Give the module loader time to compile the lazy drawer once, independent
+  // of the one-second assertion window for actual UI interactions.
+  await import('../DesktopSideDesk');
 });
 
 describe('DeskLauncher', () => {
@@ -56,10 +59,14 @@ describe('DeskLauncher', () => {
     fireEvent.click(await screen.findByTestId('desk-launcher'));
 
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Desk' }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByText('Ask Vela')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Chat' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText('What should I check?')).toBeTruthy();
     // The workspace keeps room for the drawer only while it is open.
-    expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('460px');
+    const dock = () => document.documentElement.style.getPropertyValue('--vela-dock');
+    expect(dock()).toContain('36rem');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Vela' }));
+    expect(dock()).toContain('68rem');
+    expect(screen.getByRole('button', { name: 'Collapse Vela' }).getAttribute('aria-expanded')).toBe('true');
 
     fireEvent.keyDown(window, { key: 'Escape' });
 
@@ -97,7 +104,7 @@ describe('DeskLauncher', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(await screen.findByTestId('desk-launcher'));
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Desk' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Chat' }));
     expect((await screen.findByLabelText('Message') as HTMLTextAreaElement).value).toBe('Cheapest B30');
   });
 

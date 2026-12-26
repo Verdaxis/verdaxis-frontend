@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../../services/authToken';
 import type { LadderProposalRow } from '../api/deskTypes';
 import { createLadderStatusStore, deskLadderStatus, type LadderStatusStore } from '../ladderStatus';
+import { setDeskLiveOwner } from '../liveOwner';
 import { ladderProposal, proposalRow } from './fixtures';
 
 const ladderRows = () => ladderProposal().rows;
@@ -90,6 +91,50 @@ describe('ladder status store', () => {
     expect(store.get('ladder-1')).toMatchObject({ inFlight: false, statusUnknown: false });
     expect(store.get('ladder-1')?.rows).toEqual(ladderRows());
     expect(store.beginConfirm('ladder-1', ladderRows())).not.toBeNull();
+  });
+
+  it('keeps a withdrawal received during confirmation even if the request times out', () => {
+    const store = createLadderStatusStore();
+    const claim = store.beginConfirm('ladder-1', ladderRows());
+    const withdrawn = ladderRows().map((row) => ({ ...row, status: 'rejected' as const }));
+    store.track('ladder-1', withdrawn);
+    claim?.finish({ rows: ladderRows(), statusUnknown: true });
+    store.applyProposals(allPendingRows(), store.beginRead());
+    expect(store.get('ladder-1')).toEqual({ rows: withdrawn, inFlight: false, statusUnknown: false });
+  });
+
+  it('keeps a settlement streamed after a partial confirmation snapshot but before its response', () => {
+    const store = createLadderStatusStore();
+    const rows = ladderRows();
+    const claim = store.beginConfirm('ladder-1', rows);
+    store.applyProposals([{ ...storedRow('ladder-row-2', 'confirmed'), order_id: 'other-device' }], store.beginRead());
+    expect(store.get('ladder-1')?.rows[1].status).toBe('pending');
+
+    claim?.finish({ rows: [confirmedRows()[0], { ...rows[1], error_message: 'Failed' }, rows[2]], statusUnknown: false });
+    store.track('ladder-1', rows);
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'confirmed', 'pending']);
+    expect(store.get('ladder-1')?.rows[1]).toMatchObject({ order_id: 'other-device', error_message: null });
+  });
+
+  it.each(['before', 'after'])('keeps settled rows read %s a timeout without unlocking the other rows', (when) => {
+    const store = createLadderStatusStore();
+    const claim = store.beginConfirm('ladder-1', ladderRows());
+    const read = store.beginRead();
+    const settle = () => store.applyProposals([storedRow('ladder-row-1', 'confirmed'), ...allPendingRows().slice(1)], read);
+    if (when === 'before') settle();
+    claim?.finish({ rows: ladderRows(), statusUnknown: true });
+    if (when === 'after') settle();
+    expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'pending', 'pending']);
+    expect(store.get('ladder-1')?.statusUnknown).toBe(true);
+  });
+
+  it('ignores the result of a read that was in flight when the account changed', () => {
+    const store = createLadderStatusStore();
+    const read = store.beginRead();
+    store.clear();
+    store.applyProposals([storedRow('ladder-row-1', 'confirmed')], read);
+    store.track('ladder-1', ladderRows());
+    expect(store.get('ladder-1')?.rows).toEqual(ladderRows());
   });
 
   describe('a confirm-all that was not sent', () => {
@@ -266,6 +311,17 @@ describe('ladder status store', () => {
   });
 
   describe('a ladder that no confirm-all touched', () => {
+    it('keeps withdrawals across a stale read and a remount without undoing earlier confirmations', () => {
+      const store = createLadderStatusStore();
+      store.track('ladder-1', ladderRows());
+      store.applyProposals([storedRow('ladder-row-1', 'confirmed')], store.beginRead());
+      const stale = store.beginRead();
+      store.track('ladder-1', ladderRows().map((row) => ({ ...row, status: 'rejected' })));
+      store.applyProposals(allPendingRows().slice(1), stale);
+      store.track('ladder-1', ladderRows());
+      expect(store.get('ladder-1')?.rows.map((row) => row.status)).toEqual(['confirmed', 'rejected', 'rejected']);
+    });
+
     it('records a status change of a shown ladder that was never confirmed here', () => {
       const store = createLadderStatusStore();
       store.track('ladder-1', ladderRows());
@@ -355,6 +411,22 @@ describe('ladder status store', () => {
 
       expect(notified).toBe(1);
     });
+  });
+
+  it('forgets ladders across organizations and ignores late reads and confirmations', () => {
+    setDeskLiveOwner('user-first');
+    recordConfirm(deskLadderStatus, { rows: ladderRows(), statusUnknown: true });
+    const claim = deskLadderStatus.beginConfirm('ladder-2', ladderRows());
+    const read = deskLadderStatus.beginRead();
+    setDeskLiveOwner('user-first');
+    expect(deskLadderStatus.get('ladder-1')?.statusUnknown).toBe(true);
+    setDeskLiveOwner('user-second');
+    claim?.finish({ rows: confirmedRows(), statusUnknown: false });
+    deskLadderStatus.applyProposals([storedRow('ladder-row-1', 'confirmed')], read);
+    expect(deskLadderStatus.ladderIds()).toEqual([]);
+    deskLadderStatus.track('ladder-1', ladderRows());
+    expect(deskLadderStatus.get('ladder-1')?.rows[0].status).toBe('pending');
+    deskLadderStatus.clear();
   });
 
   it.each(['verdaxis:auth-logout', AUTH_IDENTITY_CHANGED_EVENT])('forgets every ladder on %s', (event) => {

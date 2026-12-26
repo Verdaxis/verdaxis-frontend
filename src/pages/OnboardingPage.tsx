@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { getAuthGeneration } from '../services/authToken';
+import { onboardingDestination } from './onboardingReturn';
 import { User, Briefcase, LayoutDashboard } from 'lucide-react';
 import { API_URL } from '../services/config';
 import { scheduleTutorial } from '../context/TutorialContext';
@@ -8,8 +10,11 @@ import { useNamespace } from '../hooks/useNamespace';
 import { localizedAuthError } from './authApiError';
 
 export const OnboardingPage: React.FC = () => {
-    const { token, login } = useAuth(); // We might need a method to refresh user profile
-    const navigate = useNavigate();
+    const { user, token } = useAuth();
+    const { key, state } = useLocation();
+    const visit = useRef(0);
+    // A late save must not redirect a different member or a page the user has since opened.
+    useLayoutEffect(() => () => { visit.current += 1; }, [key, user?.id, user?.organization_id]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const { t, ready } = useNamespace('auth');
@@ -34,8 +39,8 @@ export const OnboardingPage: React.FC = () => {
         }
 
         try {
-            // Updated Endpoint: Assuming POST /users/onboard or PUT /users/me
-            // Standard approach: PUT /users/me with new fields
+            const submittedAt = visit.current;
+            const generation = getAuthGeneration();
             const response = await fetch(`${API_URL}/auth/me`, {
                 method: 'PUT',
                 headers: {
@@ -45,15 +50,17 @@ export const OnboardingPage: React.FC = () => {
                 body: JSON.stringify(formData)
             });
 
+            if (submittedAt !== visit.current || generation !== getAuthGeneration()) return;
             if (!response.ok) {
                 const errData = await response.json().catch(() => null);
                 setError(localizedAuthError(errData, t, 'onboarding.error.failed', 'onboarding failed'));
                 return;
             }
             
-            // Schedule tutorial auto-start for new users after redirect
-            scheduleTutorial();
-            window.location.href = '/app'; 
+            // A full reload fetches the new role and runs all route and Desk capability checks.
+            const destination = onboardingDestination(user, state);
+            if (destination === '/app') scheduleTutorial();
+            window.location.replace(destination);
             
         } catch (err: unknown) {
             console.error("Onboarding error:", err);

@@ -18,7 +18,7 @@ const PRECACHE_URLS = [SHELL_URL, '/manifest.webmanifest', '/desk-icon-192.png',
 // Each release adds new hashed files; keep only the most recent ones.
 const MAX_CACHED_ASSETS = 150;
 const DESK_PATH = /^\/m\//;
-const DEFAULT_TITLE = 'Verdaxis Desk';
+const DEFAULT_TITLE = 'Vela';
 
 function isApiPath(pathname) {
   return pathname === '/api' || pathname.startsWith('/api/');
@@ -167,51 +167,180 @@ self.addEventListener('fetch', (event) => {
 });
 
 function readPushPayload(data) {
-  if (!data) return {};
+  if (!data) return null;
   try {
     const payload = data.json();
-    return payload && typeof payload === 'object' ? payload : {};
+    return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : null;
   } catch {
-    return { body: data.text() };
+    return null;
+  }
+}
+
+// PushNotice carries a Desk URL. Keep only its event ID and build our own
+// destination on click, including for senders that still supply event_id.
+function pushEventId(payload) {
+  if (typeof payload.event_id === 'string' && payload.event_id.trim()) return payload.event_id;
+  if (typeof payload.url !== 'string') return null;
+  try {
+    const url = new URL(payload.url, self.location.origin);
+    if (url.origin !== self.location.origin || url.pathname !== SHELL_URL) return null;
+    return url.searchParams.get('event')?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+// A displayed notification can outlive its browser subscription. Bind its
+// destination to that subscription without copying a push endpoint into
+// notification data, a URL, cache storage or a window message.
+async function subscriptionMarker() {
+  const manager = self.registration?.pushManager;
+  if (!manager) return null;
+  try {
+    const subscription = await manager.getSubscription();
+    if (typeof subscription?.endpoint !== 'string' || !subscription.endpoint) return null;
+    const bytes = new TextEncoder().encode(subscription.endpoint);
+    const hash = await self.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+// Same single record as src/services/deskPushBinding.ts. Only a successful
+// lookup with no row means a pre-upgrade device. A failed read is not one.
+function readDeskBinding() {
+  return new Promise((resolve, reject) => {
+    const open = self.indexedDB.open('verdaxis-desk-push', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('binding');
+    open.onerror = open.onblocked = () => reject();
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        const tx = db.transaction('binding', 'readonly');
+        const request = tx.objectStore('binding').get('current');
+        tx.onabort = () => reject();
+        tx.oncomplete = () => resolve(request.result);
+      } catch {
+        reject();
+      } finally {
+        db.close();
+      }
+    };
+  }).catch(() => null);
+}
+
+function isBound(record, marker) {
+  return record?.state === 'active' && record.subscription === marker
+    && typeof record.revision === 'string' && record.revision.length > 0
+    && typeof record.binding === 'string' && /^v1:[0-9a-f]{64}$/.test(record.binding);
+}
+
+function alertLanguage(record) {
+  if (record?.language === 'en' || record?.language === 'zh') return record.language;
+  return /^zh(?:-|$)/i.test(self.navigator?.language || '') ? 'zh' : 'en';
+}
+
+async function showDeskAlert(payload) {
+  if (!payload) return;
+  const marker = await subscriptionMarker();
+  if (!marker || ('subscription_sha256' in payload && payload.subscription_sha256 !== marker)) return;
+  const record = await readDeskBinding();
+  if (record === undefined && !('subscription_binding' in payload)) {
+    // No owner proof from an old sender. Never copy its text, tag or link.
+    const lang = alertLanguage();
+    await self.registration.showNotification(DEFAULT_TITLE, {
+      lang,
+      body: lang === 'zh' ? '打开 Vela 查看更新。' : 'Open Vela for updates.',
+      icon: '/desk-icon-192.png',
+      badge: '/verdaxis-favicon-64.png',
+    });
+    return;
+  }
+  if (!isBound(record, marker) || payload.subscription_sha256 !== marker
+    || payload.subscription_binding !== record.binding) return;
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : DEFAULT_TITLE;
+  // Use the random local revision for clicks. The opaque server proof stays
+  // in IndexedDB and re-enrolling the same endpoint retires old clicks.
+  const data = { eventId: pushEventId(payload), subscription: marker, revision: record.revision };
+  const zh = alertLanguage(record) === 'zh' && typeof payload.body_zh === 'string' && payload.body_zh.trim();
+  await self.registration.showNotification(title, {
+    lang: zh ? 'zh' : 'en',
+    body: zh ? payload.body_zh : (typeof payload.body === 'string' ? payload.body : ''),
+    icon: '/desk-icon-192.png',
+    badge: '/verdaxis-favicon-64.png',
+    tag: typeof payload.tag === 'string' ? payload.tag : undefined,
+    data,
+  });
+  // Sign-out may have closed existing alerts before this one was visible.
+  const latest = await readDeskBinding();
+  if (!isBound(latest, marker) || latest.revision !== record.revision) {
+    const shown = await self.registration.getNotifications?.();
+    for (const notice of shown ?? []) {
+      if (notice.data?.revision === record.revision) notice.close();
+    }
   }
 }
 
 self.addEventListener('push', (event) => {
-  const payload = readPushPayload(event.data);
-  const title = typeof payload.title === 'string' && payload.title ? payload.title : DEFAULT_TITLE;
-  const eventId = typeof payload.event_id === 'string' && payload.event_id ? payload.event_id : null;
-  event.waitUntil(self.registration.showNotification(title, {
-    body: typeof payload.body === 'string' ? payload.body : '',
-    icon: '/desk-icon-192.png',
-    badge: '/verdaxis-favicon-64.png',
-    tag: typeof payload.tag === 'string' ? payload.tag : undefined,
-    data: { eventId },
-  }));
+  event.waitUntil(showDeskAlert(readPushPayload(event.data)));
 });
 
 /** The Desk page for a notification, with the event to show when there is one. */
 function deskUrl(eventId) {
-  const url = new URL('/m/desk', self.location.origin);
+  const url = new URL(SHELL_URL, self.location.origin);
   if (typeof eventId === 'string' && eventId) url.searchParams.set('event', eventId);
   return url.href;
 }
 
-async function focusOrOpenDesk(target) {
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const deskWindow = windows.find((client) => isDeskPath(new URL(client.url).pathname));
-  if (deskWindow) {
+// A full navigation would discard unsent messages, quotes and active calls.
+// Older clients have no listener, so bound the wait for an acknowledgement.
+function requestDeskVisit(client, eventId) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (opened) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(opened);
+    };
+    const timer = setTimeout(() => finish(false), 1000);
+    port1.onmessage = (event) => finish(event.data === 'opened');
     try {
-      const focused = await deskWindow.focus();
-      return await focused.navigate(target);
+      client.postMessage({ type: 'verdaxis:desk-open', eventId }, [port2]);
     } catch {
-      // A window this worker does not control cannot be navigated; open a new one.
+      finish(false);
     }
+  });
+}
+
+async function focusOrOpenDesk({ eventId, subscription, revision }) {
+  if (!subscription || !revision || (eventId !== null && typeof eventId !== 'string')) return;
+  const stillCurrent = async () => {
+    if (await subscriptionMarker() !== subscription) return false;
+    const record = await readDeskBinding();
+    return isBound(record, subscription) && record.revision === revision;
+  };
+  try {
+    const windows = await self.clients.matchAll({ type: 'window' });
+    const deskWindow = windows.find(client => {
+      const url = new URL(client.url);
+      return url.origin === self.location.origin && isDeskPath(url.pathname);
+    });
+    if (deskWindow) {
+      if (!await stillCurrent()) return;
+      if (await requestDeskVisit(deskWindow, eventId)) {
+        if (!await stillCurrent()) return;
+        return await deskWindow.focus();
+      }
+    }
+  } catch {
+    // The client might have closed while handling the click.
   }
-  return self.clients.openWindow(target);
+  if (await stillCurrent()) return self.clients.openWindow(deskUrl(eventId));
 }
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
-  event.waitUntil(focusOrOpenDesk(deskUrl(data.eventId)));
+  event.waitUntil(focusOrOpenDesk(data));
 });

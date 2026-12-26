@@ -4,6 +4,7 @@ import {
   AudioCaptureBlockedError,
   CAPTURE_DRAIN_TIMEOUT_MS,
   CAPTURE_FRAME_SAMPLES,
+  CAPTURE_STALL_MS,
   OUTPUT_SAMPLE_RATE,
   createDownsampler,
   createPcmPlayer,
@@ -90,6 +91,29 @@ describe('int16BytesToFloat', () => {
 });
 
 describe('startMicCapture', () => {
+  it.each([16_000, 44_100, 48_000, 96_000])('preserves PCM across uneven worklet blocks at %i Hz', async (rate) => {
+    vi.stubGlobal('AudioContext', class extends FakeAudioContext {
+      sampleRate = rate;
+    });
+    const frames: ArrayBuffer[] = [];
+    const capture = await startMicCapture((frame) => frames.push(frame));
+    const input = Float32Array.from({ length: rate / 4 }, (_, index) => Math.sin(index / 17));
+    const expected = createDownsampler(rate)(input);
+    const sizes = [1, 128, 127, 4096, 2, 31, 512];
+    let offset = 0;
+    for (let index = 0; offset < input.length; index += 1) {
+      const end = offset + sizes[index % sizes.length];
+      FakeWorkletNode.last().deliver(input.subarray(offset, end));
+      offset = end;
+    }
+    await capture.drain();
+    capture.stop();
+
+    // 250 ms of audio gives six independent full frames and a 10 ms tail.
+    expect(frames.map((frame) => frame.byteLength)).toEqual([1280, 1280, 1280, 1280, 1280, 1280, 320]);
+    expect(frames.flatMap(readInt16)).toEqual(Array.from(expected));
+  });
+
   it('sends 16 kHz little-endian frames of 40 ms from the worklet', async () => {
     const frames: ArrayBuffer[] = [];
     const capture = await startMicCapture((frame) => frames.push(frame));
@@ -139,6 +163,18 @@ describe('startMicCapture', () => {
     await expect(startMicCapture(() => undefined)).rejects.toBe(failure);
     expect(fakes.streams[0].track.stop).toHaveBeenCalled();
     expect(FakeAudioContext.instances[0].close).toHaveBeenCalled();
+  });
+
+  it('releases the microphone and module URL when the worklet never finishes loading', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    FakeAudioContext.workletLoad = new Promise(() => undefined);
+    const capture = startMicCapture(() => undefined);
+    const outcome = capture.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(CAPTURE_STALL_MS);
+    expect(fakes.streams[0].track.stop).toHaveBeenCalledTimes(1);
+    expect(FakeAudioContext.instances[0].close).toHaveBeenCalledTimes(1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(await outcome).toBeInstanceOf(AudioCaptureBlockedError);
   });
 
   it('releases the microphone when the audio context cannot be made', async () => {
@@ -363,6 +399,36 @@ describe('startMicCapture', () => {
 });
 
 describe('createPcmPlayer', () => {
+  it('reports playback transitions across suspension, queued chunks, interruption and close', () => {
+    const playback = vi.fn();
+    const player = createPcmPlayer(playback);
+    const context = FakeAudioContext.instances[0];
+    context.state = 'suspended';
+    const chunk = pcmBytes([1, 2, 3]);
+    player.play(chunk);
+    expect(playback).not.toHaveBeenCalled();
+    context.setState('running');
+    expect(playback.mock.calls).toEqual([[true]]);
+    player.play(chunk);
+    context.bufferSources[0].onended?.();
+    expect(playback.mock.calls).toEqual([[true]]);
+    context.currentTime = context.bufferSources[0].buffer!.duration;
+    context.setState('suspended');
+    expect(playback).toHaveBeenLastCalledWith(false);
+    context.setState('running');
+    context.currentTime += context.bufferSources[1].buffer!.duration;
+    context.bufferSources[1].onended?.();
+    expect(playback.mock.calls).toEqual([[true], [false], [true], [false]]);
+    playback.mockClear();
+    player.play(chunk);
+    player.flush();
+    player.play(chunk);
+    player.close();
+    context.setState('suspended');
+    context.setState('running');
+    expect(playback.mock.calls).toEqual([[true], [false], [true], [false]]);
+  });
+
   it('queues 24 kHz chunks one after the other', () => {
     const player = createPcmPlayer();
     const context = FakeAudioContext.instances[0];

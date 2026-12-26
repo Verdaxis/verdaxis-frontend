@@ -1,0 +1,83 @@
+.desk-market-question {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 44px;
+  color: var(--desk-accent, #087669);
+  font-weight: 600;
+}
+.desk-market-question:hover { text-decoration: underline; text-underline-offset: .2em; }
+.desk-cost-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 1rem; }
+.desk-cost-actions details[open] { width: 100%; }
+.desk-cost-actions summary { cursor: pointer; padding-block: .75rem; }
+
+/* Keep the product and period in the disclosure and retain any certification badge. */
+.desk-reply-detail > .desk-artifact:has(.desk-offers) > header :is(.desk-artifact-icon, div),
+.desk-reply-detail > .desk-artifact:has(.desk-offers) > header:not(:has(> span)) { @apply sr-only; }
+.desk-offers, .desk-costs { container: market / inline-size; }
+
+/* Keep one accessible table. Stack complete quotes in the narrow chat drawer. */
+@container market (width < 38rem) {
+  :is(.desk-offers, .desk-costs) :is(table, tbody) { display: block; }
+  :is(.desk-offers, .desk-costs) thead { @apply sr-only; }
+  :is(.desk-offers, .desk-costs) tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .5rem;
+    padding: .75rem .25rem;
+    border-top: 1px solid var(--desk-line);
+    overflow-wrap: anywhere;
+  }
+  :is(.desk-offers, .desk-costs) td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .desk-offers td:first-child, .desk-costs:not([data-plan-costs]) td:nth-child(2), .desk-costs[data-plan-costs] td:first-child {
+    flex: 1 1 45%;
+    font-size: .9375rem;
+    font-weight: 600;
+  }
+  :is(.desk-offers, .desk-costs) td:last-child { order: -1; }
+  .desk-offers td:first-child, .desk-costs:not([data-plan-costs]) td:nth-child(-n+2), .desk-costs[data-plan-costs] td:first-child { order: -2; }
+  .desk-offers [data-unit] { width: 100%; font-size: 1rem; font-weight: 600; text-align: start; }
+  .desk-offers [data-unit]::after { content: "/" attr(data-unit) / ""; }
+  .desk-offers [data-volume]::after { content: " " attr(data-volume) / ""; }
+  .desk-offers [data-cert] { margin-inline-start: auto; }
+  .desk-offers [data-cert]::before { content: attr(data-cert) " · " / ""; }
+  .desk-costs [data-rank]::before { content: "#" / ""; }
+  .desk-costs [data-cost] {
+    width: 100%;
+    display: flex;
+    gap: .5rem;
+    justify-content: space-between;
+  }
+  .desk-costs [data-cost]::before { content: attr(data-cost) / ""; color: var(--desk-muted); }
+  .desk-costs [data-cost].font-semibold { font-size: 1rem; margin-top: .25rem; }
+}
+
+.desk-cost-editor {
+  @apply my-3 grid flex-1 gap-3 text-sm;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.desk-cost-editor > :is(:first-child, :last-child) { grid-column: 1 / -1; }
+
+.desk-plan-comparison > summary, .desk-plan-fee > summary {
+  width: fit-content;
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: .75rem;
+  color: var(--desk-accent, #087669);
+  font-weight: 600;
+}
+.desk-plan-quote {
+  border-inline-start: 3px solid var(--desk-accent, #087669);
+  padding-inline-start: .875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.desk-plan-quote > :is(p, ul) { line-height: 1.45; }
+.desk-plan-quote small { font-size: .8125rem; color: var(--desk-muted, #536976); }

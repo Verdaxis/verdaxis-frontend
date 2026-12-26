@@ -7,6 +7,7 @@ import {
     clearAccessToken,
     getAccessToken,
     getAuthGeneration,
+    getAuthIdentity,
     refreshSession,
     setAccessToken,
 } from '../services/authToken';
@@ -15,7 +16,9 @@ import { openAuthTabSync, type AuthTabSync, type AuthTabSyncEvent } from '../ser
 import { analytics, reliability } from '../services/analytics';
 import { setReadCachePrincipal } from '../services/readCache';
 import { submitSavedOnboardingSurvey } from '../services/onboardingSurvey';
-import { deleteServerDeskPushSubscription } from '../services/deskPushSignOut';
+import {
+    checkDeskPushOwner, deleteServerDeskPushSubscription, dropBrowserDeskPushSubscription, profilePushRevision,
+} from '../services/deskPushSignOut';
 
 /** The auth profile is the backend response, with no client-only fields. */
 export type User = WireUser;
@@ -71,7 +74,8 @@ const REFRESH_BUFFER_MS = 5 * 60 * 1000; // Refresh 5 min before expiry
 const AUTH_REQUEST_TIMEOUT_MS = 15000;
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [user, setUser] = useState<User | null>(null);
+    const [account, setAccount] = useState<{ user: User; enrollment: Promise<string | null> } | null>(null);
+    const user = account?.user ?? null;
     const [token, setToken] = useState<string | null>(getAccessToken());
     const [isLoading, setIsLoading] = useState(true);
     const [isBackendUnavailable, setIsBackendUnavailable] = useState(false);
@@ -101,14 +105,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // against this value instead of trusting the timer.
     const lastActivityAtRef = useRef(Date.now());
 
-    const clearTokens = useCallback(() => {
+    const clearTokens = useCallback((origin?: 'peer' | Promise<string | null>) => {
         clearAccessToken();
         setReadCachePrincipal(null, null);
         sessionStorage.removeItem('verdaxis_currentPage');
         sessionStorage.removeItem('verdaxis_viewMode');
-        window.dispatchEvent(new CustomEvent('verdaxis:auth-logout'));
+        // A peer already cleaned up the shared browser. A denied restore may
+        // only remove the enrollment that existed when it started.
+        if (origin && origin !== 'peer') void dropBrowserDeskPushSubscription(origin);
+        window.dispatchEvent(new CustomEvent('verdaxis:auth-logout', { detail: { pushHandled: !!origin } }));
         setToken(null);
-        setUser(null);
+        setAccount(null);
         setIsLoading(false);
         if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
         if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
@@ -119,10 +126,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setToken(nextToken);
     }, []);
 
-    const applyUserProfile = useCallback((nextUser: User) => {
+    const applyUserProfile = useCallback((nextUser: User, enrollment: Promise<string | null>) => {
         setReadCachePrincipal(nextUser.id, nextUser.organization_id ?? null);
-        setUser(nextUser);
+        setAccount({ user: nextUser, enrollment });
     }, []);
+
+    // A fresh /auth/me can restore a different organization or role
+    // without a sign-out. Use the same account scope as AccountDraftScope.
+    useEffect(() => {
+        if (!account || !user?.id || !('serviceWorker' in navigator)) return;
+        const generation = getAuthGeneration();
+        const owner = user.organization_id
+            ? JSON.stringify([user.id, user.organization_id, user.role, null])
+            : getAuthIdentity();
+        if (!owner) return;
+        let active = true;
+        void checkDeskPushOwner(owner, () => active && generation === getAuthGeneration(), account.enrollment);
+        return () => { active = false; };
+    }, [account, user]);
 
     const logout = useCallback(() => {
         // The session is still valid here; `clearTokens` then removes the
@@ -211,16 +232,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // --- Login ---
     const login = useCallback(async (accessToken: string, initialProfile?: unknown) => {
+        const enrollment = profilePushRevision();
         applyAccessToken(accessToken);
         setReadCachePrincipal(null, null);
-        setUser(null);
+        setAccount(null);
         const requestGeneration = getAuthGeneration();
         scheduleRefresh(accessToken);
         const profile = parseUserProfile(initialProfile);
         if (profile) {
             if (requestGeneration !== getAuthGeneration()) return;
             setIsBackendUnavailable(false);
-            applyUserProfile(profile);
+            applyUserProfile(profile, enrollment);
             void submitSavedOnboardingSurvey(profile.email);
             if (profile.role) analytics.track('login_succeeded', { role: profile.role });
             setIsLoading(false);
@@ -237,7 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setIsBackendUnavailable(false);
                 const userData: User = await res.json();
                 if (requestGeneration !== getAuthGeneration()) return;
-                applyUserProfile(userData);
+                applyUserProfile(userData, enrollment);
                 void submitSavedOnboardingSurvey(userData.email);
                 if (userData.role) analytics.track('login_succeeded', { role: userData.role });
             } else if (isBackendUnavailableStatus(res.status)) {
@@ -253,6 +275,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // --- Check auth on mount / token change ---
     const checkAuth = useCallback(async () => {
+        const enrollment = profilePushRevision();
         setIsLoading(true);
         let requestGeneration = getAuthGeneration();
         const currentToken = getAccessToken();
@@ -267,7 +290,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (outcome.status === 'identity_changed') return;
                 if (outcome.status === 'denied') {
                     setIsBackendUnavailable(false);
-                    clearTokens();
+                    clearTokens(enrollment);
                     return;
                 }
 
@@ -285,12 +308,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     setIsBackendUnavailable(false);
                     const userData = await userRes.json();
                     if (requestGeneration !== getAuthGeneration()) return;
-                    applyUserProfile(userData);
+                    applyUserProfile(userData, enrollment);
                 } else if (isBackendUnavailableStatus(userRes.status)) {
                     markBackendUnavailable();
                 } else {
                     setIsBackendUnavailable(false);
-                    clearTokens();
+                    clearTokens(enrollment);
                 }
             } catch (err) {
                 console.error('Error refreshing auth session:', err);
@@ -312,7 +335,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setIsBackendUnavailable(false);
                 const userData = await res.json();
                 if (requestGeneration !== getAuthGeneration()) return;
-                applyUserProfile(userData);
+                applyUserProfile(userData, enrollment);
                 scheduleRefresh(currentToken);
             } else if (isBackendUnavailableStatus(res.status)) {
                 markBackendUnavailable();
@@ -338,17 +361,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         setIsBackendUnavailable(false);
                         const userData = await userRes.json();
                         if (requestGeneration !== getAuthGeneration()) return;
-                        applyUserProfile(userData);
+                        applyUserProfile(userData, enrollment);
                         scheduleRefresh(outcome.token);
                     } else if (isBackendUnavailableStatus(userRes.status)) {
                         markBackendUnavailable();
                     } else {
                         setIsBackendUnavailable(false);
-                        clearTokens();
+                        clearTokens(enrollment);
                     }
                 } else {
                     setIsBackendUnavailable(false);
-                    clearTokens();
+                    clearTokens(enrollment);
                 }
             } else {
                 setIsBackendUnavailable(false);
@@ -377,7 +400,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     useEffect(() => {
         const handlePeerEvent = (event: AuthTabSyncEvent) => {
             if (event === 'identity_changed') applyPeerIdentityChange();
-            clearTokens();
+            clearTokens('peer');
         };
         // Peer activity only moves this tab's idle deadline; it is never
         // re-broadcast. A timestamp from the future is clamped to now so a bad

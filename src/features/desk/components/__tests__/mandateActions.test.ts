@@ -50,7 +50,9 @@ describe('mandate step-up targets', () => {
   });
 
   it('binds a resume and a revoke to the action and the mandate', async () => {
-    expect(await mandateStepUpTarget({ action: 'resume', mandateId: 'mandate-1' })).toBe('resume-mandate:mandate-1');
+    const updatedAt = '2026-12-04T12:00:00.000001Z';
+    expect(await mandateStepUpTarget({ action: 'resume', mandateId: 'mandate-1', updatedAt }))
+      .toBe(`resume-mandate:mandate-1:${updatedAt}`);
     expect(await mandateStepUpTarget({ action: 'revoke', mandateId: 'mandate-1' })).toBe('revoke-mandate:mandate-1');
   });
 });

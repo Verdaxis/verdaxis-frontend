@@ -1,0 +1,454 @@
+/* Keep the opening question in place when the suggestions give way to a draft. */
+.desk-welcome {
+  max-width: calc(30rem + 2 * var(--desk-gutter));
+  margin-inline: auto;
+  padding: clamp(1rem, 50cqh - 12rem, 18rem) var(--desk-gutter) 1.25rem;
+}
+.desk-welcome h2 {
+  font: 600 clamp(1.375rem, 6.6cqi, 1.875rem)/1.25 Montserrat, sans-serif;
+  text-wrap: balance;
+  letter-spacing: -.04em;
+}
+.desk-starters { margin-top: 1.25rem; }
+.desk-starters button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  align-items: center;
+  overflow-wrap: anywhere;
+  gap: 1rem;
+  min-height: 3.5rem;
+  text-align: left;
+  text-wrap: pretty;
+  font-size: 1rem;
+  line-height: 1.4;
+  padding-block: .875rem;
+  transition: color .15s, background .15s;
+}
+.desk-starters button + button { border-top: 1px solid var(--desk-line); }
+.desk-starters button > svg { color: var(--desk-muted); }
+.desk-starters button:hover { color: var(--desk-accent); background: var(--desk-tint); }
+.desk-log {
+  /* Keep absolutely positioned screen-reader labels inside the scrolling
+     log. Otherwise a long thread can make the whole pane scroll on Enter. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: calc(var(--desk-measure) + 2 * var(--desk-gutter));
+  margin-inline: auto;
+  padding: 1rem var(--desk-gutter) 0;
+  gap: 1.5rem;
+}
+.desk-log > * { min-width: 0; overflow-wrap: anywhere; }
+.desk-caption { white-space: pre-wrap; }
+.desk-log:focus-visible, .desk-caption:focus-visible {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: -2px;
+}
+/* Pair a question with its reply. Leave the larger gap between exchanges. */
+.desk-log > [data-desk-kind^="user_"] + [data-desk-kind="assistant_turn"] { margin-top: -.5rem; }
+.desk-reply-detail { min-width: 0; }
+.desk-reply-detail:first-child, .desk-reply-detail + .desk-reply-detail { margin-top: -.5rem; }
+.desk-reply-detail > summary {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--desk-accent);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  padding-block: .375rem;
+}
+.desk-reply-detail > summary::-webkit-details-marker { display: none; }
+.desk-reply-detail > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.desk-reply-detail > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: .25rem; }
+.desk-reply-detail > summary svg { flex: none; }
+.desk-reply-detail[open] > summary svg { transform: rotate(180deg); }
+.desk-watch-history > summary, .desk-watch-history > time {
+  font-size: .8125rem;
+  font-weight: 400;
+  color: var(--desk-muted);
+}
+.desk-history-day {
+  display: block;
+  margin-bottom: .75rem;
+  font-size: .875rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--desk-muted);
+}
+.desk-history-gap {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  color: var(--desk-muted);
+  font-size: .8125rem;
+  text-align: center;
+}
+.desk-history-gap::before, .desk-history-gap::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--desk-line);
+}
+.desk-earlier {
+  display: grid;
+  justify-items: center;
+  gap: .375rem;
+  color: var(--desk-muted);
+  font-size: .875rem;
+}
+.desk-earlier button {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .5rem 1rem;
+  border-radius: 2rem;
+  color: var(--desk-accent);
+  background: var(--desk-tint);
+  font-weight: 600;
+}
+.desk-earlier button:hover { background: var(--desk-mint); }
+.desk-earlier button[aria-busy="true"] { position: relative; cursor: progress; }
+.desk-message {
+  font-size: 1rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+  max-width: min(100%, 68ch);
+  overflow-wrap: anywhere;
+}
+.desk-prose { display: grid; gap: .625rem; grid-template-columns: minmax(0, 1fr); }
+.desk-prose strong { font-weight: 650; }
+.desk-prose li::marker { color: var(--desk-muted); }
+.desk-prose :is(li, td) { font-variant-numeric: tabular-nums; }
+.desk-spoken {
+  float: inline-start;
+  display: inline-flex;
+  align-items: center;
+  height: 1.6em;
+  margin-inline-end: .375rem;
+  color: var(--desk-muted);
+}
+.desk-user {
+  max-width: min(90%, 54ch);
+  background: var(--desk-mint);
+  padding: .625rem 1rem;
+  border-radius: 1.375rem 1.375rem .4rem 1.375rem;
+}
+.desk-user [data-desk-answer-question] {
+  display: flex;
+  align-items: baseline;
+  gap: .375rem;
+  min-height: 2.25rem;
+  max-width: 100%;
+  text-align: start;
+  padding-block: .375rem;
+  margin-top: -.375rem;
+  color: var(--desk-muted);
+  font-size: .875rem;
+  line-height: 1.4;
+}
+.desk-user [data-desk-answer-question] svg { flex: none; color: var(--desk-accent); }
+.desk-user [data-desk-answer-question]:hover { text-decoration: underline; }
+.desk-user [data-desk-answer-question]:focus-visible, [data-desk-clarification-id]:focus {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 3px;
+  border-radius: .25rem;
+}
+/* Keep the source and its disclosure in place while comparing a reply. */
+.desk-user:has(.desk-source) { width: min(100%, 44ch); padding-bottom: 0; }
+.desk-source {
+  margin-top: .5rem;
+  border-top: 1px solid color-mix(in srgb, var(--desk-accent) 20%, transparent);
+}
+.desk-source summary {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  color: var(--desk-accent);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.desk-source summary::-webkit-details-marker { display: none; }
+.desk-source summary svg { flex: none; }
+.desk-source summary svg:last-child { margin-inline-start: auto; }
+.desk-source[open] summary svg:last-child { transform: rotate(180deg); }
+.desk-source-page {
+  position: relative;
+  margin: 0 -.5rem .625rem;
+  padding: .5rem .625rem;
+  background: var(--desk-surface);
+  border-radius: .625rem;
+}
+.desk-source-page[data-scroll] { padding-bottom: 1rem; }
+.desk-source-page p {
+  font-size: .9375rem;
+  line-height: 1.5rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+/* Reserve the continuation cue's space below the text. It must never
+   disguise the last price or move the answer when it disappears. */
+.desk-source-page > span {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  place-items: center;
+  height: 1rem;
+  background: linear-gradient(transparent, var(--desk-mint));
+  border-radius: inherit;
+  color: var(--desk-accent);
+  pointer-events: none;
+}
+.desk-source :focus-visible { outline: 2px solid var(--desk-accent); }
+@container desk-messages (height < 28rem) {
+  .desk-source-page p { max-height: 4.5rem; }
+}
+.desk-update {
+  padding: .875rem 1rem;
+  color: var(--desk-ink);
+  background: #fff7e8;
+  border-inline-start: 3px solid #d18522;
+  border-radius: .25rem 1rem 1rem .25rem;
+  font-size: .9375rem;
+  line-height: 1.55;
+}
+.desk-update-title, .desk-update-headline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .5rem;
+}
+.desk-update-title {
+  font-size: .875rem;
+  font-weight: 700;
+  color: #89520d;
+}
+.desk-update-title span { display: flex; align-items: center; gap: .375rem; }
+.desk-crossing-label { min-width: 0; overflow-wrap: anywhere; }
+.desk-crossing-label svg { flex-shrink: 0; }
+.desk-update-title time { font-size: .8125rem; font-weight: 400; color: #6d563c; }
+.desk-earlier-crossing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .125rem .75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--desk-muted);
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.desk-earlier-crossing time { font-size: .8125rem; }
+.desk-log > [data-linked] > .desk-earlier-crossing { padding: .375rem .75rem; }
+.desk-log > :has(> .desk-earlier-crossing) + :not([data-linked]):has(> .desk-earlier-crossing) {
+  margin-top: -1rem;
+}
+/* Keep each label accessible, but show it once per run. A separate order
+   after an alert breaks the run. Keep a full heading on linked alerts. */
+@media (forced-colors: none) {
+  .desk-log > [data-desk-kind="proactive_card"]:has(.desk-update:only-child)
+    + :not([data-linked])[data-desk-kind="proactive_card"] .desk-update-title > span:not(.desk-crossing-label):has(+ time) {
+    @apply sr-only;
+  }
+}
+.desk-update > * + * { margin-top: .5rem; }
+.desk-update-headline { margin-bottom: .25rem; }
+.desk-update-headline h3 {
+  flex: 1 1 10rem;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 700;
+  text-wrap: balance;
+}
+@container desk-messages (width < 22rem) {
+  .desk-update { padding: .75rem; }
+}
+.dark .desk-update { background: #30281f; border-color: #fdb65f; }
+.dark .desk-update-title { color: #ffca84; }
+.dark .desk-update-title time { color: #ddc2a4; }
+
+.desk-price-actions { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: .5rem; }
+[data-desk-price-check] button {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  max-width: 100%;
+  min-height: 44px;
+  margin-inline-start: -6px;
+  padding-inline: 6px;
+  border-radius: .5rem;
+  color: var(--desk-accent);
+  text-align: start;
+  line-height: 1.25;
+  font-weight: 700;
+}
+[data-desk-price-check] button svg { flex: none; }
+[data-desk-price-check] button[aria-disabled=true] { cursor: progress; }
+[data-desk-price-check] button:hover { text-decoration: underline; text-underline-offset: .2em; }
+[data-desk-price-check] button:focus-visible { outline: 2px solid var(--desk-accent); outline-offset: 2px; }
+[data-desk-price-check] [role=status]:not(:empty) {
+  border-top: 1px solid color-mix(in srgb, var(--desk-ink) 18%, transparent);
+  padding-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+[data-desk-price-check] time { display: block; margin-top: .25rem; font-size: .8125rem; color: var(--desk-muted); }
+.desk-price-quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .65rem; margin-bottom: .125rem; }
+.desk-price-quote strong { font-size: 1.0625rem; }
+
+/* After a check, the refresh action and the latest quote share the first
+   row. Keep a full touch target even with enlarged or wrapped text. */
+[data-desk-price-check][data-compared] { position: relative; line-height: 1.4; }
+[data-compared] .desk-price-actions button {
+  position: absolute;
+  inset: 0 0 auto auto;
+  justify-content: center;
+  width: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--desk-accent) 9%, transparent);
+}
+[data-compared] .desk-price-actions button svg { width: 18px; height: 18px; }
+[data-compared] .desk-price-actions > span { padding-inline-end: 48px; }
+[data-desk-price-check][data-compared] [role=status] { border: 0; padding: 0; }
+.desk-price-now { min-height: 44px; padding-inline-end: 48px; }
+.desk-price-label, [data-desk-price-then], [data-desk-price-threshold] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .125rem .625rem;
+  align-items: center;
+  font-size: .875rem;
+}
+.desk-price-label { font-weight: 600; }
+[data-compared] .desk-price-label time { margin: 0; font-weight: 400; }
+.desk-price-now .desk-price-quote { margin: 0; font-size: 1rem; font-weight: 600; }
+.desk-price-now .desk-price-quote strong { font-size: 1.25rem; line-height: 1.35; }
+[data-desk-price-then] {
+  margin-top: .375rem;
+  color: var(--desk-muted);
+}
+[data-desk-price-threshold] { margin-top: .25rem; justify-content: space-between; }
+[data-desk-price-threshold] [data-met] { font-weight: 700; }
+[data-desk-price-threshold] [data-met=true] { color: var(--desk-accent); }
+[data-compared] [data-desk-draft-price] {
+  margin-top: .5rem;
+  padding-top: .5rem;
+  border-top: 1px solid color-mix(in srgb, var(--desk-ink) 18%, transparent);
+}
+
+@container desk-messages (width < 18rem) {
+  .desk-price-now { padding-inline-end: 0; }
+  .desk-price-label { min-height: 44px; padding-inline-end: 48px; }
+}
+
+/* When two draft fields leave as little as 100px for the feed,
+   keep the latest price beside its unit, ahead of the checked time. */
+@container desk-messages (width < 12rem) {
+  .desk-price-now { display: flex; flex-direction: column; }
+  .desk-price-label { display: contents; }
+  .desk-price-label > span { min-height: 44px; padding-inline-end: 48px; }
+  .desk-price-label time { order: 1; }
+  .desk-price-now .desk-price-quote strong { font-size: 1.0625rem; }
+}
+
+/* At high text zoom the approval status and price each need a full row. */
+@container desk-messages (width < 18rem) {
+  .desk-update, .desk-activity .desk-artifact { padding: 10px 12px; }
+  .desk-activity .desk-artifact > header { flex-direction: column; align-items: flex-start; gap: .375rem; }
+  .desk-activity [data-desk-order-badge] { flex-wrap: wrap; }
+  .desk-activity .desk-terms > div { display: block; }
+  .desk-activity .desk-terms dt { max-width: none; }
+  .desk-activity .desk-terms dd { text-align: start; }
+}
+
+.desk-thinking {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .875rem;
+  font-weight: 700;
+  margin-bottom: .5rem;
+  color: var(--desk-accent);
+}
+.desk-thinking svg { flex-shrink: 0; }
+@media (forced-colors: active) {
+  .desk-thinking svg > path { fill: currentColor; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .desk-thinking g path:last-child { animation: desk-wake 1.6s ease-in-out infinite alternate; }
+}
+@keyframes desk-wake { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+@container desk (max-height: 700px) {
+  .desk-starters { margin-top: .875rem; }
+  .desk-starters button { min-height: 3.25rem; padding-block: .625rem; }
+  .desk-log { gap: 1.125rem; padding-top: .5rem; }
+}
+/* Let enlarged prompts use the full width, even on the smallest phones. */
+@container desk (width < 18rem) {
+  .desk-welcome { padding: 8px 12px; }
+  .desk-welcome h2 { font-size: max(22px, .875rem); }
+  .desk-starters { margin-top: 8px; }
+  .desk-starters button { gap: 6px; padding-block: 10px; min-height: 48px; line-height: 1.3; }
+}
+@container desk (width < 12rem) {
+  .desk-starters button { display: block; font-size: .875rem; }
+  .desk-starters button > svg { display: none; }
+}
+@container desk (height < 12rem) {
+  .mobile-desk[data-keyboard=true] .desk-welcome { display: none; }
+}
+
+.desk-messages { position: relative; container: desk-messages / size; }
+.desk-latest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 2.75rem;
+  color: var(--desk-accent);
+  background: var(--desk-surface);
+  font-size: .875rem;
+  font-weight: 700;
+  border-top: 1px solid var(--desk-line);
+}
+.desk-order-context {
+  min-width: 0;
+  border-inline-start: 1px solid var(--desk-line);
+  padding-inline-start: .5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+@container desk-messages (width < 18rem) or (height < 8rem) {
+  .desk-order-context { display: none; }
+}
+.desk-latest:hover { background: var(--desk-mint); }
+/* Preserve a separate row for the control where possible. A floating
+   button can otherwise cover the quantity on a short order card. */
+@container desk-messages (max-height: 8rem) {
+  .desk-latest { min-height: clamp(1.5rem, 40cqh, 2.5rem); }
+}
+/* With a keyboard leaving less than a line plus a button, use a side
+   gutter. Cap the icon separately from text zoom so it fits above the keyboard. */
+@container desk-messages (max-height: 4rem) {
+  .desk-log { padding-inline-end: 52px; }
+  .desk-latest {
+    position: absolute;
+    inset: auto 8px 4px auto;
+    border-radius: 50%;
+    width: 40px;
+    min-height: clamp(24px, 100cqh - 4px, 40px);
+    border: 1px solid var(--desk-line);
+    box-shadow: 0 2px 6px #102e351c;
+  }
+  .desk-latest svg { max-width: 20px; max-height: 20px; }
+  .desk-latest span { display: none; }
+}

@@ -12,7 +12,10 @@ import { renderWithProviders } from './test-utils';
 import { paMeta } from './product-analytics-fixtures';
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ token: 'synthetic-session' }) }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 beforeEach(async () => {
   await loadNamespace('auth');
@@ -122,6 +125,8 @@ describe('client keeps tenant-scope failures', () => {
   });
 
   it('keeps the current principal on the profile update write', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { replace });
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       email: 'a@example.test', role: 'SUPPLIER', first_name: 'A', last_name: 'B',
     }));
@@ -130,7 +135,8 @@ describe('client keeps tenant-scope failures', () => {
     fireEvent.change(screen.getByLabelText('Last Name'), { target: { value: 'B' } });
     fireEvent.click(screen.getByRole('button', { name: /buyer/i }));
     fireEvent.submit(container.querySelector('form')!);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/app'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, options] = fetchMock.mock.calls[0];
     expect(String(url)).toMatch(/\/auth\/me$/);
     expect(options?.method).toBe('PUT');

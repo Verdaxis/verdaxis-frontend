@@ -1,0 +1,302 @@
+.desk-composer {
+  flex: none;
+  container: desk-input / inline-size;
+  width: calc(100% - 2 * var(--desk-gutter));
+  max-width: var(--desk-measure);
+  padding: .625rem;
+  margin: .5rem auto clamp(.75rem, 2.6dvh, 1.5rem);
+  background: var(--desk-surface);
+  border: 1px solid #cdddda;
+  border-radius: min(1.375rem, 26px);
+  box-shadow: 0 3px 8px #0e393d06, 0 8px 28px #0e393d0c;
+}
+.dark .desk-composer { background: var(--desk-tint); border-color: #38545a; }
+.desk-composer:focus-within {
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 3px var(--desk-mint), 0 6px 24px #0e393d08;
+}
+.desk-field {
+  display: block;
+  padding: .375rem .5rem;
+  resize: none;
+  background: transparent;
+  width: 100%;
+  /* Browsers without content sizing retain the textarea's native rows. */
+  field-sizing: content;
+  min-height: 3.25rem;
+  max-height: min(10rem, 21dvh);
+  font-size: 1rem;
+  line-height: 1.45;
+  outline: none;
+  caret-color: var(--desk-accent);
+}
+.desk-field::placeholder { color: var(--desk-muted); opacity: 1; }
+.desk-quote { padding: .25rem .375rem .5rem; }
+.desk-quote textarea {
+  background: var(--desk-tint);
+  border: 1px solid var(--desk-line);
+  border-radius: .75rem;
+  min-height: 4.875rem;
+  max-height: min(9rem, 16dvh);
+}
+.dark .desk-quote textarea { background: var(--desk-surface); }
+.desk-quote textarea:focus { border-color: var(--desk-accent); }
+.desk-tools, .desk-tools button {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+}
+.desk-tools button {
+  justify-content: center;
+  height: 2.5rem;
+  min-width: 2.5rem;
+  padding-inline: .625rem;
+  border-radius: .875rem;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--desk-muted);
+  transition: background .15s, color .15s;
+}
+.desk-tools button:enabled:hover { background: var(--desk-mint); color: var(--desk-accent); }
+.desk-tools button:disabled { cursor: default; opacity: .55; }
+.desk-tools button.desk-primary {
+  border-radius: 50%;
+  color: var(--desk-surface);
+  background: var(--desk-accent);
+  padding: 0;
+}
+.desk-tools button.desk-primary:enabled:hover { color: var(--desk-surface); background: var(--desk-ink); }
+.desk-tools button.desk-primary:focus-visible { outline-offset: 2px; }
+.desk-tools > .desk-quote-toggle, .desk-tools [data-composer-more] {
+  margin-inline-end: auto;
+  color: var(--desk-accent);
+  background: var(--desk-tint);
+  border-radius: 50%;
+}
+.desk-tools .desk-quote-toggle[aria-pressed=true] {
+  background: var(--desk-mint);
+  border-radius: 1rem;
+}
+
+/* Keep the controls on one line for short questions. As the textarea
+   grows it gets a line of its own, leaving the buttons at the bottom. */
+.desk-composer:not(.desk-forward) {
+  display: flex;
+  position: relative;
+  align-items: end;
+  flex-wrap: wrap;
+  border-radius: min(1.5rem, 26px);
+  padding: 6px;
+}
+.desk-composer:not(.desk-forward) .desk-instruction {
+  flex: auto;
+  min-width: min(9rem, 100%);
+  max-width: 100%;
+}
+.desk-composer:not(.desk-forward) .desk-field {
+  min-height: 40px;
+  line-height: 1.375;
+  padding-block: 9px;
+}
+/* The field's parent fills the composer after wrapping. Only reserve
+   space for the left button while the tools share the field's row. */
+@supports (field-sizing: content) and (width: 1cqi) {
+  .desk-composer:not(.desk-forward) .desk-field {
+    --toggle-space: clamp(0px, 100cqi - 100%, 40px);
+    width: auto;
+    margin-inline-start: var(--toggle-space);
+    min-width: calc(100% - var(--toggle-space));
+    max-width: calc(100% - var(--toggle-space));
+  }
+}
+.desk-composer:not(.desk-forward) .desk-tools {
+  gap: 2px;
+  flex: none;
+  margin-inline-start: auto;
+}
+.desk-composer:not(.desk-forward) .desk-tools button {
+  padding: 0;
+  min-width: 40px;
+  height: 40px;
+}
+.desk-composer:not(.desk-forward) .desk-tools span { display: none; }
+.desk-composer:not(.desk-forward) .desk-tools > :is(.desk-quote-toggle, .desk-draft-actions) {
+  position: absolute;
+  inset-inline-start: 6px;
+  bottom: 6px;
+}
+.desk-composer:not(.desk-forward) :is([aria-live], [role=status]) { width: 100%; }
+@supports not ((field-sizing: content) and (width: 1cqi)) {
+  .desk-composer:not(.desk-forward) .desk-instruction {
+    flex: 1;
+    min-width: 0;
+    padding-inline-start: 40px;
+  }
+  .desk-composer:not(.desk-forward) .desk-field:not(:placeholder-shown) { min-height: calc(2lh + 12px); }
+}
+/* Only break the controls onto a new line for enlarged type or narrow drawers. */
+@container desk-input (width < 16rem) {
+  .desk-composer:not(.desk-forward) .desk-instruction { flex-basis: 100%; padding-inline-start: 0; }
+}
+
+/* Keep the active Forwarded label visible as long as it fits. */
+@container desk-input (max-width: 27rem) {
+  .desk-tools { gap: .125rem; }
+  .desk-tools button { padding-inline: .5rem; }
+}
+@container desk-input (max-width: 21.5625rem) {
+  .desk-tools button { font-size: .8125rem; gap: .25rem; }
+}
+@container desk-input (max-width: 20.5rem) {
+  .desk-dictate-label { display: none; }
+}
+@container desk-input (max-width: 19rem) {
+  .desk-call-label, .desk-forward .desk-quote-toggle > svg:first-child { display: none; }
+  .desk-tools button { padding-inline: .375rem; }
+}
+@container desk-input (max-width: 16rem) {
+  .desk-tools { gap: 2px; }
+  .desk-tools button { min-width: 40px; height: 40px; padding-inline: 4px; }
+  .desk-forward .desk-quote-toggle span { display: none; }
+  .desk-forward .desk-quote-toggle > svg:first-child { display: inline; }
+  /* Keep the full scope or stale warning above Send at 200% text. */
+  .desk-brief-link { gap: 4px; padding-inline-start: 8px; font-size: max(14px, .6875rem); line-height: 1.25; }
+  .desk-brief-link > svg { display: none; }
+}
+@container desk (max-height: 260px) and (max-width: 14rem) {
+  /* A one-line limit can hide the caret and the unit when the keyboard
+     resizes under a two-line Chinese answer. Keep both lines in view. */
+  .desk-composer:has(.desk-brief-link) { margin-block: 2px; }
+  .desk-brief-link { line-height: 1.2; }
+  .desk-composer:not(.desk-forward):has(.desk-brief-link) .desk-instruction .desk-field {
+    line-height: 1.125;
+    max-height: calc(2lh + 8px);
+    padding-block: 4px;
+  }
+}
+@container desk (max-height: 640px) {
+  .desk-composer { padding: .375rem; margin-block: .25rem .5rem; border-radius: min(1rem, 24px); }
+  .desk-field { min-height: 2.25rem; }
+}
+@container desk (max-height: 520px) or (max-width: 17rem) {
+  .desk-composer { width: calc(100% - 1rem); margin-block: .125rem .25rem; padding: .25rem; }
+}
+.desk-draft-options {
+  position: absolute;
+  inset-block-end: calc(100% + .625rem);
+  inset-inline-start: 0;
+  z-index: 2;
+  width: min(18rem, 100cqi);
+  padding: .25rem;
+  border-radius: 1rem;
+  background: var(--desk-surface);
+  border: 1px solid var(--desk-line);
+  box-shadow: 0 4px 20px #0e393d22;
+}
+.desk-composer:not(.desk-forward) .desk-draft-options button {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  justify-content: start;
+  gap: .625rem;
+  padding: .375rem .625rem;
+  text-align: start;
+  color: var(--desk-ink);
+}
+.desk-draft-options svg { flex: none; color: var(--desk-accent); }
+@container desk (max-height: 320px) {
+  .desk-composer:not(.desk-forward) .desk-draft-options button {
+    min-height: 40px;
+    font-size: 14px;
+    padding: 4px 8px;
+  }
+}
+
+/* Keep both fields and Send together in landscape and in the short-screen
+   call drawer, including while the keyboard opens or closes. */
+@container desk (max-width: 18rem) {
+  /* The onscreen keyboard reduces the Desk height without changing dvh. */
+  .mobile-desk .desk-voice + details { max-height: clamp(72px, 28cqh, 40dvh); }
+}
+@container desk (max-height: 640px) {
+  .desk-forward {
+    display: grid;
+    flex-shrink: 1;
+    min-height: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Let the fields give up space to a wrapped warning before Send is
+       pushed out of view. Keep at least one editable line in each field. */
+    grid-template-rows: auto minmax(2rem, 1fr);
+    /* A live transcript can otherwise shrink to a zero-height row and
+       paint over both fields. Scroll the form if even one line won't fit. */
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    gap: .25rem .5rem;
+    align-items: end;
+  }
+  .desk-forward .desk-tools, .desk-forward > [aria-live] { grid-column: 1 / -1; }
+  .desk-forward .desk-quote, .desk-forward .desk-instruction { display: contents; }
+  .desk-forward label { grid-row: 1; margin: 0; }
+  .desk-forward .desk-instruction label {
+    @apply not-sr-only text-xs text-slate-600 dark:text-slate-300;
+  }
+  .desk-forward .desk-quote p { display: none; }
+  .desk-forward textarea {
+    grid-row: 2;
+    min-height: 2rem;
+    height: 4rem;
+    max-height: 100%;
+    padding: .25rem .5rem;
+    line-height: 1.125rem;
+    overflow-y: auto;
+  }
+  /* Leave room to review a fourth line once the live transcript closes. */
+  .mobile-desk[data-keyboard=true] .desk-forward[data-dictated=true] textarea { height: 5.125rem; }
+}
+
+/* Keep the editable fields, interim words and character warning separate
+   while dictating or dismissing a voice error above the keyboard. */
+@container desk (max-height: 260px) {
+  .mobile-desk[data-keyboard=true] .desk-voice + .desk-forward {
+    margin-block: 0;
+    row-gap: .125rem;
+  }
+  .desk-forward > [aria-live] { @apply text-xs; max-height: 1lh; }
+  .desk-voice + .desk-forward > [role=status] { padding-bottom: 0; }
+}
+@container desk (height < 220px) {
+  .mobile-desk[data-keyboard=true] .desk-voice + .desk-forward {
+    padding-block: 1px;
+    row-gap: 0;
+  }
+  /* Keep the labels in the grid and available to screen readers. */
+  .mobile-desk[data-keyboard=true] .desk-voice + .desk-forward label { height: 0; overflow: hidden; }
+}
+
+.desk-recovery { align-self: center; }
+.desk-recover-message {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  color: var(--desk-accent);
+  background: var(--desk-tint);
+  padding: .5rem 1rem;
+  margin-block: .25rem;
+  border-radius: 2rem;
+  min-height: 2.75rem;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.desk-recover-message:hover { background: var(--desk-mint); }
+.desk-unsent-content { font-size: .9375rem; line-height: 1.6; }
+.desk-unsent-content p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.desk-unsent-content > p { background: #e2f4ee; color: #122f36; padding: .875rem 1rem; border-radius: 1rem; }
+.dark .desk-unsent-content > p { background: #163e3d; color: #ebf5f4; }
+.desk-unsent-content summary, .desk-unsent-content button {
+  min-height: 2.75rem;
+  padding-block: .625rem;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.desk-unsent-content button { margin-right: 1rem; text-decoration: underline; text-underline-offset: 3px; }

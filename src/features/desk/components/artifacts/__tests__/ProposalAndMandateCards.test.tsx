@@ -3,14 +3,15 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
-import type { DeskApi } from '../../../api/deskApi';
+import { DeskApiError, type DeskApi } from '../../../api/deskApi';
 import type { DeskArtifact, DeskMandateInput } from '../../../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../../../api/webauthn';
 import { deskLiveStore } from '../../../liveUpdates';
 import { ConfirmNotSentError, DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
+import { PriceQuestionContext } from '../../DeskPriceCheck';
 import { ArtifactRenderer } from '../ArtifactRenderer';
 import { createMandateActions } from '../../mandateActions';
-import { deskActions, mandate, mandateProposal, orderProposal, proposalRow } from '../../../__tests__/fixtures';
+import { deskActions, executionReceipt, mandate, mandateProposal, orderProposal, proposalRow } from '../../../__tests__/fixtures';
 
 vi.mock('../../../api/webauthn', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../api/webauthn')>()),
@@ -46,11 +47,6 @@ const activateFromDialog = async () => {
   return dialog;
 };
 
-const discardFromDialog = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
-};
-
 beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
@@ -69,30 +65,177 @@ function renderArtifact(artifact: DeskArtifact, actions: DeskActions = deskActio
   return actions;
 }
 
+// A polling assertion can miss a commit that leaves the keyboard on the
+// document body until a passive effect runs in a later task.
+function focusWhen(ready: () => boolean) {
+  return new Promise<Element | null>(resolve => {
+    const observer = new MutationObserver(() => {
+      if (!ready()) return;
+      observer.disconnect();
+      resolve(document.activeElement);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+}
+
 const confirmButton = () => screen.getByRole('button', { name: 'Review and confirm' });
 
+it.each(['BID', 'ASK'] as const)('asks about the opposite spot book for a pending %s without confirming', side => {
+  const start = vi.fn();
+  const actions = deskActions();
+  const original = orderProposal({ availability_window: 'SPOT', side, source_text: 'Never echo this' });
+  const card = (artifact = original, enabled = true) => (
+    <DeskActionsProvider value={actions}>
+      <PriceQuestionContext.Provider value={enabled ? start : null}>
+        <ArtifactRenderer artifact={artifact} />
+      </PriceQuestionContext.Provider>
+    </DeskActionsProvider>
+  );
+  const { rerender } = render(card());
+  const compare = () => screen.queryByRole('button', { name: 'Check the market' });
+  fireEvent.click(compare()!);
+  expect(start).toHaveBeenCalledWith(expect.stringContaining('$748.00/MT for 2500 MT of B30 in Singapore'));
+  expect(start.mock.calls[0][0]).toContain(side === 'BID' ? 'spot offers' : 'spot bids');
+  expect(start.mock.calls[0][0]).not.toContain(original.source_text);
+  expect(actions.confirmProposal).not.toHaveBeenCalled();
+  expect(actions.sendText).not.toHaveBeenCalled();
+  rerender(card(original, false));
+  expect(compare()).toBeNull();
+  for (const change of [
+    { availability_window: '2027-02' }, { status: 'confirmed' as const }, { limit_price_usd: null },
+    { quantity_mt: '2500.00 and place' }, { delivery_point: 'Singapore and place' },
+  ]) {
+    rerender(card({ ...original, ...change }));
+    expect(compare()).toBeNull();
+  }
+});
+
+it('labels the order receipt with its limit price even when no fill is reported', () => {
+  renderArtifact(executionReceipt());
+  const receipt = within(screen.getByTestId('artifact-execution-receipt'));
+  expect(receipt.getByText(i18n.t('desk:terms.limitPrice')).nextSibling?.textContent).toBe('$748.00/MT');
+});
+
+it.each(['passkey_confirm', 'human_confirm'] as const)('shows a verified existing order for %s', executed_via => {
+  renderArtifact(executionReceipt({ reconciled: true, executed_via }));
+  const receipt = within(screen.getByTestId('artifact-execution-receipt'));
+  expect(receipt.getByText('Existing order verified')).toBeTruthy();
+  expect(Boolean(receipt.queryByText('Verified with your passkey'))).toBe(executed_via === 'passkey_confirm');
+  expect(receipt.queryByText(i18n.t('desk:receipt.title'))).toBeNull();
+  expect(receipt.queryByText(i18n.t(`desk:receipt.via.${executed_via}`))).toBeNull();
+});
+
 describe('OrderProposalCard and accepts_orders', () => {
-  it('keeps Confirm enabled for an empty book and says the order will rest', async () => {
+  it('shows the same UTC expiry down to the second on the card and in review', async () => {
+    renderArtifact(orderProposal({ expires_at: '2027-02-01T07:59:59+08:00' }));
+    const expiry = /Jan 31, 2027.*11:59:59 PM UTC/;
+    expect(screen.getByText(expiry)).toBeTruthy();
+    fireEvent.click(confirmButton());
+    expect(within(await screen.findByRole('dialog')).getByText(expiry)).toBeTruthy();
+  });
+
+  it('does not offer an action on a historical draft with no current proposal', () => {
+    renderArtifact(orderProposal({ status: 'unknown' }));
+    expect(screen.getByText(i18n.t('desk:status.unknown'))).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('checks an unknown draft only on request, then follows live settlement of a verified pending order', async () => {
+    const card = orderProposal({ status: 'unknown', accepts_orders: false });
+    const pending = { ...proposalRow(card.proposal_id), total_value_usd: card.total_value_usd, executable_market: true };
+    deskLiveStore.applyProposal(pending);
+    const checkProposal = vi.fn(async () => pending);
+    const actions = renderArtifact(card, deskActions({ checkProposal }));
+    expect(checkProposal).not.toHaveBeenCalled();
+    const refresh = screen.getByRole('button', { name: 'Refresh status' });
+    fireEvent.click(refresh);
+    expect(refresh).toHaveProperty('disabled', true);
+    fireEvent.click(refresh);
+    expect(checkProposal.mock.calls).toEqual([[card]]);
+    expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', false);
+    expect(document.activeElement).toBe(screen.getByText(i18n.t('desk:status.pending')).closest('[role="group"]'));
+    fireEvent.click(confirmButton());
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    act(() => {
+      deskLiveStore.applyProposal({ ...pending, status: 'confirmed', order_id: 'order-elsewhere' });
+    });
+    expect(screen.getByText('Order ID: order-elsewhere')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(actions.confirmProposal).not.toHaveBeenCalled();
+    expect(actions.discardProposal).not.toHaveBeenCalled();
+  });
+
+  it('ignores a pending answer if the chat replaced the original card during its read', async () => {
+    const card = orderProposal({ status: 'unknown' });
+    const pending = { ...proposalRow(card.proposal_id), total_value_usd: card.total_value_usd, executable_market: true };
+    let finish!: () => void;
+    const response = new Promise<typeof pending>(resolve => { finish = () => resolve(pending); });
+    const actions = deskActions({ checkProposal: () => response });
+    const show = (artifact: DeskArtifact) => (
+      <DeskActionsProvider value={actions}>
+        <ArtifactRenderer artifact={artifact} />
+        <textarea aria-label="Next message" />
+      </DeskActionsProvider>
+    );
+    const view = render(show(card));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    const next = screen.getByRole('textbox');
+    next.focus();
+    view.rerender(show({ ...card, status: 'rejected' }));
+    await act(async () => finish());
+    expect(document.activeElement).toBe(next);
+    expect(screen.getByText(i18n.t('desk:status.rejected'))).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('keeps different pending terms unresolved and uses current market permissions on retry', async () => {
+    const card = orderProposal({ status: 'unknown', accepts_orders: true });
+    const pending = { ...proposalRow(card.proposal_id), total_value_usd: card.total_value_usd, accepts_orders: false };
+    const checkProposal = vi.fn(async () => pending)
+      .mockResolvedValueOnce({ ...pending, limit_price_usd: '748.00000000000001', accepts_orders: true });
+    renderArtifact(card, deskActions({ checkProposal }));
+    const refresh = screen.getByRole('button', { name: 'Refresh status' });
+    const onNotice = focusWhen(() => Boolean(document.querySelector('[role="alert"]')));
+    fireEvent.click(refresh);
+    expect((await screen.findByRole('alert')).textContent).toContain(i18n.t('desk:errors.orderTermsChanged'));
+    expect(screen.getByText(i18n.t('desk:status.unknown'))).toBeTruthy();
+    expect(await onNotice).toBe(refresh);
+    expect(document.activeElement).toBe(refresh);
+    expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
+    fireEvent.click(refresh);
+    expect(await screen.findByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', true);
+    expect(screen.getByText(i18n.t('desk:proposal.notExecutable'))).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('distinguishes the last empty-book check from the chance of an immediate trade', async () => {
+    await loadNamespace('desk', 'zh');
+    expect(i18n.getResource('zh', 'desk', 'proposal.restingBadge')).toBe('上次查询时暂无匹配。');
     const actions = renderArtifact(orderProposal({ executable_market: false, accepts_orders: true }));
 
     const note = screen.getByTestId('proposal-resting-note');
-    expect(note.textContent).toContain('No live liquidity yet — resting order.');
-    expect(screen.queryByText(/does not accept orders now/)).toBeNull();
+    expect(note.textContent).toContain('No match at last check.');
+    expect(note.textContent).toContain(i18n.t('desk:proposal.restingNote'));
+    expect(screen.queryByText(i18n.t('desk:proposal.notExecutable'))).toBeNull();
     expect((confirmButton() as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(confirmButton());
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByTestId('proposal-resting-note')).toBeTruthy();
+    expect(within(dialog).getByTestId('proposal-resting-note').textContent).toBe(note.textContent);
+    expect(within(dialog).getByText(/may trade immediately/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Place live order' }));
 
-    await waitFor(() => expect(actions.confirmProposal).toHaveBeenCalledWith('proposal-1'));
+    await waitFor(() => expect(actions.confirmProposal).toHaveBeenCalledWith('proposal-1',
+      expect.objectContaining({ terms: expect.objectContaining({ quantity_mt: '2500', limit_price_usd: '748.00' }) })));
   });
 
   it('keeps Confirm disabled for a demo-only market', () => {
     renderArtifact(orderProposal({ executable_market: false, accepts_orders: false }));
 
     expect((confirmButton() as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/does not accept orders now/)).toBeTruthy();
+    expect(screen.getByText(i18n.t('desk:proposal.notExecutable'))).toBeTruthy();
     expect(screen.queryByTestId('proposal-resting-note')).toBeNull();
   });
 
@@ -100,6 +243,50 @@ describe('OrderProposalCard and accepts_orders', () => {
     renderArtifact(orderProposal({ executable_market: true, accepts_orders: false }));
 
     expect((confirmButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('blocks another last-look confirmation when the mandate is inactive but follows later settlement', async () => {
+    const actions = renderArtifact(orderProposal());
+    vi.mocked(actions.confirmProposal).mockRejectedValueOnce(new DeskApiError('Inactive', 409, 'MANDATE_NOT_ACTIVE'));
+    fireEvent.click(confirmButton());
+    const dialog = within(await screen.findByRole('dialog'));
+    const place = dialog.getByRole('button', { name: 'Place live order' }) as HTMLButtonElement;
+    fireEvent.click(place);
+    const message = i18n.t('desk:errors.inactiveMandate');
+    expect((await dialog.findByRole('alert')).textContent).toBe(message);
+    expect(place.disabled).toBe(true);
+    fireEvent.click(place);
+    expect(actions.confirmProposal).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    expect((confirmButton() as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Discard' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(actions.discardProposal).not.toHaveBeenCalled();
+    act(() => {
+      deskLiveStore.applyProposal({ ...proposalRow('proposal-1'), status: 'confirmed', order_id: 'settled-7' });
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Order ID: settled-7')).toBeTruthy();
+  });
+
+  it.each([
+    new TypeError('Lost response'),
+    new DeskApiError('Settling', 409, 'MANDATE_EXECUTION_SETTLING'),
+  ])('preserves the same proposal for a retry after %s', async (failure) => {
+    const actions = renderArtifact(orderProposal());
+    vi.mocked(actions.confirmProposal).mockRejectedValueOnce(failure);
+    fireEvent.click(confirmButton());
+    const dialog = within(await screen.findByRole('dialog'));
+    const place = dialog.getByRole('button', { name: 'Place live order' }) as HTMLButtonElement;
+    fireEvent.click(place);
+    await dialog.findByRole('alert');
+    expect(place.disabled).toBe(false);
+    fireEvent.click(place);
+    expect(await screen.findByText('Order ID: order-9')).toBeTruthy();
+    const reviewed = expect.objectContaining({ terms: orderProposal(), current: expect.any(Function) });
+    expect(vi.mocked(actions.confirmProposal).mock.calls).toEqual([['proposal-1', reviewed], ['proposal-1', reviewed]]);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each([
@@ -145,15 +332,11 @@ describe('OrderProposalCard and accepts_orders', () => {
 
 describe('OrderProposalCard after a confirm', () => {
   const placeOrder = async (id: string) => {
-    const actions = renderArtifact(orderProposal({ proposal_id: id }), deskActions({
-      confirmProposal: vi.fn(async () => ({
-        proposal: { ...proposalRow(id), status: 'confirmed' as const, order_id: 'order-9' },
-        order: { id: 'order-9', status: 'OPEN' },
-      })) as unknown as DeskActions['confirmProposal'],
-    }));
+    const actions = renderArtifact(orderProposal({ proposal_id: id }));
     fireEvent.click(confirmButton());
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Place live order' }));
-    await waitFor(() => expect(actions.confirmProposal).toHaveBeenCalledWith(id));
+    await waitFor(() => expect(actions.confirmProposal).toHaveBeenCalledWith(id,
+      expect.objectContaining({ terms: expect.objectContaining({ proposal_id: id }) })));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     return screen.getByTestId('artifact-order-proposal') as HTMLDetailsElement;
   };
@@ -185,13 +368,81 @@ describe('OrderProposalCard after a confirm', () => {
 
   it('marks nothing when the user discards the order', async () => {
     renderArtifact(orderProposal({ proposal_id: 'proposal-no' }));
-    discardFromDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
     expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
   });
 });
 
 describe('MandateProposalCard', () => {
+  it.each([
+    ['0.001', 'confirmEveryOrder', false],
+    ['0.01', 'confirmEveryOrder', false],
+    ['0.0100000000000001', 'confirmFromThreshold', false],
+    ['500.00', 'confirmFromThreshold', false],
+    ['500.001', 'activateDescription', true],
+  ] as const)('explains which orders need confirmation at a threshold of %s MT', async (threshold, key, unreachable) => {
+    renderArtifact(mandateProposal({ max_order_qty_mt: '500.009', last_look_threshold_mt: threshold }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:mandate.activate') }));
+    const dialog = await screen.findByRole('dialog');
+    const description = document.getElementById(dialog.getAttribute('aria-describedby')!);
+    expect(description?.textContent).toBe(i18n.t(`desk:mandate.${key}`));
+    const note = within(dialog).queryByText(i18n.t('desk:mandates.unreachableLastLook'));
+    expect(Boolean(note)).toBe(unreachable);
+  });
+
+  it('keeps negative spreads and per-tonne units visible on a Chinese mandate', async () => {
+    await i18n.changeLanguage('zh');
+    await loadNamespace('desk');
+    try {
+      renderArtifact(mandateProposal({ spread_over_index_usd: '-2.125', status: 'active' }));
+      expect(screen.getByText(i18n.t('desk:mandate.maxPrice')).nextSibling?.textContent).toBe('$760.00/公吨');
+      expect(screen.getByText(i18n.t('desk:mandate.maxSpread')).nextSibling?.textContent).toBe('-$2.125/公吨');
+      expect(screen.getByText(i18n.t('desk:mandate.maxDaily')).textContent).toContain('UTC');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it.each([
+    [{ rules: { market_product: 'UCOME_B100', delivery_point: 'Singapore' } }, 'unsupportedProduct'],
+    [{ rules: { market_product: 'BIO_LNG', delivery_point: 'Rotterdam' } }, 'unsupportedProduct'],
+    [{ max_order_qty_mt: '0.009999999999999999' }, 'maxOrder'],
+    [{ max_price_usd: '0.009999999999999999' }, 'maxPrice'],
+  ] as const)('shows the limits without offering a new mandate that can never place an order %#', (overrides, error) => {
+    const actions = renderArtifact(mandateProposal(overrides));
+    expect(screen.queryByRole('button', { name: 'Activate mandate' })).toBeNull();
+    expect(screen.getByText(i18n.t(`desk:mandates.errors.${error}`))).toBeTruthy();
+    expect(screen.getByRole('button', { name: i18n.t('desk:mandate.dismiss') })).toBeTruthy();
+    expect(actions.activateMandateProposal).not.toHaveBeenCalled();
+  });
+
+  it('shows both buyer price limits and the approval threshold before activation', async () => {
+    const proposal = mandateProposal({
+      max_price_usd: '760.005',
+      spread_over_index_usd: '-2.125',
+      last_look_threshold_mt: '250',
+      expires_at: '2027-02-01T07:59:59+08:00',
+    });
+    const actions = renderArtifact(proposal);
+    const card = screen.getByTestId('artifact-mandate-proposal');
+    const checkLimits = (container: HTMLElement) => {
+      const terms = within(container);
+      expect(terms.getByText(i18n.t('desk:mandate.maxPrice')).nextSibling?.textContent).toBe('$760.005/MT');
+      expect(terms.getByText(i18n.t('desk:mandate.maxSpread')).nextSibling?.textContent).toBe('-$2.125/MT');
+      expect(terms.getByText(i18n.t('desk:mandate.lastLook')).nextSibling?.textContent).toBe('250 MT');
+      expect(terms.getByText(/Jan 31, 2027.*11:59:59 PM UTC/)).toBeTruthy();
+    };
+    checkLimits(card);
+    fireEvent.click(within(card).getByRole('button', { name: 'Activate mandate' }));
+    const dialog = await screen.findByRole('dialog');
+    checkLimits(dialog);
+    expect(actions.activateMandateProposal).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Activate mandate' }));
+    await waitFor(() => expect(actions.activateMandateProposal).toHaveBeenCalledWith(proposal, proposal.artifact_id, expect.any(Function)));
+  });
+
   it('activates a proposed mandate only from the confirmation dialog', async () => {
     const actions = renderArtifact(mandateProposal());
     const card = screen.getByTestId('artifact-mandate-proposal');
@@ -201,7 +452,8 @@ describe('MandateProposalCard', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Activate mandate' }));
     expect(actions.activateMandateProposal).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('This lets the Desk buy for you')).toBeTruthy();
+    expect(within(dialog).getByText(i18n.t('desk:mandate.activateTitleBuyer'))).toBeTruthy();
+    const onClose = focusWhen(() => !dialog.isConnected);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Activate mandate' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -210,6 +462,9 @@ describe('MandateProposalCard', () => {
     expect(artifact.artifact_id).toBe('artifact-mandate-1');
     expect(typeof clientRequestId).toBe('string');
     expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe('active');
+    const status = within(card).getByRole('status');
+    expect(await onClose).toBe(status);
+    expect(document.activeElement).toBe(status);
     expect(within(card).queryByRole('button', { name: 'Activate mandate' })).toBeNull();
   });
 
@@ -289,59 +544,209 @@ describe('MandateProposalCard', () => {
     expect(mandates.create.mock.calls[0][0].webauthn_assertion).toBe(signed);
   });
 
+  it('signs the exact SPOT supplier draft produced by the mandate tool', async () => {
+    vi.mocked(getPasskeyAssertion).mockResolvedValue(signed);
+    const { api, mandates, webauthn } = mandateApi();
+    const proposal = mandateProposal({
+      artifact_id: 'eeaa44a3-97bb-4fdb-acd5-922966028fa1',
+      kind: 'supplier_quote_rule',
+      label: '新加坡甲醇',
+      rules: { market_product: 'BIO_METHANOL', delivery_point: 'Singapore' },
+      max_price_usd: null,
+      spread_over_index_usd: '-0.001',
+      last_look_threshold_mt: '350.50',
+      expires_at: '2027-01-10T04:00:00Z',
+    });
+    renderArtifact(proposal, { ...realMandateActions(api), activationKind: 'supplier_quote_rule' });
+    fireEvent.click(screen.getByRole('button', { name: 'Activate mandate' }));
+    const review = within(await screen.findByRole('dialog'));
+    expect(review.getByText(i18n.t('desk:terms.window')).nextSibling?.textContent).toBe('SPOT');
+    expect(review.getByText(i18n.t('desk:mandate.minSpread')).nextSibling?.textContent).toBe('-$0.001/MT');
+    expect(review.getByText(i18n.t('desk:mandates.supplyProfileNote'))).toBeTruthy();
+    expect(review.getByText(i18n.t('desk:mandate.lastLook')).nextSibling?.textContent).toBe('350.50 MT');
+    expect(review.queryByText(i18n.t('desk:mandate.maxPrice'))).toBeNull();
+    expect(webauthn.stepUpStart).not.toHaveBeenCalled();
+    fireEvent.click(review.getByRole('button', { name: 'Activate mandate' }));
+    await waitFor(() => expect(mandates.create).toHaveBeenCalledTimes(1));
+    const canonical = '{"expires_at":"2027-01-10T04:00:00Z","kind":"supplier_quote_rule","label":"新加坡甲醇",'
+      + '"last_look_threshold_mt":"350.50","max_daily_qty_mt":"1000","max_order_qty_mt":"500","max_price_usd":null,'
+      + '"rules":{"delivery_point":"Singapore","market_product":"BIO_METHANOL"},"spread_over_index_usd":"-0.001"}';
+    const digest = createHash('sha256').update(canonical, 'utf8').digest('hex');
+    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', `create-mandate:${digest}`);
+    expect(mandates.create.mock.calls[0][0]).toEqual({
+      ...JSON.parse(canonical), client_request_id: proposal.artifact_id, webauthn_assertion: signed,
+    });
+  });
+
+  it.each(['activated', 'withdrawn', 'lost permission', 'changed terms', 'unchanged'] as const)(
+    'rechecks a held mandate activation after a chat refresh (%s)', async scenario => {
+      let finish!: (value: typeof signed) => void;
+      const get = vi.mocked(getPasskeyAssertion).mockReset();
+      get.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      const { api, mandates } = mandateApi();
+      const actions = realMandateActions(api);
+      const proposal = mandateProposal(scenario === 'withdrawn'
+        ? { mandate_id: 'mandate-9', updated_at: '2026-12-04T12:00:00.000001Z' } : {});
+      const card = (value: typeof proposal, allowed = true) => (
+        <DeskActionsProvider value={allowed ? actions : { ...actions, activationKind: null }}>
+          <ArtifactRenderer artifact={value} />
+        </DeskActionsProvider>
+      );
+      const view = render(card(proposal));
+      await activateFromDialog();
+      await waitFor(() => expect(get).toHaveBeenCalledOnce());
+      const refreshed = { ...proposal };
+      if (scenario === 'withdrawn') refreshed.status = 'revoked';
+      if (scenario === 'activated') Object.assign(refreshed, { mandate_id: 'mandate-new', status: 'active' });
+      if (scenario === 'changed terms') refreshed.max_price_usd = '760.0001';
+      view.rerender(card(refreshed, scenario !== 'lost permission'));
+      await act(async () => { finish(signed); });
+      expect(mandates.setStatus).not.toHaveBeenCalled();
+      expect(mandates.create).toHaveBeenCalledTimes(scenario === 'unchanged' ? 1 : 0);
+    },
+  );
+
   it('binds the passkey of a stored proposal to a resume or a revoke of that mandate', async () => {
     vi.mocked(getPasskeyAssertion).mockResolvedValue(signed);
     const { api, mandates, webauthn } = mandateApi();
     const actions = realMandateActions(api);
     const view = render(
       <DeskActionsProvider value={actions}>
-        <ArtifactRenderer artifact={mandateProposal({ mandate_id: 'mandate-9' })} />
+        <ArtifactRenderer artifact={mandateProposal({
+          mandate_id: 'mandate-9', updated_at: '2026-12-04T12:00:00.000001Z',
+        })} />
       </DeskActionsProvider>,
     );
 
     await activateFromDialog();
     await waitFor(() => expect(mandates.setStatus).toHaveBeenCalledTimes(1));
-    expect(webauthn.stepUpStart).toHaveBeenLastCalledWith('activate_mandate', 'resume-mandate:mandate-9');
+    expect(webauthn.stepUpStart).toHaveBeenLastCalledWith('activate_mandate', 'resume-mandate:mandate-9:2026-12-04T12:00:00.000001Z');
 
     view.unmount();
-    renderArtifact(mandateProposal({ mandate_id: 'mandate-9' }), actions);
-    discardFromDialog();
+    renderArtifact(mandateProposal({ mandate_id: 'mandate-9' }), { ...actions, activationKind: null });
+    expect(screen.queryByRole('button', { name: 'Activate mandate' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Revoke' }));
     await waitFor(() => expect(mandates.revoke).toHaveBeenCalledWith('mandate-9', signed));
     expect(webauthn.stepUpStart).toHaveBeenLastCalledWith('activate_mandate', 'revoke-mandate:mandate-9');
     expect(mandates.create).not.toHaveBeenCalled();
   });
 
-  it('discards an unstored proposal without a request result', async () => {
-    const actions = renderArtifact(mandateProposal());
-
-    discardFromDialog();
-
-    await waitFor(() => expect(actions.discardMandateProposal).toHaveBeenCalledTimes(1));
+  it('collapses and reopens an unstored draft locally without rejecting or revoking it', () => {
+    const proposal = mandateProposal();
+    const actions = renderArtifact(proposal);
+    const dismiss = screen.getByRole('button', { name: i18n.t('desk:mandate.dismiss') });
+    expect(document.activeElement).toBe(document.body);
+    dismiss.focus();
+    fireEvent.click(dismiss);
     const card = screen.getByTestId('artifact-mandate-proposal');
-    await waitFor(() => expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe('rejected'));
     expect(within(card).queryByRole('button', { name: 'Activate mandate' })).toBeNull();
-  });
-
-  it('keeps the proposal when the discard question is closed', () => {
-    const actions = renderArtifact(mandateProposal());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    const dialog = screen.getByRole('dialog', { name: 'Discard this mandate proposal?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(card.querySelector('[data-status="rejected"]')).toBeNull();
     expect(actions.discardMandateProposal).not.toHaveBeenCalled();
+    const show = within(card).getByRole('button', { name: i18n.t('desk:mandate.showDraft') });
+    expect(document.activeElement).toBe(show);
+    const reveal = vi.fn();
+    card.scrollIntoView = reveal;
+    fireEvent.click(show);
+    const limits = within(card).getByRole('group', { name: proposal.label });
+    expect(document.activeElement).toBe(limits);
+    expect(reveal).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(within(limits).getByText('Singapore')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Activate mandate' })).toBeTruthy();
+    expect(actions.activateMandateProposal).not.toHaveBeenCalled();
   });
 
-  it('revokes a stored proposal when it is discarded', async () => {
+  it('asks before revoking a stored proposal', async () => {
     const actions = renderArtifact(mandateProposal({ mandate_id: 'mandate-9' }));
-
-    discardFromDialog();
-
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    expect(actions.discardMandateProposal).not.toHaveBeenCalled();
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(i18n.t('desk:mandates.revokeDescription'))).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Revoke' }));
     const card = screen.getByTestId('artifact-mandate-proposal');
     await waitFor(() => expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe('revoked'));
     expect(vi.mocked(actions.discardMandateProposal).mock.calls[0][0].mandate_id).toBe('mandate-9');
+  });
+
+  it('closes an open review when activation goes away and requires a fresh click if it returns', () => {
+    const actions = deskActions();
+    const show = (activationKind: DeskActions['activationKind']) => (
+      <DeskActionsProvider value={{ ...actions, activationKind }}>
+        <ArtifactRenderer artifact={mandateProposal()} />
+      </DeskActionsProvider>
+    );
+    const view = render(show('buyer_mandate'));
+    fireEvent.click(screen.getByRole('button', { name: 'Activate mandate' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    view.rerender(show(null));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText(i18n.t('desk:mandate.activationUnavailable')));
+    view.rerender(show('buyer_mandate'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Activate mandate' })).toBeTruthy();
+    expect(actions.activateMandateProposal).not.toHaveBeenCalled();
+  });
+
+  it.each(['active', 'paused', 'revoked', 'expired'] as const)('closes an obsolete review on a %s update', (status) => {
+    const actions = deskActions();
+    const show = (artifact: DeskArtifact) => (
+      <DeskActionsProvider value={actions}><ArtifactRenderer artifact={artifact} /></DeskActionsProvider>
+    );
+    const view = render(show(mandateProposal()));
+    fireEvent.click(screen.getByRole('button', { name: 'Activate mandate' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    const outcome = screen.getByRole('status');
+    const reveal = vi.fn();
+    outcome.closest('header')!.scrollIntoView = reveal;
+    view.rerender(show(mandateProposal({ status, mandate_id: status === 'expired' ? null : 'mandate-9' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(outcome);
+    expect(outcome.getAttribute('aria-label')).toContain(i18n.t(`desk:status.${status}`));
+    expect(reveal).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('artifact-mandate-proposal').querySelector('[data-status]')?.getAttribute('data-status'))
+      .toBe(status);
+    expect(actions.activateMandateProposal).not.toHaveBeenCalled();
+  });
+
+  it('does not redirect focus or scroll on a background status update', () => {
+    const actions = deskActions();
+    const show = (artifact: DeskArtifact) => (
+      <DeskActionsProvider value={actions}>
+        <ArtifactRenderer artifact={artifact} />
+        <textarea aria-label="Draft" />
+      </DeskActionsProvider>
+    );
+    const view = render(show(mandateProposal()));
+    const draft = screen.getByRole('textbox');
+    draft.focus();
+    const reveal = vi.fn();
+    screen.getByRole('status').closest('header')!.scrollIntoView = reveal;
+    view.rerender(show(mandateProposal({ status: 'active', mandate_id: 'mandate-9' })));
+    expect(document.activeElement).toBe(draft);
+    draft.blur();
+    view.rerender(show(mandateProposal({ status: 'paused', mandate_id: 'mandate-9' })));
+    expect(document.activeElement).toBe(document.body);
+    expect(reveal).not.toHaveBeenCalled();
+  });
+
+  it('accepts a later pause or revoke after activation and never reopens a settled draft', async () => {
+    const actions = deskActions();
+    const show = (artifact: DeskArtifact) => (
+      <DeskActionsProvider value={actions}><ArtifactRenderer artifact={artifact} /></DeskActionsProvider>
+    );
+    const view = render(show(mandateProposal()));
+    await activateFromDialog();
+    const card = screen.getByTestId('artifact-mandate-proposal');
+    await waitFor(() => expect(card.querySelector('[data-status="active"]')).toBeTruthy());
+    view.rerender(show(mandateProposal()));
+    expect(within(card).queryByRole('button', { name: 'Activate mandate' })).toBeNull();
+    view.rerender(show(mandateProposal({ status: 'revoked', mandate_id: 'unrelated-rule' })));
+    expect(card.querySelector('[data-status="active"]')).toBeTruthy();
+    for (const status of ['paused', 'revoked'] as const) {
+      view.rerender(show(mandateProposal({ status, mandate_id: 'mandate-new' })));
+      expect(card.querySelector('[data-status]')?.getAttribute('data-status')).toBe(status);
+    }
   });
 
   it('offers no actions for a mandate that is already active', () => {

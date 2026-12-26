@@ -1,0 +1,56 @@
+/* The disclosure already names the period. Keep the exact date range. */
+.desk-reply-detail > .desk-artifact:has(.desk-digest) > header :is(h3, .desk-artifact-icon),
+.desk-reply-detail .desk-digest-single { @apply sr-only; }
+
+.desk-digest { container: desk-digest / inline-size; }
+.desk-digest :is(th, .font-mono) { white-space: nowrap; }
+
+/* One set of cells for both layouts, with column headers for screen readers. */
+@container desk-digest (width < 33rem) {
+  .desk-digest :is(table, tbody) { display: block; }
+  .desk-digest thead { @apply sr-only; }
+  .desk-digest tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .125rem .375rem;
+    border-top: 1px solid var(--desk-line);
+    padding-block: .75rem;
+    font-size: .875rem;
+    line-height: 1.4;
+  }
+  .desk-digest tbody tr:last-child { padding-bottom: 0; }
+  .desk-digest td {
+    padding: 0;
+    border: 0;
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .desk-digest [data-trade-market] { order: -3; width: 100%; font-weight: 600; }
+  .desk-digest [data-trade-time] {
+    order: -2;
+    width: 100%;
+    font-size: .8125rem;
+    color: var(--desk-muted);
+    margin-bottom: .375rem;
+  }
+  .desk-digest [data-trade-quantity] { order: -1; }
+  .desk-digest [data-trade-quantity]::after { content: " " attr(data-trade-quantity) / ""; }
+  .desk-digest [data-trade-price]::before { content: "× " / ""; }
+  .desk-digest [data-trade-price]::after { content: "/" attr(data-trade-price) / ""; }
+  .desk-digest [data-trade-value] {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: .5rem;
+    font-weight: 650;
+    font-size: 1rem;
+    margin-top: .25rem;
+  }
+  .desk-digest [data-trade-value]::before {
+    content: attr(data-trade-value) / "";
+    font-size: .875rem;
+    font-weight: 400;
+    color: var(--desk-muted);
+  }
+}

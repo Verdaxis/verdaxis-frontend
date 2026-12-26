@@ -43,10 +43,43 @@ function openDialog(busy = false) {
 const tab = (shiftKey = false) => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab', shiftKey });
 
 describe('ConfirmDialog', () => {
-  it('starts on Cancel, so a stray Enter cannot place an order', () => {
-    openDialog();
+  it('starts on Cancel without scrolling past the warning', () => {
+    const focus = vi.spyOn(HTMLButtonElement.prototype, 'focus');
+    try {
+      openDialog();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
 
+  it('reveals a failed confirmation below a long list of terms', () => {
+    const reveal = vi.fn();
+    const props = {
+      title: 'Place the order?',
+      description: 'This places a live order.',
+      confirmLabel: 'Place order',
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    const { rerender } = render(<ConfirmDialog {...props} busy />);
+    rerender(
+      <ConfirmDialog {...props} busy={false}>
+        <p role="alert" ref={(element) => { if (element) element.scrollIntoView = reveal; }}>Order expired</p>
+      </ConfirmDialog>,
+    );
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    expect(reveal).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('keeps focus on an enabled field when a busy dialog becomes available again', () => {
+    const view = render(<DialogHarness busy />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open dialog' }));
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    note.focus();
+    view.rerender(<DialogHarness busy={false} />);
+    expect(document.activeElement).toBe(note);
   });
 
   it('wraps Tab from the last control to the first', () => {
@@ -56,6 +89,20 @@ describe('ConfirmDialog', () => {
     tab();
 
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Note' }));
+  });
+
+  it('keeps the current terms in view when tabbing between actions', () => {
+    openDialog();
+    const confirm = screen.getByRole('button', { name: 'Place order' });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    const focusConfirm = vi.spyOn(confirm, 'focus');
+    const focusCancel = vi.spyOn(cancel, 'focus');
+    tab();
+    expect(document.activeElement).toBe(confirm);
+    expect(focusConfirm).toHaveBeenCalledWith({ preventScroll: true });
+    tab(true);
+    expect(document.activeElement).toBe(cancel);
+    expect(focusCancel).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it('wraps Shift+Tab from the first control to the last', () => {
@@ -125,6 +172,15 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Cards' }));
   });
 
+  it('leaves focus on another control if the user moved on before close', () => {
+    openDialog();
+    const outside = screen.getByRole('button', { name: 'Outside' });
+    outside.focus();
+    fireEvent.keyDown(outside, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+  });
+
   it('does not close on Escape while the order is being placed', () => {
     openDialog(true);
 
@@ -140,4 +196,23 @@ describe('ConfirmDialog', () => {
     expect(panel.className).toContain('max-h-[calc(100dvh-2rem)]');
     expect(panel.className).toContain('overflow-y-auto');
   });
+});
+
+it('updates Escape with the visible actions when a review starts and finishes waiting', () => {
+  const cancel = vi.fn();
+  const confirm = vi.fn();
+  function Review({ step }: { step: 'open' | 'waiting' | 'failed' }) {
+    // Press Escape at the first opportunity after the action bar changes.
+    React.useLayoutEffect(() => {
+      if (step !== 'open') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }, [step]);
+    return <ConfirmDialog title="Review" description="Terms" confirmLabel="Activate"
+      busy={step === 'waiting'} onCancel={cancel} onConfirm={confirm} />;
+  }
+  const { rerender } = render(<Review step="open" />);
+  rerender(<Review step="waiting" />);
+  expect(cancel).not.toHaveBeenCalled();
+  rerender(<Review step="failed" />);
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(confirm).not.toHaveBeenCalled();
 });

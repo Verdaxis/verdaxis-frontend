@@ -5,10 +5,13 @@
 // iPhone and iPad deliver Web Push only to a Desk added to the Home Screen
 // (iOS 16.4 or later), so a Safari tab there has no `PushManager`.
 
-import { AUTH_IDENTITY_CHANGED_EVENT, getAuthIdentity } from '../../services/authToken';
+import { AUTH_IDENTITY_CHANGED_EVENT, getAuthGeneration, getAuthIdentity } from '../../services/authToken';
+import { currentDeskPushBinding } from '../../services/deskPushBinding';
 import { DESK_PUSH_SUBSCRIPTION_KEY } from '../../services/deskPushSignOut';
+import type { DeskApi } from './api/deskApi';
 import type { DeskPushSubscriptionInput } from './api/deskTypes';
 import { base64UrlDecode, base64UrlEncode } from './api/webauthn';
+import { onDeskLiveOwnerChange } from './liveOwner';
 import { DESK_SERVICE_WORKER_SCOPE, registerDeskServiceWorker } from './pwa';
 
 export type PushSupport = 'supported' | 'denied' | 'ios_install_required' | 'unsupported';
@@ -119,16 +122,16 @@ export function activeRegistration(
 /** The events that end the signed-in session. */
 const SESSION_END_EVENTS = [AUTH_IDENTITY_CHANGED_EVENT, 'verdaxis:auth-logout'];
 
-/** The session that started a push opt-in. */
+/** The session that started a change to push settings. */
 export interface PushSessionGuard {
-  /** True while the user who started the opt-in is still signed in and was not signed out in between. */
+  /** True while the original user and workspace are still active. */
   isCurrent: () => boolean;
   /** Stops watching for a sign-out. */
   dispose: () => void;
 }
 
 /**
- * Watches the session that starts a push opt-in. The opt-in waits for a
+ * Watches both opt-in and opt-out. Opt-in waits for a
  * permission prompt, the service worker and the push service, and the user
  * can sign out, or another user can sign in, during each wait. A subscription
  * made then must not be registered for the wrong user. A sign-out counts
@@ -137,14 +140,18 @@ export interface PushSessionGuard {
  */
 export function watchPushSession(): PushSessionGuard {
   const identity = getAuthIdentity();
+  const generation = getAuthGeneration();
   let signedOut = identity === null;
   const handleSignOut = () => {
     signedOut = true;
   };
+  // A role, organization or support-context switch can leave the token intact.
+  const stopWatchingOwner = onDeskLiveOwnerChange(handleSignOut);
   for (const type of SESSION_END_EVENTS) window.addEventListener(type, handleSignOut);
   return {
-    isCurrent: () => !signedOut && getAuthIdentity() === identity,
+    isCurrent: () => !signedOut && getAuthGeneration() === generation && getAuthIdentity() === identity,
     dispose: () => {
+      stopWatchingOwner();
       for (const type of SESSION_END_EVENTS) window.removeEventListener(type, handleSignOut);
     },
   };
@@ -155,6 +162,69 @@ export async function currentDeskSubscription(): Promise<PushSubscription | null
   if (!('serviceWorker' in navigator)) return null;
   const registration = await navigator.serviceWorker.getRegistration(DESK_SERVICE_WORKER_SCOPE);
   return registration ? registration.pushManager.getSubscription() : null;
+}
+
+export interface DeskPushDevice {
+  endpoint: string;
+  revision: string | null;
+  /** Local ownership permits removal but does not mean this device is active. */
+  verified: boolean;
+  availability: 'active' | 'unverified' | 'refresh' | 'lost' | 'local' | 'retry';
+  expiresAt?: number;
+}
+
+/** Check only this browser's registration. The account-wide flag can refer
+ * to another device. Never include an endpoint or push keys in this lookup. */
+export async function currentDeskPushDevice(
+  owner: string | null,
+  vapidKey: string | null | undefined,
+  api: Pick<DeskApi['push'], 'active' | 'vapidKey'>,
+  signal?: AbortSignal,
+): Promise<DeskPushDevice | null> {
+  const session = watchPushSession();
+  const assertCurrent = () => {
+    signal?.throwIfAborted();
+    if (!session.isCurrent()) throw new DOMException('Session changed', 'AbortError');
+  };
+  try {
+    const subscription = await currentDeskSubscription();
+    assertCurrent();
+    if (!subscription) return null;
+    const { endpoint, expirationTime } = subscription;
+    const owned = owner ? await currentDeskPushBinding(endpoint, owner) : null;
+    const device = {
+      endpoint, revision: owned ?? await currentDeskPushBinding(endpoint),
+      verified: Boolean(owned), expiresAt: expirationTime ?? undefined,
+    };
+    assertCurrent();
+    if ((expirationTime != null && expirationTime <= Date.now()) || (owned && Notification.permission === 'default')) {
+      return { ...device, availability: 'refresh' };
+    }
+    try {
+      // Older browsers may not expose the installed key. Compare only when
+      // both keys are available and never replace a subscription silently.
+      const installed = subscription.options?.applicationServerKey;
+      if (installed && vapidKey !== null) {
+        const expected = applicationServerKey(vapidKey ?? await api.vapidKey(signal));
+        assertCurrent();
+        if (installed.byteLength !== expected.length
+          || new Uint8Array(installed).some((byte, index) => byte !== expected[index])) {
+          return { ...device, availability: 'refresh' };
+        }
+      }
+      if (!owned) return { ...device, availability: 'unverified' };
+      const stored = readStoredSubscription();
+      if (!stored?.id || stored.endpoint !== endpoint) return { ...device, availability: 'local' };
+      const active = await api.active(stored.id, signal);
+      assertCurrent();
+      return { ...device, availability: active === null ? 'local' : active ? 'active' : 'lost' };
+    } catch {
+      assertCurrent();
+      return { ...device, availability: 'retry' };
+    }
+  } finally {
+    session.dispose();
+  }
 }
 
 /**

@@ -1,8 +1,6 @@
 // Display helpers for the exact decimal strings in Desk artifacts.
 //
-// The backend calculates every value with exact decimals. These helpers only
-// group the digits of the string they receive; they never convert it to a
-// floating-point number, so the displayed digits are the calculated digits.
+// Keep server decimals as text or scaled integers through display and review.
 
 const DECIMAL_PATTERN = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 
@@ -71,7 +69,10 @@ export function sumDecimals(values: readonly string[]): string | null {
   const scale = widestScale(parsed);
   let totalUnits = 0n;
   for (const value of parsed) totalUnits += toScaledUnits(value, scale);
+  return scaledText(totalUnits, scale);
+}
 
+function scaledText(totalUnits: bigint, scale: number): string {
   const negative = totalUnits < 0n;
   const absoluteUnits = negative ? -totalUnits : totalUnits;
   // At least one integer digit, so 3 units at scale 2 is written "0.03".
@@ -79,6 +80,38 @@ export function sumDecimals(values: readonly string[]): string | null {
   const integerPart = digits.slice(0, digits.length - scale);
   const fractionPart = scale > 0 ? `.${digits.slice(digits.length - scale)}` : '';
   return `${negative ? '-' : ''}${integerPart}${fractionPart}`;
+}
+
+/** Exact extended price for a quantity and a signed per-tonne cost. */
+export function multiplyDecimals(left: string, right: string): string | null {
+  const a = parseDecimal(left);
+  const b = parseDecimal(right);
+  if (!a || !b) return null;
+  const x = a.fractionDigits.length;
+  const y = b.fractionDigits.length;
+  return scaledText(toScaledUnits(a, x) * toScaledUnits(b, y), x + y);
+}
+
+/** Ladder quantities and limit prices each have at most two significant fractional digits. */
+function hundredths(text: string): bigint | null {
+  const value = parseDecimal(text);
+  if (!value || /[1-9]/.test(value.fractionDigits.slice(2))) return null;
+  value.fractionDigits = value.fractionDigits.slice(0, 2);
+  return toScaledUnits(value, 2);
+}
+
+/** Match ladder_artifact on the server. Each displayed row value was already
+ * rounded, so sum the exact products and round just once, half away from zero. */
+export function sumLadderValueUsd(rows: readonly { quantity_mt: string; limit_price_usd: string }[]): string | null {
+  let total = 0n;
+  for (const row of rows) {
+    const quantity = hundredths(row.quantity_mt);
+    const price = hundredths(row.limit_price_usd);
+    if (quantity === null || price === null) return null;
+    total += quantity * price;
+  }
+  // One unit of the product is a hundredth of a cent.
+  return scaledText((total + (total < 0n ? -50n : 50n)) / 100n, 2);
 }
 
 /**
@@ -96,6 +129,12 @@ export function compareDecimals(left: string, right: string): -1 | 0 | 1 | null 
   const difference = toScaledUnits(leftValue, scale) - toScaledUnits(rightValue, scale);
   if (difference < 0n) return -1;
   return difference > 0n ? 1 : 0;
+}
+
+/** For calculated spreads keep exact sub-cent digits and show whole cents in pairs. */
+export function compactMoney(value: string): string {
+  const plain = value.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
+  return /\.\d$/.test(plain) ? plain + '0' : plain;
 }
 
 /** A US dollar amount: "748.00" becomes "$748.00" and "-12.5" becomes "-$12.5". */

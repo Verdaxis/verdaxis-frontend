@@ -11,7 +11,7 @@ import {
   createDeskApi,
   deskFetch,
 } from '../deskApi';
-import { compliantCost, executionReceipt, offerTable } from '../../__tests__/fixtures';
+import { compliantCost, executionReceipt, mandate, offerTable } from '../../__tests__/fixtures';
 
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -134,23 +134,104 @@ describe('deskApi request contract', () => {
     }
   });
 
-  it('reads thread events from the thread-and-events envelope, one full page at a time', async () => {
+  it.each([undefined, 735])('pages through thread events after sequence %s', async (afterSeq) => {
     const page = (fromSeq: number, count: number) => Array.from({ length: count }, (_, index) => ({
       id: `e-${fromSeq + index}`,
       seq: fromSeq + index,
     }));
     const thread = { id: 'thread-1', title: 'Desk session' };
+    const first = (afterSeq ?? 0) + 1;
     fetchMock
-      .mockResolvedValueOnce(jsonResponse({ thread, events: page(1, 200) }))
-      .mockResolvedValueOnce(jsonResponse({ thread, events: page(201, 3) }));
+      .mockResolvedValueOnce(jsonResponse({ thread, events: page(first, 200) }))
+      .mockResolvedValueOnce(jsonResponse({ thread, events: page(first + 200, 3) }));
+
+    const events = await createDeskApi().threads.events('thread-1', afterSeq);
+
+    expect(events.map((event) => event.seq)).toEqual(Array.from({ length: 203 }, (_, index) => index + first));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `/api/desk/threads/thread-1/events?${afterSeq ? 'after_seq=' + afterSeq + '&' : ''}limit=200`,
+      `/api/desk/threads/thread-1/events?after_seq=${first + 199}&limit=200`,
+    ]);
+  });
+
+  it('reads 10,000 events in 11 requests when the server advertises larger pages', async () => {
+    const history = Array.from({ length: 10_000 }, (_, i) => ({ id: `event-${i}`, seq: i + 1 }));
+    const sizes: number[] = [];
+    fetchMock.mockImplementation(async (path: string) => {
+      const params = new URL(path, 'https://example.test').searchParams;
+      const start = Number(params.get('after_seq') ?? 0);
+      const limit = Number(params.get('limit'));
+      sizes.push(limit);
+      return jsonResponse({
+        thread: { id: 'thread-1' },
+        events: history.slice(start, start + limit),
+        has_more: start + limit < history.length,
+        max_event_page_size: 10_000,
+      });
+    });
 
     const events = await createDeskApi().threads.events('thread-1');
+    expect(events.map((event) => event.seq)).toEqual(history.map((event) => event.seq));
+    expect(sizes).toEqual([200, ...Array(10).fill(1_000)]);
+  });
 
-    expect(events.map((event) => event.seq)).toEqual(Array.from({ length: 203 }, (_, index) => index + 1));
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/api/desk/threads/thread-1/events?limit=200',
-      '/api/desk/threads/thread-1/events?after_seq=200&limit=200',
+  it('resumes a byte-limited page after its last sequence and stops on a full final page', async () => {
+    const metadata = { thread: { id: 'thread-1' }, max_event_page_size: 1_000 };
+    const page = (seq: number, length: number) => Array.from({ length }, (_, i) => ({
+      id: `event-${seq + i}`, seq: seq + i,
+    }));
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ ...metadata, events: page(8, 200), has_more: true }))
+      .mockResolvedValueOnce(jsonResponse({ ...metadata, events: page(208, 12), has_more: true }))
+      .mockResolvedValueOnce(jsonResponse({ ...metadata, events: page(220, 1_000), has_more: false }));
+    const controller = new AbortController();
+    const events = await createDeskApi().threads.events('thread-1', 7, controller.signal);
+    expect(events).toHaveLength(1_212);
+    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+      '/api/desk/threads/thread-1/events?after_seq=7&limit=200',
+      '/api/desk/threads/thread-1/events?after_seq=207&limit=1000',
+      '/api/desk/threads/thread-1/events?after_seq=219&limit=1000',
     ]);
+    expect(lastCall().init.signal).toBeInstanceOf(AbortSignal);
+    expect(lastCall().init.signal?.aborted).toBe(false);
+  });
+
+  it('retries the same cursor at the original limit on a mixed-version rollout', async () => {
+    const thread = { id: 'thread-1' };
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      thread, events: [{ id: 'a', seq: 2 }], has_more: true, max_event_page_size: 1_000,
+    })).mockResolvedValueOnce(jsonResponse({ detail: { code: 'INVALID_DESK_REQUEST' } }, 422))
+      .mockResolvedValueOnce(jsonResponse({ thread, events: [{ id: 'b', seq: 5 }] }));
+
+    const events = await createDeskApi().threads.events('thread-1');
+    expect(events.map((event) => event.seq)).toEqual([2, 5]);
+    expect(fetchMock.mock.calls.slice(1).map(([path]) => path)).toEqual([
+      '/api/desk/threads/thread-1/events?after_seq=2&limit=1000',
+      '/api/desk/threads/thread-1/events?after_seq=2&limit=200',
+    ]);
+  });
+
+  it('rejects an enlarged page that omits its continuation flag', async () => {
+    const thread = { id: 'thread-1' };
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      thread, events: [{ id: 'a', seq: 2 }], has_more: true, max_event_page_size: 1_000,
+    })).mockResolvedValueOnce(jsonResponse({ thread, events: [{ id: 'b', seq: 5 }] }));
+    await expect(createDeskApi().threads.events('thread-1')).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it.each([
+    { events: [], has_more: true },
+    { events: [{ id: 'a', seq: 6 }], has_more: true },
+    { events: [{ id: 'a', seq: 8 }, { id: 'b', seq: 7 }], has_more: false },
+    { events: [{ id: 'a', seq: 7.5 }], has_more: true },
+    { events: [{ id: 'a', seq: 7 }], has_more: 'false' },
+    { events: [{ id: 'a', seq: 7 }], has_more: true, max_event_page_size: -1 },
+  ])('rejects an invalid thread page %j', async (body) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ thread: { id: 'thread-1' }, ...body }));
+    await expect(createDeskApi().threads.events('thread-1', 6)).rejects.toMatchObject({
+      code: UNEXPECTED_RESPONSE_CODE,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('drops thread-history artifacts that a card cannot render', async () => {
@@ -292,6 +373,39 @@ describe('deskApi request contract', () => {
     await expect(createDeskApi().threads.sendTurn('thread-1', { text: 'Hi', mode: 'type' })).resolves.toEqual(body);
   });
 
+  it.each([
+    ['user in another chat', { thread_id: 'other' }, {}],
+    ['reply in another chat', {}, { thread_id: 'other' }],
+    ['wrong question', {}, { content: { reply_to: 'elsewhere' } }],
+    ['different client ID', { client_turn_id: 'old' }, {}],
+    ['different reply client ID', {}, { client_turn_id: 'old' }],
+    ['assistant in the user slot', { kind: 'assistant_turn' }, {}],
+    ['user in the assistant slot', {}, { kind: 'user_text' }],
+    ['forwarded message instead of a typed one', { kind: 'user_forwarded' }, {}],
+    ['another call', {}, { mode: 'call' }],
+    ['same event twice', {}, { id: 'question' }],
+    ['reply before question', {}, { seq: 2 }],
+  ])('rejects a misdirected turn response with %s', async (_, question, answer) => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      user_event: { id: 'question', seq: 3, kind: 'user_text', thread_id: 'chat', client_turn_id: 'turn', ...question },
+      assistant_event: { id: 'answer', seq: 6, kind: 'assistant_turn', thread_id: 'chat',
+        content: { reply_to: 'question', reply: 'An unrelated answer' }, ...answer },
+      artifacts: [], proposals: [], replayed: true,
+    }));
+    await expect(createDeskApi().threads.sendTurn('chat', { mode: 'type', text: 'Hi', client_turn_id: 'turn' }))
+      .rejects.toMatchObject({ status: 502, code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it('allows older turn responses to omit pairing fields and include intervening events', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      user_event: { id: 'question', seq: 3, content: { text: 'Hi' } },
+      assistant_event: { id: 'answer', seq: 6, content: { reply: 'Hello' } },
+      artifacts: [], proposals: [], replayed: true,
+    }));
+    await expect(createDeskApi().threads.sendTurn('chat', { mode: 'type', text: 'Hi', client_turn_id: 'turn' }))
+      .resolves.toMatchObject({ assistant_event: { content: { text: 'Hello' } } });
+  });
+
   const actionRoutes: Array<[string, DeskCall]> = [
     ['confirm', (api) => api.proposals.confirm('p-1')],
     ['discard', (api) => api.proposals.discard('p-1')],
@@ -362,15 +476,37 @@ describe('deskApi request contract', () => {
     expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
       'PATCH', '/api/desk/mandates/md-1', { status: 'paused' },
     ]);
+    fetchMock.mockImplementationOnce(async () => jsonResponse({ mandate: { id: 'md-1' } }));
+    const resume = { status: 'active' as const, expected_updated_at: '2026-12-04T12:00:00.000001Z' };
+    await api.mandates.setStatus('md-1', resume);
+    expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
+      'PATCH', '/api/desk/mandates/md-1', resume,
+    ]);
     await api.triggers.remove('tr-1');
     expect([lastCall().init.method, lastCall().url]).toEqual(['DELETE', '/api/desk/triggers/tr-1']);
     fetchMock.mockImplementationOnce(async () => jsonResponse({ items: [], next_cursor: null }));
     await api.feed({ before: 'cursor-1', limit: 20 });
     expect(lastCall().url).toBe('/api/desk/feed?before=cursor-1&limit=20');
+    fetchMock.mockImplementationOnce(async () => jsonResponse({ items: [], next_cursor: null }));
+    await api.feed({ event_id: 'older-event' });
+    expect(lastCall().url).toBe('/api/desk/feed?event_id=older-event');
     await api.proposals.list({ status: 'pending' });
     expect(lastCall().url).toBe('/api/desk/proposals?status=pending');
     await api.webauthn.stepUpStart('confirm_ladder', 'group-1');
     expect(lastCall().body).toEqual({ purpose: 'confirm_ladder', target_id: 'group-1' });
+  });
+
+  it('bounds a stalled capability read so the mobile shell can offer a retry', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockReturnValueOnce(new Promise(() => {}));
+      const pending = expect(createDeskApi().capabilities()).rejects.toMatchObject({ status: 408 });
+      await vi.advanceTimersByTimeAsync(12_000);
+      await pending;
+      expect(lastCall().init.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('turns an error response into a DeskApiError with the backend code', async () => {
@@ -391,6 +527,48 @@ describe('deskApi request contract', () => {
 
   /** A token whose payload names `subject`; `serial` makes each rotated token different. */
   const tokenFor = (subject: string, serial: number) => `header.${btoa(JSON.stringify({ sub: subject, serial }))}.sig`;
+
+  it('passes the older feed signal through a token refresh and retry', async () => {
+    const { signal } = new AbortController();
+    setAccessToken(tokenFor('user-1', 1));
+    const page = { items: [{ id: 'older' }], next_cursor: null };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: 'expired' }, 401))
+      .mockResolvedValueOnce(jsonResponse({ access_token: tokenFor('user-1', 2) }))
+      .mockResolvedValueOnce(jsonResponse(page));
+    await expect(createDeskApi().feed({ before: 'cursor-1', limit: 20 }, signal)).resolves.toEqual(page);
+    const reads = fetchMock.mock.calls.filter(([url]) => url === '/api/desk/feed?before=cursor-1&limit=20');
+    expect(reads).toHaveLength(2);
+    for (const [, init] of reads) {
+      expect(init.signal).toBe(signal);
+      expect(init.cache).toBe('no-store');
+    }
+  });
+
+  it('discards a feed page if the transport ignores cancellation and skips already aborted reads', async () => {
+    const controller = new AbortController();
+    const transport = vi.fn().mockResolvedValue({ items: [], next_cursor: null });
+    const api = createDeskApi(transport);
+    const read = api.feed({ before: 'cursor-1' }, controller.signal);
+    controller.abort();
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(api.feed({ before: 'cursor-1' }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry an aborted turn when a shared token refresh finishes later', async () => {
+    const controller = new AbortController();
+    setAccessToken(tokenFor('user-1', 1));
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/auth/refresh')) {
+        controller.abort();
+        return jsonResponse({ access_token: tokenFor('user-1', 2) });
+      }
+      return jsonResponse({ detail: 'expired' }, 401);
+    });
+    const write = deskFetch('/desk/threads/thread-1/turns', { method: 'POST', signal: controller.signal });
+    await expect(write).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/turns'))).toHaveLength(1);
+  });
 
   it('does not resend a write after a 401 when an assisted workspace opens during the token refresh', async () => {
     setAccessToken(tokenFor('user-1', 1));
@@ -484,6 +662,61 @@ describe('deskApi request contract', () => {
     expect(lastCall().url).toBe('/api/desk/proposals?limit=200&ladder_group_id=ladder%2F1');
   });
 
+  it('checks a single receipt mandate by ID without accepting other rows', async () => {
+    const id = 'fb57421e-9b67-40b4-9bda-bb889ca0f747';
+    const expired = mandate({ id, status: 'expired' });
+    const read = () => createDeskApi().mandates.list({ mandate_id: id });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ mandates: [expired] }));
+    await expect(read()).resolves.toEqual([expired]);
+    expect(lastCall().url).toBe('/api/desk/mandates?mandate_id=' + id);
+    expect(lastCall().init.cache).toBe('no-store');
+    expect(lastCall().init.signal).toBeInstanceOf(AbortSignal);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ mandates: [] }));
+    await expect(read()).resolves.toEqual([]);
+    for (const mandates of [[mandate()], [null], [expired, expired]]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ mandates }));
+      await expect(read()).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+    }
+  });
+
+  it('bounds both receipt paths and cancels the legacy read when leaving Orders', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(() => new Promise(() => {}));
+      const api = createDeskApi();
+      const controller = new AbortController();
+      const read = api.mandates.list({ mandate_id: 'fb57421e-9b67-40b4-9bda-bb889ca0f747' }, controller.signal);
+      const failure = expect(read).rejects.toMatchObject({ status: 408 });
+      await vi.advanceTimersByTimeAsync(12_000);
+      await failure;
+      expect(lastCall().init.signal?.aborted).toBe(true);
+      const legacy = api.mandates.list({}, controller.signal);
+      expect(lastCall().url).toBe('/api/desk/mandates');
+      expect(lastCall().init.cache).toBe('no-store');
+      controller.abort();
+      await expect(legacy).rejects.toMatchObject({ name: 'AbortError' });
+      expect(lastCall().init.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('bounds a targeted ladder read even when the request ignores its signal', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockReturnValue(new Promise(() => {}));
+      const read = createDeskApi().proposals.list({ ladder_group_id: 'ladder-1', limit: 200 });
+      const rejected = expect(read).rejects.toMatchObject({ status: 408 });
+      await vi.advanceTimersByTimeAsync(4_000);
+      await rejected;
+      expect(lastCall().init.cache).toBe('no-store');
+      expect(lastCall().init.signal?.aborted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('unwraps the keyed envelope of each mandate write', async () => {
     fetchMock.mockImplementation(async () => jsonResponse({ mandate: { id: 'md-1', status: 'active' } }));
     const api = createDeskApi();
@@ -537,6 +770,45 @@ describe('deskApi request contract', () => {
     await expect(createDeskApi().feed()).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
   });
 
+  it('fetches only one registration ID and requires a boolean status without caching it', async () => {
+    const api = createDeskApi();
+    const id = crypto.randomUUID();
+    expect(await api.push.active('https://push.example/1')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const active of [false, true]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ active }));
+      expect(await api.push.active(id)).toBe(active);
+      expect(lastCall().url).toBe('/api/desk/push/subscriptions/' + id);
+      expect(lastCall().init.cache).toBe('no-store');
+      expect(lastCall().body).toBeUndefined();
+    }
+    fetchMock.mockResolvedValueOnce(jsonResponse({ active: 'false' }));
+    await expect(api.push.active(id)).rejects.toMatchObject({ code: UNEXPECTED_RESPONSE_CODE });
+  });
+
+  it.each([404, 405])('treats legacy status route %s as unconfirmed, leaving registration alone', async status => {
+    const api = createDeskApi();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status }));
+    expect(await api.push.active(crypto.randomUUID())).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels pending push checks and leaves a temporary server error retryable', async () => {
+    const api = createDeskApi();
+    const id = crypto.randomUUID();
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 503));
+    await expect(api.push.active(id)).rejects.toMatchObject({ status: 503 });
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    for (const read of [(s: AbortSignal) => api.push.active(id, s), (s: AbortSignal) => api.push.vapidKey(s)]) {
+      const check = new AbortController();
+      const request = read(check.signal);
+      const signal = lastCall().init.signal;
+      check.abort();
+      await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+      expect(signal?.aborted).toBe(true);
+    }
+  });
+
   it('uses the documented push and passkey credential routes', async () => {
     const api = createDeskApi();
     fetchMock.mockResolvedValueOnce(jsonResponse({ vapid_public_key: 'vapid-key' }));
@@ -544,8 +816,9 @@ describe('deskApi request contract', () => {
     expect(lastCall().url).toBe('/api/desk/push/vapid-key');
 
     const input = { endpoint: 'https://push.example/1', p256dh: 'key', auth: 'secret', user_agent: null };
-    fetchMock.mockResolvedValueOnce(jsonResponse({ subscription: { id: 'sub-1', endpoint: input.endpoint } }));
-    expect(await api.push.subscribe(input)).toEqual({ id: 'sub-1', endpoint: input.endpoint });
+    const subscription = { id: 'sub-1', endpoint: input.endpoint, subscription_binding: 'v1:' + 'a'.repeat(64) };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ subscription }));
+    expect(await api.push.subscribe(input)).toEqual(subscription);
     expect([lastCall().init.method, lastCall().url, lastCall().body]).toEqual([
       'POST', '/api/desk/push/subscriptions', input,
     ]);

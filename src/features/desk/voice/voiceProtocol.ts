@@ -17,8 +17,8 @@ export type ClientVoiceFrame =
   | { type: 'set_mode'; mode: VoiceMode };
 
 /**
- * A transcript frame carries the whole current utterance so far. A later frame
- * of the same utterance replaces it; `final` closes the utterance.
+ * An interim frame previews the current utterance. Its final frame replaces
+ * that preview. A long checked answer can span several final frames.
  */
 export type ServerVoiceFrame =
   | { type: 'state'; state: ServerVoiceState }
@@ -29,6 +29,13 @@ export type ServerVoiceFrame =
   | { type: 'show_view'; view: ScreenView; requested: boolean }
   | { type: 'barge_in' }
   | { type: 'error'; code: string; message: string };
+
+/** A new question replaces the old answer on screen and in the audio queue. */
+export function interruptsAnswer(frame: ServerVoiceFrame): boolean {
+  return frame.type === 'barge_in'
+    || (frame.type === 'transcript_in' && frame.text.trim() !== '')
+    || (frame.type === 'state' && frame.state === 'thinking');
+}
 
 const SERVER_STATES: readonly ServerVoiceState[] = ['connecting', 'listening', 'thinking', 'speaking', 'ended'];
 

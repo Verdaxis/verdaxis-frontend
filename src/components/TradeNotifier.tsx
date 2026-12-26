@@ -11,7 +11,7 @@ import { formatQuantity, formatUsd } from '../utils/numberFormat';
 import { useTradeAlerts } from '../hooks/useTradeAlerts';
 import { PAGE_SLUGS } from '../types';
 import { announcePriceAlertTriggered } from '../services/priceAlertEvents';
-import { announceOwnOrdersChanged, eventChangesOwnOrders } from '../services/orderStreamEvents';
+import { announceOwnOrdersChanged, announceTradeChange, eventChangesOwnOrders } from '../services/orderStreamEvents';
 
 /**
  * Invisible component that listens to SSE trade events
@@ -45,6 +45,8 @@ export const TradeNotifier: React.FC = () => {
             announceOwnOrdersChanged();
             return;
         }
+        // The volume awaiting confirmation can change without an order event.
+        announceTradeChange(event);
         alertForTradeEvent(event, data, eventId);
 
         let title = '';

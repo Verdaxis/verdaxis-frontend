@@ -77,16 +77,48 @@ export class FakeWebSocket {
 export class FakeTrack extends EventTarget {
   enabled = true;
   muted = false;
+  getSettings = vi.fn(() => ({ echoCancellation: true }));
   readyState: MediaStreamTrackState = 'live';
   stop = vi.fn(() => { this.readyState = 'ended'; });
   changeSourceMute(value: boolean) {
     this.muted = value;
     this.dispatchEvent(new Event(value ? 'mute' : 'unmute'));
   }
-  endFromSource() {
+  endFromSource() { this.loseDevice(); }
+
+  loseDevice() {
     this.readyState = 'ended';
     this.dispatchEvent(new Event('ended'));
   }
+}
+
+class FakeUtterance {
+  constructor(public text: string) {}
+  lang = '';
+  voice?: SpeechSynthesisVoice;
+  onstart?: () => void;
+  onpause?: () => void;
+  onresume?: () => void;
+  onboundary?: () => void;
+  onend?: () => void;
+  onerror?: () => void;
+}
+
+export function installSpeechFakes() {
+  const engine = {
+    speaking: false, pending: false, paused: false,
+    getVoices: vi.fn(() => [
+      { lang: 'en-US', localService: false, default: true },
+      { lang: 'en-GB', localService: true },
+      { lang: 'zh-HK', localService: true },
+      { lang: 'zh-CN', localService: true },
+    ]),
+    speak: vi.fn<(_: FakeUtterance) => void>(),
+    cancel: vi.fn(),
+  };
+  vi.stubGlobal('speechSynthesis', engine);
+  vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+  return engine;
 }
 
 export class FakeMediaStream {

@@ -1,0 +1,67 @@
+import React, { useContext, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { VoyageAttentionArtifact, VoyageDeadline } from '../../api/deskTypes';
+import { formatDateTime } from '../../format';
+import { useOpenVoyage } from '../DeskActionsContext';
+import { PriceQuestionContext } from '../DeskPriceCheck';
+import { bookingLabel } from './bookingTime';
+import { canSuggestQuotes } from './quoteQuestion';
+import './VoyageReply.css';
+
+function Deadline({ item }: { item: VoyageDeadline }) {
+  const { t, i18n } = useTranslation('desk');
+  return (
+    <li>
+      <strong>{item.vessel}</strong> · {item.port}
+      <small>
+        {t(`voyageAttention.${item.priority}`)} · <time dateTime={item.cutoff_at} title={item.timezone}>
+          {bookingLabel(item.cutoff_at, item.timezone, i18n.language)}
+        </time>
+      </small>
+      {item.reminder === 'suppressed' && <p>{t('voyages.suppressed')}</p>}
+      {item.reminder === 'sent' && <p>{t('voyages.reminded')}</p>}
+    </li>
+  );
+}
+
+// Keep the original snapshot readable in history. Only the first active deadline
+// can suggest a question, and only until that specific booking closes.
+function QuoteQuestion({ item }: { item: VoyageDeadline }) {
+  const { t } = useTranslation('desk');
+  const open = useOpenVoyage();
+  const suggest = useContext(PriceQuestionContext);
+  const cutoff = Date.parse(item.cutoff_at);
+  const [expired, setExpired] = useState(() => Date.now() >= cutoff);
+  useEffect(() => {
+    if (expired) return;
+    const timer = setTimeout(() => setExpired(true), Math.max(0, cutoff - Date.now()));
+    return () => clearTimeout(timer);
+  }, [cutoff, expired]);
+  if (!open || !suggest || expired || !canSuggestQuotes(item)) return null;
+  return (
+    <button type="button" onClick={() => {
+      if (Date.now() < cutoff) suggest(t('voyages.askQuotes', { vessel: item.vessel, port: item.port, nest: false }) + ' ');
+    }}>{t('voyageAttention.check', { vessel: item.vessel })}</button>
+  );
+}
+
+export function VoyageAttentionReply({ artifact }: { artifact: VoyageAttentionArtifact }) {
+  const { t, i18n } = useTranslation('desk');
+  const { as_of, items, total } = artifact.summary;
+  const [first] = items;
+  const canAsk = first && (first.priority === 'urgent' || first.priority === 'today')
+    && !items.slice(1).some(row => row.vessel === first.vessel && row.port === first.port);
+  const rows = items.map((item, index) => <Deadline key={index} item={item} />);
+  return (
+    <section className="voyage-reply" data-testid="voyage-attention">
+      <small><time dateTime={as_of}>{t('voyageAttention.asOf', { time: formatDateTime(as_of, i18n.language) })}</time></small>
+      {total === 0 ? <p>{t('voyageAttention.empty')}</p> : <ol className="space-y-3">{rows.slice(0, 3)}</ol>}
+      {items.length > 3 && <details>
+        <summary>{t('voyageAttention.more', { count: items.length - 3 })}</summary>
+        <ol start={4} className="space-y-3">{rows.slice(3)}</ol>
+        {total > items.length && <small>{t('voyageAttention.limited', { total })}</small>}
+      </details>}
+      {canAsk && <QuoteQuestion key={artifact.artifact_id} item={first} />}
+    </section>
+  );
+}

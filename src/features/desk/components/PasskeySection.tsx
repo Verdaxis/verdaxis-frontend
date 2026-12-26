@@ -1,18 +1,22 @@
-import React, { useRef, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import { KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
 import { InfoTip } from '../../../components/ui/InfoTip';
+import { getAuthGeneration } from '../../../services/authToken';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskCapabilities, DeskPasskeyCredential } from '../api/deskTypes';
 import { createPasskey, isPasskeySupported } from '../api/webauthn';
 import { formatDateTime } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
-import { actionErrorKey, signStepUp } from './DeskActionsContext';
+import { DeskReloadOwner } from '../hooks/pendingTurn';
+import { actionErrorKey, assertConfirmationSession, signStepUp } from './DeskActionsContext';
 import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, secondaryButtonClass } from './artifacts/cardParts';
-import { fieldLabelClass, inputClass, sectionClass } from './formParts';
+import { fieldLabelClass, inputClass } from './formParts';
+import { disclosure, settingsRow } from './settingsParts';
+import { useSettingsEdit } from './SettingsScope';
 
 /** The longest passkey label the server stores. */
 const MAX_LABEL_LENGTH = 120;
@@ -29,12 +33,15 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
   const credentials = useDeskResource(api.webauthn.credentials);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<DeskPasskeyCredential | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  useSettingsEdit(busy || !!label.trim() || !!removing);
   const supported = isPasskeySupported();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const removingItem = useRef<HTMLLIElement | null>(null);
+  const generation = getAuthGeneration();
+  const account = useContext(DeskReloadOwner);
+  const current = () => generation === getAuthGeneration() && account?.active !== false;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -42,14 +49,16 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
     try {
       await action();
     } catch (error) {
-      setErrorKey(actionErrorKey(error));
+      if (current()) setErrorKey(actionErrorKey(error));
     } finally {
       // Read the passkeys again also after a failure: another device can
       // have added or removed one while this panel was open. With a stale
       // `has_passkey`, the server refuses an unsigned addition, and only a
       // fresh read makes the next attempt sign it.
-      void credentials.reload();
-      onCapabilitiesChanged();
+      if (current()) {
+        void credentials.reload();
+        onCapabilitiesChanged();
+      }
       setBusy(false);
     }
   };
@@ -59,23 +68,20 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
   // to sign with.
   const register = () => run(async () => {
     const assertion = capabilities.has_passkey
-      ? await signStepUp(api, 'register', 'add-credential')
+      ? await signStepUp(api, 'register', 'add-credential', generation, account)
       : undefined;
+    assertConfirmationSession(generation, account);
     const start = await api.webauthn.registerStart(assertion);
+    assertConfirmationSession(generation, account);
     const credential = await createPasskey(start.options);
+    assertConfirmationSession(generation, account);
     await api.webauthn.registerFinish({
       challenge_id: start.challenge_id,
       label: label.trim() || t('passkey.defaultLabel'),
       credential,
     });
-    setLabel('');
+    if (current()) setLabel('');
   });
-
-  const add = async () => {
-    setAdding(true);
-    await register();
-    setAdding(false);
-  };
 
   // A removal lowers the protection of every confirmation, so a user with a
   // passkey signs it with one; a stolen session alone cannot remove a passkey.
@@ -84,19 +90,20 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
   // removal of this one credential.
   const revoke = (credential: DeskPasskeyCredential) => run(async () => {
     const assertion = capabilities.has_passkey
-      ? await signStepUp(api, 'register', `revoke-credential:${credential.id}`)
+      ? await signStepUp(api, 'register', `revoke-credential:${credential.id}`, generation, account)
       : undefined;
+    assertConfirmationSession(generation, account);
     await api.webauthn.revokeCredential(credential.id, assertion);
+    if (!current()) return;
     setRemoving(null);
     await foldAway(removingItem.current, () => {
-      credentials.setData((current) => (current ?? []).filter((entry) => entry.id !== credential.id));
+      if (current()) credentials.setData((entries) => (entries ?? []).filter((entry) => entry.id !== credential.id));
     });
-    // The control that opened the dialog went away with the passkey.
-    headingRef.current?.focus({ preventScroll: true });
+    if (current()) headingRef.current?.focus({ preventScroll: true });
   });
 
   return (
-    <section aria-labelledby="desk-passkey" className={sectionClass}>
+    <section aria-labelledby="desk-passkey" className={settingsRow}>
       <div className="flex items-center gap-1">
         <h2 ref={headingRef} tabIndex={-1} id="desk-passkey" className="flex items-center gap-1.5 text-sm font-semibold">
           <KeyRound aria-hidden="true" className="h-4 w-4" />
@@ -145,18 +152,22 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
       {!supported && <p className="text-xs text-amber-700 dark:text-amber-300">{t('errors.passkey.unsupported')}</p>}
       {supported && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className={`${fieldLabelClass} flex-1`}>
-            {t('passkey.labelField')}
-            <input
-              className={inputClass}
-              value={label}
-              maxLength={MAX_LABEL_LENGTH}
-              placeholder={t('passkey.defaultLabel')}
-              onChange={(event) => setLabel(event.target.value)}
-            />
-          </label>
-          <button type="button" className={secondaryButtonClass} onClick={() => void add()} disabled={busy}>
-            {adding && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+          <details className="min-w-40 flex-1">
+            <summary className={`${disclosure} break-words`}>{label.trim() || t('settingsChat.deviceLabel')}</summary>
+            <label className={fieldLabelClass}>
+              {t('passkey.labelField')}
+              <input
+                className={inputClass}
+                value={label}
+                maxLength={MAX_LABEL_LENGTH}
+                disabled={busy}
+                placeholder={t('passkey.defaultLabel')}
+                onChange={(event) => setLabel(event.target.value)}
+              />
+            </label>
+          </details>
+          <button type="button" className={secondaryButtonClass} onClick={() => void register()} disabled={busy}>
+            {busy && !removing && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
             {capabilities.has_passkey ? t('passkey.addAnother') : t('passkey.add')}
           </button>
         </div>

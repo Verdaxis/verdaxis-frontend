@@ -1,0 +1,80 @@
+.desk-hedge {
+  width: 100%;
+  min-width: 0;
+  padding: 1rem 1rem .375rem;
+  border-radius: 1rem;
+  background: var(--desk-tint, #eff8f6);
+  color: var(--desk-ink, #102e35);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.desk-hedge-target {
+  font-size: .875rem;
+  margin-top: .375rem;
+}
+
+.desk-hedge-totals, .desk-hedge-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: .5rem;
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+
+.desk-hedge-totals dd {
+  font-size: 1.5rem;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-hedge-totals > div:first-child dd {
+  color: var(--desk-accent, #087669);
+}
+
+.desk-hedge-totals[data-within-target="false"] > div:first-child dd { color: #99410b; }
+.dark .desk-hedge-totals[data-within-target="false"] > div:first-child dd { color: #ffbd78; }
+
+.desk-hedge-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .625rem;
+  border-top: 1px solid var(--desk-line, #c9e3de);
+  overflow-wrap: anywhere;
+}
+
+.desk-hedge-actions details[open] { width: 100%; }
+.desk-hedge-actions summary { min-height: 44px; padding-block: 12px; cursor: pointer; }
+.desk-hedge-actions button { min-height: 44px; font-weight: 600; color: var(--desk-accent, #087669); }
+
+.desk-hedge-preview {
+  min-width: 0;
+  padding-bottom: .5rem;
+  overflow-wrap: anywhere;
+}
+
+.desk-hedge-inputs label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.desk-hedge-inputs input {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  border-radius: .5rem;
+  border: 1px solid var(--desk-line, #b8cdc9);
+  padding-inline: .5rem;
+  margin-top: .25rem;
+  background: var(--desk-surface, white);
+}
+
+.desk-hedge-inputs input[aria-invalid="true"] { border-color: #d0602e; }

@@ -4,6 +4,7 @@ import { LazySkeleton, preloadSkeletons } from './components/skeleton/LazySkelet
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { onboardingState } from './pages/onboardingReturn';
 import { AbilitiesProvider } from './context/AbilitiesContext';
 import { ThemeProvider } from './context/ThemeContext';
 // Copilot removed per Gavin feedback — was unreliable and exposed API key in client bundle
@@ -47,7 +48,7 @@ const BuyerMap = lazyWithRetry(loadBuyerMap);
 // Trade alerts (sounds, browser notifications, election between tabs) matter only
 // to a signed-in user, so their code loads after sign-in, not with the public pages.
 const loadTradeNotifier = () => import('./components/TradeNotifier').then((module) => ({ default: module.TradeNotifier }));
-const TradeNotifier = lazyWithRetry(loadTradeNotifier);
+const TradeNotifier = lazyWithRetry(loadTradeNotifier, { notice: 'error.boundary.tradeAlerts' });
 
 const SignedInTradeNotifier: React.FC = () => {
   const { isAuthenticated } = useAuth();
@@ -64,6 +65,9 @@ const OrderPlaceModal = lazyWithRetry(loadOrderPlaceModal);
 
 // The mobile Desk (`/m/*`) and the desktop Desk launcher load only after sign-in.
 const MobileDeskShell = lazyWithRetry(() => import('./features/desk/components/MobileDeskShell'));
+const loadAccountDraftScope = () => import('./features/desk/components/DeskDraftScope')
+  .then((module) => ({ default: module.AccountDraftScope }));
+const AccountDraftScope = lazyWithRetry(loadAccountDraftScope);
 const loadDeskLauncher = () => import('./features/desk/components/DeskLauncher')
   .then((module) => ({ default: module.DeskLauncher }));
 const DeskLauncher = lazyWithRetry(loadDeskLauncher);
@@ -73,7 +77,7 @@ const DeskLauncher = lazyWithRetry(loadDeskLauncher);
 // entry chunk. The lazy wrapper renders nothing until the chunk arrives, which
 // is what the tour renders when it is not running anyway.
 const loadGuidedTutorial = () => import('./components/GuidedTutorial').then((module) => ({ default: module.GuidedTutorial }));
-const GuidedTutorial = lazyWithRetry(loadGuidedTutorial);
+const GuidedTutorial = lazyWithRetry(loadGuidedTutorial, { notice: 'error.boundary.loadTitle' });
 
 // Bound on its own line, a loader keeps the module's component type — and with it the
 // route's real prop types — through `React.lazy`. Inlining the loader in the
@@ -191,13 +195,14 @@ const BackendRequiredRoute = ({ children }: { children: React.ReactElement }) =>
 // Guard: Forces user to onboarding if profile is incomplete
 const RequireProfile = ({ children }: { children: React.ReactElement }) => {
     const { user, isLoading } = useAuth();
+    const location = useLocation();
 
     if (isLoading) return null;
 
     // If user exists (valid auth) but has no role, send to onboarding
     // check user.role is falsy or not in allowed roles
     if (user && !user.role) {
-        return <Navigate to="/onboarding" replace />; // No state.from to avoid loop
+        return <Navigate to="/onboarding" state={onboardingState(user, location)} replace />;
     }
 
     return children;
@@ -437,7 +442,7 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
   return (
     <Shell
       // The Desk acts only for the signed-in user, never in an assisted workspace.
-      headerAction={!context && <Suspense fallback={null}><DeskLauncher key={dashboardScopeKey} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} /></Suspense>}
+      headerAction={!context && <Suspense fallback={null}><DeskLauncher key={`${dashboardScopeKey}:${user?.role}`} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} /></Suspense>}
       viewMode={effectiveViewMode}
       onSwitchView={handleSwitchView}
       currentPage={currentPage}
@@ -521,8 +526,8 @@ const HomeRoute: React.FC = () => {
   const dashboardScopeKey = `${user?.id ?? 'account'}:${context?.id ?? user?.organization_id ?? 'real-account'}`;
 
   return viewMode === 'SUPPLIER'
-    ? <SupplierDashboard key={dashboardScopeKey} onNavigate={onNavigate} onOpenSlice={onOpenSlice} openOrderId={openOrderId} />
-    : <BuyerDashboard key={dashboardScopeKey} onNavigate={onNavigate} onOpenSlice={onOpenSlice} openOrderId={openOrderId} />;
+    ? <SupplierDashboard key={`${dashboardScopeKey}:${user?.role}`} onNavigate={onNavigate} onOpenSlice={onOpenSlice} openOrderId={openOrderId} />
+    : <BuyerDashboard key={`${dashboardScopeKey}:${user?.role}`} onNavigate={onNavigate} onOpenSlice={onOpenSlice} openOrderId={openOrderId} />;
 };
 
 const MarketplaceRoute: React.FC = () => {
@@ -572,6 +577,17 @@ const SettingsRoute: React.FC = () => {
   const { isActive } = useMarketSupport();
   if (isActive) return <Navigate to="/app/home" replace />;
   return <Settings viewMode={viewMode} />;
+};
+
+// Only a signed-in workspace can offer the mobile conversation. Keep the
+// capability request out of the desktop path and out of assisted sessions.
+const WorkspaceGate: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const { user } = useAuth();
+  const { context, isLoading, isActive } = useMarketSupport();
+  const owner = !context && !isActive && !isLoading && user?.organization_id
+    && (user.role === 'BUYER' || user.role === 'SUPPLIER')
+    ? JSON.stringify([user.id, user.organization_id, user.role]) : undefined;
+  return <MobileDesktopGate deskOwner={owner}>{children}</MobileDesktopGate>;
 };
 
 const SupportRestrictedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
@@ -701,7 +717,9 @@ export const AppRoutes: React.FC<AppProps> = ({ initialPublicPage }) => {
                         <ProtectedRoute>
                             <RequireOrganization>
                                 <RequireProfile>
-                                    <MobileDeskShell />
+                                    <SupportRestrictedRoute>
+                                        <AccountDraftScope><MobileDeskShell /></AccountDraftScope>
+                                    </SupportRestrictedRoute>
                                 </RequireProfile>
                             </RequireOrganization>
                         </ProtectedRoute>
@@ -711,11 +729,13 @@ export const AppRoutes: React.FC<AppProps> = ({ initialPublicPage }) => {
                         <ProtectedRoute>
                             <RequireOrganization>
                                 <RequireProfile>
-                                    <MobileDesktopGate>
-                                        <Suspense fallback={<LazySkeleton name="page" />}>
-                                            <DashboardQueryProvider><DashboardRoute /></DashboardQueryProvider>
-                                        </Suspense>
-                                    </MobileDesktopGate>
+                                    <AccountDraftScope>
+                                        <WorkspaceGate>
+                                            <Suspense fallback={<LazySkeleton name="page" />}>
+                                                <DashboardQueryProvider><DashboardRoute /></DashboardQueryProvider>
+                                            </Suspense>
+                                        </WorkspaceGate>
+                                    </AccountDraftScope>
                                 </RequireProfile>
                             </RequireOrganization>
                         </ProtectedRoute>

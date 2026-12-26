@@ -143,10 +143,10 @@ export const spreadSnapshot = (): SpreadSnapshotArtifact => ({
     benchmark_usd_per_mt: '742.00',
     bid_ask_spread_usd_per_mt: null,
   },
-  best_bid_diff_usd: '8.50',
+  best_bid_diff_usd: '-8.50',
   best_ask_diff_usd: null,
-  benchmark_diff_usd: '3.10',
-  missing_side: 'ask',
+  benchmark_diff_usd: '-3.10',
+  missing_side: 'b.best_ask',
 });
 
 export const compliantCost = (): CompliantCostArtifact => ({
@@ -207,6 +207,7 @@ export const buyerRecommendation = (past = false): CompliantCostArtifact => {
 
 /** Desk actions whose order calls resolve with the given status. */
 export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions => ({
+  activationKind: 'buyer_mandate',
   sendText: vi.fn(async () => true),
   confirmProposal: vi.fn(async (id: string) => ({
     proposal: { ...proposalRow(id), status: 'confirmed' as const, order_id: 'order-9' },
@@ -224,7 +225,6 @@ export const deskActions = (overrides: Partial<DeskActions> = {}): DeskActions =
   refreshLadder: vi.fn(async (ladderGroupId: string) => ladderProposal().rows.map((row) => ({
     ...proposalRow(row.proposal_id),
     ladder_group_id: ladderGroupId,
-    status: row.status,
   }))),
   // A new store for each test, so no ladder status leaks between tests.
   ladderStatus: createLadderStatusStore(),
