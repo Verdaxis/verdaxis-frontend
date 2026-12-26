@@ -363,6 +363,7 @@
   .desk-update, .desk-activity .desk-artifact { padding: 10px 12px; }
   .desk-activity .desk-artifact > header { flex-direction: column; align-items: flex-start; gap: .375rem; }
   .desk-activity [data-desk-order-badge] { flex-wrap: wrap; }
+  .desk-activity [data-desk-order-badge] .desk-status-badge { max-width: 100%; padding-inline: .375rem; }
   .desk-activity .desk-terms > div { display: block; }
   .desk-activity .desk-terms dt { max-width: none; }
   .desk-activity .desk-terms dd { text-align: start; }

@@ -106,7 +106,7 @@ describe('Checking both open amounts after a partial fill', () => {
     expect(panel.textContent).not.toMatch(/300|980|\$/);
     expect(action.textContent).toContain('500');
     expect(action.textContent).toContain(language === 'en' ? 'fuel and swap' : '实货和掉期');
-    expect(action.textContent).toContain(language === 'en' ? 'Both still 500 MT' : '两边仍各有 500 公吨');
+    expect(action.textContent).toContain(language === 'en' ? 'Confirm both are still 500 MT' : '确认两边仍各有 500 公吨');
     expect(action.classList.contains('voyage-coverage-link')).toBe(true);
     expect(screen.getByTestId('voyage-coverage-details').textContent).toContain('Aurora');
     expect(document.getElementById(action.getAttribute('aria-describedby')!)?.textContent).toContain(label);

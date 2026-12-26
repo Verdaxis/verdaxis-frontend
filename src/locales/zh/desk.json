@@ -229,8 +229,8 @@
   },
   "coverage": {
     "question": "已保留订舱提醒，暂不计算价差。还需要多少实货，掉期还有多少未平仓？",
-    "confirm": "两边仍各有 {{quantity}} 公吨",
-    "confirmHelp": "确认实货和掉期数量均未变",
+    "confirm": "确认两边仍各有 {{quantity}} 公吨",
+    "confirmHelp": "实货和掉期数量均未变",
     "replyInChat": "价差检查已暂停。请在对话中告诉我还需要多少实货，掉期还有多少未平仓。",
     "confirmed": "已确认 {{vessel}} 的实货和掉期各剩 {{quantity}} 公吨。",
     "changed": "此提醒已变更。请先查看最新航次详情再确认。",

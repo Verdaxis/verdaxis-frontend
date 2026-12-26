@@ -229,8 +229,8 @@
   },
   "coverage": {
     "question": "I’ve kept the booking reminder and paused spread checks. How much fuel do you still need, and how much of the swap is still open?",
-    "confirm": "Both still {{quantity}} MT",
-    "confirmHelp": "Confirm the full fuel and swap amounts are unchanged",
+    "confirm": "Confirm both are still {{quantity}} MT",
+    "confirmHelp": "The fuel and swap amounts are unchanged",
     "replyInChat": "Spread checks are on hold. Tell me in chat how much fuel you still need and how much of the swap is still open.",
     "confirmed": "Confirmed for {{vessel}}. The fuel and swap are both open for {{quantity}} MT.",
     "changed": "This reminder changed. Check the latest voyage details before confirming.",
