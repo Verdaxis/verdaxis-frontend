@@ -250,7 +250,7 @@ describe('Owner-only one-time port savings', () => {
     const { submit } = await open();
     submit.mockResolvedValue({ trigger: { ...trigger, enabled: false, watch_status: 'already_met' }, comparison: met });
     fireEvent.click(await screen.findByRole('button', { name: start }));
-    await screen.findByText(/Shanghai already saved \$5,000/);
+    await screen.findByText('When you asked, Shanghai was $5,000 cheaper. No alert was set.');
     expect(screen.getByText('Quotes when you asked for an alert')).toBeTruthy();
     const updatedPrices = within(screen.getByTestId('port-savings-action')).getByTestId('port-fuel-offers');
     expect(updatedPrices.textContent).toContain('Shanghai $1,996/MT');
@@ -311,7 +311,7 @@ describe('Saved port alerts and immutable observations', () => {
     await reopen();
     await screen.findByText(message);
     expect(screen.queryByRole('button', { name: start })).toBeNull();
-    expect(screen.queryByText(/Shanghai already saved/)).toBeNull();
+    expect(screen.queryByText(/Shanghai was .* cheaper/)).toBeNull();
     expect(list).toHaveBeenCalledTimes(2);
     expect(writes()).toEqual([]);
   });
@@ -797,14 +797,17 @@ describe('Savings alerts tied to a named voyage', () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
-  it('retains a quiet already-met snapshot in the right vessel zone', async () => {
+  it.each(['en', 'zh'])('dates an already-met comparison without reporting a purchase (%s)', async lang => {
+    await i18n.changeLanguage(lang);
     const { submit } = await open({ caps, rows });
     submit.mockResolvedValue({ trigger: { ...active, watch_status: 'already_met', enabled: false }, comparison: met });
-    fireEvent.click(await screen.findByRole('button', { name: start }));
-    await screen.findByText(/Shanghai already saved \$5,000 for Aurora/);
+    fireEvent.click(await screen.findByRole('button', { name: lang === 'zh' ? '提醒我一次' : start }));
+    await screen.findByText(lang === 'zh' ? '申请提醒时，Aurora 改靠 Shanghai 可净省 $5,000。没有设置提醒。'
+      : 'When you asked, Shanghai was $5,000 cheaper for Aurora. No alert was set.');
     const saved = screen.getByTestId('port-savings-action');
     expect(saved.textContent).toContain('GMT+5:45');
-    expect(saved.textContent).toContain('No alert was set');
+    expect(saved.textContent).toContain(lang === 'zh' ? '没有设置提醒' : 'No alert was set');
+    expect(saved.textContent).not.toMatch(/already saved|latest check|刚才核对时/);
     expect(within(saved).queryByRole('button')).toBeNull();
   });
 

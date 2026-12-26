@@ -633,7 +633,7 @@
   "portVoyage": {
     "offer": "{{until}} 前，若 {{vessel}} 改靠 {{alternate}} 能净省至少 {{goal}}，我可以提醒你。",
     "active": "{{until}} 前，若 {{vessel}} 改靠 {{alternate}} 能净省至少 {{goal}}，我会提醒你一次。",
-    "already_met": "刚才核对时，{{vessel}} 改靠 {{alternate}} 已可净省 {{amount}}。没有设置提醒。",
+    "already_met": "申请提醒时，{{vessel}} 改靠 {{alternate}} 可净省 {{amount}}。没有设置提醒。",
     "stale": "航次或比价条件已变，请核对航次并重新比较两港报价。",
     "inactive": "{{vessel}} 的这条提醒已结束。",
     "expired": "{{vessel}} 的提醒期限已于 {{until}} 结束。请先核对航次，再重新比价。",
@@ -658,7 +658,7 @@
     "saving": "正在核对两港报价，再为你设置提醒…",
     "checking": "正在查看提醒状态…",
     "active": "{{until}} 前，若改靠 {{alternate}} 能净省至少 {{goal}}，我会提醒你一次。",
-    "already_met": "刚才核对时，改靠 {{alternate}} 已可净省 {{amount}}。没有设置提醒。",
+    "already_met": "申请提醒时，改靠 {{alternate}} 可净省 {{amount}}。没有设置提醒。",
     "source": "申请提醒时的报价",
     "duplicate": "这两港已有相同数量的提醒。若要调整成本，请先在“提醒”中查看。",
     "limit": "你已有 20 条提醒，请先在“提醒”中移除一条。",
