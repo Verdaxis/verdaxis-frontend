@@ -44,11 +44,17 @@ export function validPhysicalOffer(value: unknown): value is PhysicalOffer {
     || age < 1 || age > 15 || !ask(value, quantity, observed, BigInt(age) * 60_000_000_000n)) return false;
   const period = value.availability_window;
   if (period === 'SPOT') return true;
-  if (typeof period !== 'string') return false;
+  const end = datedWindowEnd(period);
+  return end !== undefined && expires <= BigInt(end) * 1_000_000n;
+}
+
+// The first instant outside a monthly, quarterly or calendar-year delivery window.
+export function datedWindowEnd(period: unknown) {
+  if (typeof period !== 'string') return undefined;
   const month = MONTH_WINDOW_RE.test(period) ? Number(period.slice(5))
     : QUARTER_WINDOW_RE.test(period) ? Number(period.slice(6)) * 3
     : CALENDAR_WINDOW_RE.test(period) ? 12 : 0;
-  return month > 0 && expires <= BigInt(Date.UTC(Number(period.slice(0, 4)), month, 1)) * 1_000_000n;
+  return month > 0 ? Date.UTC(Number(period.slice(0, 4)), month, 1) : undefined;
 }
 
 const validId = (v: unknown) => typeof v === 'string' && voyageId.test(v) && v !== '00000000-0000-0000-0000-000000000000';

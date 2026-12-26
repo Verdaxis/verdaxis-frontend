@@ -1,11 +1,10 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  CALENDAR_WINDOW_RE, formatAvailabilityWindow, MONTH_WINDOW_RE, QUARTER_WINDOW_RE,
-} from '../../../../utils/availabilityWindow';
+import { formatAvailabilityWindow, MONTH_WINDOW_RE } from '../../../../utils/availabilityWindow';
 import { formatMarketProduct, isOrderbookMarketProduct } from '../../../../utils/marketProduct';
 import type { BookingReminderArtifact } from '../../api/deskTypes';
+import { datedWindowEnd } from '../../api/voyageChecks';
 import type { HedgedVoyageRecap } from '../../api/voyages';
 import { compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
@@ -21,13 +20,15 @@ function LastCheck({ recap, reminder }: { recap: HedgedVoyageRecap; reminder: Bo
   const { t, i18n } = useTranslation('desk');
   const { target_usd_per_mt: target, comparator, physical_book: snapshot } = recap;
   const now = Date.now();
-  const check = recap.last_check && Date.parse(recap.last_check.checked_at) <= now ? recap.last_check : null;
+  // A booking cutoff can outlast the delivery period. Do not fall back to an
+  // earlier threshold for the same period once that window has ended.
+  const end = datedWindowEnd(snapshot?.availability_window);
+  const ended = useDeadlinePassed(end);
+  const check = !ended && recap.last_check && Date.parse(recap.last_check.checked_at) <= now ? recap.last_check : null;
   // The book records an observation, not an expiry or a firm supplier quote.
-  const book = snapshot && snapshot.delivery_point.toLowerCase() === reminder.port.toLowerCase()
+  const book = !ended && snapshot && snapshot.delivery_point.toLowerCase() === reminder.port.toLowerCase()
     && Date.parse(snapshot.observed_at) <= now && isOrderbookMarketProduct(snapshot.market_product)
-    && (snapshot.availability_window === 'SPOT'
-      || [MONTH_WINDOW_RE, QUARTER_WINDOW_RE, CALENDAR_WINDOW_RE].some(re => re.test(snapshot.availability_window)))
-    ? snapshot : null;
+    && (snapshot.availability_window === 'SPOT' || end !== undefined) ? snapshot : null;
   const label = (instant: string) => relatedBookingLabel(instant, reminder.cutoff_at, reminder.timezone, i18n.language);
   const perTonne = (amount: string) => t('voyages.perTonne', { amount });
   const goal = t(comparator === 'lt' ? 'bookingNudge.below' : 'bookingNudge.atMost',

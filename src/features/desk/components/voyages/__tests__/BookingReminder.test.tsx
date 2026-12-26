@@ -460,6 +460,25 @@ it.each([
   expect(screen.getByTestId('voyage-reminder')).toBeTruthy();
 });
 
+it.each(['2026-12', '2026-Q4', '2026-CAL'])(
+  'retires the observed %s ask at its UTC boundary without reviving an older bid threshold', async availability_window => {
+    const end = Date.parse('2027-01-01T00:00:00Z');
+    vi.useFakeTimers({ now: end - 1 });
+    read.mockResolvedValue({ ...recap, physical_book: {
+      market_product: 'B30', delivery_point: 'Singapore', availability_window,
+      observed_at: '2026-12-31T23:59:00Z', available_mt: '900', ask_usd_per_mt: '905', bid_before_charges_usd_per_mt: '908.10',
+    } });
+    await act(async () => { render(view()); });
+    expect(screen.getByTestId('booking-decision').textContent).toContain('$908.10/MT');
+    expect(screen.getByTestId('booking-evidence').textContent).toContain('+$2.015');
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId('booking-recap').textContent).toBe('Your spread target is below -$3.10/MT.');
+    expect(screen.queryByTestId('booking-evidence')).toBeNull();
+    expect(screen.getByTestId('voyage-reminder-details')).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(1);
+  },
+);
+
 it('keeps unpriced charges explicit even with a negative boundary on the observed ask', async () => {
   read.mockResolvedValue({ ...recap, target_usd_per_mt: '920', last_check: null,
     physical_book: {
