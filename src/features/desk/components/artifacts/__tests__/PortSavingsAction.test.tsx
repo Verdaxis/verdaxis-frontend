@@ -72,8 +72,8 @@ const start = 'Alert me once';
 const savePath = '/desk/triggers/from-comparison/' + id;
 const enabled = { port_savings: true, procurement_enabled: true, proactive_enabled: true };
 
-async function open({ caps, rows = [ask, answer], triggers = [] }: {
-  caps?: Partial<DeskCapabilities>; rows?: DeskEvent[]; triggers?: unknown[];
+async function open({ caps, rows = [ask, answer], triggers = [], deleted }: {
+  caps?: Partial<DeskCapabilities>; rows?: DeskEvent[]; triggers?: unknown[]; deleted?: PortSavingsTrigger;
 } = {}) {
   const list = vi.fn<() => Promise<{ triggers: unknown[]; decision?: unknown }>>(async () => ({ triggers }));
   const submit = vi.fn<() => Promise<unknown>>(async () => ({ trigger }));
@@ -93,7 +93,7 @@ async function open({ caps, rows = [ask, answer], triggers = [] }: {
     if (path.endsWith('/turns') && init?.method === 'POST') return post(JSON.parse(String(init.body)));
     if (path === '/desk/triggers' || path === '/desk/triggers?comparison_id=' + id) return list();
     if (path === savePath && init?.method === 'POST') return submit();
-    if (path === '/desk/triggers/' + id && init?.method === 'DELETE') return;
+    if (path === '/desk/triggers/' + id && init?.method === 'DELETE') return deleted && { deleted };
     throw new Error(path);
   });
   const api = createDeskApi(transport);
@@ -371,6 +371,7 @@ describe('Saved port alerts and immutable observations', () => {
   it.each([true, false])('offers cancellation only and retires the receipt when owner settings remove the alert (restricted=%s)', async oneTimeOnly => {
     const { api, writes } = await open({ triggers: [trigger] });
     await screen.findByText(/I’ll alert you once/);
+    expect(screen.queryByRole('button', { name: /Cancel alert/ })).toBeNull();
     render(<TriggersSection api={api} oneTimeOnly={oneTimeOnly} />);
     const row = await screen.findByTestId('desk-port-savings');
     expect(row.textContent).toContain('500 MT Bio Methanol · Busan vs Shanghai');
@@ -702,6 +703,48 @@ describe('Savings alerts tied to a named voyage', () => {
     await screen.findByText(lang === 'zh' ? /我会提醒你一次/ : /I’ll alert you once/);
     expect(screen.getByTestId('port-savings-action').textContent).toContain(local);
     expect(writes()).toHaveLength(1);
+  });
+
+  it.each(['en', 'zh'])('cancels only the verified named alert after confirmation, preserving the draft in %s', async lang => {
+    await i18n.changeLanguage(lang);
+    const zh = lang === 'zh';
+    const { list, writes, reopen } = await open({ caps, rows, triggers: [active] });
+    const receipt = screen.getByTestId('port-savings-action');
+    const cancel = () => within(receipt).getByRole('button', {
+      name: zh ? '取消 Aurora 在 Busan 与 Shanghai 的比价提醒' : 'Cancel alert for Aurora, Busan vs Shanghai',
+    });
+    fireEvent.click(cancel());
+    fireEvent.click(within(receipt).getByRole('button', { name: zh ? '保留提醒' : 'Keep alert' }));
+    expect(writes()).toEqual([]);
+    const draft = zh ? '核对船期' : 'Check the schedule';
+    const field = screen.getByRole('textbox');
+    fireEvent.change(field, { target: { value: draft } });
+    fireEvent.click(cancel());
+    const confirm = within(receipt).getByRole('button', { name: zh ? '确认取消提醒' : 'Yes, cancel alert' });
+    confirm.focus();
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    const ended = zh ? 'Aurora 的这条提醒已结束。' : 'This alert has ended for Aurora.';
+    expect(await within(receipt).findByText(ended)).toBe(document.activeElement);
+    expect(within(receipt).queryByRole('button')).toBeNull();
+    expect(field).toHaveProperty('value', draft);
+    expect(list).toHaveBeenCalledOnce();
+    list.mockResolvedValue({ triggers: [], decision: { id, watch_status: 'inactive' } });
+    await reopen();
+    expect(screen.getByText(ended)).toBeTruthy();
+    expect(within(screen.getByTestId('port-savings-action')).queryByRole('button')).toBeNull();
+    expect(writes()).toEqual([['/desk/triggers/' + id, 'DELETE', undefined]]);
+  });
+
+  it('reports an alert that already fired while its cancellation was awaiting confirmation', async () => {
+    const { writes } = await open({ caps, rows, triggers: [active],
+      deleted: { ...active, enabled: false, watch_status: 'fired', last_fired_at: asOf } });
+    const receipt = within(screen.getByTestId('port-savings-action'));
+    fireEvent.click(receipt.getByRole('button', { name: /Cancel alert for Aurora/ }));
+    fireEvent.click(receipt.getByRole('button', { name: 'Yes, cancel alert' }));
+    await receipt.findByText(/already reached its target/);
+    expect(receipt.queryByRole('button')).toBeNull();
+    expect(writes()).toEqual([['/desk/triggers/' + id, 'DELETE', undefined]]);
   });
 
   it('keeps the active decision in sync with voyage changes without rearming it', async () => {

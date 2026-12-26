@@ -11,6 +11,7 @@ import { subscribeVoyageChanges } from '../../api/voyages';
 import { compareDecimals, formatUsdDecimal } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
 import { onWatchRemoved } from '../alertChanges';
+import { CancelAlert } from '../CancelAlert';
 import { PriceQuestionContext } from '../DeskPriceCheck';
 import { alertLabel } from '../voyages/bookingTime';
 
@@ -189,13 +190,17 @@ export function PortSavingsAction({ card, triggers, ready, latest }: {
   return (
     <div data-testid="port-savings-action" className="mt-1" data-monitor-status=""
       style={state === 'saving' || state === 'checking' ? { minHeight: pendingHeight } : undefined}>
-      <p id={description} ref={notice} tabIndex={-1} role="status">
+      <p id={description} ref={notice} tabIndex={-1} role="status"
+        className={voyage && state === 'active' ? 'text-sm' : undefined}>
         {t((named ? 'portVoyage.' : 'portSavings.') + state, params)}
       </p>
       {action && !expired && <button type="button" onClick={run} aria-describedby={description}
         className="desk-market-question text-sm">
         <Bell aria-hidden size={16} />{t(state === 'unknown' ? 'portSavings.check' : 'portSavings.start')}
       </button>}
+      {voyage && ready && state === 'active' && <CancelAlert triggers={triggers} id={card.artifact_id}
+        label={t('portVoyage.cancel', { ...params, planned: terms.planned_port })}
+        onRemoved={() => { restoreFocus.current = true; }} />}
       {fresh && state === 'already_met' && <div className="desk-cost-actions text-sm">{latest(fresh)}</div>}
     </div>
   );
