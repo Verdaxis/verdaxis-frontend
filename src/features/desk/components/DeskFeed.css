@@ -418,7 +418,7 @@
   font-weight: 700;
   border-top: 1px solid var(--desk-line);
 }
-.desk-order-context {
+.desk-earlier-product {
   min-width: 0;
   border-inline-start: 1px solid var(--desk-line);
   padding-inline-start: .5rem;
@@ -428,7 +428,7 @@
   font-weight: 500;
 }
 @container desk-messages (width < 18rem) or (height < 8rem) {
-  .desk-order-context { display: none; }
+  .desk-earlier-product { display: none; }
 }
 .desk-latest:hover { background: var(--desk-mint); }
 /* Preserve a separate row for the control where possible. A floating

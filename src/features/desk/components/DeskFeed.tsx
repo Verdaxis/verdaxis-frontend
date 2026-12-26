@@ -812,7 +812,7 @@ function EarlierOrderJump({ pinned, events, jump, endRef }: {
       aria-describedby={product ? productId : undefined} onClick={() => jump(pending[0])}>
       <ArrowUp aria-hidden="true" className="h-4 w-4" />
       <span>{label}</span>
-      {product && <span id={productId} className="desk-order-context">{product}</span>}
+      {product && <span id={productId} className="desk-earlier-product">{product}</span>}
     </button>
   );
 }
