@@ -196,7 +196,8 @@ function Voyages({ watchId, initialView = 'quote', initialHedge, onClose, onComp
 
   const title = view === 'create' ? creationSteps[step] : view === 'quote' && status === 'active' && watch?.objective !== 'physical'
     ? 'quoteTitle' : selected ? 'terms' : 'open';
-  const formatTime = (w: VoyageWatch, iso: string) => bookingLabel(iso, w.timezone, i18n.language);
+  const formatTime = (w: VoyageWatch, iso: string) =>
+    bookingLabel(iso, w.timezone, i18n.language, Date.parse(iso) % 60_000 >= 1_000);
   const manage = (status === 'active' || status === 'paused') && (
     <div className="voyage-actions">
       {status === 'active'

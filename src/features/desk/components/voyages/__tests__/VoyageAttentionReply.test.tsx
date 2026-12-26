@@ -138,6 +138,20 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(suggest).not.toHaveBeenCalled();
   });
 
+  it('preserves a sub-minute cutoff and its early check across midnight', () => {
+    vi.useFakeTimers({ now: Date.parse(at) });
+    const early = { ...first, priority: 'today' as const, reminder: 'pending' as const,
+      check_in_at: '2042-01-08T23:10:43Z', check_in_reminder: 'suppressed' as const, cutoff_at: '2042-01-09T01:10:43Z' };
+    render(<ArtifactRenderer artifact={card([early])} />);
+    const row = screen.getByRole('listitem');
+    const [check, deadline] = Array.from(row.querySelectorAll('time'));
+    expect(check.textContent).toContain('23:10:43');
+    expect(check.getAttribute('aria-label')).toContain('23:10:43');
+    expect(deadline.textContent).toContain('01:10:43');
+    expect(row.textContent).toContain(i18n.t('desk:voyageAttention.checkIn.suppressed'));
+    expect(row.textContent).not.toContain(i18n.t('desk:voyages.suppressed'));
+  });
+
   it('labels today’s early check-in separately from the later booking deadline', () => {
     const early = { ...first, objective: 'physical' as const, priority: 'today' as const, reminder: 'pending' as const,
       check_in_at: '2042-01-08T11:30:00Z', check_in_reminder: 'sent' as const, cutoff_at: '2042-01-09T11:30:00Z' };

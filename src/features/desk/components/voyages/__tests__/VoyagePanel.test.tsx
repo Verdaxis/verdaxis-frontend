@@ -51,6 +51,19 @@ describe.each(['en', 'zh'])('voyages in %s', language => {
     await loadNamespace('desk');
   });
 
+  it('keeps the same port-local seconds on the list, deadline and reminder', async () => {
+    const exact = { ...watch, cutoff_at: '2042-01-08T14:00:43Z', remind_at: '2042-01-08T13:30:43Z' };
+    vi.spyOn(voyagesApi, 'get').mockResolvedValue(exact);
+    vi.spyOn(voyagesApi, 'list').mockResolvedValue([exact]);
+    render(<VoyagePanel onClose={vi.fn()} />);
+    const row = await screen.findByTestId('voyage-row');
+    expect(row.textContent).toContain('15:00:43');
+    fireEvent.click(row);
+    await screen.findByTestId('voyage-check');
+    expect(el('dialog').textContent).toContain('15:00:43');
+    expect(el('dialog').textContent).toContain('14:30:43');
+  });
+
   it('shows both reminder times in the saved voyage without claiming the early one was sent', async () => {
     const stored = { ...watch, heads_up_hours: 24 };
     await open(stored);
