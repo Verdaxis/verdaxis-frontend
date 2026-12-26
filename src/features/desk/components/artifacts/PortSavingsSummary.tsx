@@ -7,8 +7,8 @@ import { relatedBookingLabel } from '../voyages/bookingTime';
 
 /** A crossing is an observation, not a fill. The seller quotes and the
  * booking window can close independently of this one-shot alert. */
-function VoyageSavings({ evidence, voyage, historical, change }: {
-  evidence: PortComparisonEvidence; voyage: PortVoyage; historical?: boolean; change: string;
+function VoyageSavings({ evidence, voyage, history, change }: {
+  evidence: PortComparisonEvidence; voyage: PortVoyage; history?: 'reviewed' | 'updated'; change: string;
 }) {
   const { t, i18n } = useTranslation('desk');
   const { result, terms, as_of, planned, alternate } = evidence;
@@ -17,13 +17,14 @@ function VoyageSavings({ evidence, voyage, historical, change }: {
     ? Math.min(Date.parse(planned.expires_at), Date.parse(alternate.expires_at)) : 0;
   const cutoff = Date.parse(voyage.cutoff_at);
   const until = Math.min(offersEnd, cutoff);
-  const started = useDeadlinePassed(historical ? undefined : observed);
-  const ended = useDeadlinePassed(historical ? undefined : until);
+  const started = useDeadlinePassed(history ? undefined : observed);
+  const ended = useDeadlinePassed(history ? undefined : until);
   const goal = terms.min_net_savings_usd;
   if (!result || !goal) return null;
-  const current = !historical && started && !ended;
+  const current = !history && started && !ended;
   const exact = compareDecimals(result.net_savings_usd, goal) === 0;
-  const timing = historical ? t('portVoyage.updated')
+  const timing = history === 'reviewed' ? t('portVoyage.reviewed', { quantity: formatDecimal(terms.quantity_mt) })
+    : history === 'updated' ? t('portVoyage.updated')
     : !started ? t('portVoyage.recorded')
       : ended ? t(cutoff <= offersEnd ? 'portVoyage.closed' : 'portVoyage.lapsed')
         : t(cutoff <= offersEnd ? 'portVoyage.cutoff' : 'portVoyage.valid', {
@@ -46,8 +47,8 @@ function VoyageSavings({ evidence, voyage, historical, change }: {
 
 /** Describe a single price only if the other one stayed still. Otherwise
  * compare the change in the two asks' gap, not one port's partial effect. */
-export function PortSavingsSummary({ evidence, baseline, voyage, historical }: {
-  evidence: PortComparisonEvidence; baseline?: PortBaseline; voyage?: PortVoyage; historical?: boolean;
+export function PortSavingsSummary({ evidence, baseline, voyage, history }: {
+  evidence: PortComparisonEvidence; baseline?: PortBaseline; voyage?: PortVoyage; history?: 'reviewed' | 'updated';
 }) {
   const { t } = useTranslation('desk');
   const { terms, result } = evidence;
@@ -84,7 +85,7 @@ export function PortSavingsSummary({ evidence, baseline, voyage, historical }: {
       }
     }
   }
-  if (voyage) return <VoyageSavings evidence={evidence} voyage={voyage} change={change} historical={historical} />;
+  if (voyage) return <VoyageSavings evidence={evidence} voyage={voyage} change={change} history={history} />;
   const target = compareDecimals(result.net_savings_usd, goal) === 0 ? t('portSavings.exact')
     : t('portSavings.above', { goal: formatUsdDecimal(goal) });
   const line = mentioned === 'planned' ? 'portSavings.fromPlanned'

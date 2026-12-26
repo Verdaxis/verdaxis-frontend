@@ -584,7 +584,7 @@ describe('Changes since the actual alert start', () => {
   it.each([
     [base, 'Shanghai’s offer fell $24/MT.'],
     [{ ...base, planned_ask_usd_per_mt: '2036', alternate_ask_usd_per_mt: '1996' }, 'Busan’s offer rose $24/MT.'],
-    [{ ...base, planned_ask_usd_per_mt: '2040', alternate_ask_usd_per_mt: '2000' }, 'The price gap shifted $24/MT in Shanghai’s favor.'],
+    [{ ...base, planned_ask_usd_per_mt: '2040', alternate_ask_usd_per_mt: '2000' }, 'Since you set the alert, the price gap shifted $24/MT in Shanghai’s favor.'],
     [{ ...base, alternate_ask_usd_per_mt: null, net_savings_usd: null }, 'An offer in Shanghai covered all 500 MT.'],
     [{ ...base, planned_ask_usd_per_mt: null, net_savings_usd: null }, 'An offer in Busan covered all 500 MT.'],
     [{ ...base, planned_ask_usd_per_mt: null, alternate_ask_usd_per_mt: null, net_savings_usd: null }, 'Both ports had offers for all 500 MT.'],
@@ -607,7 +607,7 @@ describe('Changes since the actual alert start', () => {
       result: { ...met.result!, max_alternate_ask_usd_per_mt: '1997.00' },
     });
     const text = alert.querySelector('p')!.textContent;
-    expect(text).toContain(lang === 'zh' ? '每公吨降了 $24' : 'offer fell $24/MT');
+    expect(text).toContain(lang === 'zh' ? '自设置提醒以来，Shanghai 的报价每公吨降了 $24' : 'Since you set the alert, Shanghai’s offer fell $24/MT');
     expect(text).toContain(lang === 'zh' ? '超过了 $4,500 的目标' : 'above your $4,500 target');
   });
 
@@ -908,7 +908,7 @@ describe('Savings alerts tied to a named voyage', () => {
     await open({ caps, rows });
     const saved = screen.getByTestId('port-savings-notice');
     expect(saved.querySelector('p')?.textContent).toBe('For Aurora, Shanghai would save $5,000 over Busan at these prices.');
-    expect(saved.textContent).toContain('Above your $4,500 target. Shanghai’s offer fell $24/MT.');
+    expect(saved.textContent).toContain('Above your $4,500 target. Since you set the alert, Shanghai’s offer fell $24/MT.');
     const detail = saved.querySelector('details')!;
     expect(detail.textContent).toContain('When set on');
     expect(detail.textContent).toContain('500 MT Bio Methanol');
@@ -931,6 +931,24 @@ describe('Savings alerts tied to a named voyage', () => {
     fireEvent(document, new Event('visibilitychange'));
     expect(timing.textContent).toBe('Booking cutoff passed.');
     expect(saved.textContent).not.toContain('would save');
+    expect(writes()).toEqual([]);
+  });
+
+  it('dates a delayed alert by the prices observed before a partial lift, even without a newer price', async () => {
+    const request = deskEvent({ ...ask, id: crypto.randomUUID(), seq: 3,
+      created_at: new Date(now - 10_000).toISOString(), content: { text: 'I lifted 200 MT for Aurora.' } });
+    const review = deskEvent({ ...answer, id: crypto.randomUUID(), seq: 4,
+      created_at: new Date(now - 5_000).toISOString(), content: { text: 'How much is open?', reply_to: request.id },
+      artifacts: [{ artifact_type: 'voyage_coverage', ...voyage, port: terms.planned_port, quantity_mt: '500',
+        artifact_id: crypto.randomUUID(), watch_id: crypto.randomUUID(), coverage_hold_id: crypto.randomUUID(), revision: 2 }] });
+    deskLiveStore.addFeedEvents([event(atAlert)]);
+    const { writes } = await open({ caps, rows: [...rows, request, review] });
+    const saved = await screen.findByTestId('port-savings-notice');
+    expect(saved.textContent).toContain('At the alert, Shanghai was $5,000 cheaper');
+    expect(saved.textContent).toContain('This estimate was for 500 MT.');
+    expect(saved.textContent).not.toMatch(/would save|Quotes valid until|Newer comparison/);
+    expect(saved.querySelector('button')).toBeNull();
+    expect(screen.queryByTestId('port-fuel-offers')).toBeNull();
     expect(writes()).toEqual([]);
   });
 

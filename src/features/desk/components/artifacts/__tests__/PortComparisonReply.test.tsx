@@ -116,6 +116,42 @@ function show({ override, role = 'BUYER', canEdit = true, canBuy = true, compari
 }
 
 describe('Two-port reply', () => {
+  it.each(['en', 'zh'])('archives the checked ceiling with its original quantity after a matching volume review (%s)', async lang => {
+    await i18n.changeLanguage(lang);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(evidence.as_of));
+    const voyage = { vessel: 'Aurora', timezone: 'Asia/Seoul', cutoff_at: '2026-12-26T05:00:43Z' };
+    const reply = deskEvent({ content: { text: lead }, artifacts: [{ ...card, voyage_linked: true, voyage }] });
+    const hold = { ...voyage, artifact_type: 'voyage_coverage' as const, artifact_id: crypto.randomUUID(),
+      watch_id: crypto.randomUUID(), coverage_hold_id: crypto.randomUUID(), revision: 2,
+      quantity_mt: '500', port: terms.planned_port };
+    const review = deskEvent({ seq: 3, id: 'hold', artifacts: [hold], content: { text: 'What remains open?' } });
+    const actions = deskActions({ prepareReviewBid: vi.fn(async () => true) });
+    const view = (after: DeskEvent) => <DeskActionsProvider value={actions}>
+      <PriceQuestionContext.Provider value={vi.fn()}>
+        <DeskFeed threadId="thread-1" events={[reply, after]} role="BUYER" sending={false} />
+      </PriceQuestionContext.Provider>
+    </DeskActionsProvider>;
+    const { rerender } = render(view({ ...review, turn_state: 'running' }));
+    for (const other of [{ port: 'Shanghai' }, { vessel: 'Nova' }, { timezone: 'UTC' },
+      { cutoff_at: '2026-12-26T05:00:44Z' }]) {
+      rerender(view({ ...review, artifacts: [{ ...hold, ...other }] }));
+      expect(screen.getByText(lead).closest('details')).toBeNull();
+      expect(screen.getByTestId('port-fuel-offers')).toBeTruthy();
+    }
+    const balance = { ...hold, artifact_type: 'voyage_balance' as const, fuel_needed_mt: '300', swap_open_mt: '500' };
+    for (const update of [review, { ...review, artifacts: [balance] }]) {
+      rerender(view(update));
+      const section = screen.getByTestId('artifact-port-comparison');
+      const details = screen.getByText(lead).closest('details')!;
+      expect(details.open).toBe(false);
+      expect(details.querySelector('summary')!.textContent).toContain(lang === 'zh' ? '500 公吨' : '500 MT');
+      expect(details.querySelectorAll('li')).toHaveLength(2);
+      expect(screen.queryByTestId('port-fuel-offers')).toBeNull();
+      expect(section.querySelector('button')).toBeNull();
+    }
+    expect(actions.sendText).not.toHaveBeenCalled();
+  });
+
   it.each(['en', 'zh'])('shows the two fuel asks apart from the ceiling and ages their comparison on resume (%s)', async lang => {
     await i18n.changeLanguage(lang);
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(evidence.as_of));

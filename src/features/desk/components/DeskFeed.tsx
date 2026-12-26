@@ -31,7 +31,7 @@ import { WatchHandoff, type Reading } from './voyages/watchReading';
 import { BookingReminder } from './voyages/BookingReminder';
 import { DeskPriceCheck, PriceQuestionContext } from './DeskPriceCheck';
 import { PhysicalAlertNotice, PhysicalAlertReply } from './voyages/PhysicalAlertReply';
-import { PortSavingsNotice } from './artifacts/PortComparisonReply';
+import { PortComparisonReply, PortSavingsNotice } from './artifacts/PortComparisonReply';
 import { PriceDraftContext } from './PriceDraftComparison';
 import './DeskFeed.css';
 
@@ -281,6 +281,8 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
       {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body}
         invitationAsks={/[?？]/.test(text ?? '')} />
         : coverage ? <CoverageReply key={JSON.stringify(coverage)} card={coverage} event={event} invitation={body} />
+        : card && card.artifact_type === 'port_comparison' && card.voyage
+          ? <PortComparisonReply key={card.artifact_id} artifact={card} event={event} lead={body} />
         : alert ? <PhysicalAlertReply key={JSON.stringify([alert.artifact_id, alert.terms])} card={alert} event={event} invitation={body} />
         : review ? <SpreadMonitor source={review} directReply={latest} invitation={body} history={
         <details className="desk-reply-detail desk-watch-history" data-testid="monitor-history">

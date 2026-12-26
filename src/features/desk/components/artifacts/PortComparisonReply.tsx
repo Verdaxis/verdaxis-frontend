@@ -7,7 +7,7 @@ import {
   type PortAsk, type PortBaseline, type PortComparisonArtifact, type PortComparisonEvidence, type PortComparisonTerms,
   type PortVoyage, samePortTerms, validPortBaseline,
 } from '../../api/portComparison';
-import { matchesPortAlert, matchesVoyage } from '../../api/portReply';
+import { matchesPortAlert, matchesVoyage, portQuantityReviewed } from '../../api/portReply';
 import { positiveGoal, type PortSavingsSnapshot } from '../../api/portSavings';
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
@@ -109,9 +109,10 @@ function ComparisonBasis({ comparison }: { comparison: PortComparisonEvidence })
   </p>;
 }
 
-function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, historical, voyage }: {
+function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, historical, voyage, priorLead }: {
   comparison: PortComparisonEvidence; latest?: boolean; edit?: boolean; linked?: boolean;
   alert?: boolean; baseline?: PortBaseline; historical?: boolean; voyage?: PortVoyage;
+  priorLead?: React.ReactNode;
 }) {
   const { t, i18n } = useTranslation('desk');
   const time = (value: string, reference?: string) => voyage
@@ -125,7 +126,8 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
     Date.parse(planned.expires_at), Date.parse(alternate.expires_at),
   ) : undefined;
   const expired = useDeadlinePassed(until);
-  const summary = alert && !voyageNotice ? t(expired || historical ? 'portSavings.earlier' : 'portSavings.atAlert')
+  const summary = priorLead ? t('portVoyage.earlier', { quantity: formatDecimal(terms.quantity_mt) })
+    : alert && !voyageNotice ? t(expired || historical ? 'portSavings.earlier' : 'portSavings.atAlert')
     : t(latest ? 'portSavings.source' : historical ? 'portComparison.earlier' : 'portComparison.source');
   const ask = (price: string | null) => price == null ? t('portSavings.noFull')
     : t('portSavings.unit', { price: formatUsdDecimal(price) });
@@ -141,10 +143,11 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
       </p>
     )}
     <details className="desk-reply-detail">
-      <summary>{summary}{historical && <span className="sr-only">
+      <summary>{summary}{historical && !priorLead && <span className="sr-only">
         {t('voyages.volume', { amount: formatDecimal(terms.quantity_mt) })} · {formatMarketProduct(terms.market_product)}
       </span>}<ChevronDown size={16} aria-hidden /></summary>
       <div className="space-y-2 pb-1 tabular-nums">
+        {priorLead}
         {(alert || historical) && <ComparisonBasis comparison={comparison} />}
         {voyageNotice && <p>{t('portVoyage.cutoff', {
           time: alertLabel(voyageNotice.cutoff_at, voyageNotice.timezone, i18n.language,
@@ -152,7 +155,7 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
         })}</p>}
         {voyage && !alert && <p>{voyage.vessel} · {t('portVoyage.cutoff', {
           time: bookingLabel(voyage.cutoff_at, voyage.timezone, i18n.language, Date.parse(voyage.cutoff_at) % 60_000 >= 1000),
-        })} {t('portVoyage.ends')}</p>}
+        })} {!priorLead && t('portVoyage.ends')}</p>}
         {historical && edit && <Recheck terms={terms} standalone={linked} />}
         {baseline && <p>
           {t('portSavings.whenSet', {
@@ -243,7 +246,7 @@ export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSn
   // prices and action. Keep the alert and its original evidence in history.
   // Feed and thread sequences are independent, so compare observation times.
   const index = event ? source.events.indexOf(event) : -1;
-  const historical = index >= 0 && source.events.some((row, i) => {
+  const updated = index >= 0 && source.events.some((row, i) => {
     // A delayed alert can be inserted after a more recent named check.
     // Compare the observation times even when delivery order differs.
     if ((!voyage && i <= index) || row.thread_id !== source.threadId) return false;
@@ -251,9 +254,13 @@ export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSn
     return !!newer && matchesVoyage(newer, voyage) && Date.parse(newer.comparison.as_of) > Date.parse(comparison.as_of)
       && samePortTerms(newer.comparison.terms, terms);
   });
+  const reviewed = !updated && index >= 0 && !!voyage && !!source.threadId
+    && portQuantityReviewed(source.events, source.threadId, comparison, voyage);
+  const historical = updated || reviewed;
   return (
     <section data-testid="port-savings-notice" className="w-full min-w-0 [overflow-wrap:anywhere]">
-      <PortSavingsSummary evidence={comparison} baseline={baseline} voyage={voyage} historical={historical} />
+      <PortSavingsSummary evidence={comparison} baseline={baseline} voyage={voyage}
+        history={updated ? 'updated' : reviewed ? 'reviewed' : undefined} />
       <div className="desk-cost-actions desk-port-actions text-sm">
         <QuoteDetails comparison={comparison} alert baseline={baseline} historical={historical}
           edit={!historical && !!direct} voyage={voyage} linked={!!voyage} />
@@ -263,12 +270,23 @@ export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSn
   );
 }
 
-export function PortComparisonReply({ artifact, event }: { artifact: PortComparisonArtifact; event?: DeskEvent }) {
+export function PortComparisonReply({ artifact, event, lead }: {
+  artifact: PortComparisonArtifact; event?: DeskEvent; lead?: React.ReactNode;
+}) {
   const source = useContext(PriceDraftContext);
   const actions = useCostActions();
-  if (source && (source.role !== 'BUYER' || (event && source.threadId !== event.thread_id))) return null;
-  if (event && (event.kind !== 'assistant_turn' || !['type', 'dictate', 'call'].includes(event.mode))) return null;
+  if (source && (source.role !== 'BUYER' || (event && source.threadId !== event.thread_id))) return lead ?? null;
+  if (event && (event.kind !== 'assistant_turn' || !['type', 'dictate', 'call'].includes(event.mode))) return lead ?? null;
   const { comparison } = artifact;
+  // The checked lead itself quotes the old ceiling. Keep it with the
+  // original math, out of the current conversation and any editable recheck.
+  if (event && artifact.voyage && source?.threadId && checkedComparison(event) === artifact
+    && portQuantityReviewed(source.events, source.threadId, comparison, artifact.voyage, event.seq)) {
+    return <section data-testid="artifact-port-comparison" className="w-full min-w-0 [overflow-wrap:anywhere]">
+      <QuoteDetails comparison={comparison} voyage={artifact.voyage} historical
+        priorLead={lead || <ComparisonLead evidence={comparison} />} />
+    </section>;
+  }
   const editable = !!actions?.prepareReviewBid && !actions.sending && !!source?.threadId && !!event
     && event.artifacts.length === 1 && event.artifacts[0] === artifact
     && !event.content.stopped && !event.content.guard?.replaced;
@@ -286,8 +304,9 @@ export function PortComparisonReply({ artifact, event }: { artifact: PortCompari
     return !!next && next.artifact_id !== artifact.artifact_id;
   });
   const crossed = adjacent || (watch?.source === artifact && source?.events.some(alert));
-  return (
-    <section data-testid="artifact-port-comparison" className="w-full min-w-0 [overflow-wrap:anywhere]">
+  return <>
+    {lead}
+    <section data-testid="artifact-port-comparison" className={`w-full min-w-0 [overflow-wrap:anywhere]${lead ? ' mt-3' : ''}`}>
       {!event?.content.text?.trim() && <ComparisonLead evidence={comparison} />}
       <ComparisonBody comparison={comparison} historical={historical || adjacent}
         editable={editable && !adjacent && actions?.portRecheck?.alert?.trigger_id !== artifact.artifact_id} card={artifact} />
@@ -296,5 +315,5 @@ export function PortComparisonReply({ artifact, event }: { artifact: PortCompari
           latest={fresh => <QuoteDetails comparison={fresh} latest voyage={artifact.voyage} />} />
       )}
     </section>
-  );
+  </>;
 }

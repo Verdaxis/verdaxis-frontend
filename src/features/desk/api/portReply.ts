@@ -1,6 +1,7 @@
 import type { DeskEvent, DeskTurnInput } from './deskTypes';
 import { isReviewTurnId } from './reviewPlan';
-import { type PortComparisonArtifact, type PortVoyage, samePortTerms, samePortVoyage } from './portComparison';
+import { instant } from './marketAsk';
+import { type PortComparisonArtifact, type PortComparisonEvidence, type PortVoyage, samePortTerms, samePortVoyage } from './portComparison';
 import type { PortSavingsSnapshot } from './portSavings';
 import { utcInstant } from './utcInstant';
 import { latestCheckedCard, validId } from './oneTimeAlerts';
@@ -51,6 +52,26 @@ export function matchesVoyage(card: PortComparisonArtifact, voyage?: PortVoyage)
 export function matchesPortAlert(card: PortComparisonArtifact, alert?: PortSavingsSnapshot | null) {
   return !!alert && alert.trigger_id === card.artifact_id && alert.comparison.result?.meets_target === true
     && matchesVoyage(card, alert.voyage) && samePortTerms(alert.comparison.terms, card.comparison.terms);
+}
+
+/** A later quantity review makes the old full-stem economics historical.
+ * Public voyage details only control presentation. They never identify a
+ * watch for an action or tell us how much of either leg remains open. */
+export function portQuantityReviewed(events: readonly DeskEvent[], threadId: string,
+  comparison: PortComparisonEvidence, voyage: PortVoyage, seq?: number) {
+  const observed = instant(comparison.as_of);
+  return events.some(row => {
+    if (row.thread_id !== threadId || row.kind !== 'assistant_turn' || row.mode !== 'type'
+      || (row.turn_state != null && row.turn_state !== 'completed') || row.content.stopped
+      || row.content.guard?.replaced || row.artifacts.length !== 1) return false;
+    const card = row.artifacts[0];
+    if ((card.artifact_type !== 'voyage_coverage' && card.artifact_type !== 'voyage_balance')
+      || card.port !== comparison.terms.planned_port || !samePortVoyage(card, voyage)) return false;
+    // Notices arrive in a different stream, sometimes after the buyer's report.
+    if (seq !== undefined) return row.seq > seq;
+    const reviewed = instant(row.created_at);
+    return reviewed != null && observed != null && reviewed > observed;
+  });
 }
 
 export function directPortReply(events: readonly DeskEvent[], threadId?: string | null, last = events.at(-1)) {
