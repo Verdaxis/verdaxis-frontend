@@ -641,7 +641,15 @@
     "cutoff": "Booking cutoff {{time}}.",
     "ends": "The alert ends if you change, pause or stop the voyage, or report a partial fill.",
     "cancel": "Cancel alert for {{vessel}}, {{planned}} vs {{alternate}}",
-    "crossed": "At those prices, {{vessel}} could have saved {{amount}} by diverting from {{planned}} to {{alternate}}, {{target}}."
+    "estimate": "For <vessel/>, <alternate/> would save <amount/> over <planned/> at these prices.",
+    "crossed": "At the alert, <alternate/> was <amount/> cheaper than <planned/> for <vessel/>.",
+    "exact": "Exactly your target.",
+    "above": "Above your {{goal}} target.",
+    "valid": "Quotes valid until {{time}}.",
+    "recorded": "Recorded quotes only.",
+    "updated": "Newer comparison in this chat.",
+    "lapsed": "Quotes expired.",
+    "closed": "Booking cutoff passed."
   },
   "portSavings": {
     "metBefore": "The target was already met when you asked. Recheck both ports for current offers.",

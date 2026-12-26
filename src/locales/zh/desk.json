@@ -641,7 +641,15 @@
     "cutoff": "预订截止时间为 {{time}}。",
     "ends": "更改、暂停或停止航次，或告知我部分已成交，都会终止这条提醒。",
     "cancel": "取消 {{vessel}} 在 {{planned}} 与 {{alternate}} 的比价提醒",
-    "crossed": "按当时报价，{{vessel}} 改靠 {{alternate}} 比在 {{planned}} 加注可净省 {{amount}}，{{target}}。"
+    "estimate": "按这次报价，<vessel/> 改靠 <alternate/> 比在 <planned/> 加注可净省 <amount/>。",
+    "crossed": "提醒时，<vessel/> 在 <alternate/> 加注的成本比在 <planned/> 低 <amount/>。",
+    "exact": "刚好达到你的目标。",
+    "above": "超过你设定的 {{goal}} 目标。",
+    "valid": "报价有效至 {{time}}。",
+    "recorded": "仅供查看当时报价。",
+    "updated": "本次对话中有更新的比价结果。",
+    "lapsed": "报价已过期。",
+    "closed": "已过预订截止时间。"
   },
   "portSavings": {
     "metBefore": "你申请提醒时已达到目标，请重新查询两港现货报价。",

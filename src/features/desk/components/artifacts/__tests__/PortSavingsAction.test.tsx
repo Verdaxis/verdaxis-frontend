@@ -839,12 +839,25 @@ describe('Savings alerts tied to a named voyage', () => {
     deskLiveStore.addFeedEvents([hit]);
     const { post } = await open({ caps, rows });
     const saved = await screen.findByTestId('port-savings-notice');
-    expect(saved.querySelector('p')?.textContent).toContain(lang === 'zh' ? '净省 $5,000' : 'could have saved $5,000');
+    expect(saved.querySelector('p')?.textContent).toContain(lang === 'zh' ? '净省 $5,000' : 'would save $5,000');
+    expect(saved.querySelector('strong')?.textContent).toBe('$5,000');
+    expect(saved.textContent).toContain(lang === 'zh' ? '刚好达到你的目标' : 'Exactly your target');
     expect(saved.querySelector('p')?.textContent).toContain('Aurora');
     expect(saved.parentElement?.querySelector('time')?.textContent).toContain('GMT+5:45');
     expect(saved.textContent).toContain(local + ':43');
     expect(saved.textContent).not.toContain('UTC');
     expect(saved.querySelectorAll('details')).toHaveLength(1);
+    const evidence = saved.querySelector('details')!;
+    expect(evidence.open).toBe(false);
+    expect(evidence.textContent).toContain(local + ':43');
+    expect(evidence.textContent).toContain('$2,060');
+    expect(evidence.textContent).toContain('$1,996');
+    expect(evidence.textContent).toContain('Verdaxis');
+    expect(saved.querySelector('[data-testid=port-fuel-offers]')).toBeNull();
+    const timing = within(saved).getByTestId('port-savings-validity');
+    expect(timing.textContent).toContain(lang === 'zh' ? '报价有效至' : 'Quotes valid until');
+    expect(timing.textContent).toContain('22:05:06');
+    expect(timing.textContent).not.toContain('GMT');
     expect(screen.queryByTestId('port-savings-action')).toBeNull();
     const text = lang === 'zh' ? '重查两港报价' : 'Recheck both ports';
     const recheck = await within(saved).findByRole('button', { name: text });
@@ -854,6 +867,128 @@ describe('Savings alerts tied to a named voyage', () => {
     expect(post).toHaveBeenCalledExactlyOnceWith({
       mode: 'type', text, port_comparison_id: id, client_turn_id: expect.any(String),
     });
+  });
+
+  it.each(['en', 'zh'])('ages the live estimate on an exact offer boundary without disturbing the open evidence or recheck (%s)', async lang => {
+    await i18n.changeLanguage(lang);
+    deskLiveStore.addFeedEvents([event(atAlert)]);
+    const { writes } = await open({ caps, rows });
+    const saved = screen.getByTestId('port-savings-notice');
+    const detail = saved.querySelector('details')!;
+    fireEvent.click(detail.querySelector('summary')!);
+    const refresh = within(saved).getByRole('button', { name: lang === 'zh' ? '重查两港报价' : 'Recheck both ports' });
+    expect(refresh.hasAttribute('data-port-send')).toBe(true);
+    refresh.focus();
+    vi.setSystemTime(Date.parse(expires) - 1);
+    fireEvent(document, new Event('visibilitychange'));
+    expect(saved.textContent).toContain(lang === 'zh' ? '按这次报价' : 'would save');
+    vi.setSystemTime(Date.parse(expires));
+    fireEvent(window, new Event('pageshow'));
+    expect(saved.textContent).toContain(lang === 'zh' ? '报价已过期' : 'Quotes expired');
+    expect(saved.querySelector('p')?.textContent).toContain(lang === 'zh' ? '提醒时' : 'At the alert');
+    expect(saved.querySelector('strong')?.textContent).toBe('$5,000');
+    expect(saved.textContent).not.toContain(lang === 'zh' ? '可净省' : 'would save');
+    expect(detail.open).toBe(true);
+    expect(detail.textContent).toContain('$1,996');
+    expect(document.activeElement).toBe(refresh);
+    expect(writes()).toEqual([]);
+  });
+
+  it('keeps the savings estimate conditional and explains its goal and verified movement without exposing the price table', async () => {
+    const comparison = { ...met, terms: { ...terms, min_net_savings_usd: '4500' },
+      result: { ...met.result!, max_alternate_ask_usd_per_mt: '1997.00' } };
+    const baseline = { as_of: updated, planned_ask_usd_per_mt: '2060', alternate_ask_usd_per_mt: '2020', net_savings_usd: '-7000' };
+    const targetHit = { ...atAlert, comparison, baseline };
+    const hit = event(targetHit);
+    expect(isValidDeskArtifact(hit.artifacts[0])).toBe(true);
+    deskLiveStore.addFeedEvents([hit]);
+    await open({ caps, rows });
+    const saved = screen.getByTestId('port-savings-notice');
+    expect(saved.querySelector('p')?.textContent).toBe('For Aurora, Shanghai would save $5,000 over Busan at these prices.');
+    expect(saved.textContent).toContain('Above your $4,500 target. Shanghai’s offer fell $24/MT.');
+    const detail = saved.querySelector('details')!;
+    expect(detail.textContent).toContain('When set on');
+    expect(detail.textContent).toContain('500 MT Bio Methanol');
+    expect(detail.textContent).toContain('Excludes compliance costs');
+    expect(detail.textContent).toContain('Booking cutoff');
+    expect(detail.textContent).toContain('Minimum net savings $4,500');
+    expect(detail.open).toBe(false);
+  });
+
+  it('uses the earlier booking deadline while the quote window is still open, then reports the cutoff on return', async () => {
+    const end = new Date(now + 2 * 60_000).toISOString();
+    const snapshot = { ...atAlert, voyage: { ...voyage, cutoff_at: end }, expires_at: end };
+    deskLiveStore.addFeedEvents([event(snapshot)]);
+    const source = { ...linked, voyage: snapshot.voyage };
+    const { writes } = await open({ caps, rows: [ask, { ...answer, artifacts: [source] }] });
+    const saved = screen.getByTestId('port-savings-notice');
+    const timing = within(saved).getByTestId('port-savings-validity');
+    expect(timing.textContent).toBe('Booking cutoff 21:57:06.');
+    vi.setSystemTime(Date.parse(end));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(timing.textContent).toBe('Booking cutoff passed.');
+    expect(saved.textContent).not.toContain('would save');
+    expect(writes()).toEqual([]);
+  });
+
+  it.each(['late delivery', 'normal order'])('prefers a newer same-voyage comparison even on %s', async order => {
+    const delivered = event(atAlert);
+    delivered.created_at = new Date(now - (order === 'late delivery' ? 0 : 20_000)).toISOString();
+    const compared = new Date(now - 5_000).toISOString();
+    const request = deskEvent({ ...ask, id: crypto.randomUUID(), seq: 3, created_at: compared });
+    const next = { ...linked, artifact_id: crypto.randomUUID(), comparison: { ...quote, as_of: compared } };
+    const reply = deskEvent({ ...answer, id: crypto.randomUUID(), seq: 4, created_at: compared,
+      content: { ...answer.content, reply_to: request.id }, artifacts: [next] });
+    deskLiveStore.addFeedEvents([delivered]);
+    const { writes } = await open({ caps, rows: [...rows, request, reply] });
+    const saved = screen.getByTestId('port-savings-notice');
+    expect(saved.querySelector('p')?.textContent).toContain('At the alert, Shanghai was $5,000 cheaper');
+    expect(saved.textContent).toContain('Newer comparison in this chat');
+    expect(saved.textContent).not.toContain('would save');
+    expect(within(saved).queryByRole('button')).toBeNull();
+    const currentPrice = screen.getByTestId('port-fuel-offers');
+    expect(currentPrice.textContent).toContain('$2,020');
+    const latest = within(currentPrice.closest<HTMLElement>('[data-testid="artifact-port-comparison"]')!);
+    // A mismatched last feed item cannot authorize a short direct send.
+    if (order === 'late delivery') {
+      expect(screen.queryByRole('button', { name: 'Recheck both ports' })).toBeNull();
+      expect(latest.getByRole('button', { name: 'Compare separately (SPOT)' }).hasAttribute('data-port-send')).toBe(false);
+    } else {
+      expect(latest.getByRole('button', { name: 'Recheck both ports' }).hasAttribute('data-port-send')).toBe(true);
+    }
+    expect(saved.querySelector('details')?.textContent).toContain('$1,996');
+    expect(writes()).toEqual([]);
+  });
+
+  it.each([['before observation', Date.parse(asOf) - 500, 'Recorded quotes only.'],
+    ['after expiry', Date.parse(expires) + 1, 'Quotes expired.']] as const)(
+    'keeps an observation historical on reload %s', async (_reason, clock, status) => {
+      vi.setSystemTime(clock);
+      deskLiveStore.addFeedEvents([event(atAlert)]);
+      const { writes } = await open({ caps, rows });
+      const saved = screen.getByTestId('port-savings-notice');
+      expect(saved.querySelector('p')?.textContent).toContain('At the alert');
+      expect(within(saved).getByTestId('port-savings-validity').textContent).toBe(status);
+      expect(saved.textContent).not.toContain('would save');
+      expect(writes()).toEqual([]);
+    },
+  );
+
+  it('retains the full date and new UTC offset when quote validity crosses a repeated clock hour', async () => {
+    vi.setSystemTime(new Date('2026-10-25T00:57:00Z'));
+    const timing = { updated_at: '2026-10-25T00:54:00Z', expires_at: '2026-10-25T01:05:00Z' };
+    const comparison = { ...met, as_of: '2026-10-25T00:56:00Z',
+      planned: { ...met.planned!, ...timing }, alternate: { ...met.alternate!, ...timing } };
+    const end = '2026-10-25T02:00:00Z';
+    const snapshot = { ...atAlert, comparison, expires_at: end,
+      voyage: { ...voyage, timezone: 'Europe/Amsterdam', cutoff_at: end } };
+    deskLiveStore.addFeedEvents([event(snapshot)]);
+    await open({ caps, rows: [] });
+    const saved = screen.getByTestId('port-savings-notice');
+    expect(saved.parentElement?.querySelector('time')?.textContent).toContain('02:56:00 GMT+2');
+    const valid = within(saved).getByTestId('port-savings-validity');
+    expect(valid.textContent).toContain('Oct 25, 2026');
+    expect(valid.textContent).toContain('02:05:00 GMT+1');
   });
 
   it('cannot bind a feed notice to a different vessel, a legacy voyage, or an unrelated non-voyage comparison', () => {

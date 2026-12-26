@@ -120,11 +120,12 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
   const goal = positiveGoal(terms);
   // The comparison can age out before either seller withdraws an offer.
   // Keep its effective cutoff separate from the watch and the recheck window.
-  const until = !historical && planned && alternate ? Math.min(
+  const voyageNotice = alert && voyage;
+  const until = !historical && !voyageNotice && planned && alternate ? Math.min(
     Date.parse(planned.expires_at), Date.parse(alternate.expires_at),
   ) : undefined;
   const expired = useDeadlinePassed(until);
-  const summary = alert ? t(expired || historical ? 'portSavings.earlier' : 'portSavings.atAlert')
+  const summary = alert && !voyageNotice ? t(expired || historical ? 'portSavings.earlier' : 'portSavings.atAlert')
     : t(latest ? 'portSavings.source' : historical ? 'portComparison.earlier' : 'portComparison.source');
   const ask = (price: string | null) => price == null ? t('portSavings.noFull')
     : t('portSavings.unit', { price: formatUsdDecimal(price) });
@@ -145,6 +146,10 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
       </span>}<ChevronDown size={16} aria-hidden /></summary>
       <div className="space-y-2 pb-1 tabular-nums">
         {(alert || historical) && <ComparisonBasis comparison={comparison} />}
+        {voyageNotice && <p>{t('portVoyage.cutoff', {
+          time: alertLabel(voyageNotice.cutoff_at, voyageNotice.timezone, i18n.language,
+            Date.parse(voyageNotice.cutoff_at) % 60_000 >= 1000),
+        })}</p>}
         {voyage && !alert && <p>{voyage.vessel} · {t('portVoyage.cutoff', {
           time: bookingLabel(voyage.cutoff_at, voyage.timezone, i18n.language, Date.parse(voyage.cutoff_at) % 60_000 >= 1000),
         })} {t('portVoyage.ends')}</p>}
@@ -223,7 +228,6 @@ function checkedComparison(row: DeskEvent) {
 
 /** A dated observation. Rechecking always uses today's book. */
 export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSnapshot; event?: DeskEvent }) {
-  const { t, i18n } = useTranslation('desk');
   const source = useContext(PriceDraftContext);
   const actions = useCostActions();
   const prefill = useContext(PriceQuestionContext);
@@ -240,17 +244,16 @@ export function PortSavingsNotice({ snapshot, event }: { snapshot: PortSavingsSn
   // Feed and thread sequences are independent, so compare observation times.
   const index = event ? source.events.indexOf(event) : -1;
   const historical = index >= 0 && source.events.some((row, i) => {
-    if (i <= index || row.thread_id !== source.threadId) return false;
+    // A delayed alert can be inserted after a more recent named check.
+    // Compare the observation times even when delivery order differs.
+    if ((!voyage && i <= index) || row.thread_id !== source.threadId) return false;
     const newer = checkedComparison(row);
     return !!newer && matchesVoyage(newer, voyage) && Date.parse(newer.comparison.as_of) > Date.parse(comparison.as_of)
       && samePortTerms(newer.comparison.terms, terms);
   });
   return (
     <section data-testid="port-savings-notice" className="w-full min-w-0 [overflow-wrap:anywhere]">
-      <PortSavingsSummary evidence={comparison} baseline={baseline} voyage={voyage} />
-      {voyage && <p className="text-sm text-[var(--desk-muted)]">{t('portVoyage.cutoff', {
-        time: alertLabel(voyage.cutoff_at, voyage.timezone, i18n.language, Date.parse(voyage.cutoff_at) % 60_000 >= 1000),
-      })}</p>}
+      <PortSavingsSummary evidence={comparison} baseline={baseline} voyage={voyage} historical={historical} />
       <div className="desk-cost-actions desk-port-actions text-sm">
         <QuoteDetails comparison={comparison} alert baseline={baseline} historical={historical}
           edit={!historical && !!direct} voyage={voyage} linked={!!voyage} />
