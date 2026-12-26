@@ -2,6 +2,7 @@ import { sameBookReference, validBookReference, validMonitor, type BookReference
 import { withDeskDeadline } from './deskApi';
 import { DESK_BASE_PATH, DeskApiError, deskFetch, UNEXPECTED_RESPONSE_CODE } from './deskTransport';
 import { compareDecimals } from '../format';
+import { validBookingAttention, type BookingAttention } from './voyageAttention';
 import type { VoyageBalanceArtifact } from './deskTypes';
 import {
   isReview, isWatch, voyageId, record, isRecap, validDraftTerms, matchesVoyageTerms, matchesCoverage, validVoyageBalance,
@@ -159,6 +160,10 @@ const request = (path: string, body?: unknown, parent?: AbortSignal) =>
   }), parent);
 
 export const voyagesApi = {
+  async attention(signal?: AbortSignal): Promise<BookingAttention> {
+    const view = await request('?view=attention', undefined, signal);
+    return validBookingAttention(view) ? view : invalid();
+  },
   async list(signal?: AbortSignal, includePhysical = false): Promise<VoyageWatch[]> {
     const res = await request(includePhysical ? '?include_physical=true' : '', undefined, signal);
     if (!record(res) || !Array.isArray(res.watches) || !res.watches.every(isWatch)) return invalid();
@@ -190,7 +195,9 @@ export const voyagesApi = {
   async create(terms: VoyageTerms, commandId: string): Promise<VoyageWatch> {
     if (!validDraftTerms(terms)) return invalid();
     const v = await request('', { ...terms, command_id: commandId });
-    return isWatch(v) && matchesVoyageTerms(terms, v) ? v : invalid();
+    if (!isWatch(v) || !matchesVoyageTerms(terms, v)) return invalid();
+    notifyVoyageChange(v.watch_id);
+    return v;
   },
   async change(id: string, action: 'pause' | 'resume' | 'stop', revision: number, commandId: string): Promise<VoyageWatch> {
     const v = await request(pathFor(id) + '/' + action, { expected_revision: revision, command_id: commandId });

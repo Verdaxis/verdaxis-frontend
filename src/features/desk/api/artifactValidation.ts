@@ -5,6 +5,7 @@
 // actions send. An artifact without them would crash the card, so the client
 // drops it before it reaches state.
 
+import { validAttentionSummary } from './voyageAttention';
 import { validMonitorArtifact } from './spreadMonitor';
 import { compareDecimals, sumDecimals } from '../format';
 import { utcInstant } from './utcInstant';
@@ -180,25 +181,7 @@ const isCostAssumptions = (value: unknown): boolean => (
 
 // A saved snapshot carries only booking labels, never raw watch terms or quotes.
 function validVoyageAttention({ artifact_id, summary }: Record<string, unknown>) {
-  if (!isString(artifact_id) || !voyageId.test(artifact_id) || !isRecord(summary)
-    || Object.keys(summary).length !== 3 || !utcInstant(summary.as_of)
-    || !isFiniteNumber(summary.total) || !Number.isSafeInteger(summary.total) || summary.total < 0
-    || !Array.isArray(summary.items) || summary.items.length !== Math.min(10, summary.total)) return false;
-  return summary.items.every(item => {
-    if (!isRecord(item) || !isString(item.cutoff_at) || !utcInstant(item.cutoff_at)
-      || ![item.vessel, item.port, item.timezone].every(label => isString(label) && !!label
-        && label.trim() === label && [...label].length <= 120 && !/[\u0000-\u001f\u007f-\u009f]/.test(label))
-      || !isString(item.priority) || !['urgent', 'today', 'paused', 'passed'].includes(item.priority)) return false;
-    const early = 'check_in_at' in item || 'check_in_reminder' in item;
-    if (early && (item.priority !== 'today' || !isString(item.check_in_at) || !utcInstant(item.check_in_at)
-      || Date.parse(item.check_in_at) >= Date.parse(item.cutoff_at) || !isString(item.check_in_reminder)
-      || !['pending', 'sent', 'suppressed'].includes(item.check_in_reminder))) return false;
-    const held = item.coverage_required === true;
-    if (held && ('objective' in item || item.priority === 'passed')) return false;
-    if (Object.keys(item).length !== 6 + Number(item.objective === 'physical') + Number(held) + (early ? 2 : 0)) return false;
-    const pending = item.priority === 'passed' ? 'closed' : item.priority === 'paused' ? 'paused' : 'pending';
-    return item.reminder === pending || item.reminder === 'sent' || item.reminder === 'suppressed';
-  });
+  return isString(artifact_id) && voyageId.test(artifact_id) && validAttentionSummary(summary);
 }
 
 // Only allow the terms that will appear in the confirmation. Thresholds

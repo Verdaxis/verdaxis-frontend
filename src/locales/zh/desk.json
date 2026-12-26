@@ -17,6 +17,7 @@
     "any": "当时任意正买价都符合要求"
   },
   "voyageAttention": {
+    "closes": "{{time}} 截止预订",
     "checkIn": {
       "pending": "提前提醒",
       "sent": "已发送提前提醒",

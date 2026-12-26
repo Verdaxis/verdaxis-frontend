@@ -511,6 +511,8 @@ export type DeskArtifactType = DeskArtifact['artifact_type'];
 export interface DeskCapabilities {
   /** Older servers omit this capability. The manual pilot never monitors prices. */
   watch_mode?: 'off' | 'manual';
+  /** The current owner may read a ranked list of their closing bookings. */
+  booking_attention?: boolean;
   /** Both boolean values support reading existing physical voyages. Only true enables new saves. */
   physical_voyages?: boolean;
   voyage_balances?: boolean;

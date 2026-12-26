@@ -68,6 +68,8 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     expect(suggest).toHaveBeenCalledWith(i18n.t('desk:voyages.askQuotes', { vessel: 'Aurora', port: 'London' }) + ' ');
     expect(actions.sendText).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(20 * 60_000));
+    expect(entries[0].textContent).toContain(i18n.t('desk:voyageAttention.passed'));
+    expect(entries[0].textContent).not.toContain(i18n.t('desk:voyageAttention.urgent'));
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByText('Aurora')).toBeTruthy();
   });

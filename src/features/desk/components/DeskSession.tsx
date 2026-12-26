@@ -39,6 +39,7 @@ import {
 import { DeskUnsent } from './DeskUnsent';
 import { usePlanReview } from './usePlanReview';
 import { DeskFeed } from './DeskFeed';
+import { NextBooking } from './voyages/NextBooking';
 import { VoyagePanel } from './voyages/VoyagePanel';
 import { directPortReply, newPortTurnId } from '../api/portReply';
 import { watchSource } from '../api/portSavings';
@@ -175,7 +176,7 @@ const Conversation: React.FC<DeskSessionProps & {
   const returnChoice = useMemo(() => rejected && rejected.card === thread.staleCard
     ? { card: rejected.card, index: rejected.index, ref: optionRef } : undefined, [rejected, thread.staleCard]);
   // The proactive cards and receipts that the live feed stream delivered, shown in time order with the thread.
-  const { feedEvents, earlierFeed: feedBoundary, unavailableLinkedId, proposals } = useDeskLive();
+  const { feedEvents, earlierFeed: feedBoundary, unavailableLinkedId, proposals, orderActions, unresolvedOrders } = useDeskLive();
   useSettledApprovals(thread.loadState === 'ready' && account?.active ? account.id : undefined, proposals);
   const earlierFeed = useEarlierFeed(api, feedStreamAllowed(capabilities));
   // An isolated notification can arrive before the first page or beyond
@@ -721,6 +722,13 @@ const Conversation: React.FC<DeskSessionProps & {
                 </button>
               </div>
             )}
+            {account?.active && capabilities.booking_attention && capabilities.proactive_enabled && canOpenVoyages
+              && thread.loadState === 'ready' && !linkedId && !ladder && !opening.receipt && !thread.approvalEvent
+              && <NextBooking owner={account.id} session={session} feed={feedEvents} onOpen={openVoyage}
+                quiet={!suggestion || !!voyagesOpen || !!sendError || !!thread.recoveringTurnId || !!thread.reviewing
+                  || !!orderActions.size || !!unresolvedOrders.size || protectedDraft === draft || heldReview?.draft === draft
+                  || !!last?.artifacts.some(card => card.artifact_type === 'order_proposal'
+                    && (proposals.get(card.proposal_id)?.status ?? card.status) === 'pending')} />}
             {voiceBlock !== 'disabled' && (
               <VoiceCallBar voice={barVoice} blocked={voiceBlock !== null} focusOnStart={focusVoice}
                 screen={screen} cards={cards} />

@@ -17,6 +17,7 @@
     "any": "Any positive bid qualified"
   },
   "voyageAttention": {
+    "closes": "Book by {{time}}",
     "checkIn": {
       "pending": "Early reminder",
       "sent": "Early reminder sent",

@@ -229,6 +229,47 @@ describe('manual voyage client', () => {
     ]);
   });
 
+  it('keeps owner navigation private and rejects malformed or duplicated urgent deadlines', async () => {
+    const short = { vessel: terms.vessel, port: terms.port, timezone: terms.timezone, cutoff_at: terms.cutoff_at,
+      priority: 'urgent', reminder: 'suppressed' };
+    const linked = { ...short, watch_id: id, revision: 3 };
+    const view = { as_of: watch.remind_at, total: 1, items: [linked] };
+    const snapshot = { artifact_type: 'voyage_attention', artifact_id: other };
+    send(view);
+    expect(await voyagesApi.attention()).toEqual(view);
+    const [url, init] = transport.mock.calls[0];
+    expect(url.endsWith('/desk/watches?view=attention')).toBe(true);
+    expect(init.method ?? 'GET').toBe('GET');
+    expect(init.headers.get('Authorization')).toBe('Bearer synthetic');
+    expect(init.cache).toBe('no-store');
+    expect(isValidDeskArtifact({ ...snapshot, summary: view })).toBe(false);
+    expect(isValidDeskArtifact({ ...snapshot, summary: { ...view, items: [short] } })).toBe(true);
+    for (const items of [
+      [short], [{ ...linked, watch_id: '../other' }], [{ ...linked, revision: 0 }],
+      [{ ...linked, revision: 1.5 }], [{ ...linked, entry: '2000' }],
+      [{ ...linked, cutoff_at: view.as_of }], [{ ...linked, cutoff_at: '2027-01-08T14:00:00.001Z' }],
+      [linked, { ...linked, watch_id: id.toUpperCase() }],
+    ]) {
+      send({ ...view, items, total: items.length });
+      await expect(voyagesApi.attention()).rejects.toMatchObject(invalid);
+    }
+  });
+
+  it('signals a newly saved voyage only after validating its owner response', async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeVoyageChanges(listener);
+    try {
+      send({ ...watch, quantity_mt: '400' });
+      await expect(voyagesApi.create(terms, other)).rejects.toMatchObject(invalid);
+      expect(listener).not.toHaveBeenCalled();
+      send(watch);
+      await voyagesApi.create(terms, other);
+      expect(listener).toHaveBeenCalledExactlyOnceWith(watch.watch_id);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it('rejects misdirected and malformed data before rendering', async () => {
     await expect(voyagesApi.get('../orders')).rejects.toMatchObject(invalid);
     expect(transport).not.toHaveBeenCalled();
