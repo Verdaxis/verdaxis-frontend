@@ -352,7 +352,10 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
         : formatDateTime(event.created_at, i18n.language)}
     </time>
   );
-  const crossingLabel = crossing && t(crossing.kind === 'book_crossing' ? 'bookMonitor.past' : 'monitor.past', {
+  // Only archived events describe the original hit. The latest quote can
+  // move outside the target or disappear while this heading stays visible.
+  const crossingLabel = crossing && t((crossing.kind === 'book_crossing' ? 'bookMonitor.' : 'monitor.')
+    + (earlier ? 'past' : 'crossing'), {
     vessel: crossing.vessel, port: crossing.port, nest: false,
   });
   const reminderLabel = reminder?.heads_up_hours ? t('bookingNudge.early', { hours: reminder.heads_up_hours })

@@ -214,18 +214,17 @@ it('renders only one live pair for repeated notices, keeps the event text histor
   expect(screen.getAllByTestId('monitor-crossing')).toHaveLength(2);
   const earlier = screen.getAllByTestId('monitor-crossing')[0];
   expect(earlier.closest('.desk-update')).toBeNull();
-  expect(earlier.textContent).toContain('Aurora');
+  expect(earlier.textContent).toBe('Aurora · Singapore spread met target');
   expect(earlier.parentElement?.querySelector('time')).toBeTruthy();
   const recent = screen.getAllByTestId('monitor-crossing')[1];
-  expect(recent.textContent).toBe('Aurora · Singapore spread met target');
+  expect(recent.textContent).toBe('Aurora · Singapore spread alert');
   expect(recent.closest('.desk-update-title')?.querySelector('time')?.dateTime).toBe(notifications[1].created_at);
   const live = await screen.findByTestId('monitor-live');
   expect(live.textContent).toContain('+$28/MT');
   expect(live.textContent).toContain('$2,028/MT');
   expect(live.textContent).toContain('21:00:04');
   expect(live.textContent).toContain('21:00:02');
-  expect(live.querySelector('strong')?.textContent).toBe('Now +$28/MT.');
-  expect(live.textContent).not.toContain('meets your target');
+  expect(live.querySelector('strong')?.textContent).toBe('Now +$28/MT, within target.');
   expect(screen.queryByText('ignored fallback')).toBeNull();
   expect(read).toHaveBeenCalledTimes(1);
 });
@@ -256,7 +255,7 @@ it.each(['en', 'zh'])('takes an older linked crossing to the same voyage in one 
   expect(read).toHaveBeenCalledTimes(1);
 });
 
-it('keeps the dated hit when an opened alert now shows a miss or loses its price', async () => {
+it('keeps the alert date without announcing a hit when the current price misses or disappears', async () => {
   const crossed = deskEvent({ seq: 1, id: crypto.randomUUID(), kind: 'proactive_card', mode: 'proactive',
     artifacts: [{ ...review, artifact_id: crypto.randomUUID(), kind: 'crossing' }] });
   vi.spyOn(voyagesApi, 'monitor').mockResolvedValueOnce({ ...pair, state: 'outside', spread_usd_per_mt: '36',
@@ -265,11 +264,13 @@ it('keeps the dated hit when an opened alert now shows a miss or loses its price
   render(show(<DeskFeed events={[crossed]} sending={false} />));
   expect((await screen.findByTestId('monitor-live')).textContent).toContain('Now · +$36/MT is above target.');
   const notice = screen.getByTestId('monitor-crossing');
-  expect(notice.textContent).toBe('Aurora · Singapore spread met target');
+  expect(notice.textContent).toBe('Aurora · Singapore spread alert');
   expect(notice.parentElement?.querySelector('time')?.dateTime).toBe(crossed.created_at);
   await act(async () => notifyMonitorChange(base.watch_id, 'unavailable'));
   expect(screen.queryByTestId('monitor-live')).toBeNull();
   expect(screen.getByTestId('monitor-crossing')).toBe(notice);
+  expect(notice.textContent).toBe('Aurora · Singapore spread alert');
+  expect(screen.queryByText(/within target|met target|above target/)).toBeNull();
   expect(screen.getByTestId('monitor-stop')).toBeTruthy();
 });
 
@@ -1317,9 +1318,36 @@ it('shows one bid only on the latest crossing and preserves a superseded invitat
   expect(history.textContent).toContain('$18');
   const bid = await screen.findByTestId('monitor-bid');
   expect(bid.closest('.desk-update')).toBe(screen.getAllByTestId('monitor-crossing')[1].closest('.desk-update'));
-  expect(screen.getAllByTestId('monitor-crossing')[1].textContent).toBe('Aurora · Singapore estimate met target');
-  expect(screen.getByTestId('monitor-live').querySelector('strong')?.textContent).toBe('Estimate now +$28/MT.');
+  const [earlier, recent] = screen.getAllByTestId('monitor-crossing');
+  expect(earlier.textContent).toBe('Aurora · Singapore estimate met target');
+  expect(recent.textContent).toBe('Aurora · Singapore estimated spread alert');
+  expect(screen.getByTestId('monitor-live').querySelector('strong')?.textContent).toBe('Estimate now +$28/MT, within target.');
   expect(read).toHaveBeenCalledTimes(1);
+});
+
+it.each(['en', 'zh'])('removes the target verdict when an estimated spread moves or loses its offer in %s', async language => {
+  await i18n.changeLanguage(language);
+  await loadNamespace('desk');
+  const crossed = deskEvent({ seq: 1, id: crypto.randomUUID(), kind: 'proactive_card', mode: 'proactive',
+    artifacts: [{ ...review, artifact_id: crypto.randomUUID(), kind: 'book_crossing' }] });
+  vi.spyOn(voyagesApi, 'monitor').mockResolvedValueOnce(bookLive)
+    .mockResolvedValueOnce({ ...bookLive, state: 'outside', physical_ask_usd_per_mt: '2076', spread_usd_per_mt: '36',
+      effective_usd_per_mt: '2036', effective_total_usd: '1018000' })
+    .mockResolvedValueOnce(bookWaiting);
+  render(bookUI(<DeskFeed events={[crossed]} sending={false} />));
+  const inside = language === 'zh' ? '预计达标' : 'within target';
+  const title = language === 'zh' ? '预估价差提醒' : 'estimated spread alert';
+  expect((await screen.findByTestId('monitor-live')).textContent).toContain(inside);
+  const header = screen.getByTestId('monitor-crossing');
+  expect(header.textContent).toBe('Aurora · Singapore ' + title);
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(screen.getByTestId('monitor-live').textContent).toContain('+$36'));
+  expect(screen.getByTestId('desk-proactive-card').textContent).not.toContain(inside);
+  act(() => window.dispatchEvent(new Event('focus')));
+  await screen.findByTestId('monitor-waiting');
+  expect(screen.queryByTestId('monitor-live')).toBeNull();
+  expect(screen.getByTestId('monitor-crossing').textContent).toBe('Aurora · Singapore ' + title);
+  expect(screen.getByTestId('desk-proactive-card').textContent).not.toContain(inside);
 });
 
 it('removes a broker bid as soon as the offer ages out, even before the next poll', async () => {

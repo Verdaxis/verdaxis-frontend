@@ -63,8 +63,7 @@ function Pair({ data, context, question, movement, crossing, expanded, onExpand 
   const label = question?.kind === 'supplier_offer'
     ? t(book ? 'spreadAnswer.currentBook' : 'spreadAnswer.currentFirm')
     : t(book ? 'bookMonitor.estimate' : 'monitor.now');
-  // A dated crossing already says the target was met. Keep the new
-  // reading distinct, especially if prices have since moved outside.
+  // The current quote owns the verdict, even on a dated alert.
   const headline = crossing && data.state === 'inside'
     ? t(book ? 'bookMonitor.reading' : 'monitor.reading', { spread })
     : label + ' · ' + t((book ? 'bookMonitor.' : 'monitor.') + (equality ? 'equality' : data.state), { spread });
