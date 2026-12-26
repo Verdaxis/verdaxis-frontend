@@ -9,7 +9,7 @@ import { bookingLabel, relatedBookingLabel } from './bookingTime';
 import { canSuggestQuotes } from './quoteQuestion';
 import './VoyageReply.css';
 
-function Deadline({ item, canQuote }: { item: VoyageDeadline; canQuote: boolean }) {
+function Deadline({ item, canQuote, showPending }: { item: VoyageDeadline; canQuote: boolean; showPending?: boolean }) {
   const { t, i18n } = useTranslation('desk');
   const suggest = useContext(PriceQuestionContext);
   const cutoff = Date.parse(item.cutoff_at);
@@ -34,6 +34,7 @@ function Deadline({ item, canQuote }: { item: VoyageDeadline; canQuote: boolean 
       </small>
       {item.reminder === 'suppressed' && <p>{t('voyages.suppressed')}</p>}
       {item.reminder === 'sent' && <p>{t('voyages.reminded')}</p>}
+      {showPending && item.reminder === 'pending' && <p>{t('voyageAttention.pending')}</p>}
       {!expired && item.coverage_required && <p>{t('coverage.label')}</p>}
       {!expired && canQuote && suggest && <button type="button" onClick={() => {
         if (Date.now() < cutoff) suggest(t('voyages.askQuotes', { vessel: item.vessel, port: item.port, nest: false }) + ' ');
@@ -62,7 +63,7 @@ export function VoyageAttentionReply({ artifact, showAll }: { artifact: VoyageAt
       && total === items.length && canSuggestQuotes(item)
       && !items.some((row, i) => i !== index && row.vessel.toLowerCase() === item.vessel.toLowerCase()
         && row.port.toLowerCase() === item.port.toLowerCase());
-    return <Deadline key={index} item={item} canQuote={canQuote} />;
+    return <Deadline key={index} item={item} canQuote={canQuote} showPending={showAll} />;
   });
   return (
     <section className="voyage-reply" data-testid="voyage-attention">

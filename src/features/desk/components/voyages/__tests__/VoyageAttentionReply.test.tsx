@@ -203,6 +203,7 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     })]} />;
     const { rerender } = render(feed(false));
     expect(screen.getByTestId('voyage-attention').closest('details')?.open).toBe(false);
+    expect(screen.queryByText(i18n.t('desk:voyageAttention.pending'))).toBeNull();
     rerender(feed(true));
     const panel = screen.getByTestId('voyage-attention');
     expect(panel.closest('details')).toBeNull();
@@ -210,6 +211,7 @@ describe.each(['en', 'zh'])('Daily deadlines in %s', language => {
     const more = screen.getByText('Vega').closest('details')!;
     expect(more.open).toBe(true);
     expect(more.textContent).toContain(i18n.t('desk:voyageAttention.checkIn.reserved_for_closing'));
+    expect(more.textContent).toContain(i18n.t('desk:voyageAttention.pending'));
     fireEvent.click(screen.getByText(i18n.t('desk:voyageAttention.additional', { count: 1 })));
     rerender(feed(true));
     expect(more.open).toBe(false);
