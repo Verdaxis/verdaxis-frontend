@@ -632,7 +632,7 @@
     "active": "{{until}} 前，若 {{vessel}} 改靠 {{alternate}} 能净省至少 {{goal}}，我会提醒你一次。",
     "already_met": "刚才核对时，{{vessel}} 改靠 {{alternate}} 已可净省 {{amount}}。没有设置提醒。",
     "stale": "航次或比价条件已变，请核对航次并重新比较两港报价。",
-    "inactive": "{{vessel}} 的这条提醒已结束。重新比较两港报价后可以再设提醒。",
+    "inactive": "{{vessel}} 的这条提醒已结束。",
     "expired": "{{vessel}} 的提醒期限已于 {{until}} 结束。请先核对航次，再重新比价。",
     "paused": "查询已暂停。已保存的净节省目标为 {{goal}}，有效期至 {{until}}。",
     "cutoff": "预订截止时间为 {{time}}。",

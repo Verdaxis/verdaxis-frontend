@@ -632,7 +632,7 @@
     "active": "I’ll alert you once if {{alternate}} saves at least {{goal}} for {{vessel}} by {{until}}.",
     "already_met": "At the latest check, {{alternate}} already saved {{amount}} for {{vessel}}. No alert was set.",
     "stale": "This voyage or comparison changed. Check the voyage and compare both ports again.",
-    "inactive": "This alert has ended for {{vessel}}. Compare both ports again to set a new one.",
+    "inactive": "This alert has ended for {{vessel}}.",
     "expired": "The alert window for {{vessel}} ended {{until}}. Check the voyage before comparing again.",
     "paused": "Checks paused. Saved target {{goal}} by {{until}}.",
     "cutoff": "Booking cutoff {{time}}.",
