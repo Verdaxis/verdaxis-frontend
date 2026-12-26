@@ -1,6 +1,6 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import { capabilities, deskEvent } from '../../../__tests__/fixtures';
 import { isValidDeskArtifact } from '../../../api/artifactValidation';
@@ -19,6 +19,12 @@ import { DeskSession } from '../../DeskSession';
 import { TriggersSection } from '../../TriggersSection';
 import { terms, planned, alternate, result, evidence } from './portFixture';
 
+// Pin only the fixture clock. React and the request promises still use real timers.
+const now = Date.parse('2026-12-26T16:10:06Z');
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
+});
 beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
@@ -28,14 +34,15 @@ afterEach(async () => {
   cleanup();
   deskLiveStore.clear();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   if (i18n.language !== 'en') await i18n.changeLanguage('en');
 });
 
 const thread = { id: crypto.randomUUID(), status: 'open', recent_history: true };
 const id = crypto.randomUUID();
-const asOf = new Date(Date.now() - 30_000).toISOString();
-const updated = new Date(Date.now() - 60_000).toISOString();
-const expires = new Date(Date.now() + 600_000).toISOString();
+const asOf = new Date(now - 30_000).toISOString();
+const updated = new Date(now - 60_000).toISOString();
+const expires = new Date(now + 600_000).toISOString();
 const fresh = { updated_at: updated, expires_at: expires };
 const quote: PortComparisonEvidence = {
   ...evidence, as_of: asOf, planned: { ...planned, ...fresh }, alternate: { ...alternate, ...fresh },
@@ -65,7 +72,7 @@ const start = 'Alert me once';
 const savePath = '/desk/triggers/from-comparison/' + id;
 const enabled = { port_savings: true, procurement_enabled: true, proactive_enabled: true };
 
-function open({ caps, rows = [ask, answer], triggers = [] }: {
+async function open({ caps, rows = [ask, answer], triggers = [] }: {
   caps?: Partial<DeskCapabilities>; rows?: DeskEvent[]; triggers?: unknown[];
 } = {}) {
   const list = vi.fn<() => Promise<{ triggers: unknown[]; decision?: unknown }>>(async () => ({ triggers }));
@@ -96,12 +103,19 @@ function open({ caps, rows = [ask, answer], triggers = [] }: {
       {show && <DeskSession api={api} capabilities={capabilities({ ...enabled, ...caps })} />}
     </DeskDraftScope>
   </DeskReloadOwner.Provider>;
+  // DeskSession loads the thread, the reply and its owner-only status
+  // in sequence. Let React finish those mocks before querying a receipt.
   const view = render(session());
+  await act(async () => {});
   const writes = () => transport.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')
     .map(([path, init]) => [path, init.method, init.body]);
   return {
     api, list, submit, writes, post,
-    reopen() { view.rerender(session(false)); view.rerender(session()); },
+    async reopen() {
+      view.rerender(session(false));
+      view.rerender(session());
+      await act(async () => {});
+    },
   };
 }
 
@@ -131,7 +145,7 @@ describe('Owner-only one-time port savings', () => {
   });
 
   it('shows the exact target before consent and only posts the saved ID and fixed UTC expiry once', async () => {
-    const { list, writes, reopen } = open();
+    const { list, writes, reopen } = await open();
     const button = await screen.findByRole('button', { name: start }, { timeout: 4_000 });
     expect(screen.getByText(/I can alert you if Shanghai saves at least \$5,000 by/)).toBeTruthy();
     expect(writes()).toEqual([]);
@@ -150,7 +164,7 @@ describe('Owner-only one-time port savings', () => {
     expect(writes()).toEqual([[savePath, 'POST', JSON.stringify({ expires_at: until })]]);
     expect(screen.queryByRole('dialog')).toBeNull();
     list.mockResolvedValue({ triggers: [trigger] });
-    reopen();
+    await reopen();
     await screen.findByText(/I’ll alert you once/);
     expect(screen.queryByRole('button', { name: start })).toBeNull();
     expect(writes()).toHaveLength(1);
@@ -158,7 +172,7 @@ describe('Owner-only one-time port savings', () => {
 
   it.each([{ port_savings: undefined }, { procurement_enabled: false }, { proactive_enabled: false }, { paused: true }])(
     'does not probe the account or invite a save when unavailable %j', async caps => {
-      const { list } = open({ caps });
+      const { list } = await open({ caps });
       await screen.findByTestId('artifact-port-comparison');
       expect(list).not.toHaveBeenCalled();
       expect(screen.queryByRole('button', { name: start })).toBeNull();
@@ -167,10 +181,10 @@ describe('Owner-only one-time port savings', () => {
 
   it.each([
     { ...quote, terms: { ...terms, min_net_savings_usd: undefined }, alternate: null, result: null },
-    { ...quote, as_of: new Date(Date.now() - 86_400_000).toISOString(), planned: null, alternate: null, result: null },
+    { ...quote, as_of: new Date(now - 86_400_000).toISOString(), planned: null, alternate: null, result: null },
   ])('keeps old or goal-less rechecks editable without a watch', async comparison => {
     const rows = [ask, { ...answer, artifacts: [{ ...card, comparison }] }];
-    const { list } = open({ rows });
+    const { list } = await open({ rows });
     await screen.findByRole('button', { name: 'Recheck both ports' });
     expect(list).not.toHaveBeenCalled();
   });
@@ -179,14 +193,14 @@ describe('Owner-only one-time port savings', () => {
     { triggers: [{ ...trigger, id: crypto.randomUUID() }], reason: /You have an alert/ },
     { triggers: Array.from({ length: 20 }, (_, i) => ({ id: String(i), kind: 'morning_brief' })), reason: /20 alerts/ },
   ])('honors a matching route and shared capacity before save', async ({ triggers, reason }) => {
-    const { writes } = open({ triggers });
+    const { writes } = await open({ triggers });
     await screen.findByText(reason);
     expect(screen.queryByRole('button', { name: start })).toBeNull();
     expect(writes()).toEqual([]);
   });
 
   it('checks the list after a lost response and requires another explicit click on an empty result', async () => {
-    const { list, submit, writes } = open();
+    const { list, submit, writes } = await open();
     submit.mockRejectedValueOnce(new TypeError('lost response'));
     fireEvent.click(await screen.findByRole('button', { name: start }));
     fireEvent.click(await screen.findByRole('button', { name: 'Check alert status' }));
@@ -199,7 +213,7 @@ describe('Owner-only one-time port savings', () => {
   });
 
   it('recovers an accepted but interrupted write without repeating it', async () => {
-    const { list, submit } = open();
+    const { list, submit } = await open();
     submit.mockRejectedValueOnce(new TypeError('lost response'));
     fireEvent.click(await screen.findByRole('button', { name: start }));
     let finish!: (value: { triggers: PortSavingsTrigger[] }) => void;
@@ -220,12 +234,12 @@ describe('Owner-only one-time port savings', () => {
   });
 
   it('stops showing a pending save when the visible deadline expires during the request', async () => {
-    const { submit } = open();
+    const { submit } = await open();
     let finish!: (receipt: unknown) => void;
     submit.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     fireEvent.click(await screen.findByRole('button', { name: start }));
     await screen.findByText(/Checking both ports/);
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(until));
+    vi.setSystemTime(Date.parse(until));
     fireEvent(document, new Event('visibilitychange'));
     await screen.findByText(/alert window has ended/);
     finish({ trigger });
@@ -233,7 +247,7 @@ describe('Owner-only one-time port savings', () => {
   });
 
   it('keeps the fresh result that already meets the floor separate from the older prices', async () => {
-    const { submit } = open();
+    const { submit } = await open();
     submit.mockResolvedValue({ trigger: { ...trigger, enabled: false, watch_status: 'already_met' }, comparison: met });
     fireEvent.click(await screen.findByRole('button', { name: start }));
     await screen.findByText(/Shanghai already saved \$5,000/);
@@ -254,7 +268,7 @@ describe('Owner-only one-time port savings', () => {
     ['TRIGGER_LIMIT', /20 alerts/],
     ['TRIGGER_EXISTS', /You have an alert/],
   ] as const)('handles a refused save %s without resubmitting it', async (code, reason) => {
-    const { submit } = open();
+    const { submit } = await open();
     submit.mockRejectedValue(new DeskApiError(code, 409, code));
     fireEvent.click(await screen.findByRole('button', { name: start }));
     await screen.findByText(reason);
@@ -291,10 +305,10 @@ describe('Saved port alerts and immutable observations', () => {
     ['expired', /alert window has ended/],
     ['fired', /already reached its target/],
   ] as const)('does not reoffer a terminal %s decision after reload', async (watch_status, message) => {
-    const { list, writes, reopen } = open();
+    const { list, writes, reopen } = await open();
     await screen.findByRole('button', { name: start });
     list.mockResolvedValue({ triggers: [], decision: { id, watch_status } });
-    reopen();
+    await reopen();
     await screen.findByText(message);
     expect(screen.queryByRole('button', { name: start })).toBeNull();
     expect(screen.queryByText(/Shanghai already saved/)).toBeNull();
@@ -306,20 +320,20 @@ describe('Saved port alerts and immutable observations', () => {
     { id: crypto.randomUUID(), watch_status: 'inactive' },
     { id, watch_status: 'other' }, { id, watch_status: 'active' },
   ])('requires a matching status and saved terms before claiming an active alert', async decision => {
-    const { list, reopen } = open();
+    const { list, reopen } = await open();
     // This test checks the decision, after the session has finished
     // hydrating the book and the independent alert-status request.
     await screen.findByTestId('port-savings-action', {}, { timeout: 5_000 });
     expect(screen.getByRole('button', { name: start })).toBeTruthy();
     list.mockResolvedValue({ triggers: [], decision });
-    reopen();
+    await reopen();
     await screen.findByRole('button', { name: 'Check alert status' });
     expect(screen.queryByRole('button', { name: start })).toBeNull();
     expect(screen.queryByText(/I’ll alert you once/)).toBeNull();
   });
 
   it('does not acknowledge a mixed save result, even after an HTTP success', async () => {
-    const { submit } = open();
+    const { submit } = await open();
     submit.mockResolvedValue({ trigger: { ...trigger, id: crypto.randomUUID() } });
     fireEvent.click(await screen.findByRole('button', { name: start }));
     await screen.findByRole('button', { name: 'Check alert status' });
@@ -332,7 +346,7 @@ describe('Saved port alerts and immutable observations', () => {
       id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
       created_at: new Date().toISOString(), artifacts: [notice], content: { text: notice.summary },
     })]);
-    const { writes } = open();
+    const { writes } = await open();
     const alert = await screen.findByTestId('port-savings-notice');
     await screen.findByTestId('artifact-port-comparison');
     expect(screen.queryByText(notice.summary)).toBeNull();
@@ -355,7 +369,7 @@ describe('Saved port alerts and immutable observations', () => {
   });
 
   it.each([true, false])('offers cancellation only and retires the receipt when owner settings remove the alert (restricted=%s)', async oneTimeOnly => {
-    const { api, writes } = open({ triggers: [trigger] });
+    const { api, writes } = await open({ triggers: [trigger] });
     await screen.findByText(/I’ll alert you once/);
     render(<TriggersSection api={api} oneTimeOnly={oneTimeOnly} />);
     const row = await screen.findByTestId('desk-port-savings');
@@ -392,7 +406,7 @@ describe('Short comparison rechecks', () => {
       id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
       created_at: new Date().toISOString(), artifacts: [notice], content: { text: notice.summary },
     })]);
-    const { post, writes } = open({ caps });
+    const { post, writes } = await open({ caps });
     const alert = await screen.findByTestId('port-savings-notice');
     await screen.findByTestId('artifact-port-comparison');
     const direct = await within(alert).findByRole('button', { name: text });
@@ -419,7 +433,7 @@ describe('Short comparison rechecks', () => {
       id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
       created_at: stamp(5), artifacts: [notice], content: { text: notice.summary },
     })]);
-    const { writes } = open({ caps, rows: [ask, answer, checked, current] });
+    const { writes } = await open({ caps, rows: [ask, answer, checked, current] });
     const alert = await screen.findByTestId('port-savings-notice');
     await waitFor(() => expect(screen.queryAllByTestId('artifact-port-comparison')).toHaveLength(2));
     expect(alert.parentElement?.querySelector('time')?.textContent).toContain('UTC');
@@ -437,7 +451,7 @@ describe('Short comparison rechecks', () => {
       id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
       created_at: new Date().toISOString(), artifacts: [unmatched], content: { text: notice.summary },
     })]);
-    const { post } = open({ caps });
+    const { post } = await open({ caps });
     const alert = await screen.findByTestId('port-savings-notice');
     await screen.findByTestId('artifact-port-comparison');
     const editable = within(alert).getByRole('button', { name: label });
@@ -450,7 +464,7 @@ describe('Short comparison rechecks', () => {
   it.each(['en', 'zh'])('sends only the localized question bound to the current comparison %s', async lang => {
     await i18n.changeLanguage(lang);
     const text = lang === 'zh' ? '重查两港报价' : label;
-    const { post } = open({ caps });
+    const { post } = await open({ caps });
     const direct = await screen.findByRole('button', { name: text });
     expect(direct.hasAttribute('data-port-send')).toBe(true);
     expect(post).not.toHaveBeenCalled();
@@ -465,7 +479,7 @@ describe('Short comparison rechecks', () => {
   });
 
   it('leaves the original costs editable in the disclosure while hiding all actions over a draft', async () => {
-    const { writes } = open({ caps });
+    const { writes } = await open({ caps });
     const current = await button();
     const field = screen.getByRole('textbox') as HTMLTextAreaElement;
     fireEvent.click(screen.getByText('Quotes and costs'));
@@ -479,7 +493,7 @@ describe('Short comparison rechecks', () => {
 
   it('does not create an autonomous alert from a voyage and marks the separate SPOT editor', async () => {
     const voyage = { ...card, voyage_linked: true };
-    const { list } = open({ caps, rows: [ask, { ...answer, artifacts: [voyage] }] });
+    const { list } = await open({ caps, rows: [ask, { ...answer, artifacts: [voyage] }] });
     expect((await button()).hasAttribute('data-port-send')).toBe(true);
     fireEvent.click(screen.getByText('Quotes and costs'));
     expect(screen.getByRole('button', { name: 'Compare separately (SPOT)' })).toBeTruthy();
@@ -488,12 +502,12 @@ describe('Short comparison rechecks', () => {
 
   it.each([
     { caps: {} },
-    { caps, rows: [ask, { ...answer, created_at: new Date(Date.now() - 900_000).toISOString() }] },
+    { caps, rows: [ask, { ...answer, created_at: new Date(now - 900_000).toISOString() }] },
     { caps, rows: [ask, answer, { ...ask, seq: 3, id: crypto.randomUUID() }] },
     { caps, rows: [{ ...ask, content: { attached_untrusted_text: 'From a supplier' } }, answer] },
     { caps, rows: [ask, { ...answer, content: { text: 'Answer without evidence' } }] },
   ])('uses an editable explicit question on older, untrusted or superseded evidence', async input => {
-    const { post } = open(input);
+    const { post } = await open(input);
     const explicit = await button();
     expect(explicit.hasAttribute('data-port-send')).toBe(false);
     fireEvent.click(explicit);
@@ -502,7 +516,7 @@ describe('Short comparison rechecks', () => {
   });
 
   it('switches to explicit review after a competing tab and never retries stale text', async () => {
-    const { post } = open({ caps });
+    const { post } = await open({ caps });
     post.mockRejectedValueOnce(new DeskApiError('moved', 409, 'PORT_COMPARISON_CHANGED'));
     fireEvent.click(await button());
     await screen.findByText(/That comparison has changed/);
@@ -515,7 +529,7 @@ describe('Short comparison rechecks', () => {
   });
 
   it('uses the same ID, text and reference after an unconfirmed network response', async () => {
-    const { post } = open({ caps });
+    const { post } = await open({ caps });
     post.mockRejectedValueOnce(new TypeError('lost'));
     fireEvent.click(await button());
     fireEvent.click(await screen.findByRole('button', { name: 'Review unanswered message' }));
@@ -529,7 +543,7 @@ describe('Short comparison rechecks', () => {
 
   it('preserves the saved turn after restoring an interrupted request in another language', async () => {
     await i18n.changeLanguage('zh');
-    const { post } = open({ caps, rows: [ask, answer, interrupted] });
+    const { post } = await open({ caps, rows: [ask, answer, interrupted] });
     const retry = await screen.findByRole('button', { name: i18n.t('actions.retry', { ns: 'desk' }) });
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(retry);
@@ -539,7 +553,7 @@ describe('Short comparison rechecks', () => {
 
   it('does not replay a missing or malformed binding as a plain request', async () => {
     const dropped = { ...interrupted, content: { text: label } };
-    const { post } = open({ caps, rows: [ask, answer, dropped] });
+    const { post } = await open({ caps, rows: [ask, answer, dropped] });
     await screen.findByTestId('artifact-port-comparison');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(post).not.toHaveBeenCalled();
@@ -554,7 +568,7 @@ describe('Short comparison rechecks', () => {
 
 describe('Changes since the actual alert start', () => {
   const base = { as_of: updated, planned_ask_usd_per_mt: '2060', alternate_ask_usd_per_mt: '2020', net_savings_usd: '-7000' };
-  const crossing = (baseline: unknown, comparison = met) => {
+  const crossing = async (baseline: unknown, comparison = met) => {
     const snapshot = { ...notice.port_savings, comparison, baseline };
     const observed = { ...notice, port_savings: snapshot };
     if (!isValidDeskArtifact(observed)) throw new Error('Invalid test crossing');
@@ -562,7 +576,7 @@ describe('Changes since the actual alert start', () => {
       id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', kind: 'proactive_card',
       created_at: new Date().toISOString(), artifacts: [observed], content: { text: notice.summary },
     })]);
-    open();
+    await open();
     return screen.findByTestId('port-savings-notice');
   };
 
@@ -608,7 +622,7 @@ describe('Changes since the actual alert start', () => {
     expect(alert.textContent).not.toContain('When set on');
     expect(alert.textContent).not.toMatch(/fell|rose|shifted/);
     expect(alert.querySelector('summary')?.textContent).toBe('Quotes at alert');
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(expires));
+    vi.setSystemTime(Date.parse(expires));
     fireEvent(document, new Event('visibilitychange'));
     await within(alert).findByText('Earlier quotes');
   });
@@ -616,7 +630,7 @@ describe('Changes since the actual alert start', () => {
 
 describe('Savings alerts tied to a named voyage', () => {
   const caps = { port_voyage_savings: true, port_comparison_replies: true };
-  const cutoff = Math.floor(Date.now() / 60_000) * 60_000 + 4 * 3_600_000 + 43_000;
+  const cutoff = Math.floor(now / 60_000) * 60_000 + 4 * 3_600_000 + 43_000;
   const expiry = new Date(cutoff - 43_000).toISOString();
   const voyage = { vessel: 'Aurora', timezone: 'Asia/Kathmandu', cutoff_at: new Date(cutoff).toISOString() };
   const linked = { ...card, voyage_linked: true, voyage };
@@ -661,7 +675,7 @@ describe('Savings alerts tied to a named voyage', () => {
   it.each([{ port_savings: false }, { port_voyage_savings: false }, { port_voyage_savings: undefined },
     { proactive_enabled: false }, { procurement_enabled: false }, { paused: true }])(
     'does not initiate named approval without both capabilities and an active Desk %j', async patch => {
-      const { list, writes } = open({ caps: { ...caps, ...patch }, rows });
+      const { list, writes } = await open({ caps: { ...caps, ...patch }, rows });
       await screen.findByTestId('artifact-port-comparison');
       expect(list).not.toHaveBeenCalled();
       expect(screen.queryByTestId('port-savings-action')).toBeNull();
@@ -671,7 +685,7 @@ describe('Savings alerts tied to a named voyage', () => {
 
   it.each(['en', 'zh'])('quotes the voyage deadline in its own zone and only sends one explicit approval in %s', async lang => {
     await i18n.changeLanguage(lang);
-    const { list, submit, writes, reopen } = open({ caps, rows });
+    const { list, submit, writes, reopen } = await open({ caps, rows });
     submit.mockResolvedValue({ trigger: active });
     const button = await screen.findByRole('button', { name: lang === 'zh' ? '提醒我一次' : start });
     const info = document.getElementById(button.getAttribute('aria-describedby')!)!;
@@ -684,14 +698,14 @@ describe('Savings alerts tied to a named voyage', () => {
     expect(writes()).toEqual([[savePath, 'POST', JSON.stringify({ expires_at: expiry })]]);
     expect(document.activeElement?.textContent).toContain('Aurora');
     list.mockResolvedValue({ triggers: [active], decision: { id, watch_status: 'active' } });
-    reopen();
+    await reopen();
     await screen.findByText(lang === 'zh' ? /我会提醒你一次/ : /I’ll alert you once/);
     expect(screen.getByTestId('port-savings-action').textContent).toContain(local);
     expect(writes()).toHaveLength(1);
   });
 
   it('keeps the active decision in sync with voyage changes without rearming it', async () => {
-    const { list, writes } = open({ caps, rows, triggers: [active] });
+    const { list, writes } = await open({ caps, rows, triggers: [active] });
     await screen.findByText(/I’ll alert you once/);
     list.mockResolvedValue({ triggers: [], decision: { id, watch_status: 'inactive' } });
     notifyVoyageChange(crypto.randomUUID());
@@ -701,7 +715,7 @@ describe('Savings alerts tied to a named voyage', () => {
   });
 
   it('rechecks an approval overtaken by a voyage pause before showing a saved confirmation', async () => {
-    const { list, submit, writes } = open({ caps, rows });
+    const { list, submit, writes } = await open({ caps, rows });
     let finish!: (receipt: unknown) => void;
     submit.mockReturnValue(new Promise(done => { finish = done; }));
     fireEvent.click(await screen.findByRole('button', { name: start }));
@@ -716,7 +730,7 @@ describe('Savings alerts tied to a named voyage', () => {
   });
 
   it('rejects detached submissions before any write and handles a changed saved voyage', async () => {
-    const { api, submit, writes } = open({ caps, rows });
+    const { api, submit, writes } = await open({ caps, rows });
     const button = await screen.findByRole('button', { name: start });
     await expect(api.triggers.fromComparison({ ...linked, voyage: undefined }, expiry)).rejects.toThrow();
     await expect(api.triggers.fromComparison({ ...card, voyage }, expiry)).rejects.toThrow();
@@ -729,7 +743,7 @@ describe('Savings alerts tied to a named voyage', () => {
   });
 
   it('never accepts another voyage or missing voyage terms as a receipt for this comparison', async () => {
-    const { list, submit } = open({ caps, rows });
+    const { list, submit } = await open({ caps, rows });
     submit.mockResolvedValue({ trigger: { ...active, voyage: { ...voyage, vessel: 'Other' } } });
     fireEvent.click(await screen.findByRole('button', { name: start }));
     const check = await screen.findByRole('button', { name: 'Check alert status' });
@@ -741,7 +755,7 @@ describe('Savings alerts tied to a named voyage', () => {
   });
 
   it('retains a quiet already-met snapshot in the right vessel zone', async () => {
-    const { submit } = open({ caps, rows });
+    const { submit } = await open({ caps, rows });
     submit.mockResolvedValue({ trigger: { ...active, watch_status: 'already_met', enabled: false }, comparison: met });
     fireEvent.click(await screen.findByRole('button', { name: start }));
     await screen.findByText(/Shanghai already saved \$5,000 for Aurora/);
@@ -753,7 +767,7 @@ describe('Savings alerts tied to a named voyage', () => {
 
   it('explains an expired opt-in and avoids network activity even when the original comparison was recent', async () => {
     const late = { ...linked, voyage: { ...voyage, cutoff_at: asOf } };
-    const { list, writes } = open({ caps, rows: [ask, { ...answer, artifacts: [late] }] });
+    const { list, writes } = await open({ caps, rows: [ask, { ...answer, artifacts: [late] }] });
     await screen.findByText(/alert window for Aurora ended/);
     expect(screen.queryByText('Recheck both ports')).toBeNull();
     expect(screen.getByRole('button', { name: 'Compare separately (SPOT)' })).toBeTruthy();
@@ -763,7 +777,7 @@ describe('Savings alerts tied to a named voyage', () => {
   });
 
   it('allows cancellation after rollback and identifies the vessel without claiming active monitoring', async () => {
-    const { api, writes } = open({ caps: { port_voyage_savings: false }, rows, triggers: [active] });
+    const { api, writes } = await open({ caps: { port_voyage_savings: false }, rows, triggers: [active] });
     render(<TriggersSection api={api} oneTimeOnly portVoyageSavings={false} />);
     const row = await screen.findByTestId('desk-port-savings');
     for (const text of ['Aurora', 'Checks paused', '$5,000', local, 'GMT+5:45']) expect(row.textContent).toContain(text);
@@ -780,7 +794,7 @@ describe('Savings alerts tied to a named voyage', () => {
     const hit = event(atAlert);
     expect(isValidDeskArtifact(hit.artifacts[0])).toBe(true);
     deskLiveStore.addFeedEvents([hit]);
-    const { post } = open({ caps, rows });
+    const { post } = await open({ caps, rows });
     const saved = await screen.findByTestId('port-savings-notice');
     expect(saved.querySelector('p')?.textContent).toContain(lang === 'zh' ? '净省 $5,000' : 'could have saved $5,000');
     expect(saved.querySelector('p')?.textContent).toContain('Aurora');
