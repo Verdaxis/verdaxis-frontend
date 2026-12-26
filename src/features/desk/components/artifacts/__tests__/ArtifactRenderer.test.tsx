@@ -298,6 +298,20 @@ describe('OrderProposalCard', () => {
     act(() => deskLiveStore.setUnresolvedOrder(card.proposal_id));
   });
 
+  it('distinguishes an unanswered status check from a pending or unreviewed bid', () => {
+    const card = orderProposal();
+    deskLiveStore.setUnresolvedOrder(card.proposal_id, {
+      action: 'confirm', status: 'unavailable', checking: false, reviewed: card,
+    });
+    renderArtifact(card);
+    expect(screen.getByRole('group', { name: 'Buy order Status unavailable' })).toBeTruthy();
+    expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.queryByText('Awaiting review')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Refresh status' })).toHaveProperty('disabled', false);
+  });
+
   it('places the order only after the live-order dialog is confirmed', async () => {
     const actions = renderArtifact(orderProposal({ compliance_profile_label: 'ISCC Malaysia' }));
 

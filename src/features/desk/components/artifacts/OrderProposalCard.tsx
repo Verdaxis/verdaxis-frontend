@@ -387,7 +387,10 @@ export const OrderProposalCard: React.FC<{
     && !flagged && !unresolved && state.order_id == null;
   const orderTitle = t(artifact.side === 'BID' ? 'proposal.titleBid' : 'proposal.titleAsk');
   const title = awaitingReview ? t(artifact.side === 'BID' ? 'proposal.draftBid' : 'proposal.draftOffer') : orderTitle;
+  // After a lost response the stored draft can still say pending. It does
+  // not tell the buyer whether the order was placed.
   const statusText = checkingHistory ? t('proposal.checking')
+    : unresolved?.status === 'unavailable' ? t('status.unknown')
     : awaitingReview ? t('proposal.awaitingReview') : t(`status.${state.status}`);
   const statusBadge = (
     <span ref={badge} data-desk-order-badge="" tabIndex={-1} role="group" aria-label={`${title} ${statusText}`}
