@@ -290,7 +290,6 @@
     "viewSaved": "查看航次",
     "draftStem": "{{port}}，{{window}}，{{quantity}} 公吨{{product}}。",
     "draftLong": "{{period}}，掉期多头入场价 {{entry}}。",
-    "matchTerms": "未定价掉期是否按这个指数和计价期覆盖全部 {{quantity}} 公吨？",
     "matchRequired": "未定价掉期需按这个指数和计价期覆盖全部 {{quantity}} 公吨。",
     "savedDraft": "已保存",
     "savedTerms": "已保存的条款",

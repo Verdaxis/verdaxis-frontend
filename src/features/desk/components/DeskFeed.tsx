@@ -278,8 +278,7 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
   const past = review?.question && pastQuestions[review.question.kind];
   return (
     <div className="flex min-w-0 flex-col items-start" role="group" aria-label={t('shell.agent')}>
-      {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body}
-        invitationAsks={/[?？]/.test(text ?? '')} />
+      {draft ? <VoyageReply key={draft.artifact_id} artifact={draft} invitation={body} />
         : coverage ? <CoverageReply key={JSON.stringify(coverage)} card={coverage} event={event} invitation={body} />
         : card && card.artifact_type === 'port_comparison' && card.voyage
           ? <PortComparisonReply key={card.artifact_id} artifact={card} event={event} lead={body} />

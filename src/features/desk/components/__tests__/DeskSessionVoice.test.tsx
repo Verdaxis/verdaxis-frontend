@@ -7,7 +7,8 @@ import {
   setMarketSupportContextId,
 } from '../../../../services/marketSupportContextStore';
 import { createDeskApi, DeskApiError, type DeskApi } from '../../api/deskApi';
-import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
+import type { DeskEvent, DeskTurnInput, VoyageDraftArtifact } from '../../api/deskTypes';
+import { voyagesApi } from '../../api/voyages';
 import { capabilities, ladderProposal, compliantCost, offerTable, orderProposal, proposalRow } from '../../__tests__/fixtures';
 import { deskLiveStore } from '../../liveUpdates';
 import {
@@ -582,6 +583,41 @@ describe('DeskSession voice call', () => {
     expect(screen.getAllByTestId('artifact-offer-table')).toHaveLength(1);
     expect(screen.getByTestId('voice-call-bar').dataset.presence).toBe('idle');
   });
+
+  it.each(['Does that timing work?', 'I used the Rotterdam cutoff.'])(
+    'offers one explicit hedge confirmation after hangup with “%s”', async text => {
+      const { api, savedEvents, sendTurn } = fakeApi();
+      const draft: VoyageDraftArtifact = {
+        artifact_type: 'voyage_draft', artifact_id: crypto.randomUUID(),
+        terms: {
+          vessel: 'Aurora', port: 'Rotterdam', product: 'Biomethanol', quantity_mt: '500', delivery_window: '11–12 Jan',
+          entry_usd_per_mt: '2000', hedge_period: 'Jan 2042', matched_long: true, target_usd_per_mt: '35',
+          comparator: 'lt', timezone: 'Europe/Amsterdam', cutoff_at: '2042-01-08T14:00:00Z',
+        },
+      };
+      const create = vi.spyOn(voyagesApi, 'create').mockRejectedValue(new Error('Unexpected save'));
+      try {
+        render(<DeskSession api={api} capabilities={capabilities({ voice_enabled: true, watch_mode: 'manual' })} />);
+        const socket = await startCall();
+        act(() => socket.serverJson({ type: 'state', state: 'speaking' }));
+        act(() => socket.serverJson({ type: 'artifact', artifact: draft }));
+        expect(within(screen.getByTestId('desk-live-artifacts')).getByTestId('voyage-draft')).toBeTruthy();
+        expect(screen.queryByTestId('voyage-save-draft')).toBeNull();
+
+        savedEvents.push({ ...callEvent(), content: { text }, artifacts: [draft] });
+        fireEvent.click(screen.getByRole('button', { name: 'End call' }));
+        expect(await screen.findByText(text)).toBeTruthy();
+        expect(screen.queryByTestId('desk-live-artifacts')).toBeNull();
+        const review = within(screen.getByTestId('voyage-draft'));
+        expect(review.getByText(i18n.t('desk:voyages.matchRequired', { quantity: '500' }))).toBeTruthy();
+        expect(review.getByRole('button', { name: i18n.t('desk:voyages.confirmMatch') })).toHaveProperty('disabled', false);
+        expect(create).not.toHaveBeenCalled();
+        expect(sendTurn).not.toHaveBeenCalled();
+      } finally {
+        create.mockRestore();
+      }
+    },
+  );
 
   it('loads the thread again shortly after a call, for a turn the server saves late', async () => {
     const { api, raw, savedEvents } = fakeApi();

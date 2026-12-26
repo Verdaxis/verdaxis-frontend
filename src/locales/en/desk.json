@@ -290,7 +290,6 @@
     "viewSaved": "View voyages",
     "draftStem": "{{quantity}} MT of {{product}} in {{port}}, {{window}}.",
     "draftLong": "Long swap at {{entry}} for {{period}}.",
-    "matchTerms": "Does your unfixed swap cover all {{quantity}} MT for this index and pricing period?",
     "matchRequired": "Your unfixed swap must cover all {{quantity}} MT for this index and pricing period.",
     "savedDraft": "Saved",
     "savedTerms": "Saved terms",

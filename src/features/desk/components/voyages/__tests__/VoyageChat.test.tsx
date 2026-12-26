@@ -189,17 +189,21 @@ it('drops an interrupted offer after a later pause, without offering refresh on 
   expect(read).toHaveBeenCalledTimes(1);
 });
 
-it.each(['en', 'zh'])('keeps the server question and states the full swap requirement once in %s', async language => {
+it.each([
+  ['en', 'Does this timing work?'],
+  ['en', 'I used the earlier cutoff for Rotterdam.'],
+  ['zh', '这样安排可以吗？'],
+  ['zh', '我用了鹿特丹较早的截止时间。'],
+])('keeps Vela’s reply and shows the same swap condition in %s — %s', async (language, invitation) => {
   await i18n.changeLanguage(language);
   await loadNamespace('desk');
-  const invitation = language === 'en' ? 'Does this timing work?' : '这样安排可以吗？';
   const create = vi.spyOn(voyagesApi, 'create');
   const send = await session(draft, invitation);
   const save = await screen.findByTestId('voyage-save-draft');
-  const group = save.closest('[role=group]')!;
+  const group = save.closest<HTMLElement>('[role=group]')!;
   expect(group.textContent).toContain(invitation);
-  expect(group.textContent?.match(/[?？]/g)).toHaveLength(1);
-  expect(group.textContent).toContain(i18n.t('desk:voyages.matchRequired', { quantity: '500' }));
+  const condition = i18n.t('desk:voyages.matchRequired', { quantity: '500' });
+  expect(within(group).getAllByText(condition)).toHaveLength(1);
   expect(save.textContent).toBe(i18n.t('desk:voyages.confirmMatch'));
   expect(create).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();

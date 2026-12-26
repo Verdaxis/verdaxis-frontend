@@ -103,7 +103,7 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     }
     expect(text).not.toContain(watch.timezone);
     expect(screen.getByTestId('voyage-draft').querySelector('time')?.title).toBe(watch.timezone);
-    expect(text).toContain(i18n.t('desk:voyages.matchTerms', { quantity: '500' }));
+    expect(text).toContain(i18n.t('desk:voyages.matchRequired', { quantity: '500' }));
     expect(create).not.toHaveBeenCalled();
     const button = screen.getByTestId('voyage-save-draft');
     fireEvent.click(button);
@@ -120,7 +120,7 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     expect(screen.getByText(i18n.t('desk:voyages.stopped'))).toBeTruthy();
     expect(screen.queryByTestId('voyage-save-draft')).toBeNull();
     const saved = screen.getByTestId('voyage-draft').textContent!;
-    expect(saved).not.toContain(i18n.t('desk:voyages.matchTerms', { quantity: '500' }));
+    expect(saved).not.toContain(i18n.t('desk:voyages.matchRequired', { quantity: '500' }));
     expect(saved).toContain('$2,000');
     expect(get).toHaveBeenCalledWith(watch.watch_id, expect.any(AbortSignal));
     expect(create.mock.calls).toEqual([[draft.terms, draft.artifact_id], [draft.terms, draft.artifact_id]]);
