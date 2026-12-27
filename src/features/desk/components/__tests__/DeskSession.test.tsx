@@ -602,11 +602,11 @@ describe('DeskSession', () => {
     else transport.mockResolvedValueOnce({ proposal });
     render(<DeskSession api={createDeskApi(transport)} capabilities={capabilities()} />);
     if (scenario === 'current') {
-      expect(await screen.findByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', false);
-      expect(screen.getByText('Awaiting review')).toBeTruthy();
+      expect(await screen.findByText('Awaiting review')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Review and confirm' })).toHaveProperty('disabled', false);
     } else {
-      expect(await screen.findByRole('button', { name: 'Refresh status' })).toHaveProperty('disabled', false);
-      expect(screen.getByText('Status unavailable')).toBeTruthy();
+      expect(await screen.findByText('Status unavailable')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Refresh status' })).toHaveProperty('disabled', false);
       expect(screen.queryByRole('button', { name: 'Review and confirm' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
     }
