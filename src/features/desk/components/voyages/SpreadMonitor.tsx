@@ -275,7 +275,12 @@ function Controls({ source, book, assumptions, onCompose, history, invitation, d
       </button>
     </>;
 
-    if (book && !data.book_supported) return <>{history}<p>{t('bookMonitor.unsupported')}</p></>;
+    if (book && !data.book_supported) {
+      // A quote can stand on its own. Explain market coverage when the
+      // buyer opens monitoring or asks Vela about it.
+      if (!('kind' in source) && assumptions) return null;
+      return <>{history}<p>{t('bookMonitor.unsupported')}</p></>;
+    }
     if (book && timedPrompt) return <>{expired && history}{timedPrompt}</>;
     if (book && (!assumptions || (proposal && !currentReview))) {
       // A direct reply can be just three prices. Older reviews and saved

@@ -894,6 +894,17 @@ it('asks for missing prices directly on the first reply without labelling it an 
   expect(screen.queryByTestId('monitor-history')).toBeNull();
 });
 
+it('keeps a private quote readable when its delivery window cannot be monitored', async () => {
+  const monitor = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue({ ...bookOff, book_supported: false });
+  await act(async () => {
+    render(bookUI(<VoyageReply artifact={quote} compactQuote />));
+  });
+  expect(monitor).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('voyage-quote').querySelector('summary')?.textContent).toContain('$28');
+  expect(screen.getByTestId('spread-monitor').textContent).toBe('');
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
 it('does not infer a spot market for an unmatched delivery date', async () => {
   vi.spyOn(voyagesApi, 'monitor').mockResolvedValue({ ...bookOff, book_supported: false, delivery_window: '8 Jan 2042' });
   render(bookUI(<ArtifactRenderer artifact={{ ...review, reference }} />, vi.fn()));
