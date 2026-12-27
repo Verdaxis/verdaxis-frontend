@@ -15,20 +15,22 @@ export function hedgeScenario(terms: Record<string, unknown>) {
   const {
     entry_usd_per_mt: entry, exit_bid_usd_per_mt: bid,
     physical_ask_usd_per_mt: ask, delivery_usd_per_mt: delivery,
-    other_costs_usd_per_mt: costs, target_usd_per_mt: target,
+    other_costs_usd_per_mt: costs, target_usd_per_mt: target, target_comparator: comparator,
   } = terms;
   if (!validQuote(entry) || !validQuote(bid) || !validQuote(ask)
     || !validQuote(delivery, true) || !validQuote(costs, true)) return null;
   if (target !== null && (!decimal(target) || compareDecimals(target, '-100000') === -1
     || compareDecimals(target, '100000') === 1)) return null;
+  if (comparator != null && (target === null || (comparator !== 'lt' && comparator !== 'lte'))) return null;
   const delivered = sumDecimals([ask, delivery])!;
   const spread = sumDecimals([delivered, costs, '-' + bid])!;
+  const position = typeof target === 'string' ? compareDecimals(spread, target) : null;
   return {
     delivered_usd_per_mt: delivered,
     spread_usd_per_mt: spread,
     swap_gain_usd_per_mt: sumDecimals([bid, '-' + entry])!,
     effective_usd_per_mt: sumDecimals([entry, spread])!,
-    target_met: target === null ? null : compareDecimals(spread, target as string) !== 1,
+    target_met: position === null ? null : position < 0 || (position === 0 && comparator !== 'lt'),
   };
 }
 

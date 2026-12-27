@@ -30,6 +30,7 @@ export function hedgeReplyUntil(events: readonly DeskEvent[], threadId?: string 
 function sameStem(a: HedgeCheckArtifact, b: HedgeCheckArtifact) {
   return a.artifact_id !== b.artifact_id && a.quantity_mt === b.quantity_mt
     && a.entry_usd_per_mt === b.entry_usd_per_mt && a.target_usd_per_mt === b.target_usd_per_mt
+    && (a.target_comparator ?? 'lte') === (b.target_comparator ?? 'lte')
     && a.physical_ask_usd_per_mt === b.physical_ask_usd_per_mt
     && a.delivery_usd_per_mt === b.delivery_usd_per_mt && a.other_costs_usd_per_mt === b.other_costs_usd_per_mt;
 }

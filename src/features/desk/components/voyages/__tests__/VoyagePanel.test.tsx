@@ -204,14 +204,15 @@ it('clears old private terms and ignores a stale load after opening a different 
   expect(screen.queryByText(/Aurora/)).toBeNull();
 });
 
-it('carries only editable terms from a hedge calculation, requiring a fresh match and deadline', async () => {
+it.each(['lte', 'lt'] as const)('carries the %s hedge target but requires a fresh match and deadline', async comparator => {
+  const target_comparator = comparator === 'lt' ? comparator : undefined;
   const list = vi.spyOn(voyagesApi, 'list').mockResolvedValue([]);
   const create = vi.spyOn(voyagesApi, 'create');
-  const get = vi.spyOn(voyagesApi, 'get').mockResolvedValue({ ...watch, comparator: 'lte' });
-  create.mockResolvedValue({ ...watch, comparator: 'lte' });
+  const get = vi.spyOn(voyagesApi, 'get').mockResolvedValue({ ...watch, comparator });
+  create.mockResolvedValue({ ...watch, comparator });
   render(<VoyagePanel onClose={vi.fn()} initialHedge={{
     ...quote, artifact_type: 'hedge_check', artifact_id: crypto.randomUUID(), provenance: 'CALCULATED',
-    quantity_mt: '500', entry_usd_per_mt: '2000', target_usd_per_mt: '35', target_met: true,
+    quantity_mt: '500', entry_usd_per_mt: '2000', target_usd_per_mt: '35', target_comparator, target_met: comparator === 'lte',
     physical_book: {
       market_product: 'BIO_METHANOL', delivery_point: 'Rotterdam', availability_window: '2042-01',
       observed_at: '2042-01-08T10:00:00Z', available_mt: '900',
@@ -230,7 +231,7 @@ it('carries only editable terms from a hedge calculation, requiring a fresh matc
   click('next');
   expect(field('target_usd_per_mt').value).toBe('35');
   expect(field('entry_usd_per_mt').value).toBe('2000');
-  expect(field('comparator').value).toBe('lte');
+  expect(field('comparator').value).toBe(comparator);
   expect(field('matched_long').checked).toBe(false);
   fill('hedge_period', watch.hedge_period);
   fireEvent.click(field('matched_long'));
@@ -242,6 +243,7 @@ it('carries only editable terms from a hedge calculation, requiring a fresh matc
   expect(create).not.toHaveBeenCalled();
   click('create');
   await screen.findByTestId('voyage-check');
+  expect(create.mock.calls[0][0]).toMatchObject({ comparator, target_usd_per_mt: '35' });
   expect(get).toHaveBeenCalled();
   click('check');
   for (const key of Object.keys(quote)) expect(field(key).value).toBe('');

@@ -15,8 +15,12 @@ import './HedgeCheckCard.css';
 
 type Result = Pick<HedgeCheckArtifact, 'spread_usd_per_mt' | 'effective_usd_per_mt' | 'target_met'>;
 
-function Totals({ result, target }: { result: Result; target: string | null }) {
+function Totals({ result, terms }: { result: Result; terms: HedgeCheckArtifact }) {
   const { t } = useTranslation('desk');
+  const target = terms.target_usd_per_mt;
+  const status = terms.target_comparator === 'lt'
+    ? result.target_met ? 'hedge.below' : 'hedge.mustBeBelow'
+    : result.target_met ? 'hedge.within' : 'hedge.above';
   return (
     <>
       <dl className="desk-hedge-totals" data-within-target={result.target_met ?? undefined}>
@@ -24,7 +28,7 @@ function Totals({ result, target }: { result: Result; target: string | null }) {
         <div><dt>{t('hedge.effective')}</dt><dd>{formatUsdDecimal(result.effective_usd_per_mt)}</dd></div>
       </dl>
       {target !== null && (
-        <p className="desk-hedge-target">{t(result.target_met ? 'hedge.within' : 'hedge.above', { target: formatUsdDecimal(target) })}</p>
+        <p className="desk-hedge-target">{t(status, { target: formatUsdDecimal(target) })}</p>
       )}
     </>
   );
@@ -60,14 +64,14 @@ function Preview({ artifact, close }: { artifact: HedgeCheckArtifact; close: () 
         ))}
       </div>
       <div role="status" aria-atomic="true" className="my-2">
-        {result ? <Totals result={result} target={artifact.target_usd_per_mt} /> : t('hedge.invalid')}
+        {result ? <Totals result={result} terms={artifact} /> : t('hedge.invalid')}
       </div>
       <button type="button" className={secondaryButtonClass} onClick={close}>{t('hedge.done')}</button>
     </fieldset>
   );
 }
 
-function minimumSwapBid(artifact: HedgeCheckArtifact) {
+function swapBidBoundary(artifact: HedgeCheckArtifact) {
   const target = artifact.target_usd_per_mt;
   if (target === null) return null;
   const bid = sumDecimals([
@@ -88,15 +92,18 @@ export function HedgeCheckCard({ artifact }: { artifact: HedgeCheckArtifact }) {
     && source.events.at(-1)?.artifacts[0]?.artifact_id === artifact.artifact_id
     ? hedgeReplyUntil(source.events, source.threadId) : undefined;
   const expired = useDeadlinePassed(until);
-  const minimumBid = minimumSwapBid(artifact);
+  const boundary = swapBidBoundary(artifact);
+  const strict = artifact.target_comparator === 'lt';
   const book = artifact.physical_book;
   const [editing, setEditing] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+  const target = artifact.target_usd_per_mt === null ? '' : ' ' + t(
+    strict ? 'marketChat.targetBelow' : 'marketChat.target', { target: artifact.target_usd_per_mt });
   const scenario = t('marketChat.scenario', {
     quantity: artifact.quantity_mt, entry: artifact.entry_usd_per_mt, ask: artifact.physical_ask_usd_per_mt,
     delivery: artifact.delivery_usd_per_mt, other: artifact.other_costs_usd_per_mt, bid: artifact.exit_bid_usd_per_mt,
-  }) + (artifact.target_usd_per_mt === null ? '' : ' ' + t('marketChat.target', { target: artifact.target_usd_per_mt }));
+  }) + target;
   useLayoutEffect(() => {
     if (!editing && restoreFocus.current) {
       const details = edit.current?.closest('details');
@@ -115,7 +122,7 @@ export function HedgeCheckCard({ artifact }: { artifact: HedgeCheckArtifact }) {
         }} />
       ) : (
         <>
-          <Totals result={artifact} target={artifact.target_usd_per_mt} />
+          <Totals result={artifact} terms={artifact} />
           <div className="desk-hedge-actions">
             <details>
               <summary>{t('hedge.math')}</summary>
@@ -137,7 +144,7 @@ export function HedgeCheckCard({ artifact }: { artifact: HedgeCheckArtifact }) {
                 { label: t('hedge.other'), value: formatUsdDecimal(artifact.other_costs_usd_per_mt) },
                 { label: t('hedge.entry'), value: formatUsdDecimal(artifact.entry_usd_per_mt) },
                 { label: t(book ? 'hedge.suppliedBid' : 'hedge.exit'), value: formatUsdDecimal(artifact.exit_bid_usd_per_mt) },
-                ...(minimumBid ? [{ label: t('hedge.minimumBid'), value: formatUsdDecimal(minimumBid) }] : []),
+                ...(boundary ? [{ label: t(strict ? 'hedge.bidAbove' : 'hedge.minimumBid'), value: formatUsdDecimal(boundary) }] : []),
                 { label: t('hedge.gain'), value: formatUsdDifference(artifact.swap_gain_usd_per_mt) },
               ]} />
               <p className="my-2 text-xs">{t('hedge.how')}</p>
@@ -149,7 +156,7 @@ export function HedgeCheckCard({ artifact }: { artifact: HedgeCheckArtifact }) {
             {openVoyage && suggest && (
               <button type="button" data-testid="voyage-from-hedge" onClick={() => suggest(t('voyages.askReminder', {
                 quantity: artifact.quantity_mt, entry: artifact.entry_usd_per_mt,
-              }) + ' ')}>
+              }) + (strict ? target : '') + ' ')}>
                 {t('voyages.fromHedge')}
               </button>
             )}

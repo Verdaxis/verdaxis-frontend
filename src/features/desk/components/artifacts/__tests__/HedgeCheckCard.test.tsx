@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import { isValidDeskArtifact } from '../../../api/artifactValidation';
 import type { DeskEvent, HedgeCheckArtifact } from '../../../api/deskTypes';
+import { deskActions } from '../../../__tests__/fixtures';
+import { DeskActionsProvider } from '../../DeskActionsContext';
 import { PriceQuestionContext } from '../../DeskPriceCheck';
 import { PriceDraftContext } from '../../PriceDraftComparison';
 import { ArtifactRenderer } from '../ArtifactRenderer';
@@ -29,7 +31,8 @@ function inChat(card: HedgeCheckArtifact, attached?: string) {
   const common = { thread_id: threadId, mode: 'type' as const, created_at: time };
   const events: DeskEvent[] = [
     { ...common, id: request, kind: 'user_text', seq: 1, content: {
-      text: 'Long 500 MT at $2000, physical $2060 + $20 delivery, no other costs, swap bid $2050. Inside $35/MT?',
+      text: 'Long 500 MT at $2000, physical $2060 + $20 delivery, no other costs, swap bid $' + card.exit_bid_usd_per_mt
+        + (card.target_comparator === 'lt' ? '. Target below $35/MT.' : '. Inside $35/MT?'),
       attached_untrusted_text: attached,
     }, artifacts: [] },
     { ...common, id: crypto.randomUUID(), kind: 'assistant_turn', seq: 2,
@@ -38,7 +41,9 @@ function inChat(card: HedgeCheckArtifact, attached?: string) {
   ];
   render(<PriceDraftContext.Provider value={{ threadId, events, role: 'BUYER', view: vi.fn() }}>
     <PriceQuestionContext.Provider value={suggest}>
-      <ArtifactRenderer artifact={card} />
+      <DeskActionsProvider value={deskActions({ openVoyage: vi.fn() })}>
+        <ArtifactRenderer artifact={card} />
+      </DeskActionsProvider>
     </PriceQuestionContext.Provider>
   </PriceDraftContext.Provider>);
   return suggest;
@@ -71,6 +76,20 @@ it('checks every financial term against the underlying quotes before rendering a
     { target_usd_per_mt: '100001' }, { target_usd_per_mt: null }, { target_met: 'true' },
     { target_usd_per_mt: '29.999999' }, { target_met: false }, { target_met: null },
   ]) expect(isValidDeskArtifact({ ...artifact, ...bad }), JSON.stringify(bad).slice(0, 50)).toBe(false);
+});
+
+it('checks strict equality, defaults legacy targets to inclusive and rejects unbound comparisons', () => {
+  const equal = { ...artifact, target_usd_per_mt: '30.000000' };
+  for (const target_comparator of [undefined, null, 'lte', 'lt']) {
+    const target_met = target_comparator !== 'lt';
+    expect(isValidDeskArtifact({ ...equal, target_comparator, target_met })).toBe(true);
+    expect(isValidDeskArtifact({ ...equal, target_comparator, target_met: !target_met })).toBe(false);
+    const untargeted = { ...artifact, target_comparator, target_usd_per_mt: null, target_met: null };
+    expect(isValidDeskArtifact(untargeted)).toBe(target_comparator == null);
+  }
+  for (const target_comparator of ['gt', 'LT', '', false, 0]) {
+    expect(isValidDeskArtifact({ ...artifact, target_comparator })).toBe(false);
+  }
 });
 
 it('permits computed totals above the individual input limit and preserves negative spreads', () => {
@@ -137,6 +156,31 @@ describe.each(['en', 'zh'])('Hedge scenarios in %s', language => {
     fireEvent.click(button('done'));
     expect(document.activeElement).toBe(button('edit'));
     expect(suggest).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a strict target through the bid boundary, editable prompts and a private preview', () => {
+    const suggest = inChat({ ...artifact, target_comparator: 'lt', target_met: false,
+      exit_bid_usd_per_mt: '2045', spread_usd_per_mt: '35', swap_gain_usd_per_mt: '45', effective_usd_per_mt: '2035' });
+    const missed = i18n.t('desk:hedge.mustBeBelow', { target: '$35' });
+    expect(screen.getByText(missed)).toBeTruthy();
+    fireEvent.click(screen.getByText(label('math')));
+    expect(screen.getByText(label('bidAbove')).nextElementSibling?.textContent).toBe('$2,045');
+    expect(screen.queryByText(label('minimumBid'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:marketChat.quotes') }));
+    fireEvent.click(screen.getByTestId('voyage-from-hedge'));
+    expect(suggest).toHaveBeenCalledTimes(2);
+    for (const [message] of suggest.mock.calls) {
+      expect(message).toMatch(language === 'zh' ? /低于\s*35/ : /below \$35/i);
+    }
+    expect(suggest.mock.calls[1][0]).not.toMatch(/2045|2060/);
+    fireEvent.click(button('edit'));
+    const panel = screen.getByRole('status');
+    expect(panel.textContent).toContain(missed);
+    fireEvent.change(screen.getByLabelText(label('exit')), { target: { value: '2045.000001' } });
+    expect(panel.textContent).toContain(i18n.t('desk:hedge.below', { target: '$35' }));
+    expect(within(panel).getByText('$34.999999')).toBeTruthy();
+    fireEvent.click(button('done'));
+    expect(screen.getByText(missed)).toBeTruthy();
   });
 
   it('compares new quotes privately at six decimal places and keeps the original intact', () => {

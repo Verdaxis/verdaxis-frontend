@@ -802,16 +802,19 @@ describe('Manual hedge follow-up', () => {
     expect([...earlierHedges([original, previous, notice, request, current])]).toEqual([previous.id]);
     const card = current.artifacts[0];
     if (card.artifact_type !== 'hedge_check') throw new Error('Expected a hedge calculation');
+    const inclusive = { ...current, artifacts: [{ ...card, target_comparator: 'lte' as const }] };
+    expect(earlierHedges([original, previous, request, inclusive]).has(previous.id)).toBe(true);
     for (const next of [
       { ...reply, seq: 4 }, { ...current, thread_id: 'other' },
       { ...current, content: { ...current.content, hedge_reprices: crypto.randomUUID() } },
       { ...current, content: { ...current.content, guard: { replaced: true } } },
       { ...current, artifacts: [{ ...card, delivery_usd_per_mt: '25' }] },
+      { ...current, artifacts: [{ ...card, target_comparator: 'lt' as const }] },
     ]) expect(earlierHedges([original, previous, request, next]).size).toBe(0);
     expect(earlierHedges([original, previous, { ...request, seq: 5 }, { ...current, seq: 6 }]).size).toBe(0);
   });
 
-  it('keeps the ordinary editor after a strict target, external terms or another message', () => {
+  it('keeps the ordinary editor without server eligibility, after external terms or another message', () => {
     const terms = pair(long);
     const [buyer, answer] = terms;
     const card = answer.artifacts[0];

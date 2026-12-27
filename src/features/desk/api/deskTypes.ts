@@ -156,6 +156,8 @@ export interface HedgeCheckArtifact {
   swap_gain_usd_per_mt: string;
   effective_usd_per_mt: string;
   target_usd_per_mt: string | null;
+  /** Earlier hedge checks treated the target as inclusive. */
+  target_comparator?: 'lt' | 'lte' | null;
   target_met: boolean | null;
   physical_book?: {
     market_product: string;

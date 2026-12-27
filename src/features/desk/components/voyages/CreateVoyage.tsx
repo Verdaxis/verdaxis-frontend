@@ -31,7 +31,7 @@ export function CreateVoyage({ initialHedge, step, next, save, busy }: {
     vessel: '', port: book?.delivery_point ?? '', product: formatMarketProduct(book?.market_product),
     delivery_window: book?.availability_window ?? '', quantity_mt: initialHedge?.quantity_mt ?? '', hedge_period: '',
     entry_usd_per_mt: initialHedge?.entry_usd_per_mt ?? '', target_usd_per_mt: initialHedge?.target_usd_per_mt ?? '',
-    comparator: (initialHedge ? 'lte' : 'lt') as HedgedVoyageTerms['comparator'],
+    comparator: (initialHedge ? initialHedge.target_comparator ?? 'lte' : 'lt') as HedgedVoyageTerms['comparator'],
     matched_long: false, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     local: '', occurrence: '',
   });
