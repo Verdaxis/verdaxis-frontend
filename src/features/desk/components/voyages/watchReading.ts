@@ -3,10 +3,11 @@ import type { MonitorPair, MonitorTerms } from '../../api/spreadMonitor';
 import { sumDecimals } from '../../format';
 import { compareChecks, type Charges } from './SpreadMovement';
 
-export interface PriceChange {
+// An absent comparison has no baseline. Null means two observations matched.
+export type PriceChange = null | {
   since?: string;
   change: NonNullable<ReturnType<typeof compareChecks>>;
-}
+};
 
 export interface Reading {
   scope: string;
@@ -49,8 +50,12 @@ export function nextReading(
     const change = compareChecks(previous, current, data.quantity_mt);
     // Re-reading the same prices must not erase the reason for an alert.
     // Only the physical offer moves under a fixed book assumption.
-    if (!change) current.movement = previous.movement;
-    else if (data.mode !== 'book' || (change.bidFlat && change.changes.every(item => item.name === 'fuel'))) {
+    if (!change) {
+      current.movement = previous.movement;
+      if (current.movement === undefined && Date.parse(current.observed) > Date.parse(previous.observed)) {
+        current.movement = null;
+      }
+    } else if (data.mode !== 'book' || (change.bidFlat && change.changes.every(item => item.name === 'fuel'))) {
       // A pair is dated by its newer leg. The other quote can arrive late,
       // even with an observation before that time. Only say “since” when
       // both legs advanced past the previous time at display precision.

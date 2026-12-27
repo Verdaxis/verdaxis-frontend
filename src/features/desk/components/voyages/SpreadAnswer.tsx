@@ -94,7 +94,8 @@ export function SpreadAnswer({ data, question, movement }: {
   if (question.kind === 'offer') return <OfferLimit data={data} prices={data} />;
 
   if (question.kind === 'movement') {
-    if (!movement) return reply(t('spreadAnswer.noChange'));
+    if (movement === undefined) return reply(t('spreadAnswer.noComparison'));
+    if (movement === null) return reply(t('spreadAnswer.noChange'));
     const delta = movement.change.spread;
     const direction = compareDecimals(delta, '0');
     const message = direction === 0 ? t('spreadAnswer.offset')

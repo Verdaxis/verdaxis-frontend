@@ -68,8 +68,9 @@ function Pair({ data, context, question, movement, crossing, expanded, onExpand 
     ? t(book ? 'bookMonitor.reading' : 'monitor.reading', { spread })
     : label + ' · ' + t((book ? 'bookMonitor.' : 'monitor.') + (equality ? 'equality' : data.state), { spread });
   return <div data-testid="monitor-live" data-state={data.state}>
+    {question?.kind === 'movement' && <p><strong>{headline}</strong></p>}
     {question && <SpreadAnswer data={data} question={question} movement={movement} />}
-    {question ? <small>{label} {spread} · {context}</small> : <>
+    {question ? <small>{question.kind !== 'movement' && <>{label} {spread} · </>}{context}</small> : <>
       <p><strong>{headline}</strong> {cost}</p>
       {book && <BidToCheck data={data} />}
       <small>{context} {book ? t('bookMonitor.asOf', {

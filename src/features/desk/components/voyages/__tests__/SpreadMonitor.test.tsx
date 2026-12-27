@@ -458,6 +458,58 @@ const followUp: SpreadMonitorArtifact = {
   ...review, expected_enabled: true, expected_version: 1, question: { kind: 'delivery' },
 };
 
+it.each([
+  ['en', false, '37', 'above target'],
+  ['en', true, '35', 'at the limit'],
+  ['zh', true, '35', '还需低于'],
+] as const)('shows the current miss on reopen in %s (book %s, spread %s)', async (language, book, spread, verdict) => {
+  await i18n.changeLanguage(language);
+  await loadNamespace('desk');
+  const current = {
+    ...(book ? bookLive : pair), state: 'outside' as const,
+    physical_ask_usd_per_mt: spread === '37' ? '2077' : '2075', spread_usd_per_mt: spread,
+    effective_usd_per_mt: '20' + spread, effective_total_usd: spread === '37' ? '1018500' : '1017500',
+  };
+  expect(validMonitor(current)).toBe(true);
+  const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(current);
+  const notice = deskEvent({ id: crypto.randomUUID(), kind: 'proactive_card', mode: 'proactive',
+    artifacts: [{ ...review, artifact_id: crypto.randomUUID(), kind: book ? 'book_crossing' : 'crossing' }] });
+  const events = [
+    notice,
+    deskEvent({ seq: 2, id: crypto.randomUUID(), kind: 'user_text',
+      content: { text: 'What changed?', spread_alert_id: notice.id } }),
+    deskEvent({ seq: 3, id: crypto.randomUUID(), artifacts: [{ ...followUp, question: { kind: 'movement' } }] }),
+  ];
+  const feed = <DeskFeed events={events} sending={false} />;
+  render(book ? bookUI(feed) : show(feed));
+  const live = await screen.findByTestId('monitor-live');
+  const headline = live.querySelector('strong')?.textContent;
+  expect(headline).toContain(i18n.t(book ? 'desk:bookMonitor.estimate' : 'desk:monitor.now'));
+  expect(headline).toContain('+$' + spread);
+  expect(headline).toContain(verdict);
+  expect(screen.getByTestId('monitor-answer').textContent).toBe(i18n.t('desk:spreadAnswer.noComparison'));
+  expect(screen.queryByTestId('spread-movement')).toBeNull();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledWith(base.watch_id, expect.any(AbortSignal), undefined);
+});
+
+it('distinguishes a repeated snapshot, unchanged new quotes and offsetting price changes', async () => {
+  const fresh = { ...pair, observed_at: '2042-01-08T13:00:05Z', supply_at: '2042-01-08T13:00:05Z' };
+  vi.spyOn(voyagesApi, 'monitor').mockResolvedValueOnce(pair).mockResolvedValueOnce(pair)
+    .mockResolvedValueOnce(fresh).mockResolvedValueOnce({ ...fresh, physical_ask_usd_per_mt: '2064',
+      delivery_usd_per_mt: '22', observed_at: pair.server_time, supply_at: pair.server_time });
+  render(show(<SpreadMonitor source={{ ...followUp, question: { kind: 'movement' } }} />));
+  await screen.findByTestId('monitor-answer');
+  const refresh = () => act(async () => { window.dispatchEvent(new Event('focus')); });
+  await refresh();
+  expect(screen.getByTestId('monitor-answer').textContent).toBe(i18n.t('desk:spreadAnswer.noComparison'));
+  await refresh();
+  expect(screen.getByTestId('monitor-answer').textContent).toBe(i18n.t('desk:spreadAnswer.noChange'));
+  await refresh();
+  expect(screen.getByTestId('monitor-answer').textContent).toBe(i18n.t('desk:spreadAnswer.offset'));
+  expect(screen.getByTestId('spread-movement').textContent).toContain('-$4');
+});
+
 it.each(['stopped', 'paused'] as const)('does not restart a %s booking from an older quote after reload', async status => {
   const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(bookLive);
   const receipt = { ...draft, saved_watch: { ...watch, revision: watch.revision + 1, status } };
