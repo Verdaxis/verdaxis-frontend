@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 const controls = vi.hoisted(() => ({
     summary: vi.fn(),
@@ -244,24 +244,54 @@ describe('Command Center trade summaries and action queue', () => {
         const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => undefined);
         const Page = () => {
             const navigate = useNavigate();
+            const { key } = useLocation();
             return (
                 <>
-                    <button onClick={() => navigate('/again')}>Go</button>
+                    <output data-testid="visit">{key}</output>
+                    <button onClick={() => navigate('/app/home')}>Go</button>
+                    <button onClick={() => navigate(-1)}>Back</button>
+                    <button onClick={() => navigate(1)}>Forward</button>
                     <CommandCenter viewMode="BUYER" onNavigate={vi.fn()} openOrderId="trade-1" />
                 </>
             );
         };
-        renderWithProviders(<Page />);
-        await screen.findByRole('button', { name: 'Confirm' });
-        expect(scrollIntoView).not.toHaveBeenCalled();
-        cleanup();
+        const visit = () => screen.getByTestId('visit').textContent;
+        const move = async (button: string) => {
+            const before = visit();
+            await act(async () => { fireEvent.click(screen.getByText(button)); });
+            expect(visit()).not.toBe(before);
+            return visit();
+        };
+        try {
+            renderWithProviders(<Page />);
+            await screen.findByRole('button', { name: 'Confirm' });
+            expect(scrollIntoView).not.toHaveBeenCalled();
 
-        // Navigates before the data is there, so the first scroll sees a push.
-        renderWithProviders(<Page />);
-        fireEvent.click(screen.getByRole('button', { name: 'Go' }));
-        await screen.findByRole('button', { name: 'Confirm' });
-        expect(scrollIntoView).toHaveBeenCalledTimes(1);
-        scrollIntoView.mockRestore();
+            // Two requests for the same visible row are distinct visits.
+            const first = await move('Go');
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
+            expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('order-trade-1'));
+            const second = await move('Go');
+            expect(scrollIntoView).toHaveBeenCalledTimes(2);
+            expect(await move('Back')).toBe(first);
+            expect(await move('Forward')).toBe(second);
+            expect(scrollIntoView).toHaveBeenCalledTimes(2);
+            cleanup();
+            scrollIntoView.mockClear();
+
+            // Commit the navigation before allowing the action page to arrive.
+            let release!: () => void;
+            const pending = new Promise<void>(resolve => { release = resolve; });
+            controls.myTradesPaged.mockReturnValueOnce(pending.then(() => ({ items: [trade()], total: 1, skip: 0, limit: 8 })));
+            renderWithProviders(<Page />);
+            await move('Go');
+            expect(scrollIntoView).not.toHaveBeenCalled();
+            await act(async () => release());
+            await screen.findByRole('button', { name: 'Confirm' });
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
+        } finally {
+            scrollIntoView.mockRestore();
+        }
     });
 
     it('shows the KYC reason and the /kyc link when a confirmation is blocked', async () => {

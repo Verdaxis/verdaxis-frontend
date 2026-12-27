@@ -770,28 +770,28 @@ describe('app routing', () => {
   });
 
   describe('notifications', () => {
-    it('lands on home with the order id from a notification click', async () => {
-      notificationsControl.current = {
-        notifications: [{
-          id: 'notif-1',
-          type: 'ORDER_UPDATE',
-          title: 'Trade Confirmed',
-          message: 'Your order was confirmed',
-          data: { order_id: 'order-42' },
-          is_read: false,
-          created_at: new Date().toISOString(),
-        }],
-        markAsRead: () => undefined,
-        markAllAsRead: () => undefined,
-        unreadCount: 1,
-      };
-      renderApp('/app/trades', <NotificationList onClose={() => undefined} />);
+    it.each([
+      { title: 'Trade Confirmed', data: { order_id: 'order-42' }, target: 'order-42' },
+      { title: 'New Trade Request', data: { trade_id: 'trade-1' }, target: 'trade-1' },
+      { title: 'New Trade Request', data: { trade_id: 'trade-2', order_id: 'order-42' }, target: 'trade-2' },
+    ])('opens $target from a notification and clears the target on plain home navigation', async ({ title, data, target }) => {
+      notificationsControl.current.notifications = [{
+        id: 'notif-1', type: 'ORDER_UPDATE', title, message: 'Trade update', data,
+        is_read: false, created_at: new Date().toISOString(),
+      }];
+      renderApp('/app/trades', <>
+        <NotificationList onClose={() => undefined} />
+        <NavigateButton to="/app/home" />
+      </>);
       expect(await screen.findByTestId('page-trades')).toBeTruthy();
 
-      fireEvent.click(screen.getByText('Trade Confirmed'));
-
+      fireEvent.click(screen.getByText(title));
       await waitFor(() => expect(currentPathname()).toBe('/app/home'));
-      expect((await screen.findByTestId('page-buyer-dashboard')).textContent).toBe('order:order-42');
+      const dashboard = await screen.findByTestId('page-buyer-dashboard');
+      await waitFor(() => expect(dashboard.textContent).toBe(`order:${target}`));
+
+      fireEvent.click(screen.getByText('navigate-to-target'));
+      await waitFor(() => expect(screen.getByTestId('page-buyer-dashboard').textContent).toBe('no-order'));
     });
   });
 

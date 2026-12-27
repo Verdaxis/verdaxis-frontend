@@ -514,15 +514,7 @@ const HomeRoute: React.FC = () => {
   const { user } = useAuth();
   const { context } = useMarketSupport();
   const location = useLocation();
-  const [openOrderId, setOpenOrderId] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    const state = location.state as DashboardLocationState | null;
-    if (state?.openOrderId) {
-      setOpenOrderId(state.openOrderId);
-    }
-  }, [location]);
-
+  const openOrderId = (location.state as DashboardLocationState | null)?.openOrderId;
   const dashboardScopeKey = `${user?.id ?? 'account'}:${context?.id ?? user?.organization_id ?? 'real-account'}`;
 
   return viewMode === 'SUPPLIER'
