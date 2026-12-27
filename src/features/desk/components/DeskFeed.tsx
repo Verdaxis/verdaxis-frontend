@@ -492,7 +492,7 @@ export function unsavedArtifacts(events: DeskEvent[], live: DeskArtifact[]): Des
 }
 
 // Existing utilities only: a new Tailwind class adds bytes to the global CSS that every page loads.
-const HIGHLIGHT_CLASS = 'rounded-2xl ring-2 ring-emerald-500';
+const HIGHLIGHT_CLASS = 'rounded-2xl ring-2 ring-emerald-500 ring-offset-4 ring-offset-[var(--desk-surface)]';
 
 const HISTORY_PAGE = 100;
 const NO_LIVE_ARTIFACTS: DeskArtifact[] = [];
@@ -876,6 +876,7 @@ interface DeskFeedProps {
    */
   linkedId?: string | null;
   visitKey?: string;
+  onWatchJump?: (eventId: string) => void;
   receiptId?: string;
   returnLadder?: string;
 }
@@ -884,7 +885,7 @@ interface DeskFeedProps {
 // None of those updates needs to walk the message history.
 export const DeskFeed = React.memo(function DeskFeed({
   events, sending, examples, voiceActive, captions, callCards = NO_CALL_CARDS, earlier, earlierFeed, cachedFeedStart, pending, recoveringTurnId, revealChoice, answerQuestion,
-  liveArtifacts = NO_LIVE_ARTIFACTS, linkedId = null, visitKey, threadId, role, receiptId, returnLadder,
+  liveArtifacts = NO_LIVE_ARTIFACTS, linkedId = null, visitKey, onWatchJump, threadId, role, receiptId, returnLadder,
 }: DeskFeedProps) {
   const { t } = useTranslation('desk');
   const logRef = useRef<HTMLDivElement>(null);
@@ -994,9 +995,11 @@ export const DeskFeed = React.memo(function DeskFeed({
     reminders,
     show(artifactId: string) {
       const row = mountedEvents.current.find(event => event.artifacts.some(card => card.artifact_id === artifactId));
-      if (row) setWatchJump({ id: row.id, visit: watchVisit });
+      if (!row) return;
+      setWatchJump({ id: row.id, visit: watchVisit });
+      onWatchJump?.(row.id);
     },
-  }), [reminders, watchVisit]);
+  }), [reminders, watchVisit, onWatchJump]);
   useLayoutEffect(() => {
     const log = logRef.current;
     const viewport = log?.parentElement;

@@ -76,12 +76,12 @@ describe('A question after a spread alert', () => {
   });
 
   async function open(rows: DeskEvent[], options: {
-    linked?: string; book?: boolean; legacy?: boolean; noOwner?: boolean; fail?: boolean;
+    linked?: string; book?: boolean; legacy?: boolean; noOwner?: boolean; fail?: boolean; history?: DeskEvent[];
   } = {}) {
     // The composer can only use the visible event. Even a delayed private
     // status read must not become part of a typed request.
     vi.spyOn(voyagesApi, 'monitor').mockImplementation(() => new Promise<never>(() => {}));
-    const { api, sendTurn } = fakeApi({ failFirstTurn: options.fail });
+    const { api, sendTurn } = fakeApi({ failFirstTurn: options.fail, existingEvents: options.history });
     const caps = capabilities({ watch_mode: 'manual', spread_monitoring: !options.book, book_monitoring: !!options.book,
       spread_alert_context: options.legacy ? undefined : true });
     const visit = options.linked ? { id: options.linked, key: 'notification' } : undefined;
@@ -157,6 +157,28 @@ describe('A question after a spread alert', () => {
     show();
     type('When did that happen?');
     expect((await send()).spread_alert_id).toBe(linked ? first.id : undefined);
+  });
+
+  it.each(['fresh', 'draft', 'review'])('follows a deliberate jump from yesterday’s alert (%s)', async scenario => {
+    const first = crossing(1, false, 24 * 60 * 60_000);
+    const [card] = first.artifacts;
+    if (card.artifact_type !== 'spread_monitor') throw new Error('Expected a crossing');
+    const next = crossing(2);
+    next.artifacts = [{ ...card, artifact_id: crypto.randomUUID() }];
+    const review = deskEvent(1, 'assistant_turn', 'Review', {
+      id: crypto.randomUUID(), created_at: next.created_at,
+      artifacts: [{ ...card, kind: 'review', artifact_id: crypto.randomUUID() }],
+    });
+    const { show, type, send } = await open(scenario === 'review' ? [first] : [first, next], {
+      linked: first.id, history: scenario === 'review' ? [review] : undefined,
+    });
+    show();
+    if (scenario === 'draft') type('When');
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('desk:monitor.latest') }));
+    show();
+    type('When did that happen?');
+    const expected = scenario === 'draft' ? first.id : scenario === 'review' ? undefined : next.id;
+    expect((await send()).spread_alert_id).toBe(expected);
   });
 
   it.each([false, true])('can refer back to a notification opened the next day (book %s)', async book => {
