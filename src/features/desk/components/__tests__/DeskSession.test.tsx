@@ -159,6 +159,14 @@ describe('A question after a spread alert', () => {
     expect((await send()).spread_alert_id).toBe(linked ? first.id : undefined);
   });
 
+  it.each([false, true])('can refer back to a notification opened the next day (book %s)', async book => {
+    const old = crossing(1, book, 24 * 60 * 60_000);
+    const { show, type, send } = await open([old], { book, linked: old.artifacts[0].artifact_id });
+    show();
+    type('Which vessel did you flag last night?');
+    expect((await send()).spread_alert_id).toBe(old.id);
+  });
+
   it('uses the notification for one question, even if the link remains open', async () => {
     const first = crossing();
     const { show, type, send } = await open([first], { linked: first.id });

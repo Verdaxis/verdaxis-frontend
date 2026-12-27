@@ -18,9 +18,9 @@ export function spreadAlertReference(event: DeskEvent | undefined, last: DeskEve
   const [card] = event.artifacts;
   if (card.artifact_type !== 'spread_monitor' || card.kind !== kind || !validMonitorArtifact({ ...card })) return;
   const posted = Date.parse(event.created_at);
-  // This identifies a dated alert. Only a fresh private read can determine
-  // whether its watch or quotes have expired.
-  const validUntil = posted + 15 * 60_000;
+  // A deliberate link can point to yesterday's notice. Only automatic
+  // selection expires here. Live prices always need a private read.
+  const validUntil = linked ? Number.POSITIVE_INFINITY : posted + 15 * 60_000;
   const now = Date.now();
   if (posted > now || now >= validUntil) return;
   return { id: event.id, linked, validUntil };
