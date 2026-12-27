@@ -193,7 +193,7 @@ function Draft({ artifact, invitation }: Invitation & { artifact: VoyageDraftArt
 }
 
 function Quote({ artifact, compact }: { artifact: VoyageQuoteArtifact; compact?: boolean }) {
-  const { t } = useTranslation('desk', { keyPrefix: 'voyages' });
+  const { t, i18n } = useTranslation('desk', { keyPrefix: 'voyages' });
   const { watch, quote, result } = artifact;
   const perTonne = (value: string) => t('perTonne', { amount: formatUsdDecimal(value) });
   const target = perTonne(watch.target_usd_per_mt);
@@ -203,8 +203,9 @@ function Quote({ artifact, compact }: { artifact: VoyageQuoteArtifact; compact?:
   const summary = strictMiss
     ? <>{t('spread', { spread })} {t('strictEquality', { target })}</>
     : t(result.target_met ? 'spreadInside' : 'spreadAbove', { spread, target });
+  const bid = perTonne(result.required_bid_usd_per_mt);
   const boundary = compareDecimals(result.required_bid_usd_per_mt, '0') === 1
-    ? t(watch.comparator === 'lt' ? 'bidAbove' : 'bidAtLeast', { bid: perTonne(result.required_bid_usd_per_mt) })
+    ? t(watch.comparator === 'lt' ? 'bidAbove' : 'bidAtLeast', { bid })
     : t('anyBid');
   const calculation = artifact.previous_check ? <QuoteChange artifact={artifact} />
     : <p>{summary} {t('hedged', { cost: perTonne(result.effective_usd_per_mt) })}</p>;
@@ -215,15 +216,15 @@ function Quote({ artifact, compact }: { artifact: VoyageQuoteArtifact; compact?:
         {calculation}
         {!result.target_met && <p>{boundary}</p>}
       </>}
-      <details>
+      <details className="peer">
         <summary>{compact ? <>
           <bdi>{watch.vessel}</bdi> · <bdi>{watch.port}</bdi> · <span className="whitespace-nowrap">{volume}</span>
           <span className="block pl-4 text-sm font-normal">
-            {t(result.target_met ? 'quoteMet' : 'quoteMissed', { spread })}
+            {t(result.target_met ? 'quoteMet' : strictMiss ? 'quoteAtLimit' : 'quoteMissed', { spread })}
           </span>
         </> : t('breakdown')}</summary>
         {compact && calculation}
-        {result.target_met && <p>{boundary}</p>}
+        {(compact || result.target_met) && <p>{boundary}</p>}
         <DeliveryLimit watch={watch} quote={quote} />
         <small>{watch.product} · {volume} · {watch.delivery_window}</small>
         <small>{watch.hedge_period} · {perTonne(watch.entry_usd_per_mt)}</small>
@@ -234,7 +235,9 @@ function Quote({ artifact, compact }: { artifact: VoyageQuoteArtifact; compact?:
         </dl>
         <PreviousCheck artifact={artifact} />
       </details>
-      {compact && !result.target_met && <p>{strictMiss && <>{t('strictEquality', { target })} </>}{boundary}</p>}
+      {compact && !result.target_met && <p className="pl-4 text-sm peer-open:hidden">
+        {i18n.t(watch.comparator === 'lt' ? 'desk:voyageFollowup.strict' : 'desk:voyageFollowup.inclusive', { bid })}
+      </p>}
       <SpreadMonitor source={watch} artifactId={artifact.artifact_id} assumptions={{
         exit_bid_usd_per_mt: quote.exit_bid_usd_per_mt,
         delivery_usd_per_mt: quote.delivery_usd_per_mt,

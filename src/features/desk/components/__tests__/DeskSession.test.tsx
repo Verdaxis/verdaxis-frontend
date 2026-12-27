@@ -773,8 +773,10 @@ describe('Manual hedge follow-up', () => {
       expect(field).toHaveProperty('value', '');
       clock.mockReturnValue(time + 10_000);
       fireEvent(window, new Event('pageshow'));
-      expect(field.getAttribute('placeholder')).toBe('Ask Vela…');
-      expect(screen.queryByText('Change quotes')).toBeNull();
+      await waitFor(() => {
+        expect(field.getAttribute('placeholder')).toBe('Ask Vela…');
+        expect(screen.queryByText('Change quotes')).toBeNull();
+      });
     } finally {
       unmount();
       clock.mockRestore();

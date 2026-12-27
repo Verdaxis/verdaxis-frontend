@@ -348,7 +348,7 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
         effective_total_usd: '1017500', target_met: false },
     };
     expect(isValidDeskArtifact(equal)).toBe(true);
-    const { rerender } = render(<VoyageReply artifact={equal} />);
+    render(<VoyageReply artifact={equal} />);
     const answer = screen.getByTestId('voyage-quote');
     expect(answer.dataset.met).toBe('false');
     expect(answer.querySelector('p + p')?.textContent).toContain('$2,045');
@@ -356,18 +356,46 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
       target: i18n.t('desk:voyages.perTonne', { amount: '$35' }),
     });
     expect(answer.querySelector('p')?.textContent).toContain(strict);
-    const reply = deskEvent({ mode: 'dictate', content: { text: 'Aurora', guard: { replaced: false, unverified: [] } }, artifacts: [equal] });
-    rerender(<DeskFeed events={[reply]} sending={false} />);
-    const receipt = screen.getByTestId('voyage-quote');
-    expect(receipt.querySelector('details')?.open).toBe(false);
-    expect(receipt.querySelector('summary')?.textContent).toContain(i18n.t('desk:voyages.quoteMissed', {
-      spread: i18n.t('desk:voyages.perTonne', { amount: '$35' }),
-    }));
-    const warning = receipt.querySelector(':scope > p')?.textContent;
-    expect(warning).toContain(strict);
-    expect(warning).toContain(i18n.t('desk:voyages.bidAbove', {
-      bid: i18n.t('desk:voyages.perTonne', { amount: '$2,045' }),
-    }));
+  });
+
+  it.each([
+    ['lt', '35', '2045', '$2,045', 'quoteAtLimit'],
+    ['lt', '34.999999', '2045.000001', '$2,045.000001', 'quoteMissed'],
+    ['lte', '-5', '2085', '$2,085', 'quoteMissed'],
+  ] as const)('keeps the exact %s %s miss visible with or without a previous check', (comparator, target, bid, amount, verdict) => {
+    const prior = { checked_at: '2042-01-04T12:00:00Z', spread_usd_per_mt: '-6',
+      required_bid_usd_per_mt: '2050', target_met: true };
+    const rate = (amount: string) => i18n.t('desk:voyages.perTonne', { amount });
+    const text = lang === 'en' ? 'That bid falls short.' : '这个买价还差一点。';
+    for (const previous_check of [undefined, prior]) {
+      const card: VoyageQuoteArtifact = {
+        ...quote, previous_check, watch: { ...watch, comparator, target_usd_per_mt: target },
+        quote: { ...quote.quote, exit_bid_usd_per_mt: '2045' },
+        result: { ...quote.result, comparator, required_bid_usd_per_mt: bid, spread_usd_per_mt: '35',
+          effective_usd_per_mt: '2035', effective_total_usd: '1017500', target_met: false },
+      };
+      expect(isValidDeskArtifact(card)).toBe(true);
+      const reply = deskEvent({ mode: previous_check ? 'type' : 'dictate', artifacts: [card],
+        content: { text, guard: { replaced: false, unverified: [] } } });
+      const { unmount } = render(<DeskFeed events={[reply]} sending={false} />);
+      expect(screen.getByText(text).closest('details')).toBeNull();
+      const receipt = screen.getByTestId('voyage-quote');
+      const details = receipt.querySelector('details')!;
+      const summary = details.querySelector('summary')!;
+      expect(details.open).toBe(false);
+      expect(summary.textContent).toContain(watch.vessel);
+      expect(summary.textContent).toContain(i18n.t('desk:voyages.' + verdict, { spread: rate('$35') }));
+      expect(receipt.querySelector(':scope > p')?.textContent).toBe(i18n.t(
+        comparator === 'lt' ? 'desk:voyageFollowup.strict' : 'desk:voyageFollowup.inclusive', { bid: rate(amount) }));
+      fireEvent.click(summary);
+      expect(details.open).toBe(true);
+      expect(details.textContent).toContain(i18n.t(
+        comparator === 'lt' ? 'desk:voyages.bidAbove' : 'desk:voyages.bidAtLeast', { bid: rate(amount) }));
+      if (verdict === 'quoteAtLimit') expect(details.textContent).toContain(i18n.t('desk:voyages.strictEquality', { target: rate('$35') }));
+      expect(details.textContent).toContain('$1,017,500');
+      expect(screen.queryByTestId('voyage-spread-change')?.closest('details')).toBe(previous_check ? details : undefined);
+      unmount();
+    }
   });
 
   it('shows the buyer’s historical spread with its boundary and evidence', () => {

@@ -12,8 +12,8 @@
     "above": "That’s {{gap}} above your {{target}} target.",
     "exact": "That meets your {{target}} target exactly.",
     "previous": "Last check on {{time}}",
-    "strict": "Bid needed above {{bid}}",
-    "inclusive": "Bid needed at least {{bid}}",
+    "strict": "Swap bid had to be above {{bid}}",
+    "inclusive": "Swap bid had to be at least {{bid}}",
     "any": "Any positive bid qualified"
   },
   "voyageAttention": {
@@ -308,6 +308,7 @@
     "spread": "With your quotes, the spread is {{spread}}.",
     "quoteMet": "Spread {{spread}} · Met target",
     "quoteMissed": "Spread {{spread}} · Missed target",
+    "quoteAtLimit": "Spread at {{spread}} limit · Missed target",
     "spreadInside": "The spread is {{spread}}, meeting your {{target}} target.",
     "spreadAbove": "The spread is {{spread}}, above your {{target}} target.",
     "fromHedge": "Set a reminder",

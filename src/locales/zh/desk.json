@@ -13,7 +13,7 @@
     "exact": "正好达到你的目标 {{target}}。",
     "previous": "上次核对时间 {{time}}",
     "strict": "当时掉期买价需高于 {{bid}}",
-    "inclusive": "当时掉期买价需达到 {{bid}}",
+    "inclusive": "当时掉期买价至少要达到 {{bid}}",
     "any": "当时任意正买价都符合要求"
   },
   "voyageAttention": {
@@ -308,6 +308,7 @@
     "spread": "按你的报价计算，价差为 {{spread}}。",
     "quoteMet": "价差 {{spread}} · 当时达标",
     "quoteMissed": "价差 {{spread}} · 当时未达标",
+    "quoteAtLimit": "价差触及 {{spread}} 上限 · 当时未达标",
     "spreadInside": "价差为 {{spread}}，符合你的 {{target}} 目标。",
     "spreadAbove": "价差为 {{spread}}，高于你的 {{target}} 目标。",
     "fromHedge": "设置提醒",
