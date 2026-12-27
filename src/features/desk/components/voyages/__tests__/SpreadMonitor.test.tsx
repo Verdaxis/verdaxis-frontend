@@ -739,6 +739,25 @@ it('requires an exact order book, matching bid and costs, short freshness and a 
   expect(validMonitor({ ...bookOff, delivery_window: 'Jan 8 to 12', book_supported: false })).toBe(true);
 });
 
+it.each(['en', 'zh'])('distinguishes an earlier quote that met target from a higher current offer in %s', async language => {
+  await i18n.changeLanguage(language);
+  await loadNamespace('desk');
+  const current: MonitorSnapshot = {
+    ...bookLive, state: 'outside', physical_ask_usd_per_mt: '2082', spread_usd_per_mt: '42',
+    effective_usd_per_mt: '2042', effective_total_usd: '1021000',
+  };
+  expect(validMonitor(current)).toBe(true);
+  vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(current);
+  const reply = deskEvent({ content: { text: 'Aurora', guard: { replaced: false, unverified: [] } }, artifacts: [quote] });
+  render(bookUI(<DeskFeed events={[reply]} sending={false} />));
+  const live = await screen.findByTestId('monitor-live');
+  const summary = screen.getByTestId('voyage-quote').querySelector('summary')!;
+  const rate = (amount: string) => i18n.t('desk:voyages.perTonne', { amount });
+  expect(summary.textContent).toContain(i18n.t('desk:voyages.volume', { amount: watch.quantity_mt }));
+  expect(summary.textContent).toContain(i18n.t('desk:voyages.quoteMet', { spread: rate('$28') }));
+  expect(live.textContent).toContain(i18n.t('desk:bookMonitor.outside', { spread: rate('+$42') }));
+});
+
 it.each(['en', 'zh'])('uses only the quoted assumptions after explicit book consent in %s', async language => {
   await i18n.changeLanguage(language);
   await loadNamespace('desk');

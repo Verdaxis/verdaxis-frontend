@@ -329,7 +329,9 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     const details = section.querySelector('details')!;
     const summary = details.querySelector('summary')!;
     expect(details.open).toBe(false);
-    for (const value of [watch.vessel, watch.port, '$28/', i18n.t('desk:voyages.inside')]) {
+    const spread = i18n.t('desk:voyages.perTonne', { amount: '$28' });
+    for (const value of [watch.vessel, watch.port, i18n.t('desk:voyages.volume', { amount: watch.quantity_mt }),
+      i18n.t('desk:voyages.quoteMet', { spread })]) {
       expect(summary.textContent).toContain(value);
     }
     expect(section.querySelector(':scope > p')).toBeNull();
@@ -358,7 +360,9 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     rerender(<DeskFeed events={[reply]} sending={false} />);
     const receipt = screen.getByTestId('voyage-quote');
     expect(receipt.querySelector('details')?.open).toBe(false);
-    expect(receipt.querySelector('summary')?.textContent).toContain(i18n.t('desk:voyages.outside'));
+    expect(receipt.querySelector('summary')?.textContent).toContain(i18n.t('desk:voyages.quoteMissed', {
+      spread: i18n.t('desk:voyages.perTonne', { amount: '$35' }),
+    }));
     const warning = receipt.querySelector(':scope > p')?.textContent;
     expect(warning).toContain(strict);
     expect(warning).toContain(i18n.t('desk:voyages.bidAbove', {

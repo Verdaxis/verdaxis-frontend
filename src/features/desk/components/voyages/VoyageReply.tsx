@@ -198,6 +198,7 @@ function Quote({ artifact, compact }: { artifact: VoyageQuoteArtifact; compact?:
   const perTonne = (value: string) => t('perTonne', { amount: formatUsdDecimal(value) });
   const target = perTonne(watch.target_usd_per_mt);
   const spread = perTonne(result.spread_usd_per_mt);
+  const volume = t('volume', { amount: formatDecimal(watch.quantity_mt) });
   const strictMiss = !result.target_met && compareDecimals(result.spread_usd_per_mt, watch.target_usd_per_mt) === 0;
   const summary = strictMiss
     ? <>{t('spread', { spread })} {t('strictEquality', { target })}</>
@@ -216,15 +217,15 @@ function Quote({ artifact, compact }: { artifact: VoyageQuoteArtifact; compact?:
       </>}
       <details>
         <summary>{compact ? <>
-          <bdi>{watch.vessel}</bdi> · <bdi>{watch.port}</bdi>
+          <bdi>{watch.vessel}</bdi> · <bdi>{watch.port}</bdi> · <span className="whitespace-nowrap">{volume}</span>
           <span className="block pl-4 text-sm font-normal">
-            {t('quoteSpread', { spread })} · {t(result.target_met ? 'inside' : 'outside')}
+            {t(result.target_met ? 'quoteMet' : 'quoteMissed', { spread })}
           </span>
         </> : t('breakdown')}</summary>
         {compact && calculation}
         {result.target_met && <p>{boundary}</p>}
         <DeliveryLimit watch={watch} quote={quote} />
-        <small>{watch.product} · {t('volume', { amount: formatDecimal(watch.quantity_mt) })} · {watch.delivery_window}</small>
+        <small>{watch.product} · {volume} · {watch.delivery_window}</small>
         <small>{watch.hedge_period} · {perTonne(watch.entry_usd_per_mt)}</small>
         <dl>
           {(['physical_ask_usd_per_mt', 'delivery_usd_per_mt', 'other_costs_usd_per_mt', 'exit_bid_usd_per_mt'] as const)
