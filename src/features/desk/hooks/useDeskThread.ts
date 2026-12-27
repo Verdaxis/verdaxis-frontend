@@ -8,6 +8,7 @@ import type { DeskEvent, DeskThread, DeskTurnInput } from '../api/deskTypes';
 import { isReviewTurnId, matchesReview, reviewTurnId } from '../api/reviewPlan';
 import { isPortTurnId, matchesPortReply, validPortReply } from '../api/portReply';
 import { isBriefId, isNetVolume, matchesAnnualReply } from '../api/annualReply';
+import { matchesSpreadReply, validSpreadReply } from '../api/spreadAlert';
 import { findClientTurn, turnProgress, useReplyRecovery, type Retry } from './useReplyRecovery';
 import { mergeEvents } from './mergeEvents';
 import { useMandateHistory } from './useMandateHistory';
@@ -24,7 +25,8 @@ export type ThreadLoadState = 'loading' | 'ready' | 'error' | 'unavailable';
 export type TurnRequest = Omit<DeskTurnInput, 'client_turn_id'>;
 export type TurnOutcome = boolean | 'stale';
 
-export type PendingQuestion = Pick<TurnRequest, 'text' | 'mode' | 'clarification' | 'review_plan_id' | 'port_comparison_id' | 'annual_brief_id' | 'annual_brief_language'> & {
+export type PendingQuestion = Pick<TurnRequest, 'text' | 'mode' | 'clarification' | 'review_plan_id' | 'port_comparison_id'
+  | 'annual_brief_id' | 'annual_brief_language' | 'spread_alert_id'> & {
   clientTurnId: string;
   after: number;
 };
@@ -90,6 +92,7 @@ export function hasAcceptedTurn(events: DeskEvent[], clientTurnId: string, planI
   if (planId && (!user || !matchesReview(user, planId))) return false;
   if (request?.annual_brief_id && (!user || !matchesAnnualReply(user, request))) return false;
   if (request?.port_comparison_id && (!user || !matchesPortReply(user, request))) return false;
+  if (request && user && !matchesSpreadReply(user, request)) return false;
   return Boolean(user && (user.turn_state === 'running' || user.turn_state === 'completed'
     || events.some((event) => event.kind === 'assistant_turn' && event.content?.reply_to === user.id)));
 }
@@ -197,7 +200,7 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
     return saved ? undefined : question;
   }, [events, question]);
   const [gap, setGap] = useState<PostGap>();
-  const [failure, setFailure] = useState<{ id: string; error: unknown; planId?: string; port?: TurnRequest }>();
+  const [failure, setFailure] = useState<{ id: string; error: unknown; planId?: string; reference?: TurnRequest }>();
   const threadIdRef = useRef<string | null>(null);
   const freshThread = useRef<string | null>(null);
   // Advance only after a history read. A submitted turn can skip intervening events.
@@ -245,9 +248,9 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
       if (account?.active !== false && turn.generation === getAuthGeneration() && !getMarketSupportContextId()) {
         if (turn.uncertain) setRecoveringTurnId(turn.question.clientTurnId);
         const planId = turn.question.review_plan_id;
-        const port = turn.question.port_comparison_id ? turn.question : undefined;
-        setFailure({ id: turn.question.clientTurnId, error, planId, port });
-        if (port && error instanceof DeskApiError && error.code === 'PORT_COMPARISON_CHANGED') return 'stale';
+        const reference = turn.question.port_comparison_id || turn.question.spread_alert_id ? turn.question : undefined;
+        setFailure({ id: turn.question.clientTurnId, error, planId, reference });
+        if (turn.question.port_comparison_id && error instanceof DeskApiError && error.code === 'PORT_COMPARISON_CHANGED') return 'stale';
         if (planId && refusedReview(error)) return 'stale';
         const id = threadIdRef.current;
         if (id && error instanceof DeskApiError && error.status === 409) {
@@ -711,6 +714,12 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
       || getMarketSupportContextId() || currentTurn(api, account)) return false;
     const planId = retry.request.review_plan_id;
     const port = retry.request.port_comparison_id;
+    const spread = retry.request.spread_alert_id;
+    if (spread !== undefined) {
+      const original = findClientTurn(events, retry.clientTurnId);
+      if (!validSpreadReply(retry.request) || isReviewTurnId(retry.clientTurnId) || isPortTurnId(retry.clientTurnId)
+        || (original && (original.thread_id !== threadIdRef.current || !matchesSpreadReply(original, retry.request)))) return false;
+    }
     if (port !== undefined || isPortTurnId(retry.clientTurnId)) {
       const original = findClientTurn(events, retry.clientTurnId);
       if (!threadIdRef.current || !validPortReply(retry.request) || isReviewTurnId(retry.clientTurnId)
@@ -847,14 +856,14 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
     // the pending bubble or manufacture a sequence number for a local row.
     const { text, mode, clarification } = retry.request;
     const question = { text, mode, clarification, review_plan_id: planId, port_comparison_id: port, annual_brief_id: annual,
-      annual_brief_language: retry.request.annual_brief_language,
+      annual_brief_language: retry.request.annual_brief_language, spread_alert_id: spread,
       clientTurnId: retry.clientTurnId, after: events.at(-1)?.seq ?? 0 };
     const turn: ActiveTurn = { generation, thread, response, question, account };
     activeTurns.set(api, turn);
     return observe(turn);
   }, [account, api, ensureThread, events, observe]);
 
-  const sendError = useMemo(() => failure && !hasAcceptedTurn(events, failure.id, failure.planId, failure.port)
+  const sendError = useMemo(() => failure && !hasAcceptedTurn(events, failure.id, failure.planId, failure.reference)
     ? failure.error : null, [events, failure]);
   const retry = !missing ? progress.retry : undefined;
   const send = useCallback(async (request: TurnRequest, clientTurnId: string = crypto.randomUUID()) =>

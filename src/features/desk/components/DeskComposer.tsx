@@ -5,6 +5,7 @@ import { useDeskDisclosure } from '../hooks/useDeskDisclosure';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import type { TurnRequest } from '../hooks/useDeskThread';
 import { isNetVolume, type BriefReference } from '../api/annualReply';
+import type { SpreadAlertReference } from '../api/spreadAlert';
 import type { Retry } from '../hooks/useReplyRecovery';
 import './DeskComposer.css';
 
@@ -78,6 +79,7 @@ interface DeskComposerProps {
   /** The draft message. Dictation adds its final phrases here for the user to edit. */
   draft: ComposerDraft;
   brief?: BriefReference;
+  spreadContext?: { scope: string; target?: SpreadAlertReference };
   briefChanged?: boolean;
   /**
    * Changes the draft. It gets updater functions, so that each change applies
@@ -185,6 +187,14 @@ function DraftActions({ voice, forward, openVoyages }: {
   );
 }
 
+// A collapsed chat can still intersect a tall card as the keyboard opens.
+function visibleInLog(note: Element | null | undefined) {
+  const view = note?.closest('[role="log"]')?.parentElement?.getBoundingClientRect();
+  const box = note?.getBoundingClientRect();
+  return box && view && Math.min(box.bottom, view.bottom, window.innerHeight) > Math.max(box.top, view.top, 0)
+    && Math.min(box.right, view.right, window.innerWidth) > Math.max(box.left, view.left, 0);
+}
+
 /**
  * The message bar. In forwarded mode the user pastes an email or chat; it is
  * sent as untrusted quoted data, apart from the user's own instruction.
@@ -194,6 +204,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   hedgeHint,
   draft,
   brief,
+  spreadContext,
   briefChanged,
   onDraftChange,
   onSend,
@@ -210,6 +221,10 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const forwardedId = useId();
   const missingForwardId = useId();
   const submitting = useRef(false);
+  // Keep the first visible event if another notice arrives mid-sentence.
+  // A new owner, conversation or input mode starts without that context.
+  const crossing = useRef<SpreadAlertReference | undefined>(undefined);
+  useLayoutEffect(() => { crossing.current = undefined; }, [spreadContext?.scope, mode, voice?.active]);
   const shortScreen = useMediaQuery('(max-height: 640px)');
 
   // Moving the form into or out of the short-call disclosure remounts
@@ -262,8 +277,12 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     const review = mode === 'type' && !draft.retry && !draft.dictated && !draft.dictationInterrupted
       && !draft.attachedText && !voice?.active ? onReview?.(trimmedText) : undefined;
     if (review === 'blocked') return;
+    const start = crossing.current;
+    const hint = !review && !reply && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText
+      && !voice?.active && spreadContext && start
+      && Date.now() < start.validUntil ? start.id : undefined;
     const request: TurnRequest = draft.retry?.request ?? (mode === 'type'
-      ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type', ...(reply && {
+      ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type', ...(hint && { spread_alert_id: hint }), ...(reply && {
         annual_brief_id: reply.id,
         ...(i18n.language.startsWith('zh') && /^[\d,.\s]+mt[.。]?$/i.test(trimmedText)
           && { annual_brief_language: 'zh' as const }),
@@ -278,6 +297,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     // the turn is in flight are a new draft, with their own dictated flag and
     // the whole length limit. Only a forwarded turn sends the pasted text.
     submitting.current = true;
+    crossing.current = undefined;
     try {
       onDraftChange((current) => ({
         ...clearSubmittedDraft(current), pendingSend: voice?.dictating ? 'dictating' : 'waiting',
@@ -300,17 +320,19 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
 
   const changeText = (field: HTMLTextAreaElement) => {
     const text = field.value;
+    const spreadAlert = spreadContext?.target;
     let start: BriefReference | undefined;
-    if (brief && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
+    if (!text.trim() || !draft.text.trim()) crossing.current = undefined;
+    if ((brief || spreadAlert) && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
       && !draft.attachedText && !draft.pendingSend && !draft.dictated && !draft.dictationInterrupted) {
-      const note = field.closest('.desk-session')
-        ?.querySelector(`[data-desk-event-id="${brief.id}"] [data-testid="annual-availability"]`);
-      const view = note?.closest('[role="log"]')?.parentElement?.getBoundingClientRect();
-      const box = note?.getBoundingClientRect();
-      // A collapsed log can still intersect a tall note's bounds while
-      // the keyboard opens. Require some of the note to be visible.
-      if (box && view && Math.min(box.bottom, view.bottom) > Math.max(box.top, view.top)
-        && Math.min(box.right, view.right) > Math.max(box.left, view.left)) start = brief;
+      const session = field.closest('.desk-session');
+      if (brief && visibleInLog(session?.querySelector(
+        `[data-desk-event-id="${brief.id}"] [data-testid="annual-availability"]`))) start = brief;
+      if (spreadAlert && session && !document.hidden && !voice?.active && Date.now() < spreadAlert.validUntil) {
+        const visible = Array.from(session.querySelectorAll('[data-desk-spread-crossing]')).filter(visibleInLog);
+        if ((spreadAlert.linked || visible.length === 1)
+          && visible.some(row => row.getAttribute('data-desk-spread-crossing') === spreadAlert.id)) crossing.current = spreadAlert;
+      }
     }
     onDraftChange((current) => ({
       ...current, text, dictated: current.dictated && text.trim() !== '',

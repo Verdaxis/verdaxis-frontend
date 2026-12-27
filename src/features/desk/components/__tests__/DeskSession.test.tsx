@@ -1,10 +1,14 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import { createDeskApi, DeskApiError, type DeskApi } from '../../api/deskApi';
 import type { DeskEvent, DeskTurnInput } from '../../api/deskTypes';
 import { deskLiveStore } from '../../liveUpdates';
+import { voyagesApi } from '../../api/voyages';
+import { DeskReloadOwner } from '../../hooks/pendingTurn';
+import { turnProgress } from '../../hooks/useReplyRecovery';
+import { hasAcceptedTurn } from '../../hooks/useDeskThread';
 import { earlierHedges, hedgeReplyUntil } from '../../api/hedgeReply';
 import { DeskDraftScope } from '../DeskDraftScope';
 import { DeskSession } from '../DeskSession';
@@ -43,6 +47,7 @@ function fakeApi(options: { existingEvents?: DeskEvent[]; failFirstTurn?: boolea
   const thread = { id: options.existingEvents ? 'thread-1' : 'thread-new', title: 'Desk', status: 'open' as const, created_at: '', updated_at: '' };
   let created = !!options.existingEvents;
   const api = {
+    proposals: { getForEvent: vi.fn() },
     threads: {
       list: vi.fn(async () => created ? [thread] : []),
       events: vi.fn(async () => options.existingEvents ?? []),
@@ -55,6 +60,154 @@ function fakeApi(options: { existingEvents?: DeskEvent[]; failFirstTurn?: boolea
   };
   return { api: api as unknown as DeskApi, sendTurn, create: api.threads.create };
 }
+
+describe('A question after a spread alert', () => {
+  afterEach(() => {
+    cleanup();
+    deskLiveStore.clear();
+    vi.restoreAllMocks();
+  });
+
+  const crossing = (seq = 1, book = false, age = 1000) => deskEvent(seq, 'proactive_card', 'Earlier alert', {
+    id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', created_at: new Date(Date.now() - age).toISOString(),
+    artifacts: [{ artifact_id: crypto.randomUUID(), artifact_type: 'spread_monitor', watch_id: crypto.randomUUID(),
+      revision: 1, kind: book ? 'book_crossing' : 'crossing', vessel: seq === 1 ? 'Aurora' : 'Vega',
+      port: 'Singapore', timezone: 'Asia/Singapore', cutoff_at: new Date(Date.now() + 3_600_000).toISOString() }],
+  });
+
+  async function open(rows: DeskEvent[], options: {
+    linked?: string; book?: boolean; legacy?: boolean; noOwner?: boolean; fail?: boolean;
+  } = {}) {
+    // The composer can only use the visible event. Even a delayed private
+    // status read must not become part of a typed request.
+    vi.spyOn(voyagesApi, 'monitor').mockImplementation(() => new Promise<never>(() => {}));
+    const { api, sendTurn } = fakeApi({ failFirstTurn: options.fail });
+    const caps = capabilities({ watch_mode: 'manual', spread_monitoring: !options.book, book_monitoring: !!options.book,
+      spread_alert_context: options.legacy ? undefined : true });
+    const visit = options.linked ? { id: options.linked, key: 'notification' } : undefined;
+    deskLiveStore.addFeedEvents(rows);
+    render(<DeskReloadOwner.Provider value={options.noOwner ? undefined : { id: 'buyer', active: true }}>
+      <DeskSession api={api} capabilities={caps} visit={visit} />
+    </DeskReloadOwner.Provider>);
+    const field = await screen.findByRole('textbox');
+    const show = (top = 10) => {
+      const log = screen.getByRole('log');
+      log.parentElement!.getBoundingClientRect = () => new DOMRect(0, 0, 320, 420);
+      log.querySelectorAll('[data-desk-spread-crossing]').forEach((node, index) => {
+        node.getBoundingClientRect = () => new DOMRect(0, top + index * 110, 320, 100);
+      });
+    };
+    const type = (value: string) => fireEvent.change(field, { target: { value } });
+    const send = async () => {
+      const count = sendTurn.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(count + 1));
+      return sendTurn.mock.calls[count][1];
+    };
+    return { field, type, send, show, sendTurn };
+  }
+
+  it('keeps the first event through edits, a second alert and a failed send', async () => {
+    const first = crossing();
+    const { field, type, send, show, sendTurn } = await open([first], { fail: true });
+    show();
+    type('Does');
+    act(() => deskLiveStore.addFeedEvents([crossing(2)]));
+    show();
+    const text = 'Does that still hold?';
+    type(text);
+    expect(sendTurn).not.toHaveBeenCalled();
+    const sent = await send();
+    expect(sent).toEqual({ text, mode: 'type', spread_alert_id: first.id, client_turn_id: expect.any(String) });
+    await waitFor(() => expect(field).toHaveProperty('value', text));
+    expect(await send()).toEqual(sent);
+  });
+
+  it.each([false, true])('only binds after an existing draft is fully cleared (cleared %s)', async clear => {
+    const alert = crossing(1, true);
+    const { type, show, send } = await open([], { book: true });
+    type('My');
+    act(() => deskLiveStore.addFeedEvents([alert]));
+    show();
+    if (clear) type('');
+    type('Which ports are cheaper?');
+    const sent = await send();
+    expect(sent.text).toBe('Which ports are cheaper?');
+    expect(sent.spread_alert_id).toBe(clear ? alert.id : undefined);
+  });
+
+  it.each(['two visible', 'linked', 'unrelated link', 'offscreen', 'legacy', 'no owner', 'expired', 'wrong mode'])(
+    'uses only an eligible, unambiguous crossing (%s)', async scenario => {
+      const first = crossing(1, scenario === 'wrong mode', scenario === 'expired' ? 900_000 : 1000);
+      const linked = scenario === 'linked' ? first.id : scenario === 'unrelated link' ? crypto.randomUUID() : undefined;
+      const rows = scenario === 'two visible' || scenario === 'linked' ? [first, crossing(2)] : [first];
+      const { type, send, show } = await open(rows, { linked, legacy: scenario === 'legacy', noOwner: scenario === 'no owner' });
+      show(scenario === 'offscreen' ? 430 : 10);
+      type('还算数吗？');
+      expect((await send()).spread_alert_id).toBe(scenario === 'linked' ? first.id : undefined);
+    },
+  );
+
+  it.each(['event', 'artifact', 'neither'])('handles two visits to the same target linked by %s', async source => {
+    const first = crossing(1, false, 5000);
+    const next = crossing(2);
+    next.artifacts = [{ ...first.artifacts[0], artifact_id: crypto.randomUUID() }];
+    const linked = source === 'event' ? first.id : source === 'artifact' ? first.artifacts[0].artifact_id : undefined;
+    const { show, type, send } = await open([first, next], { linked });
+    show();
+    type('When did that happen?');
+    expect((await send()).spread_alert_id).toBe(linked ? first.id : undefined);
+  });
+
+  it('uses the notification for one question, even if the link remains open', async () => {
+    const first = crossing();
+    const { show, type, send } = await open([first], { linked: first.id });
+    show();
+    type('Which vessel?');
+    expect((await send()).spread_alert_id).toBe(first.id);
+    await screen.findByText('Answer to: Which vessel?');
+    act(() => deskLiveStore.addFeedEvents([crossing(2)]));
+    show();
+    type('And this one?');
+    expect((await send()).spread_alert_id).toBeUndefined();
+  });
+
+  it('recovers an interrupted turn with exactly its original words and event', () => {
+    const text = 'Does that still hold?';
+    const clientTurnId = crypto.randomUUID();
+    const content = { text, spread_alert_id: crypto.randomUUID() };
+    const request = { ...content, mode: 'type' as const };
+    const user = deskEvent(1, 'user_text', text, { client_turn_id: clientTurnId, content, turn_state: 'interrupted' });
+    expect(turnProgress([user]).retry).toEqual({ request, clientTurnId });
+    for (const fields of [{ spread_alert_id: 'bad' }, { attached_untrusted_text: 'quote' },
+      { port_comparison_id: crypto.randomUUID() }, { annual_brief_id: crypto.randomUUID() }]) {
+      expect(turnProgress([{ ...user, content: { ...content, ...fields } }]).retry).toBeUndefined();
+    }
+    const stored = { ...user, turn_state: 'completed' as const };
+    expect(hasAcceptedTurn([stored], clientTurnId, undefined, request)).toBe(true);
+    expect(hasAcceptedTurn([stored], clientTurnId, undefined, { ...request, text: 'Different' })).toBe(false);
+    expect(hasAcceptedTurn([stored], clientTurnId, undefined, { ...request, spread_alert_id: crypto.randomUUID() })).toBe(false);
+    expect(hasAcceptedTurn([stored], clientTurnId, undefined, { text, mode: 'type' })).toBe(false);
+    expect(turnProgress([{ ...user, mode: 'dictate', kind: 'user_voice' }]).retry).toBeUndefined();
+  });
+
+  it('rejects a replay that drops or changes the alert on an ordinary first turn', async () => {
+    const text = 'Does it still hold?';
+    const spread_alert_id = crypto.randomUUID();
+    const client_turn_id = crypto.randomUUID();
+    const turn = { mode: 'type' as const, text, spread_alert_id, client_turn_id, expected_seq: 0 as const };
+    const transport = vi.fn();
+    const api = createDeskApi(transport);
+    for (const id of [spread_alert_id, undefined, crypto.randomUUID()]) {
+      const user = deskEvent(1, 'user_text', text, { client_turn_id, content: { text, spread_alert_id: id } });
+      transport.mockResolvedValueOnce({ user_event: user, assistant_event: deskEvent(2, 'assistant_turn', 'Reply'),
+        artifacts: [], proposals: [], replayed: true });
+      const result = api.threads.sendTurn(user.thread_id, turn);
+      if (id === spread_alert_id) await expect(result).resolves.toMatchObject({ user_event: user });
+      else await expect(result).rejects.toMatchObject({ status: 502 });
+    }
+  });
+});
 
 describe('DeskSession', () => {
   it.each(['event', 'artifact', 'unrelated'])('matches a typed annual reply to the exact notification event (%s)', async link => {

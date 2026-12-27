@@ -519,6 +519,8 @@ export interface DeskCapabilities {
   voyage_balances?: boolean;
   spread_monitoring?: boolean;
   book_monitoring?: boolean;
+  /** A visible crossing may supply context for an ordinary typed question. */
+  spread_alert_context?: boolean;
   idempotent_thread_creation?: boolean;
   first_thread_guard?: boolean;
   clarification_guard?: boolean;
@@ -646,6 +648,7 @@ export interface DeskEventContent {
   /** Identifies the saved cost ranking on a request to prepare a bid. */
   review_plan_id?: string | null;
   port_comparison_id?: string | null;
+  spread_alert_id?: string | null;
   annual_brief_id?: string | null;
   annual_brief_language?: 'en' | 'zh';
   /** The user event answered by this assistant turn, including a completed voice turn. */
@@ -691,6 +694,8 @@ export interface DeskTurnInput {
   review_plan_id?: string;
   /** Recheck the buyer’s saved costs against both current books. */
   port_comparison_id?: string;
+  /** Owner feed event only. Prices and watch controls stay in the private monitor. */
+  spread_alert_id?: string;
   /** Recheck the market in this brief using the buyer's exact typed words. */
   annual_brief_id?: string;
   annual_brief_language?: 'en' | 'zh';

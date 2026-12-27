@@ -412,7 +412,8 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
     </div>;
   }
   if (earlier) {
-    return <div data-testid="desk-proactive-card" className="desk-earlier-crossing">
+    return <div data-testid="desk-proactive-card" className="desk-earlier-crossing"
+      data-desk-spread-crossing={crossing ? event.id : undefined}>
       {reminder ? <span>{reminder.vessel} · {reminder.port} · {reminderLabel}</span>
         : <span data-testid="monitor-crossing">{crossingLabel}</span>}
       {sent}
@@ -424,7 +425,7 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   }
   return (
     <div data-testid="desk-proactive-card" className="desk-activity">
-      <div className="desk-update">
+      <div className="desk-update" data-desk-spread-crossing={crossing && !rest.length ? event.id : undefined}>
         <p className="desk-update-title">
           <span data-testid={crossing ? 'monitor-crossing' : undefined} className={crossing ? 'desk-crossing-label' : undefined}>
             <Bell aria-hidden="true" size={16} />{crossingLabel ?? (reminder ? reminderLabel : t('feed.proactive'))}

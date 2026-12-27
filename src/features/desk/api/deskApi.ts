@@ -10,6 +10,7 @@ import { type PhysicalOfferDraft, type PhysicalOfferReceipt, validPhysicalReceip
 import type { PortComparisonArtifact } from './portComparison';
 import { matchesPortReply } from './portReply';
 import { matchesAnnualReply } from './annualReply';
+import { matchesSpreadReply } from './spreadAlert';
 import {
   DESK_BASE_PATH,
   DeskApiError,
@@ -237,7 +238,7 @@ function readTurnResult(result: DeskTurnResult, threadId: string, input: DeskTur
     || (event.id != null && (typeof event.id !== 'string' || !event.id.trim()))
     || (event.seq != null && (!Number.isSafeInteger(event.seq) || event.seq < 1 || event.seq > MAX_EVENT_SEQ)))
     || (user.kind != null && user.kind !== kind)
-    || !matchesAnnualReply(user, input) || !matchesPortReply(user, input)
+    || !matchesAnnualReply(user, input) || !matchesPortReply(user, input) || !matchesSpreadReply(user, input)
     || (input.review_plan_id != null
       ? !matchesReview(user, input.review_plan_id)
       : user.content?.review_plan_id != null)

@@ -7,6 +7,7 @@ import { getMarketSupportContextId } from '../../../services/marketSupportContex
 import type { DeskApi } from '../api/deskApi';
 import { hedgeReplyUntil } from '../api/hedgeReply';
 import { physicalAlertMode } from '../api/physicalAlerts';
+import { spreadAlertReference } from '../api/spreadAlert';
 import { useCallCards } from '../hooks/useCallCards';
 import type { VelaScreen } from '../hooks/useVelaScreen';
 import type { DeskCapabilities, DeskThread } from '../api/deskTypes';
@@ -621,10 +622,27 @@ const Conversation: React.FC<DeskSessionProps & {
     }
     : undefined;
 
-  const replyTarget = capabilities.annual_brief_replies === true && capabilities.procurement_enabled === true
+  const canReply = thread.loadState === 'ready' && !thread.running && !reviewPending && !retryLast
+    && !sending && !sendError && !voice.active;
+  const replyTarget = canReply && capabilities.annual_brief_replies === true && capabilities.procurement_enabled === true
     && capabilities.proactive_enabled && capabilities.role === 'BUYER' && !capabilities.paused
-    && thread.loadState === 'ready' && !thread.running && !reviewPending && !retryLast
-    && !briefExpired && !sending && !sendError && (!linkedId || linkedId === brief?.id) && !voice.active ? brief : undefined;
+    && !briefExpired && (!linkedId || linkedId === brief?.id) ? brief : undefined;
+  // A notification selects the first reply. A subsequent question
+  // follows the conversation, even while the URL still names the notice.
+  const [usedLink, markUsed] = useState<string>();
+  const linkKey = linkedId && (visit?.key ?? linkedId);
+  const spreadLink = linkKey && linkKey !== usedLink ? linkedId : null;
+  const spreadContext = canReply && account?.active && capabilities.spread_alert_context === true
+    && (actions.spreadMonitoring || actions.bookMonitoring) && !thread.reviewing && !thread.recoveringTurnId
+    && !ladder && !opening.receipt && !thread.approvalEvent
+    ? {
+      scope: JSON.stringify([account.id, getAuthGeneration(), thread.threadId, actions.spreadMonitoring]),
+      target: spreadAlertReference(
+        spreadLink ? feedEvents.find(item => matchesDeepLink(item, spreadLink)) : feedEvents.at(-1),
+        last, !!spreadLink, actions.spreadMonitoring ? 'crossing' : 'book_crossing',
+      ),
+    }
+    : undefined;
   return (
     <DeskActionsProvider value={actions}>
       <div ref={session} className="desk-session flex min-h-0 flex-1 flex-col">
@@ -747,8 +765,12 @@ const Conversation: React.FC<DeskSessionProps & {
               draft={draft}
               briefChanged={sendError === 'briefing.changed'}
               brief={replyTarget}
+              spreadContext={spreadContext}
               onDraftChange={setDraft}
-              onSend={send}
+              onSend={(request, id) => {
+                if (linkKey) markUsed(linkKey);
+                return send(request, id);
+              }}
               onReview={reviewTypedBid}
               sending={sending || refreshing}
               disabled={capabilities.paused}

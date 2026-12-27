@@ -4,6 +4,7 @@ import type { DeskEvent, DeskTurnInput } from '../api/deskTypes';
 import { isReviewTurnId, matchesReview } from '../api/reviewPlan';
 import { isPortTurnId, matchesPortReply } from '../api/portReply';
 import { matchesAnnualReply } from '../api/annualReply';
+import { matchesSpreadReply } from '../api/spreadAlert';
 
 export interface Retry {
   request: Omit<DeskTurnInput, 'client_turn_id'>;
@@ -19,6 +20,11 @@ function interruptedTurn(event: DeskEvent): Retry | undefined {
   if (event.turn_state !== 'interrupted' || !event.client_turn_id || event.mode === 'call') return;
   const { text, attached_untrusted_text: attached, review_plan_id: planId } = event.content;
   if (!text?.trim()) return;
+  if (event.content.spread_alert_id != null) {
+    const request = { text, mode: 'type' as const, spread_alert_id: event.content.spread_alert_id };
+    if (!matchesSpreadReply(event, request) || isPortTurnId(event.client_turn_id) || isReviewTurnId(event.client_turn_id)) return;
+    return { clientTurnId: event.client_turn_id, request };
+  }
   if (event.content.port_comparison_id != null || isPortTurnId(event.client_turn_id)) {
     const request = { text, mode: 'type' as const, port_comparison_id: event.content.port_comparison_id ?? undefined };
     if (!matchesPortReply(event, request)) return;
