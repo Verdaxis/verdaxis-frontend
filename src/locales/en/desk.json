@@ -148,7 +148,7 @@
     "reading": "Estimate now {{spread}}, within target.",
     "start": "Watch Verdaxis offers",
     "watch": "I’ll look for {{quantity}} MT of {{window}} {{product}} in {{port}} on Verdaxis. I’ll flag a spread {{target}} for {{vessel}}.",
-    "assumptions": "Swap bid {{bid}} · Delivery {{delivery}} · Other costs {{other}}",
+    "assumptions": "For every offer, I assume a {{bid}} swap bid, {{delivery}} for delivery and {{other}} in fees.",
     "permission": "I’ll stop in 15 minutes or when booking closes. If I alert you, recheck the bid.",
     "confirm": "Watch for 15 min",
     "need": "What’s the swap bid for {{vessel}}? Include delivery and other costs, even if they’re zero.",

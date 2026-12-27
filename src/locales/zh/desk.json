@@ -148,7 +148,7 @@
     "reading": "当前预估价差 {{spread}}，预计达标。",
     "start": "监测 Verdaxis 卖单",
     "watch": "我会在 Verdaxis 上为 {{vessel}} 留意 {{port}} 的报价。{{window}} {{product}}，共 {{quantity}} 吨，价差{{target}}时提醒你。",
-    "assumptions": "掉期买价 {{bid}} · 配送费 {{delivery}} · 其他费用 {{other}}",
+    "assumptions": "每笔报价都按掉期买价 {{bid}}、配送费 {{delivery}} 和其他费用 {{other}} 估算。",
     "permission": "最多监测 15 分钟，预订截止时自动停止。收到提醒时，请再次确认掉期买价。",
     "confirm": "监测 15 分钟",
     "need": "{{vessel}} 的掉期买价是多少？也请告诉我配送费和其他费用，没有就写 0。",

@@ -775,6 +775,28 @@ it.each(['en', 'zh'])('uses only the quoted assumptions after explicit book cons
   });
 });
 
+it.each(['en', 'zh'])('lets the buyer decline applying a delivered quote’s zero delivery charge to all offers in %s', async language => {
+  await i18n.changeLanguage(language);
+  await loadNamespace('desk');
+  const monitor = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(bookOff);
+  const delivered = { ...quote, quote: { ...quote.quote,
+    physical_ask_usd_per_mt: quote.result.delivered_usd_per_mt, delivery_usd_per_mt: '0',
+  } };
+  render(bookUI(<VoyageReply artifact={delivered} />));
+  const start = { name: i18n.t('desk:bookMonitor.start') };
+  fireEvent.click(await screen.findByRole('button', start));
+  const rate = (amount: string) => i18n.t('desk:voyages.perTonne', { amount });
+  expect(screen.getByTestId('spread-monitor').textContent).toContain(i18n.t('desk:bookMonitor.assumptions', {
+    bid: rate('$2,060'), delivery: rate('$0'), other: rate('$2'),
+  }));
+  expect(screen.getByRole('button', { name: i18n.t('desk:bookMonitor.confirm') })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:monitor.cancel') }));
+  expect(screen.getByRole('button', start)).toBeTruthy();
+  expect(screen.queryByTestId('monitor-stop')).toBeNull();
+  expect(monitor).toHaveBeenCalledTimes(1);
+  expect(monitor.mock.calls[0][2]).toBeUndefined();
+});
+
 it('asks for missing assumptions in the composer and leaves an unsent draft alone', async () => {
   const monitor = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(bookOff);
   const prefill = vi.fn();
