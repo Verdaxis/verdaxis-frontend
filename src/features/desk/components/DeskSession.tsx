@@ -582,6 +582,15 @@ const Conversation: React.FC<DeskSessionProps & {
     }
   }, [draft, suggestion, thread.loadState]);
 
+  // A deliberate jump replaces the notification for the next fresh draft.
+  // The composer keeps the original event for a question already underway.
+  const [replyLink, setReplyLink] = useState<{ visit: string; eventId: string | null }>();
+  const linkKey = linkedId && (visit?.key ?? linkedId);
+  const spreadLink = linkKey && replyLink?.visit === linkKey ? replyLink.eventId : linkedId;
+  const selectReplyLink = useCallback((eventId: string | null) => {
+    if (linkKey) setReplyLink({ visit: linkKey, eventId });
+  }, [linkKey]);
+
   if (thread.loadState === 'error' || thread.loadState === 'unavailable') {
     const unavailable = thread.loadState === 'unavailable';
     return (
@@ -627,14 +636,6 @@ const Conversation: React.FC<DeskSessionProps & {
   const replyTarget = canReply && capabilities.annual_brief_replies === true && capabilities.procurement_enabled === true
     && capabilities.proactive_enabled && capabilities.role === 'BUYER' && !capabilities.paused
     && !briefExpired && (!linkedId || linkedId === brief?.id) ? brief : undefined;
-  // A deliberate jump replaces the notification for the next fresh draft.
-  // The composer keeps the original event for a question already underway.
-  const [replyLink, setReplyLink] = useState<{ visit: string; eventId: string | null }>();
-  const linkKey = linkedId && (visit?.key ?? linkedId);
-  const spreadLink = linkKey && replyLink?.visit === linkKey ? replyLink.eventId : linkedId;
-  const selectReplyLink = useCallback((eventId: string | null) => {
-    if (linkKey) setReplyLink({ visit: linkKey, eventId });
-  }, [linkKey]);
   const spreadContext = canReply && account?.active && capabilities.spread_alert_context === true
     && (actions.spreadMonitoring || actions.bookMonitoring) && !thread.reviewing && !thread.recoveringTurnId
     && !ladder && !opening.receipt && !thread.approvalEvent

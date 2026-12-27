@@ -240,6 +240,18 @@ describe('A question after a spread alert', () => {
 });
 
 describe('DeskSession', () => {
+  it('can retry a failed conversation load without creating a chat or sending anything', async () => {
+    const { api, create, sendTurn } = fakeApi();
+    vi.mocked(api.threads.list).mockRejectedValueOnce(new TypeError('offline'));
+    render(<DeskSession api={api} capabilities={capabilities()} />);
+    const retry = await screen.findByRole('button', { name: i18n.t('desk:actions.retry') });
+    fireEvent.click(retry);
+    expect(await screen.findByRole('textbox')).toBeTruthy();
+    expect(api.threads.list).toHaveBeenCalledTimes(2);
+    expect(create).not.toHaveBeenCalled();
+    expect(sendTurn).not.toHaveBeenCalled();
+  });
+
   it.each(['event', 'artifact', 'unrelated'])('matches a typed annual reply to the exact notification event (%s)', async link => {
     const { api, create, sendTurn } = fakeApi();
     const id = crypto.randomUUID();
