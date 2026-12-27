@@ -2,10 +2,12 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
+import { deskEvent } from '../../../__tests__/fixtures';
 import { isValidDeskArtifact } from '../../../api/artifactValidation';
-import type { VoyageDraftArtifact, VoyageQuoteArtifact } from '../../../api/deskTypes';
+import type { DeskEvent, VoyageDraftArtifact, VoyageQuoteArtifact } from '../../../api/deskTypes';
 import { voyagesApi } from '../../../api/voyages';
 import { DeskActionsProvider, type DeskActions } from '../../DeskActionsContext';
+import { DeskFeed } from '../../DeskFeed';
 import { VoyageReply } from '../VoyageReply';
 import { BookingDeadline } from '../VoyageFields';
 
@@ -316,6 +318,27 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     }));
   });
 
+  it('lets Vela lead a checked quote and keeps the previous calculation one tap away', () => {
+    const text = lang === 'en' ? 'The better bid covers the increase.' : '掉期买价上涨，足以抵消涨幅。';
+    const previous_check = { checked_at: '2042-01-04T12:00:00Z', spread_usd_per_mt: '42',
+      required_bid_usd_per_mt: '2045', target_met: false };
+    const reply = deskEvent({ content: { text, guard: { replaced: false, unverified: [] } }, artifacts: [{ ...quote, previous_check }] });
+    render(<DeskFeed events={[reply]} sending={false} />);
+    expect(screen.getByText(text).closest('details')).toBeNull();
+    const section = screen.getByTestId('voyage-quote');
+    const details = section.querySelector('details')!;
+    const summary = details.querySelector('summary')!;
+    expect(details.open).toBe(false);
+    for (const value of [watch.vessel, watch.port, '$28/', i18n.t('desk:voyages.inside')]) {
+      expect(summary.textContent).toContain(value);
+    }
+    expect(section.querySelector(':scope > p')).toBeNull();
+    expect(screen.getByTestId('voyage-spread-change').closest('details')).toBe(details);
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+    for (const value of ['$42/', '$14/', '$2,028/', '$2,045/', '$1,014,000']) expect(details.textContent).toContain(value);
+  });
+
   it('keeps the bid threshold visible for a miss at a strict boundary', () => {
     const equal = { ...quote,
       quote: { ...quote.quote, exit_bid_usd_per_mt: '2045' },
@@ -323,12 +346,23 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
         effective_total_usd: '1017500', target_met: false },
     };
     expect(isValidDeskArtifact(equal)).toBe(true);
-    render(<VoyageReply artifact={equal} />);
+    const { rerender } = render(<VoyageReply artifact={equal} />);
     const answer = screen.getByTestId('voyage-quote');
     expect(answer.dataset.met).toBe('false');
     expect(answer.querySelector('p + p')?.textContent).toContain('$2,045');
-    expect(answer.querySelector('p')?.textContent).toContain(i18n.t('desk:voyages.strictEquality', {
+    const strict = i18n.t('desk:voyages.strictEquality', {
       target: i18n.t('desk:voyages.perTonne', { amount: '$35' }),
+    });
+    expect(answer.querySelector('p')?.textContent).toContain(strict);
+    const reply = deskEvent({ mode: 'dictate', content: { text: 'Aurora', guard: { replaced: false, unverified: [] } }, artifacts: [equal] });
+    rerender(<DeskFeed events={[reply]} sending={false} />);
+    const receipt = screen.getByTestId('voyage-quote');
+    expect(receipt.querySelector('details')?.open).toBe(false);
+    expect(receipt.querySelector('summary')?.textContent).toContain(i18n.t('desk:voyages.outside'));
+    const warning = receipt.querySelector(':scope > p')?.textContent;
+    expect(warning).toContain(strict);
+    expect(warning).toContain(i18n.t('desk:voyages.bidAbove', {
+      bid: i18n.t('desk:voyages.perTonne', { amount: '$2,045' }),
     }));
   });
 
@@ -343,6 +377,24 @@ describe.each(['en', 'zh'])('voyage chat in %s', lang => {
     }
     expect(screen.queryByRole('button')).toBeNull();
   });
+});
+
+it('keeps the full quote visible without a standalone, completed and checked chat answer', () => {
+  const content = { text: 'Aurora', guard: { replaced: false, unverified: [] } };
+  const unverified = { replaced: false, unverified: ['amount'] };
+  const cases: Partial<DeskEvent>[] = [
+    { content: { text: 'Aurora' } }, { content: { ...content, text: '  ' } },
+    { content: { ...content, guard: { replaced: false } } },
+    { content: { ...content, guard: { replaced: true, unverified: [] } } }, { content: { ...content, guard: unverified } },
+    { turn_state: 'interrupted' }, { content: { ...content, stopped: 'limit' } },
+    { kind: 'proactive_card', mode: 'proactive' }, { artifacts: [quote, draft] },
+  ];
+  const { rerender } = render(<></>);
+  for (const patch of cases) {
+    const event = deskEvent({ artifacts: [quote], content, ...patch });
+    rerender(<DeskFeed events={[event]} sending={false} />);
+    expect(screen.getByTestId('voyage-quote').querySelector(':scope > p')?.textContent).toContain('$2,028');
+  }
 });
 
 it('does not read a saved result into a different draft after navigation', async () => {

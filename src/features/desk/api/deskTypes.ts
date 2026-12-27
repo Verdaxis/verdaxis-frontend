@@ -655,7 +655,7 @@ export interface DeskEventContent {
   hedge_reply_until?: string | null;
   hedge_reprices?: string | null;
   /** Only a complete, verified assistant answer may be used to prepare a bid. */
-  guard?: { replaced?: boolean } | null;
+  guard?: { replaced?: boolean; unverified?: string[] } | null;
   stopped?: string | null;
   /** Final words heard from the caller, stored on a call's assistant event. */
   heard?: string | null;

@@ -305,6 +305,7 @@
     "draftBefore": "预订截止前 30 分钟在这里提醒你。",
     "draftNow": "提醒时间已到。",
     "spread": "按你的报价计算，价差为 {{spread}}。",
+    "quoteSpread": "价差 {{spread}}",
     "spreadInside": "价差为 {{spread}}，符合你的 {{target}} 目标。",
     "spreadAbove": "价差为 {{spread}}，高于你的 {{target}} 目标。",
     "fromHedge": "设置提醒",

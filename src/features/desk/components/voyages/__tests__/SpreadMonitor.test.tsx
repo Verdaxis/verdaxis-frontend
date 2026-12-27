@@ -782,9 +782,12 @@ it.each(['en', 'zh'])('lets the buyer decline applying a delivered quote’s zer
   const delivered = { ...quote, quote: { ...quote.quote,
     physical_ask_usd_per_mt: quote.result.delivered_usd_per_mt, delivery_usd_per_mt: '0',
   } };
-  render(bookUI(<VoyageReply artifact={delivered} />));
+  const reply = deskEvent({ content: { text: 'Aurora', guard: { replaced: false, unverified: [] } }, artifacts: [delivered] });
+  render(bookUI(<DeskFeed events={[reply]} sending={false} />));
+  expect(screen.getByTestId('voyage-quote').querySelector('details')?.open).toBe(false);
   const start = { name: i18n.t('desk:bookMonitor.start') };
   fireEvent.click(await screen.findByRole('button', start));
+  expect(screen.getByTestId('monitor-confirm').closest('details')).toBeNull();
   const rate = (amount: string) => i18n.t('desk:voyages.perTonne', { amount });
   expect(screen.getByTestId('spread-monitor').textContent).toContain(i18n.t('desk:bookMonitor.assumptions', {
     bid: rate('$2,060'), delivery: rate('$0'), other: rate('$2'),

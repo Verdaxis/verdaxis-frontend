@@ -223,6 +223,16 @@ const ArtifactList: React.FC<{ event: DeskEvent; cards?: DeskArtifact[]; compact
   return cards.length > 0 ? (
     <div className="mt-3 flex w-full min-w-0 flex-col gap-3">
       {cards.map(artifact => {
+        // Let a checked chat answer lead. Keep the calculation in view if
+        // this is the only evidence, a mixed reply or an incomplete check.
+        const guard = event.content.guard;
+        if (compact && artifact.artifact_type === 'voyage_quote' && event.artifacts.length === 1
+          && (event.mode === 'type' || event.mode === 'dictate')
+          && (event.turn_state == null || event.turn_state === 'completed')
+          && event.content.stopped == null && guard?.replaced === false
+          && Array.isArray(guard.unverified) && guard.unverified.length === 0) {
+          return <VoyageReply key={artifact.artifact_id} artifact={artifact} compactQuote />;
+        }
         // A replacement reply can refer the buyer to the dated reminder outcomes.
         const showDeadlines = artifact.artifact_type === 'voyage_attention' && event.content.guard?.replaced;
         const label = compact && !showDeadlines && detailLabel(artifact, t);

@@ -305,6 +305,7 @@
     "draftBefore": "I’ll remind you here 30 minutes before booking closes.",
     "draftNow": "Your reminder is due now.",
     "spread": "With your quotes, the spread is {{spread}}.",
+    "quoteSpread": "Spread {{spread}}",
     "spreadInside": "The spread is {{spread}}, meeting your {{target}} target.",
     "spreadAbove": "The spread is {{spread}}, above your {{target}} target.",
     "fromHedge": "Set a reminder",
