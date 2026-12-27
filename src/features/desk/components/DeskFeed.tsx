@@ -1126,6 +1126,16 @@ export const DeskFeed = React.memo(function DeskFeed({
       trackPosition();
     };
     viewport.addEventListener('scroll', onScroll, { passive: true });
+    // Removing a composer hint can clamp the log to a new bottom, with its
+    // scroll still queued when useDeskViewport shrinks the shell. Capture
+    // that exact position before layout changes, only if still at the end.
+    const visual = window.visualViewport;
+    const beforeResize = () => {
+      if (following.current && Math.abs(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop) <= 1) {
+        rememberEnd(viewport);
+      }
+    };
+    visual?.addEventListener('resize', beforeResize, true);
     // A taller composer, including a pasted quote, can shrink the viewport
     // without adding a message. Follow the bottom only for a reader already
     // there. Keep the page and any open approval dialog in place.
@@ -1172,6 +1182,7 @@ export const DeskFeed = React.memo(function DeskFeed({
     return () => {
       observer?.disconnect();
       viewport.removeEventListener('scroll', onScroll);
+      visual?.removeEventListener('resize', beforeResize, true);
     };
   }, [empty, trackPosition, rememberEnd]);
 

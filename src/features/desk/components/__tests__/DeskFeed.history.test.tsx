@@ -242,6 +242,40 @@ it('keeps the last message visible when the composer grows unless the user left 
   expect(disconnect).toHaveBeenCalled();
 });
 
+it.each(['clamped', 'scrolled'])('follows only the actual bottom when a forward hint disappears as the keyboard opens (%s)', mode => {
+  let resize!: (entries: Pick<ResizeObserverEntry, 'target'>[]) => void;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(onResize: typeof resize) { resize = onResize; }
+    observe() {}
+    disconnect() {}
+  });
+  let height = 260;
+  let content = 6593;
+  let offset = 0;
+  const visual = new EventTarget();
+  vi.stubGlobal('visualViewport', visual);
+  // The shell shrinks and the narrower log rewraps before the queued scroll.
+  visual.addEventListener('resize', () => { height = 60; content = 6717; });
+  render(<DeskFeed events={history(12)} sending={false} />);
+  const log = screen.getByRole('log');
+  const viewport = log.parentElement!;
+  Object.defineProperties(viewport, {
+    clientHeight: { get: () => height },
+    scrollHeight: { get: () => content },
+    scrollTop: { get: () => offset, set: (top: number) => { offset = Math.min(top, content - height); } },
+  });
+  resize([{ target: viewport }]);
+  fireEvent.scroll(viewport);
+  expect(offset).toBe(6333);
+  height = 300;
+  viewport.scrollTop = mode === 'clamped' ? content : 6200;
+  visual.dispatchEvent(new Event('resize'));
+  fireEvent.scroll(viewport);
+  act(() => resize([{ target: viewport }, { target: log }]));
+  expect(offset).toBe(mode === 'clamped' ? 6657 : 6200);
+  expect(Boolean(screen.queryByRole('button', { name: 'Jump to latest' }))).toBe(mode === 'scrolled');
+});
+
 it.each(['focused', 'unfocused', 'scrolled'])('keeps a new order check in view only for a reader following it (%s)', mode => {
   let resize!: (entries: Pick<ResizeObserverEntry, 'target'>[]) => void;
   vi.stubGlobal('ResizeObserver', class {
