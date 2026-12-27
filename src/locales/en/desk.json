@@ -30,7 +30,7 @@
     "empty": "No booking deadlines due today or in the next 30 minutes.",
     "urgent": "Closes within 30 min",
     "today": "Booking closes",
-    "pending": "Closing reminder pending",
+    "pending": "Closing reminder was pending",
     "paused": "Reminder paused",
     "passed": "Cutoff passed",
     "more": "Show {{count}} more",
