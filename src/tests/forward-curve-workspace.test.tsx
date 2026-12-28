@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { readFileSync } from 'node:fs';
+import { readCurveSelection } from '../utils/curveSelection';
 import { ForwardCurveWorkspace } from '../components/ForwardCurveWorkspace';
 import i18n, { loadNamespace } from '../i18n';
 import type { ForwardCurveMarketCell, ForwardCurveSliceResponse, ForwardCurveTableResponse, MarketProduct } from '../types';
@@ -250,6 +251,29 @@ describe('ForwardCurveWorkspace', () => {
       )) ?? singaporeSpot;
       return Promise.resolve(makeSlice(cell));
     });
+  });
+
+  it('resolves a requested market before the first slice read, ahead of a stored choice', async () => {
+    storeSelection({ ...singaporeSpot, delivery_point_id: '11111111-1111-1111-1111-111111111111' });
+    const market = { product: 'E_METHANOL' as const, port: 'Rotterdam', window: '2026-Q3' };
+    const view = renderWithProviders(<ForwardCurveWorkspace initialMarket={market} />);
+    await waitFor(() => expect(readCurveSelection()).toEqual(market));
+    expect(sliceMock).toHaveBeenCalledTimes(1);
+    expect(sliceMock).toHaveBeenCalledWith({
+      market_product: market.product, delivery_point_id: 'dp-rotterdam', availability_window: market.window,
+    });
+    view.unmount();
+    expect(readCurveSelection()).toBeNull();
+  });
+
+  it('never shows another market chart when the requested market is unavailable', async () => {
+    renderWithProviders(<ForwardCurveWorkspace initialMarket={{
+      product: 'E_METHANOL', port: 'Rotterdam', window: 'SPOT',
+    }} />);
+    expect(await screen.findByText(/That market or period is unavailable/)).toBeTruthy();
+    expect(readCurveSelection()).toBeNull();
+    expect(sliceMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Spot $1,015' })).toBeNull();
   });
 
   it('keeps distinct cent prices in the matrix and chart point name', async () => {

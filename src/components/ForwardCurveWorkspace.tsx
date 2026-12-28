@@ -22,6 +22,7 @@ import { formatMarketProduct, isOrderbookMarketProduct } from '../utils/marketPr
 import { writeMarketplaceSlice } from '../utils/marketplaceSelection';
 import { describeForwardCurveSignal, describeMarketActivity, marketActivityTextClass } from '../utils/marketActivity';
 import { isApprovedTradingPortName } from '../utils/tradingPorts';
+import { publishCurveSelection } from '../utils/curveSelection';
 import type { MarketSlice } from '../utils/sliceUrl';
 import { useNamespace } from '../hooks/useNamespace';
 import { usePublicMarketRefresh } from '../hooks/usePublicMarketRefresh';
@@ -32,6 +33,7 @@ import { formatUsd } from '../utils/numberFormat';
 import i18n from '../i18n';
 
 interface ForwardCurveWorkspaceProps {
+    initialMarket?: Partial<MarketSlice>;
     onNavigate?: (page: Page) => void;
     onOpenSlice?: (slice: MarketSlice) => void;
 }
@@ -178,6 +180,20 @@ const pickInitialSelection = (table: ForwardCurveTableResponse): SelectedSlice |
     const preferred = cells.find(cellHasSignal) ?? cells[0];
     return preferred ? cellToSlice(preferred) : null;
 };
+
+// Resolve port names only through approved rows. Never substitute a different
+// market or period just because it has a price.
+function requestedSelection(table: ForwardCurveTableResponse, request: Partial<MarketSlice>): SelectedSlice | null {
+    const previous = request.product && request.port ? null : getStoredSelection();
+    const row = table.rows.find(item =>
+        item.market_product === (request.product ?? previous?.marketProduct)
+        && (request.port
+            ? item.delivery_point_name.toLowerCase() === request.port.toLowerCase()
+            : item.delivery_point_id === previous?.deliveryPointId));
+    const period = request.window ?? 'SPOT';
+    const cell = table.columns.some(column => column.availability_window === period) && row?.cells[period];
+    return cell ? cellToSlice(cell) : null;
+}
 
 const filterApprovedForwardCurveTable = (response: ForwardCurveTableResponse): ForwardCurveTableResponse => {
     const rows = response.rows
@@ -804,11 +820,11 @@ const SelectedPeriodSummary: React.FC<{
     );
 };
 
-export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ onNavigate, onOpenSlice }) => {
+export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ onNavigate, onOpenSlice, initialMarket }) => {
     const { t, ready } = useNamespace('trading');
     const locale = i18n.resolvedLanguage ?? i18n.language ?? 'en';
     const [table, setTable] = useState<ForwardCurveTableResponse | null>(null);
-    const [selected, setSelected] = useState<SelectedSlice | null>(() => getStoredSelection());
+    const [selected, setSelected] = useState<SelectedSlice | null>(() => initialMarket ? null : getStoredSelection());
     const [sliceRead, setSliceRead] = useState<SliceReadState>({ status: 'idle' });
     const [loadingTable, setLoadingTable] = useState(true);
     useDashboardContentReady('FORWARD_CURVE', ready && table !== null);
@@ -817,6 +833,12 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
     const sliceRequestIdRef = useRef(0);
 
     const selectedCell = useMemo(() => findCell(table, selected), [table, selected]);
+    const product = selectedCell?.market_product;
+    const port = selectedCell?.delivery_point_name;
+    const period = selectedCell?.availability_window;
+    useLayoutEffect(() => {
+        if (product && port && period) return publishCurveSelection({ product, port, window: period });
+    }, [product, port, period]);
     // A saved key can load early; once the table arrives, retain its market boundary.
     const selectedForRead = table && !selectedCell ? null : selected;
     const allCells = useMemo(() => flattenCells(table), [table]);
@@ -859,7 +881,7 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
             setSelected(current => {
                 const currentCell = findCell(response, current);
                 if (currentCell) return current;
-                const next = pickInitialSelection(response);
+                const next = initialMarket ? requestedSelection(response, initialMarket) : pickInitialSelection(response);
                 if (next) persistSelection(next);
                 return next;
             });
@@ -870,7 +892,7 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
         } finally {
             if (requestId === tableRequestIdRef.current) setLoadingTable(false);
         }
-    }, [ready, t]);
+    }, [ready, t, initialMarket]);
 
     const fetchSlice = useCallback((selection: SelectedSlice | null, force = false) => {
         if (!ready) return;
@@ -1148,14 +1170,18 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                         </aside>
 
                         <div className="min-w-0">
-                            <ForwardCurveChart
+                            {initialMarket && !selectedCell ? (
+                                <p role="status" className="forward-curve-console__muted py-6">
+                                    {t('forwardCurve.unavailableSelection')}
+                                </p>
+                            ) : <ForwardCurveChart
                                 table={table}
                                 columns={table.columns}
                                 selectedCell={selectedCell}
                                 selectedKey={selectedKey}
                                 onSelectCell={selectCell}
                                 onOpenCell={openMarketplaceForCell}
-                            />
+                            />}
                         </div>
                     </div>
 
