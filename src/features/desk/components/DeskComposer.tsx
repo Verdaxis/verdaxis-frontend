@@ -13,6 +13,8 @@ import './DeskComposer.css';
 export const MAX_TEXT_LENGTH = 4000;
 /** Longest pasted email or chat the composer accepts. */
 export const MAX_FORWARDED_LENGTH = 16000;
+/** The key code of a key press that an input method (for example Pinyin) handles. */
+const INPUT_METHOD_KEY_CODE = 229;
 
 // Subscribe only the cards that can draft a follow-up. Including this in
 // the shared actions would rerender order cards when the editor changes.
@@ -226,6 +228,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const crossing = useRef<SpreadAlertReference | undefined>(undefined);
   useLayoutEffect(() => { crossing.current = undefined; }, [spreadContext?.scope, mode, voice?.active]);
   const shortScreen = useMediaQuery('(max-height: 640px)');
+  const touchKeyboard = useMediaQuery('(hover: none) and (pointer: coarse)');
 
   // Moving the form into or out of the short-call disclosure remounts
   // both fields. Restore only the field that was actively being edited.
@@ -340,12 +343,27 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     }));
   };
 
-  // Ctrl or Cmd with Enter sends; a plain Enter adds a line, which suits phones.
+  // Ctrl or Cmd with Enter sends from either field. An Enter that confirms an
+  // input-method choice never sends. Safari reports it after composition ends,
+  // with only the key code to tell it apart.
+  const isEnter = (event: React.KeyboardEvent<HTMLTextAreaElement>) => event.key === 'Enter'
+    && !event.nativeEvent.isComposing && event.keyCode !== INPUT_METHOD_KEY_CODE;
   const sendOnShortcut = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+    if (isEnter(event) && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       void submit();
     }
+  };
+
+  // In the message field a plain Enter also sends, and Shift+Enter adds a line.
+  // Touch keyboards have no practical Shift+Enter, so there Enter adds a line.
+  const sendOnEnter = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isEnter(event) && !event.shiftKey && !event.altKey && !touchKeyboard) {
+      event.preventDefault();
+      void submit();
+      return;
+    }
+    sendOnShortcut(event);
   };
 
   const callPrimary = voice && !voice.active && mode === 'type' && !trimmedText && !sending;
@@ -418,7 +436,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
           value={draft.text}
           disabled={disabled}
           onChange={(event) => changeText(event.target)}
-          onKeyDown={sendOnShortcut}
+          onKeyDown={sendOnEnter}
           placeholder={mode === 'type' ? t(hedgeHint ? 'composer.hedgePlaceholder' : 'composer.textPlaceholder')
             : t('composer.instructionPlaceholder')}
           className="desk-field"

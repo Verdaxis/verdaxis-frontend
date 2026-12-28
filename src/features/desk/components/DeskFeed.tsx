@@ -96,11 +96,13 @@ function QuestionLink({ source, turnId }: { source: QuestionSource; turnId: stri
   );
 }
 
-function AnswerText({ question, text, turnId }: { question?: QuestionSource; text: string; turnId?: string | null }) {
+function AnswerText({ question, text, turnId, icon }: {
+  question?: QuestionSource; text: string; turnId?: string | null; icon?: React.ReactNode;
+}) {
   return (
     <>
       {question && turnId && <QuestionLink source={question} turnId={turnId} />}
-      <p className="whitespace-pre-wrap">{text}</p>
+      <p className="whitespace-pre-wrap">{icon}{text}</p>
     </>
   );
 }
@@ -108,18 +110,20 @@ function AnswerText({ question, text, turnId }: { question?: QuestionSource; tex
 const UserMessage: React.FC<{ event: DeskEvent; question?: QuestionSource }> = ({ event, question }) => {
   const { t } = useTranslation('desk');
   const attached = event.content.attached_untrusted_text;
+  const spokenLabel = t(event.mode === 'call' ? 'feed.viaCall' : 'feed.viaDictation');
+  const SpokenIcon = event.mode === 'call' ? Phone : Mic;
+  const spoken = event.kind === 'user_voice' && (
+    <span className="desk-spoken" title={spokenLabel}>
+      <SpokenIcon aria-hidden="true" className="h-3 w-3" />
+      <span className="sr-only">{spokenLabel}</span>
+    </span>
+  );
   return (
     <div className="flex justify-end" role="group" aria-label={t('feed.you')}>
       <div className="desk-message desk-user">
-        {event.kind === 'user_voice' && (
-          <span className="desk-spoken" title={t(event.mode === 'call' ? 'feed.viaCall' : 'feed.viaDictation')}>
-            {event.mode === 'call'
-              ? <Phone aria-hidden="true" className="h-3 w-3" />
-              : <Mic aria-hidden="true" className="h-3 w-3" />}
-            <span className="sr-only">{t(event.mode === 'call' ? 'feed.viaCall' : 'feed.viaDictation')}</span>
-          </span>
+        {event.content.text && (
+          <AnswerText question={question} text={event.content.text} turnId={event.client_turn_id} icon={spoken} />
         )}
-        {event.content.text && <AnswerText question={question} text={event.content.text} turnId={event.client_turn_id} />}
         {attached && <ForwardedSource text={attached} />}
       </div>
     </div>

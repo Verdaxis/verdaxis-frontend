@@ -429,6 +429,51 @@ describe('DeskSession', () => {
     expect(screen.getByRole('combobox').textContent).not.toContain('745');
   });
 
+  it('sends the message on Enter and leaves Shift+Enter for a new line', async () => {
+    const { api, sendTurn } = fakeApi();
+    render(<DeskSession api={api} capabilities={capabilities()} />);
+    const field = await screen.findByLabelText(i18n.t('desk:composer.textLabel'));
+    fireEvent.change(field, { target: { value: 'B30 in Singapore' } });
+    // fireEvent returns true when the browser keeps its default, a new line.
+    expect(fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })).toBe(true);
+    // An Enter that confirms an input-method choice, as Chrome and Safari report it.
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    expect(sendTurn).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(1));
+    expect(sendTurn.mock.calls[0][1].text).toBe('B30 in Singapore');
+  });
+
+  it('keeps Enter as a new line in a pasted quote', async () => {
+    const { api, sendTurn } = fakeApi();
+    render(<DeskSession api={api} capabilities={capabilities()} />);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('desk:composer.modeForwarded') }));
+    const quote = screen.getByLabelText(i18n.t('desk:composer.forwardedLabel'));
+    fireEvent.change(quote, { target: { value: 'B30 at $745' } });
+    expect(fireEvent.keyDown(quote, { key: 'Enter' })).toBe(true);
+    expect(sendTurn).not.toHaveBeenCalled();
+  });
+
+  it('keeps Enter as a new line on a touch keyboard', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('pointer: coarse'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      const { api, sendTurn } = fakeApi();
+      render(<DeskSession api={api} capabilities={capabilities()} />);
+      const field = await screen.findByLabelText(i18n.t('desk:composer.textLabel'));
+      fireEvent.change(field, { target: { value: 'B30 in Singapore' } });
+      expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(true);
+      expect(sendTurn).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps examples out of paused, forwarded and unfinished drafts', async () => {
     const { api } = fakeApi();
     const { rerender } = render(<DeskSession api={api} capabilities={capabilities({ paused: true })} />);
