@@ -150,6 +150,43 @@ describe('useDeskVoice call', () => {
     act(() => result.current.hangup());
   });
 
+  it('bridges a late second packet without starting and stopping the first syllable', async () => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+    const player = FakeAudioContext.instances.find(context => context !== micContext())!;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'speaking' });
+      socket.serverAudio(pcmBytes(new Array(3360).fill(500)));
+      vi.advanceTimersByTime(159);
+    });
+    expect(player.bufferSources).toHaveLength(0);
+    player.currentTime = 0.159;
+    act(() => socket.serverAudio(pcmBytes(new Array(3840).fill(500))));
+    expect(player.bufferSources[0].start).toHaveBeenCalledWith(0.159);
+    expect(player.bufferSources[1].start).toHaveBeenCalledWith(0.159 + 0.14);
+    expect(result.current.playing).toBe(true);
+    act(() => result.current.hangup());
+  });
+
+  it.each(['barge_in', 'listening', 'timeout', 'hangup'])('handles a short first packet on %s', async boundary => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+    const player = FakeAudioContext.instances.find(context => context !== micContext())!;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    act(() => {
+      socket.serverJson({ type: 'state', state: 'speaking' });
+      socket.serverAudio(pcmBytes(new Array(960).fill(500)));
+      if (boundary === 'listening') socket.serverJson({ type: 'state', state: 'listening' });
+      if (boundary === 'barge_in') socket.serverJson({ type: 'barge_in' });
+      if (boundary === 'hangup') result.current.hangup();
+    });
+    expect(player.bufferSources).toHaveLength(boundary === 'listening' ? 1 : 0);
+    act(() => vi.advanceTimersByTime(250));
+    expect(player.bufferSources).toHaveLength(['listening', 'timeout'].includes(boundary) ? 1 : 0);
+    act(() => result.current.hangup());
+  });
+
   it('keeps every chunk of a verified answer and starts the next answer afresh', async () => {
     const { result } = renderVoice();
     const socket = await startOpen(result);

@@ -1,4 +1,4 @@
-import { createPcmPlayer, startMicCapture, type MicCapture, type PcmPlayer } from './pcmAudio';
+import { OUTPUT_SAMPLE_RATE, createPcmPlayer, startMicCapture, type MicCapture, type PcmPlayer } from './pcmAudio';
 import { createLocalSpeech } from './localSpeech';
 import { interruptsAnswer, parseServerFrame, type ClientVoiceFrame, type ServerVoiceFrame, type VoiceMode } from './voiceProtocol';
 
@@ -45,6 +45,7 @@ export class VoiceConnection {
   private readonly player: PcmPlayer | null;
   private readonly localSpeech: ReturnType<typeof createLocalSpeech> | null;
   private serverSpeech = false;
+  private openingAudio?: { chunks: ArrayBuffer[]; bytes: number; timer?: ReturnType<typeof setTimeout> };
   /** Aborts a microphone that is still opening when the session is disposed. */
   private readonly micSetup = new AbortController();
   private connectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -184,6 +185,7 @@ export class VoiceConnection {
     clearTimeout(this.flushTimer);
     this.micSetup.abort();
     this.mic?.stop();
+    this.finishOpeningAudio(false);
     this.player?.close();
     const socket = this.socket;
     if (!socket) return;
@@ -262,12 +264,33 @@ export class VoiceConnection {
     this.socket.send(JSON.stringify(frame));
   }
 
+  // Checked audio arrives in bursts. A tiny opening packet can run out
+  // before the next one arrives, cutting the first word in two.
+  private finishOpeningAudio(play: boolean): void {
+    const opening = this.openingAudio;
+    if (!opening) return;
+    this.openingAudio = undefined;
+    clearTimeout(opening.timer);
+    if (play && !this.disposed && this.events.stillAllowed()) {
+      for (const chunk of opening.chunks) this.player?.play(chunk);
+    }
+  }
+
   private receive(data: unknown): void {
     if (this.disposed || !this.events.stillAllowed()) return;
     if (data instanceof ArrayBuffer) {
       this.serverSpeech = true;
       this.localSpeech?.stop();
-      this.player?.play(data);
+      const opening = this.openingAudio;
+      if (!opening) {
+        this.player?.play(data);
+      } else if (data.byteLength) {
+        opening.chunks.push(data);
+        opening.bytes += data.byteLength;
+        // Start with 300 ms of 16-bit mono audio or after 180 ms, whichever comes first.
+        if (opening.bytes >= OUTPUT_SAMPLE_RATE * 2 * 0.3) this.finishOpeningAudio(true);
+        else opening.timer ??= setTimeout(() => this.finishOpeningAudio(true), 180);
+      }
       return;
     }
     if (typeof data !== 'string') return;
@@ -278,8 +301,13 @@ export class VoiceConnection {
     if (interruptsAnswer(frame)) {
       this.serverSpeech = false;
       this.localSpeech?.stop();
+      this.finishOpeningAudio(false);
       this.player?.flush();
+    } else if (frame.type === 'state' && frame.state === 'listening') {
+      // All packets have arrived. Even a one-word answer can play immediately.
+      this.finishOpeningAudio(true);
     } else if (frame.type === 'state' && frame.state === 'speaking') {
+      this.openingAudio ??= { chunks: [], bytes: 0 };
       this.serverSpeech = true;
       this.localSpeech?.stop();
     } else if (frame.type === 'transcript_out') {
