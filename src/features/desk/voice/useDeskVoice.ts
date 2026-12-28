@@ -1,3 +1,4 @@
+import { isLegacyInterruption } from './legacyInterruption';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AUTH_IDENTITY_CHANGED_EVENT, getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
@@ -344,6 +345,7 @@ export function useDeskVoice({
         if (current.mode !== 'call') return;
         // The gateway splits at 2,000 characters, even mid-price. Only
         // append final chunks. Interim text can change on the next frame.
+        if (!finalReply.current && frame.final && isLegacyInterruption(frame.text)) return;
         const text = finalReply.current + frame.text;
         if (frame.final) finalReply.current = text;
         captions.current.said = { text, final: frame.final };

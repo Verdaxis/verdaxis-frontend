@@ -499,3 +499,16 @@ it('gives a notification link priority over a restored question and its delayed 
   expect(viewport.scrollTop).toBe(0);
   expect(scroll).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the caller and saved cards without replaying interruption notices', () => {
+  const events = [
+    deskEvent({ id: 'caller', seq: 1, kind: 'user_voice', mode: 'call', content: { text: "I'm building you." } }),
+    deskEvent({ id: 'quiet', seq: 2, kind: 'assistant_turn', mode: 'call', content: { text: 'Reply interrupted.' } }),
+    deskEvent({ id: 'cards', seq: 3, kind: 'assistant_turn', mode: 'call', content: { text: '回答已中断。' }, artifacts: [offerTable()] }),
+  ];
+  render(<DeskFeed events={events} sending={false} />);
+  expect(screen.getByText("I'm building you.")).toBeTruthy();
+  expect(screen.queryByText('Reply interrupted.')).toBeNull();
+  expect(screen.queryByText('回答已中断。')).toBeNull();
+  expect(document.querySelector('[data-desk-event-id="cards"]')?.textContent).toBeTruthy();
+});

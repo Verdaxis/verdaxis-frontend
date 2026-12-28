@@ -1265,6 +1265,28 @@ describe('local playback of text-only call answers', () => {
     socket.serverJson({ type: 'state', state: 'listening' });
   });
 
+  it.each(['Reply interrupted.', '回答已中断。'])('quietly hands back the mic on %s', async (text) => {
+    const speech = installSpeechFakes();
+    const { result, onTurnSaved } = renderVoice();
+    const socket = await startOpen(result);
+    act(() => {
+      socket.serverJson({ type: 'transcript_in', text: 'One more thing', final: true });
+      socket.serverJson({ type: 'state', state: 'thinking' });
+      socket.serverJson({ type: 'barge_in' });
+      socket.serverJson({ type: 'transcript_out', text, final: true });
+      socket.serverJson({ type: 'state', state: 'listening' });
+    });
+    expect(result.current.said).toBe('');
+    expect(speech.speak).not.toHaveBeenCalled();
+    expect(onTurnSaved).toHaveBeenCalledWith(expect.any(Function), false);
+    act(() => {
+      socket.serverJson({ type: 'transcript_out', text: 'Go on.', final: true });
+      socket.serverJson({ type: 'state', state: 'listening' });
+    });
+    expect(speech.speak).toHaveBeenCalledOnce();
+    expect(result.current.said).toBe('Go on.');
+  });
+
   it('waits for the complete verified answer and a real playback event while the microphone stays live', async () => {
     const speech = installSpeechFakes();
     const { result, onTurnSaved } = renderVoice();

@@ -1,3 +1,4 @@
+import { isLegacyInterruption } from '../voice/legacyInterruption';
 import { NO_CALL_CARDS, type CallCards } from '../hooks/useCallCards';
 import { highlightTarget } from '../voice/highlight';
 import React, { createContext, useContext, useCallback, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -280,7 +281,8 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
   event, linked, latest, repriced,
 }) => {
   const { t, i18n } = useTranslation('desk');
-  const text = event.content.text?.trim();
+  const text = event.mode === 'call' && isLegacyInterruption(event.content.text)
+    ? undefined : event.content.text?.trim();
   if (!text && event.artifacts.length === 0) return null;
   const body = text && (text.includes('**') || text.includes('\n')
     ? <div className="desk-message desk-prose"><MarkdownRenderer content={text} /></div>
