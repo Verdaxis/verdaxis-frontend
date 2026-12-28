@@ -23,6 +23,9 @@ import type { VelaScreen } from '../../hooks/useVelaScreen';
 
 const CALL_BUTTON = 'Start a voice call with Vela';
 
+/** 300 ms of 24 kHz sound: enough for an answer to start playing at once. */
+const OPENING_AUDIO = new Array<number>(7_200).fill(4096);
+
 beforeAll(async () => {
   await i18n.changeLanguage('en');
   await loadNamespace('desk');
@@ -1328,7 +1331,7 @@ describe('Vela presence through the real Desk call controls', () => {
   const panel = () => screen.getByRole('region', { name: 'Vela by Verdaxis, voice' });
   const edge = (bar: HTMLElement) => bar.querySelector<HTMLElement>('.vela-voice__edge')!;
   const speak = (socket: FakeWebSocket) => act(() => {
-    socket.serverAudio(pcmBytes(new Array(1_200).fill(4096)));
+    socket.serverAudio(pcmBytes(OPENING_AUDIO));
   });
 
   it('changes only the bounded edge with actual output, not server state or mic audio', async () => {
@@ -1719,7 +1722,7 @@ describe('DeskSession call conversation', () => {
     const call = await callWithCard();
     act(() => {
       call.socket.serverJson({ type: 'state', state: 'speaking' });
-      call.socket.serverAudio(pcmBytes(new Array(1_200).fill(4096)));
+      call.socket.serverAudio(pcmBytes(OPENING_AUDIO));
     });
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));
     await act(async () => undefined);
