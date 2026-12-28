@@ -3,7 +3,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import { fetchDeskCapabilities } from '../api/capabilities';
-import { useDeskDraft } from '../hooks/useDeskDraft';
+import { DeskDraftScope } from './DeskDraftScope';
 import { useDeskResource } from '../hooks/useDeskResource';
 import type { WorkspaceNavigation } from '../hooks/useVelaScreen';
 
@@ -25,7 +25,6 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
   const capabilities = useDeskResource(fetchDeskCapabilities);
   const { reload } = capabilities;
   const [open, setOpen] = useState(false);
-  const draft = useDeskDraft();
   const launcherRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -67,8 +66,9 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
     </button>
   );
 
-  if (open) {
-    return (
+  return (
+    <DeskDraftScope>
+      {open ? (
       <Suspense fallback={launcher}>
         <DesktopSideDesk
           capabilities={current}
@@ -82,11 +82,9 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
           }}
           onNavigate={onNavigate}
           onOpenMarket={onOpenMarket}
-          draft={draft}
         />
       </Suspense>
-    );
-  }
-
-  return launcher;
+      ) : launcher}
+    </DeskDraftScope>
+  );
 };

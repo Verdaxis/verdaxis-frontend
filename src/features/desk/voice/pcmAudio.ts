@@ -19,6 +19,9 @@ export const CAPTURE_FRAME_SAMPLES = 640;
  */
 export const AUDIO_RESUME_TIMEOUT_MS = 3000;
 
+/** Allow one full window for the worklet to load or the microphone to supply samples. */
+export const CAPTURE_STALL_MS = 5_000;
+
 /**
  * How long a drain waits for the capture worklet to hand over the blocks it
  * already posted. The worklet answers within a few milliseconds while it runs.
@@ -69,19 +72,24 @@ function floatToInt16(sample: number): number {
 export function createDownsampler(sourceRate: number, targetRate = INPUT_SAMPLE_RATE) {
   const ticksPerInputSample = Math.round(targetRate);
   const ticksPerOutputSample = Math.round(sourceRate);
-  // The input samples after the last whole sample that the previous block used.
-  let carry = new Float32Array(0);
-  // Where the next output sample starts, in ticks from the start of `carry`. Always below one input sample.
+  // Keep the unused tail at the start of a reusable buffer between render blocks.
+  let samples = new Float32Array(0);
+  let carried = 0;
+  // Where the next output sample starts, in ticks from the start of the buffer.
   let phaseTicks = 0;
 
   return (block: Float32Array): Int16Array => {
-    const samples = new Float32Array(carry.length + block.length);
-    samples.set(carry);
-    samples.set(block, carry.length);
-    const availableTicks = samples.length * ticksPerInputSample;
-    const output: number[] = [];
+    const length = carried + block.length;
+    if (samples.length < length) {
+      const larger = new Float32Array(length);
+      larger.set(samples);
+      samples = larger;
+    }
+    samples.set(block, carried);
+    const availableTicks = length * ticksPerInputSample;
+    const output = new Int16Array(Math.floor((availableTicks - phaseTicks) / ticksPerOutputSample));
     let startTicks = phaseTicks;
-    while (startTicks + ticksPerOutputSample <= availableTicks) {
+    for (let index = 0; index < output.length; index += 1) {
       const endTicks = startTicks + ticksPerOutputSample;
       const first = Math.floor(startTicks / ticksPerInputSample);
       const end = Math.max(first + 1, Math.floor(endTicks / ticksPerInputSample));
@@ -89,13 +97,14 @@ export function createDownsampler(sourceRate: number, targetRate = INPUT_SAMPLE_
       for (let position = first; position < end; position += 1) {
         sum += samples[position];
       }
-      output.push(floatToInt16(sum / (end - first)));
+      output[index] = floatToInt16(sum / (end - first));
       startTicks = endTicks;
     }
     const usedSamples = Math.floor(startTicks / ticksPerInputSample);
-    carry = samples.slice(usedSamples);
+    samples.copyWithin(0, usedSamples, length);
+    carried = length - usedSamples;
     phaseTicks = startTicks - usedSamples * ticksPerInputSample;
-    return Int16Array.from(output);
+    return output;
   };
 }
 
@@ -109,15 +118,9 @@ export function int16BytesToFloat(bytes: ArrayBuffer): Float32Array<ArrayBuffer>
   return samples;
 }
 
-/** Encodes samples as 16-bit little-endian bytes, whatever the byte order of the device. */
-function int16ToBytes(samples: Int16Array): ArrayBuffer {
-  const bytes = new ArrayBuffer(samples.length * 2);
-  const view = new DataView(bytes);
-  samples.forEach((sample, index) => view.setInt16(index * 2, sample, true));
-  return bytes;
-}
-
 export interface MicCapture {
+  /** A requested constraint may have been ignored by the current device. */
+  cancelsEcho: () => boolean;
   /** While muted, the tracks are off and no frames are sent. */
   setMuted: (muted: boolean) => void;
   /**
@@ -142,25 +145,27 @@ export class AudioCaptureBlockedError extends Error {
   }
 }
 
-/** Collects 16 kHz samples and gives them out in frames of `CAPTURE_FRAME_SAMPLES`. */
+/** Write little-endian PCM directly into the outgoing frame across worklet blocks. */
 function createFramer(onFrame: (frame: ArrayBuffer) => void) {
-  let pending = new Int16Array(0);
+  const newFrame = () => new DataView(new ArrayBuffer(CAPTURE_FRAME_SAMPLES * 2));
+  let frame = newFrame();
+  let offset = 0;
   return {
     push: (samples: Int16Array) => {
-      const joined = new Int16Array(pending.length + samples.length);
-      joined.set(pending);
-      joined.set(samples, pending.length);
-      let offset = 0;
-      while (joined.length - offset >= CAPTURE_FRAME_SAMPLES) {
-        onFrame(int16ToBytes(joined.subarray(offset, offset + CAPTURE_FRAME_SAMPLES)));
-        offset += CAPTURE_FRAME_SAMPLES;
+      for (let index = 0; index < samples.length; index += 1) {
+        frame.setInt16(offset, samples[index], true);
+        offset += 2;
+        if (offset === frame.byteLength) {
+          onFrame(frame.buffer);
+          frame = newFrame();
+          offset = 0;
+        }
       }
-      pending = joined.slice(offset);
     },
     flush: () => {
-      if (pending.length === 0) return;
-      onFrame(int16ToBytes(pending));
-      pending = new Int16Array(0);
+      if (offset === 0) return;
+      onFrame(frame.buffer.slice(0, offset));
+      offset = 0;
     },
   };
 }
@@ -169,10 +174,11 @@ const supportsAudioWorklet = (context: AudioContext) => (
   Boolean(context.audioWorklet) && typeof AudioWorkletNode !== 'undefined'
 );
 
-async function loadCaptureWorklet(context: AudioContext): Promise<void> {
+async function loadCaptureWorklet(context: AudioContext, released: AbortSignal): Promise<void> {
   const moduleUrl = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
   try {
-    await context.audioWorklet.addModule(moduleUrl);
+    const loaded = await resolvesWithin(context.audioWorklet.addModule(moduleUrl), CAPTURE_STALL_MS, released);
+    if (!loaded && !released.aborted) throw new AudioCaptureBlockedError();
   } finally {
     URL.revokeObjectURL(moduleUrl);
   }
@@ -258,10 +264,13 @@ async function resumeContext(context: AudioContext, released: AbortSignal): Prom
  * An abort of `signal` stops the capture at any time. During setup it releases
  * the microphone at once, while a later step is still loading, and the
  * returned promise then rejects with an `AbortError`.
+ * On device loss, `onEnded` may drain the remaining samples before stopping.
  */
 export async function startMicCapture(
   onFrame: (frame: ArrayBuffer) => void,
   signal?: AbortSignal,
+  onEnded?: () => void,
+  initiallyMuted = false,
   onActiveChange?: (active: boolean) => void,
 ): Promise<MicCapture> {
   // Browsers give no microphone API outside a secure (HTTPS) page.
@@ -271,37 +280,34 @@ export async function startMicCapture(
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const tracks = stream.getAudioTracks();
-  let muted = false;
-  let acceptingInput = false;
-  let listenersAttached = false;
-  let reportedActive = false;
+  let muted = initiallyMuted;
+  let setMuted: MicCapture['setMuted'];
   // Aborted by `stop`. A setup step that waits ends early when it aborts.
   const released = new AbortController();
   const stopped = () => released.signal.aborted;
   let context: AudioContext | null = null;
   let capture: CaptureNode | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
-  const framer = createFramer(onFrame);
+  let captureCheck: ReturnType<typeof setTimeout> | undefined;
+  let receivedBlock = false;
+  let acceptingInput = false;
+  let reportedActive = false;
   const updateActive = () => {
     const active = acceptingInput && !muted && context?.state === 'running'
-      && tracks.some((track) => track.enabled && !track.muted && track.readyState === 'live');
+      && stream.getAudioTracks().some(track => track.enabled && !track.muted && track.readyState === 'live');
     if (active === reportedActive) return;
     reportedActive = active;
     onActiveChange?.(active);
   };
-  const trackEvents = ['ended', 'mute', 'unmute'] as const;
+  let framer = createFramer(onFrame);
 
   // Releases whatever was made so far: setup can fail or be aborted at any step after the microphone opens.
   const stop = () => {
     if (stopped()) return;
-    released.abort();
     acceptingInput = false;
     updateActive();
-    if (listenersAttached) {
-      context?.removeEventListener('statechange', updateActive);
-      tracks.forEach((track) => trackEvents.forEach((event) => track.removeEventListener(event, updateActive)));
-    }
+    released.abort();
+    clearTimeout(captureCheck);
     signal?.removeEventListener('abort', stop);
     stream.getTracks().forEach((track) => track.stop());
     source?.disconnect();
@@ -319,41 +325,88 @@ export async function startMicCapture(
 
   try {
     throwIfStopped();
+    const tracks = stream.getAudioTracks();
+    const [track] = tracks;
+    if (!track || track.readyState === 'ended') {
+      throw new DOMException('The microphone disconnected.', 'NotFoundError');
+    }
+    if (muted) tracks.forEach(item => { item.enabled = false; });
+    const deviceLost = onEnded ?? stop;
+    track.addEventListener('ended', deviceLost, { once: true, signal: released.signal });
     context = new AudioContext();
     // Some mobile browsers create a context outside a click as suspended.
     await resumeContext(context, released.signal);
     throwIfStopped();
     if (supportsAudioWorklet(context)) {
-      await loadCaptureWorklet(context);
+      await loadCaptureWorklet(context, released.signal);
       throwIfStopped();
     }
-    const downsample = createDownsampler(context.sampleRate);
+    const rate = context.sampleRate;
+    let downsample = createDownsampler(rate);
     source = context.createMediaStreamSource(stream);
     capture = connectCaptureNode(context, source, (block) => {
-      if (stopped() || muted) return;
+      if (stopped() || muted || !block.length) return;
+      if (!track.muted) receivedBlock = true;
       framer.push(downsample(block));
     });
+    // A stalled processor or an interrupted device can leave a live track
+    // without an ended event. Even complete silence supplies PCM blocks.
+    const checkCapture = () => {
+      if (track.readyState === 'ended' || (!muted && !receivedBlock)) {
+        deviceLost();
+        return;
+      }
+      receivedBlock = false;
+      captureCheck = setTimeout(checkCapture, CAPTURE_STALL_MS);
+    };
+    captureCheck = setTimeout(checkCapture, CAPTURE_STALL_MS);
+
+    const options = { signal: released.signal };
+    for (const device of tracks) {
+      for (const event of ['mute', 'unmute', 'ended']) device.addEventListener(event, updateActive, options);
+    }
+    context.addEventListener('statechange', updateActive, options);
+    acceptingInput = true;
+    updateActive();
+    setMuted = (value) => {
+      if (stopped() || value === muted) return;
+      muted = value;
+      tracks.forEach(item => { item.enabled = !value; });
+      updateActive();
+      if (muted) {
+        // Discard both the partial 40 ms frame and any fractional input
+        // sample. Neither should be sent with the next unmuted phrase.
+        framer = createFramer(onFrame);
+        downsample = createDownsampler(rate);
+      } else {
+        // Allow one full capture window from the moment the track starts.
+        receivedBlock = false;
+        clearTimeout(captureCheck);
+        captureCheck = setTimeout(checkCapture, CAPTURE_STALL_MS);
+      }
+    };
   } catch (error) {
     stop();
     throw error;
   }
 
-  acceptingInput = true;
-  tracks.forEach((track) => trackEvents.forEach((event) => track.addEventListener(event, updateActive)));
-  context.addEventListener('statechange', updateActive);
-  listenersAttached = true;
-  // The owner immediately calls setMuted after setup, applying any mute from the permission prompt
-  // before saying the mic is on.
   return {
-    setMuted: (value) => {
-      muted = value;
-      tracks.forEach((track) => {
-        track.enabled = !value;
-      });
-      updateActive();
+    setMuted,
+    cancelsEcho: () => {
+      try {
+        const tracks = stream.getAudioTracks();
+        return tracks.length > 0 && tracks.every(track => {
+          const value: unknown = track.getSettings?.().echoCancellation;
+          // The newer "remote-only" mode omits local readback.
+          return value === true || value === 'all';
+        });
+      } catch {
+        return false;
+      }
     },
     drain: async () => {
       if (stopped() || !capture) return false;
+      clearTimeout(captureCheck);
       acceptingInput = false;
       updateActive();
       source?.disconnect();

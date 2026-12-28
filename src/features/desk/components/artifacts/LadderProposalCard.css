@@ -1,0 +1,51 @@
+/* A line break inside a price can change how the number reads. Very large
+   amounts scroll within the table, never across the chat or dialog. */
+.desk-ladder { container: ladder / inline-size; }
+.desk-ladder :is(th, td), .desk-ladder .desk-status-badge { white-space: nowrap; }
+.desk-ladder-orders td:last-child { white-space: normal; }
+
+/* In a narrow card, pair each window with its status above the three
+   figures. Keep the original column headers for screen readers. */
+@container ladder (max-width: 26rem) {
+  .desk-ladder-orders table, .desk-ladder-orders tbody { display: block; }
+  .desk-ladder-orders thead { @apply sr-only; }
+  .desk-ladder-orders tbody tr {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr) minmax(max-content, 1.25fr);
+    align-items: center;
+    gap: .125rem .5rem;
+    padding-block: .375rem;
+    border-top: 1px solid var(--desk-line, #d5e3df);
+  }
+  .desk-ladder-orders td { padding: 0; border: 0; }
+  .desk-ladder-orders td:first-child { font-weight: 600; }
+  .desk-ladder-orders td:last-child { grid-area: 1 / 2 / 2 / -1; text-align: right; }
+  .desk-ladder-orders td:nth-child(2) { text-align: left; }
+  .desk-ladder-orders td[data-label]::before {
+    content: attr(data-label) / '';
+    display: block;
+    font: .75rem/1rem Lato, sans-serif;
+    color: var(--desk-muted, #526c72);
+  }
+}
+
+@container ladder (max-width: 19rem) {
+  .desk-ladder table { font-size: .75rem; line-height: 1.125rem; }
+  .desk-ladder:not(.desk-ladder-orders) :is(th, td) { padding-inline: .125rem; }
+}
+
+/* Leave room for the pending count beside Refresh on a 320px phone. */
+.desk-action.desk-ladder-refresh,
+.desk-action.desk-ladder-locked:disabled {
+  padding-inline: .5rem;
+  gap: .25rem;
+}
+.desk-action.desk-ladder-locked:disabled {
+  opacity: 1;
+  color: #40565e;
+  background: #e6edef;
+}
+.dark .desk-action.desk-ladder-locked:disabled {
+  color: #c4d5db;
+  background: #2a3d45;
+}

@@ -55,10 +55,14 @@ export const NotificationList: React.FC<NotificationListProps> = ({ onClose }) =
         }
         
         if (notification.type === 'ORDER_UPDATE' || notification.type === 'DIRECT_ORDER' || notification.type === 'DIRECT_ORDER_OFFER') {
+            // New trade requests identify the row by trade_id. Older order
+            // notifications use order_id.
+            const tradeId = notification.data?.trade_id;
+            const orderId = typeof tradeId === 'string' && tradeId.trim()
+                ? tradeId
+                : notification.data?.order_id;
             navigate('/app/home', {
-                state: {
-                    openOrderId: notification.data?.order_id
-                }
+                state: { openOrderId: typeof orderId === 'string' ? orderId : undefined }
             });
         }
         

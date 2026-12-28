@@ -1,26 +1,33 @@
 import React, { useRef, useState } from 'react';
-import { AlarmClock, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { AlarmClock, Loader2, MessageCircle, Pencil, Plus, Sunrise, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
 import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
 import type { DeskTrigger, DeskTriggerInput, TriggerKind } from '../api/deskTypes';
-import { MARKET_PRODUCT_LABELS, formatMarketProduct } from '../../../utils/marketProduct';
+import { formatMarketProduct } from '../../../utils/marketProduct';
 import { formatDateTime, formatDecimal } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
+import { DeskMarketFields, useDeskMarket } from './DeskMarketFields';
 import { actionErrorKey } from './DeskActionsContext';
+import { PhysicalAlertItem } from './voyages/PhysicalAlertReply';
+import { watchRemoved } from './alertChanges';
 import { LoadError } from './LoadError';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
 import { ErrorText, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
 import { useFieldProblem, type FieldProblem } from './fieldProblem';
 import {
-  PRODUCT_CODES,
   fieldLabelClass,
   hintClass,
   inputClass,
   isPositiveDecimalUpTo,
-  sectionClass,
 } from './formParts';
+import { alertTerms } from './artifacts/AlertDraftReply';
+import { useStartInChat } from './StartInChat';
+import { settingsRow, chatAction } from './settingsParts';
+import { PortSavingsItem } from './PortSavingsItem';
+import { useSettingsEdit } from './SettingsScope';
 
 export const TRIGGER_KINDS: TriggerKind[] = [
   'price_below',
@@ -59,6 +66,11 @@ const MAX_THRESHOLD = '100000';
 const COOLDOWN_MINUTES = [5, 15, 30, 60, 240, 1440];
 const DEFAULT_COOLDOWN_SECONDS = 30 * 60;
 const SECONDS_PER_MINUTE = 60;
+
+// The API also accepts intervals which cannot be expressed as whole minutes.
+const cooldownText = (seconds: number, t: TFunction) => seconds % SECONDS_PER_MINUTE === 0
+  ? t('triggers.cooldownMinutes', { minutes: seconds / SECONDS_PER_MINUTE })
+  : t('triggers.cooldownSeconds', { seconds });
 
 export interface TriggerDraft {
   kind: TriggerKind;
@@ -116,22 +128,50 @@ export function triggerConfig(draft: TriggerDraft): Record<string, string> {
   return config;
 }
 
+interface BriefTime {
+  time: string;
+  edit: () => void;
+}
+
+const BriefTimeButton: React.FC<{ brief: BriefTime }> = ({ brief }) => {
+  const { t } = useTranslation('desk');
+  return (
+    <button type="button" className="min-h-9 text-left text-xs font-medium text-teal-700 hover:underline dark:text-teal-300"
+      onClick={brief.edit}>
+      {brief.time} UTC · {t('settingsChat.openBriefTime')}
+    </button>
+  );
+};
+
 interface TriggerFormProps {
+  brief?: BriefTime;
   /** The trigger to edit, or null for a new one. */
   trigger: DeskTrigger | null;
   onSave: (draft: TriggerDraft) => Promise<void>;
   onCancel: () => void;
 }
 
-const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) => {
+const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel, brief }) => {
   const { t } = useTranslation('desk');
   const [draft, setDraft] = useState<TriggerDraft>(() => draftFrom(trigger));
   const [saving, setSaving] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof TriggerDraft>();
   const shape = TRIGGER_SHAPES[draft.kind];
+  const market = useDeskMarket(draft, shape);
   const cooldownOptions = COOLDOWN_MINUTES.map((minutes) => minutes * SECONDS_PER_MINUTE);
   if (!cooldownOptions.includes(draft.cooldownSeconds)) cooldownOptions.push(draft.cooldownSeconds);
+
+  // Prices, savings and quantities have different meanings. Keep a draft
+  // for each field when switching alert types, even through a no-limit type.
+  const thresholds = useRef<Partial<Record<ThresholdKey, string>>>({});
+  const changeKind = (kind: TriggerKind) => {
+    setProblem(null);
+    if (shape.threshold) thresholds.current[shape.threshold] = draft.threshold;
+    const key = TRIGGER_SHAPES[kind].threshold;
+    setDraft({ ...draft, kind, threshold: key ? thresholds.current[key] ?? '' : '' });
+    setErrorKey(null);
+  };
 
   const setField = <K extends keyof TriggerDraft>(field: K, value: TriggerDraft[K]) => {
     setProblem(null);
@@ -140,10 +180,11 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     const problem = triggerDraftProblem(draft);
     setProblem(problem);
     setErrorKey(null);
-    if (problem) return;
+    if (problem || market.issue) return;
     setSaving(true);
     try {
       await onSave(draft);
@@ -163,51 +204,21 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
       aria-label={title}
       className="flex flex-col gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60"
     >
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <fieldset disabled={saving} className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
         <label className={fieldLabelClass}>
           {t('triggers.fields.kind')}
           <select
             className={inputClass}
             value={draft.kind}
+            data-new-alert-kind={trigger === null ? '' : undefined}
             disabled={trigger !== null}
-            onChange={(event) => setField('kind', event.target.value as TriggerKind)}
+            onChange={(event) => changeKind(event.target.value as TriggerKind)}
           >
             {TRIGGER_KINDS.map((kind) => <option key={kind} value={kind}>{t(`triggers.kinds.${kind}`)}</option>)}
           </select>
         </label>
-        {shape.product && (
-          <div>
-            <label className={fieldLabelClass}>
-              {t('triggers.fields.product')}
-              <select
-                className={inputClass}
-                value={draft.product}
-                onChange={(event) => setField('product', event.target.value)}
-                {...invalidProps('product')}
-              >
-                <option value="">{t('mandates.chooseProduct')}</option>
-                {PRODUCT_CODES.map((product) => (
-                  <option key={product} value={product}>{MARKET_PRODUCT_LABELS[product]}</option>
-                ))}
-              </select>
-            </label>
-            {problemText('product')}
-          </div>
-        )}
-        {shape.hub && (
-          <div>
-            <label className={fieldLabelClass}>
-              {t('triggers.fields.hub')}
-              <input
-                className={inputClass}
-                value={draft.hub}
-                onChange={(event) => setField('hub', event.target.value)}
-                {...invalidProps('hub')}
-              />
-            </label>
-            {problemText('hub')}
-          </div>
-        )}
+        <DeskMarketFields market={market} section="triggers" onChange={setField}
+          invalidProps={invalidProps} problemText={problemText} />
         {shape.threshold && (
           <div>
             <label className={fieldLabelClass}>
@@ -232,17 +243,19 @@ const TriggerForm: React.FC<TriggerFormProps> = ({ trigger, onSave, onCancel }) 
           >
             {cooldownOptions.map((seconds) => (
               <option key={seconds} value={seconds}>
-                {t('triggers.cooldownMinutes', { minutes: Math.round(seconds / SECONDS_PER_MINUTE) })}
+                {cooldownText(seconds, t)}
               </option>
             ))}
           </select>
         </label>
-      </div>
+      </fieldset>
+      {draft.kind === 'morning_brief' && !trigger && brief && <BriefTimeButton brief={brief} />}
       {draft.kind === 'morning_brief' && <p className={hintClass}>{t('triggers.morningBriefHint')}</p>}
+      {draft.kind === 'match_approval' && <p className={hintClass}>{t('triggers.matchApprovalHint')}</p>}
       <ErrorText message={errorKey ? t(errorKey) : null} />
       <div className="flex justify-end gap-2">
-        <button type="button" className={secondaryButtonClass} onClick={onCancel}>{t('actions.cancel')}</button>
-        <button type="submit" className={primaryButtonClass} disabled={saving}>
+        <button type="button" className={secondaryButtonClass} disabled={saving} onClick={onCancel}>{t('actions.cancel')}</button>
+        <button type="submit" className={primaryButtonClass} disabled={saving || Boolean(market.issue)}>
           {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
           {t('triggers.save')}
         </button>
@@ -264,27 +277,36 @@ function useTriggerSummary(trigger: DeskTrigger): string {
     const value = configText(trigger.config, shape.threshold);
     if (value) parts.push(t(`triggers.summaries.${shape.threshold}`, { value: formatDecimal(value) }));
   }
-  parts.push(t('triggers.cooldownSummary', { minutes: Math.round(trigger.cooldown_seconds / SECONDS_PER_MINUTE) }));
+  parts.push(t('triggers.cooldownSummary', { interval: cooldownText(trigger.cooldown_seconds, t) }));
   return parts.join(' · ');
 }
 
 interface TriggerItemProps {
+  brief?: BriefTime;
   trigger: DeskTrigger;
   api: DeskApi;
   onChanged: (trigger: DeskTrigger) => void;
   onRemoved: (id: string) => void;
-  /** The keyboard focus went away with the removed trigger. */
   onFocusLost: () => void;
 }
 
-const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRemoved, onFocusLost }) => {
+const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRemoved, onFocusLost, brief }) => {
   const { t, i18n } = useTranslation('desk');
   const summary = useTriggerSummary(trigger);
+  const start = useStartInChat();
+  const editInChat = () => {
+    if (!start) return;
+    if (trigger.kind === 'morning_brief') return start(t('alertChat.editBriefPrompt'));
+    if (trigger.kind === 'match_approval') return start(t('alertChat.editMatchPrompt'));
+    const terms = alertTerms(t, i18n.language, { kind: trigger.kind, config: triggerConfig(draftFrom(trigger)) });
+    start(t('alertChat.editPrompt', { terms, nest: false }));
+  };
   const itemRef = useRef<HTMLLIElement>(null);
   const [editing, setEditing] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  useSettingsEdit(editing || busy || removeOpen);
   const kindLabel = t(`triggers.kinds.${trigger.kind}`);
 
   const run = async (action: () => Promise<void>) => {
@@ -305,6 +327,7 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
 
   const remove = () => run(async () => {
     await api.triggers.remove(trigger.id);
+    watchRemoved(api.triggers, trigger.id);
     setRemoveOpen(false);
     await foldAway(itemRef.current, () => onRemoved(trigger.id));
     // The control that opened the dialog went away with the alert.
@@ -326,6 +349,7 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-xs">
           <p className="font-medium">{kindLabel}</p>
+          {trigger.kind === 'morning_brief' && brief && <BriefTimeButton brief={brief} />}
           <p className="text-slate-600 dark:text-slate-300">{summary}</p>
           {trigger.last_fired_at && (
             <p className="text-[11px] text-slate-500">
@@ -338,8 +362,9 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
             <input
               type="checkbox"
               role="switch"
+              data-brief-toggle={trigger.kind === 'morning_brief' ? '' : undefined}
               checked={trigger.enabled}
-              disabled={busy}
+              disabled={busy || editing}
               aria-label={t('triggers.toggle', { kind: kindLabel })}
               onChange={() => void toggle()}
             />
@@ -348,7 +373,7 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
           <button
             type="button"
             aria-label={t('triggers.edit', { kind: kindLabel })}
-            disabled={busy}
+            disabled={busy || editing}
             onClick={() => setEditing(true)}
             className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
           >
@@ -357,7 +382,7 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
           <button
             type="button"
             aria-label={t('triggers.remove', { kind: kindLabel })}
-            disabled={busy}
+            disabled={busy || editing}
             onClick={() => {
               setErrorKey(null);
               setRemoveOpen(true);
@@ -368,6 +393,12 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
           </button>
         </div>
       </div>
+      {start && !busy && !editing && (
+        <button type="button" data-chat-edit-alert className={chatAction + ' self-start'} onClick={editInChat}>
+          <MessageCircle aria-hidden="true" className="h-4 w-4" />
+          {t('alertChat.editChat')}
+        </button>
+      )}
       {editing && <TriggerForm trigger={trigger} onSave={save} onCancel={() => setEditing(false)} />}
       {!removeOpen && <ErrorText message={errorKey ? t(errorKey) : null} />}
       {removeOpen && (
@@ -390,13 +421,29 @@ const TriggerItem: React.FC<TriggerItemProps> = ({ trigger, api, onChanged, onRe
 };
 
 /** The user's proactive triggers: what the Desk watches for, and how often it may alert. */
-export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
+export const TriggersSection: React.FC<{
+  api: DeskApi;
+  sectionRef?: React.RefObject<HTMLElement | null>;
+  oneTimeOnly?: boolean;
+  portVoyageSavings?: boolean;
+  physicalOffers?: 'active' | 'paused';
+  brief?: BriefTime;
+}> = ({ api, sectionRef, brief, oneTimeOnly = false, physicalOffers, portVoyageSavings }) => {
   const { t } = useTranslation('desk');
-  const triggers = useDeskResource(api.triggers.list);
+  const start = useStartInChat();
+  const includePhysical = !!physicalOffers;
+  const list = React.useCallback(() => includePhysical ? api.triggers.list(true) : api.triggers.list(),
+    [api.triggers, includePhysical]);
+  const triggers = useDeskResource(list);
   const { setData } = triggers;
   const [creating, setCreating] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  useSettingsEdit(creating);
+  const removed = (id: string) => {
+    setData(current => (current ?? []).filter(entry => entry.id !== id));
+    headingRef.current?.focus({ preventScroll: true });
+  };
   const replace = (trigger: DeskTrigger) => {
     setData((current) => (current ?? []).map((entry) => (entry.id === trigger.id ? trigger : entry)));
   };
@@ -409,12 +456,15 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
       cooldown_seconds: draft.cooldownSeconds,
     };
     const created = await api.triggers.create(input);
-    setData((current) => [...(current ?? []), created]);
+    // A slow initial read may omit this alert, or already contain it. A
+    // fresh read supersedes that one so the complete list survives both.
+    setData((current) => [created, ...(current ?? []).filter((entry) => entry.id !== created.id)]);
+    if (triggers.state === 'loading') void triggers.reload();
     setCreating(false);
   };
 
   return (
-    <section aria-labelledby="desk-triggers" className={sectionClass}>
+    <section ref={sectionRef} aria-labelledby="desk-triggers" className={settingsRow}>
       <div className="flex items-center gap-1">
         <h2 ref={headingRef} tabIndex={-1} id="desk-triggers" className="flex items-center gap-1.5 text-sm font-semibold">
           <AlarmClock aria-hidden="true" className="h-4 w-4" />
@@ -425,27 +475,50 @@ export const TriggersSection: React.FC<{ api: DeskApi }> = ({ api }) => {
       {triggers.state === 'loading' && triggers.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}
+      {!oneTimeOnly && start && !creating && (
+        <div className="flex flex-wrap items-center gap-x-4">
+          <button type="button" data-chat-price-alert className={chatAction} onClick={() => start(t('settingsChat.pricePrompt'))}>
+            <MessageCircle aria-hidden="true" className="h-4 w-4" />
+            {t('settingsChat.price')}
+          </button>
+          {triggers.state === 'ready' && !triggers.data?.some(({ kind }) => kind === 'morning_brief') && (
+            <button type="button" data-chat-brief className={chatAction} onClick={() => start(t('settingsChat.briefPrompt'))}>
+              <Sunrise aria-hidden="true" className="h-4 w-4" />
+              {t('settingsChat.brief')}
+            </button>
+          )}
+        </div>
+      )}
       {triggers.state === 'error' && <LoadError message={t('triggers.loadError')} onRetry={triggers.reload} />}
-      {triggers.state === 'ready' && triggers.data?.length === 0 && (
+      {triggers.state === 'ready' && (oneTimeOnly
+        ? !triggers.data?.some(trigger => trigger.kind === 'port_savings' || (includePhysical && trigger.kind === 'physical_offer'))
+        : !start && triggers.data?.length === 0) && (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.empty')}</p>
       )}
       <ul className="flex flex-col gap-1.5">
-        {(triggers.data ?? []).map((trigger) => (
+        {(triggers.data ?? []).map((trigger) => trigger.kind === 'port_savings' ? (
+          <PortSavingsItem key={trigger.id} trigger={trigger} api={api} onRemoved={removed}
+            paused={!!trigger.voyage && !portVoyageSavings} />
+        ) : trigger.kind === 'physical_offer' ? (
+          includePhysical && <PhysicalAlertItem key={trigger.id} trigger={trigger} api={api}
+            paused={physicalOffers === 'paused'} onRemoved={removed} />
+        ) : oneTimeOnly || !Object.hasOwn(TRIGGER_SHAPES, trigger.kind) ? null : (
           <TriggerItem
             key={trigger.id}
             trigger={trigger}
+            brief={brief}
             api={api}
             onChanged={replace}
-            onRemoved={(id) => setData((current) => (current ?? []).filter((entry) => entry.id !== id))}
             onFocusLost={() => headingRef.current?.focus({ preventScroll: true })}
+            onRemoved={(id) => setData((current) => (current ?? []).filter((entry) => entry.id !== id))}
           />
         ))}
       </ul>
-      {creating ? (
-        <TriggerForm trigger={null} onSave={create} onCancel={() => setCreating(false)} />
+      {oneTimeOnly ? null : creating ? (
+        <TriggerForm trigger={null} brief={brief} onSave={create} onCancel={() => setCreating(false)} />
       ) : (
         <div>
-          <button type="button" className={secondaryButtonClass} onClick={() => setCreating(true)}>
+          <button type="button" data-add-alert className={secondaryButtonClass} onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" className="h-4 w-4" />
             {t('triggers.add')}
           </button>

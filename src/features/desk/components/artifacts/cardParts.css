@@ -1,0 +1,161 @@
+.desk-artifact {
+  @apply w-full min-w-0 rounded-2xl border text-sm;
+  padding: clamp(0.875rem, 4%, 1.25rem);
+  border-color: var(--desk-line, #d5e3df);
+  background: var(--desk-surface, white);
+  color: var(--desk-ink, #102e35);
+  box-shadow: 0 2px 6px #102e3508, 0 8px 20px #102e3505;
+}
+
+.dark .desk-artifact {
+  background: var(--desk-tint, #10252b);
+  color: var(--desk-ink, #e3f4f2);
+}
+
+.desk-artifact > header {
+  @apply mb-3 flex items-center gap-3;
+  container: desk-heading / inline-size;
+  overflow-wrap: anywhere;
+}
+
+.desk-artifact > header h3 {
+  font-size: 1rem;
+  line-height: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+.desk-artifact > header p,
+.desk-terms dt {
+  @apply dark:text-slate-400;
+  color: #526c72;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.desk-artifact-icon {
+  @apply h-10 w-10 shrink-0 rounded-xl dark:bg-teal-900/60 dark:text-teal-200;
+  background: #e3f5ee;
+  color: #087669;
+  padding: 0.625rem;
+}
+
+@container desk-heading (max-width: 20rem) {
+  .desk-artifact-icon { display: none; }
+  .desk-artifact > header h3 { font-size: 0.9375rem; }
+}
+
+.desk-status-badge {
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold;
+}
+
+.desk-status-badge::before {
+  content: '';
+  @apply h-1.5 w-1.5 rounded-full bg-current;
+}
+
+/* The same list appears in a chat drawer, a full page and a confirmation
+   dialog. A wide browser can still have a narrow review surface. */
+.desk-terms {
+  @apply grid grid-cols-2 gap-x-6;
+  container: desk-terms / inline-size;
+  overflow-wrap: anywhere;
+}
+
+.desk-terms > div {
+  @apply col-span-full flex items-baseline justify-between gap-x-3 border-t border-slate-100 py-1 dark:border-slate-800;
+}
+
+.desk-terms dt {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+.desk-terms dd {
+  @apply text-right text-sm font-semibold tabular-nums dark:text-slate-100;
+  color: #102e35;
+}
+
+@container desk-terms (min-width: 27rem) {
+  .desk-terms > div {
+    @apply col-auto block py-2;
+  }
+
+  .desk-terms dt { max-width: none; }
+  .desk-terms dd { text-align: start; }
+  .desk-terms > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+.desk-artifact-table {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+/* Leave room for the actions when the browser brings a focused control or
+   an error into view. Keep a single scroll area for keyboard navigation. */
+.desk-review {
+  color: #102e35;
+  scroll-padding-block: 0.5rem 6rem;
+  overflow-wrap: anywhere;
+}
+
+.desk-review-actions {
+  @apply sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white p-4
+    dark:border-slate-700 dark:bg-slate-900;
+}
+
+@media (max-height: 32rem) {
+  .desk-review .desk-review-heading { padding-top: 0.5rem; }
+  .desk-review .desk-review-details { margin-top: 0.5rem; }
+  .desk-review-actions {
+    padding-block: 0.5rem;
+    box-shadow: 0 -4px 10px #102e3512;
+  }
+  .dark .desk-review-actions { box-shadow: 0 -4px 10px #0003; }
+}
+
+.desk-action {
+  @apply inline-flex min-h-10 items-center justify-center gap-1.5 px-3 py-2 text-sm font-semibold
+    disabled:cursor-not-allowed disabled:opacity-50;
+  border-radius: 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+.desk-shell .desk-action:focus-visible,
+.desk-action:focus-visible {
+  @apply dark:outline-teal-300;
+  outline-color: #087669;
+  outline-offset: 2px;
+}
+
+.desk-action-primary {
+  @apply px-4 text-white;
+  background: #087669;
+}
+
+.desk-action-primary:enabled:hover { background: #056358; }
+
+.dark .desk-action-primary {
+  background: var(--desk-accent, #63e3bd);
+  color: #102e35;
+}
+
+.dark .desk-action-primary:enabled:hover { background: #91efd0; }
+
+.desk-action-secondary {
+  @apply border bg-white dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100;
+  border-color: #cbdad7;
+  color: #24444a;
+}
+
+.desk-action-secondary:enabled:hover {
+  @apply dark:bg-slate-800;
+  background: #f1f8f5;
+}
+
+.desk-action-secondary.desk-action-remove {
+  @apply text-red-700 dark:text-red-300;
+}
+
+@media (pointer: coarse) {
+  .desk-action { min-height: 2.75rem; }
+}

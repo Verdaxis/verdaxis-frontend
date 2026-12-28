@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 
 // The notification card needs the alert code, which loads after the shell.
 const TradeAlertPrompt = lazyWithRetry(() => import('./notifications/TradeAlertPrompt')
-    .then((module) => ({ default: module.TradeAlertPrompt })));
+    .then((module) => ({ default: module.TradeAlertPrompt })), { notice: 'error.boundary.loadTitle' });
 const AgentPanel = lazyWithRetry(() => import('../features/agent/components/AgentPanel')
     .then(module => ({ default: module.AgentPanel })));
 

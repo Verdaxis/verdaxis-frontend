@@ -27,7 +27,7 @@ const {
   tradesInitiate,
 } = vi.hoisted(() => {
   const makeAuth = (
-    role: 'BUYER' | 'SUPPLIER' | 'ADMIN',
+    role: Role | null,
     isAuthenticated = true,
     organizationId: string | undefined = 'org-1',
   ) => ({
@@ -87,6 +87,7 @@ vi.mock('../context/AuthContext', () => ({
 }));
 
 vi.mock('../context/TutorialContext', () => ({
+  scheduleTutorial: vi.fn(),
   useTutorial: () => ({ isRunning: false, start: () => undefined }),
   TutorialProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -296,7 +297,9 @@ describe('app routing', () => {
 
   it('loads the sidebar order dialog on demand and leaves Settings visible', async () => {
     renderApp('/app/settings');
-    expect(await screen.findByTestId('page-settings')).toBeTruthy();
+    // The first dashboard mount loads nested routes after the shell commits.
+    // Wait for Settings itself, including a cold module transform in CI.
+    expect(await screen.findByTestId('page-settings', {}, { timeout: 5_000 })).toBeTruthy();
     expect(orderForm.loaded).toBe(false);
     expect(orderForm.mounted).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Post a Bid' }));
@@ -433,8 +436,8 @@ describe('app routing', () => {
     it('maps the legacy ORDERBOOK value to the marketplace', async () => {
       sessionStorage.setItem('verdaxis_currentPage', 'ORDERBOOK');
       renderApp('/app');
-      // The first load of the marketplace code takes most of the default second.
-      await waitFor(() => expect(currentPathname()).toBe('/app/marketplace'), { timeout: 5000 });
+      await act(() => vi.dynamicImportSettled());
+      await waitFor(() => expect(currentPathname()).toBe('/app/marketplace'));
     });
 
     it('maps INVENTORY, junk, and missing values to home', async () => {
@@ -490,6 +493,7 @@ describe('app routing', () => {
   describe('marketplace slice URLs', () => {
     it('opens the canonical B100 query in standard Listings with shared orderbook navigation', async () => {
       renderApp('/app/marketplace?product=UCOME_B100');
+      await act(() => vi.dynamicImportSettled());
       await waitFor(() => expect(listAsksPaged).toHaveBeenCalledWith(expect.objectContaining({ market_product: 'UCOME_B100' }), queryRead));
       expect(currentPathname()).toBe('/app/marketplace');
       expect(screen.getByTestId('location-search').textContent).toBe('?product=UCOME_B100');
@@ -766,28 +770,28 @@ describe('app routing', () => {
   });
 
   describe('notifications', () => {
-    it('lands on home with the order id from a notification click', async () => {
-      notificationsControl.current = {
-        notifications: [{
-          id: 'notif-1',
-          type: 'ORDER_UPDATE',
-          title: 'Trade Confirmed',
-          message: 'Your order was confirmed',
-          data: { order_id: 'order-42' },
-          is_read: false,
-          created_at: new Date().toISOString(),
-        }],
-        markAsRead: () => undefined,
-        markAllAsRead: () => undefined,
-        unreadCount: 1,
-      };
-      renderApp('/app/trades', <NotificationList onClose={() => undefined} />);
+    it.each([
+      { title: 'Trade Confirmed', data: { order_id: 'order-42' }, target: 'order-42' },
+      { title: 'New Trade Request', data: { trade_id: 'trade-1' }, target: 'trade-1' },
+      { title: 'New Trade Request', data: { trade_id: 'trade-2', order_id: 'order-42' }, target: 'trade-2' },
+    ])('opens $target from a notification and clears the target on plain home navigation', async ({ title, data, target }) => {
+      notificationsControl.current.notifications = [{
+        id: 'notif-1', type: 'ORDER_UPDATE', title, message: 'Trade update', data,
+        is_read: false, created_at: new Date().toISOString(),
+      }];
+      renderApp('/app/trades', <>
+        <NotificationList onClose={() => undefined} />
+        <NavigateButton to="/app/home" />
+      </>);
       expect(await screen.findByTestId('page-trades')).toBeTruthy();
 
-      fireEvent.click(screen.getByText('Trade Confirmed'));
-
+      fireEvent.click(screen.getByText(title));
       await waitFor(() => expect(currentPathname()).toBe('/app/home'));
-      expect((await screen.findByTestId('page-buyer-dashboard')).textContent).toBe('order:order-42');
+      const dashboard = await screen.findByTestId('page-buyer-dashboard');
+      await waitFor(() => expect(dashboard.textContent).toBe(`order:${target}`));
+
+      fireEvent.click(screen.getByText('navigate-to-target'));
+      await waitFor(() => expect(screen.getByTestId('page-buyer-dashboard').textContent).toBe('no-order'));
     });
   });
 
@@ -851,6 +855,73 @@ describe('app routing', () => {
 
     await screen.findByTestId('page-buyer-dashboard');
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  describe('mobile Desk return after first role selection', () => {
+    const startSetup = async (role: 'BUYER' | 'SUPPLIER', saved = Promise.resolve(Response.json({ role }))) => {
+      const first = await screen.findByLabelText('First Name');
+      const replace = vi.fn();
+      vi.stubGlobal('location', { replace });
+      vi.stubGlobal('fetch', vi.fn(() => saved));
+      fireEvent.change(first, { target: { value: 'Test' } });
+      fireEvent.change(screen.getByLabelText('Last Name'), { target: { value: 'Member' } });
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(role, 'i') }));
+      fireEvent.submit(first.closest('form')!);
+      return replace;
+    };
+
+    const submitProfile = async (role: 'BUYER' | 'SUPPLIER') => {
+      const replace = await startSetup(role);
+      await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+      return replace.mock.calls[0][0];
+    };
+
+    it('keeps only the alert through sign-in and a successful buyer setup', async () => {
+      const entry = '/m/desk?event=alert-42&next=ignored#ignored';
+      setRole('BUYER', false);
+      const { rerender } = renderApp(entry);
+      await waitFor(() => expect(currentPathname()).toBe('/login'));
+      authControl.current = authControl.makeAuth(null);
+      rerender(buildApp(entry));
+      await waitFor(() => expect(currentPathname()).toBe('/onboarding'));
+      expect(await submitProfile('BUYER')).toBe('/m/desk?event=alert-42');
+    });
+
+    it.each([
+      ['/m/orders?event=ignore', '/m/orders'],
+      ['/m/profile', '/m/profile'],
+      ['/m/desk?event=invalid%26next%3Dother', '/m/desk'],
+      ['/m/other', '/app'],
+      ['/app/home', '/app'],
+    ])('returns an authenticated supplier from %s to %s', async (entry, destination) => {
+      authControl.current = authControl.makeAuth(null);
+      renderApp(entry);
+      expect(await submitProfile('SUPPLIER')).toBe(destination);
+    });
+
+    it('does not follow a previous workspace’s late success', async () => {
+      authControl.current = authControl.makeAuth(null);
+      const { rerender } = renderApp('/m/orders');
+      let finish!: (response: Response) => void;
+      const saved = new Promise<Response>(resolve => { finish = resolve; });
+      const replace = await startSetup('BUYER', saved);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      authControl.current = authControl.makeAuth(null, true, 'org-2');
+      rerender(buildApp('/m/orders'));
+      await act(async () => { finish(Response.json({ role: 'BUYER' })); });
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { userId: 'user-1', organizationId: 'org-1', deskTab: '//outside.example' },
+      { userId: 'user-2', organizationId: 'org-1', deskTab: 'orders' },
+      { userId: 'user-1', organizationId: 'org-2', deskTab: 'profile' },
+      { from: { pathname: '/m/desk' } },
+    ])('ignores untrusted or stale setup state %#', async state => {
+      authControl.current = authControl.makeAuth(null);
+      renderApp({ pathname: '/onboarding', state });
+      expect(await submitProfile('BUYER')).toBe('/app');
+    });
   });
 
   describe('login redirect', () => {

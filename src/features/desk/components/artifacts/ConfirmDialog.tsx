@@ -1,13 +1,13 @@
-import React, { useEffect, useId, useRef } from 'react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { AlertTriangle, Loader2, MessageSquare } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import '../../../../components/motion/motion.css';
 import { dangerButtonClass, primaryButtonClass, secondaryButtonClass } from './cardParts';
 
 /** The elements that Tab can reach inside the dialog. */
 const FOCUSABLE_SELECTOR = [
   'a[href]',
+  'summary',
   'button:not([disabled])',
   'input:not([disabled])',
   'select:not([disabled])',
@@ -15,8 +15,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-/** The places that stay on the screen when a dialog removes the card or row that opened it. */
-const SURROUNDING_SELECTOR = 'section[aria-labelledby], [role="log"], [role="tabpanel"], main';
+// A remotely revoked mandate loses its dialog and opener together. Its
+// focusable row survives and can still announce the new status.
+const SURROUNDING_SELECTOR = 'li[tabindex="-1"], section[aria-labelledby], [role="log"], [role="tabpanel"], main';
 
 /**
  * Keeps Tab and Shift+Tab inside the dialog: from the last control Tab goes
@@ -30,34 +31,36 @@ function trapTab(event: KeyboardEvent, dialog: HTMLElement): void {
     dialog.focus();
     return;
   }
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  const active = document.activeElement;
-  const focusInside = active instanceof Node && dialog.contains(active);
-  if (event.shiftKey && (!focusInside || active === first)) {
+  const current = focusable.findIndex((element) => element === document.activeElement);
+  const next = current < 0 ? undefined : focusable[current + (event.shiftKey ? -1 : 1)];
+  const target = next ?? focusable[event.shiftKey ? focusable.length - 1 : 0];
+  // The action bar stays in view. Native Tab can scroll the terms to the
+  // bottom of the dialog even though both buttons are already visible.
+  const inActions = Boolean(target.closest('.desk-review-actions'));
+  if (!next || inActions) {
     event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && (!focusInside || active === last)) {
-    event.preventDefault();
-    first.focus();
+    target.focus({ preventScroll: inActions });
   }
 }
 
 interface ConfirmDialogProps {
   title: string;
+  variant?: 'trade' | 'retry';
+  tone?: 'default' | 'danger';
   description: string;
   confirmLabel: string;
+  /** A declined confirmation can still be dismissed with Cancel or Escape. */
+  confirmDisabled?: boolean;
   busy: boolean;
-  /** Use `danger` when the confirm button removes or ends something. */
-  tone?: 'default' | 'danger';
+  /** Dismiss only the progress display while the authorized request continues. */
+  background?: { message: string; label: string; onHide: () => void };
   onConfirm: () => void;
   onCancel: () => void;
   children?: React.ReactNode;
 }
 
 /**
- * A modal that asks the user to confirm a live order or another step with
- * consequences. It renders into the
+ * A review of a trade or a message before the user acts. It renders into the
  * document body, above every panel, keeps keyboard focus inside itself while
  * open and returns focus to the control that opened it. The panel is never
  * taller than the screen and scrolls, so on a short screen, such as a phone
@@ -65,10 +68,13 @@ interface ConfirmDialogProps {
  */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   title,
+  variant = 'trade',
+  tone = 'default',
   description,
   confirmLabel,
+  confirmDisabled = false,
   busy,
-  tone = 'default',
+  background,
   onConfirm,
   onCancel,
   children,
@@ -76,37 +82,56 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   const { t } = useTranslation('desk');
   const titleId = useId();
   const descriptionId = useId();
+  const progressId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
+  const dismissRef = useRef<HTMLButtonElement>(null);
+  const surroundings = useRef<HTMLElement[]>([]);
+  const progress = busy ? background : undefined;
+  const dismiss = busy ? progress?.onHide : onCancel;
+  const canDismiss = Boolean(dismiss);
 
-  // Focus starts on Cancel, so a stray Enter cannot place an order. On close,
-  // focus goes back to the control that opened the dialog, if it still exists,
-  // and otherwise to the part of the page that held it.
-  useEffect(() => {
+  // Start on Cancel without scrolling past the warning on a short screen.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const surroundings: HTMLElement[] = [];
+    surroundings.current = [];
     for (let node = opener?.parentElement; node; node = node.parentElement) {
-      if (node.matches(SURROUNDING_SELECTOR)) surroundings.push(node);
+      if (node.matches(SURROUNDING_SELECTOR)) surroundings.current.push(node);
     }
-    cancelRef.current?.focus();
+    dismissRef.current?.focus({ preventScroll: true });
     return () => {
-      if (opener?.isConnected) {
-        opener.focus();
-        return;
-      }
-      const place = surroundings.find((node) => node.isConnected);
-      if (!place || document.activeElement !== document.body) return;
-      if (!place.hasAttribute('tabindex')) place.tabIndex = -1;
-      place.focus({ preventScroll: true });
+      // A delayed outcome must not take focus back from another control.
+      const active = document.activeElement;
+      if (opener?.isConnected && (active === document.body || dialog?.contains(active))) opener.focus();
     };
   }, []);
 
-  useEffect(() => {
+  // A successful action may remove the opener. Give the card's own focus
+  // handoff (e.g. to an order status) priority over the surrounding section.
+  useEffect(() => () => {
+    if (document.activeElement !== document.body) return;
+    const place = surroundings.current.find(node => node.isConnected);
+    if (!place) return;
+    if (!place.hasAttribute('tabindex')) place.tabIndex = -1;
+    place.focus({ preventScroll: true });
+  }, []);
+
+  // Disabling the submit button can leave focus on the document body.
+  // Focus the next available action without scrolling past the terms.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!canDismiss || !dialog) return;
+    if (!dialog.contains(document.activeElement)) dismissRef.current?.focus({ preventScroll: true });
+    if (!busy) dialog.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [busy, canDismiss]);
+
+  // Install the matching Escape action before the new buttons become visible.
+  useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (!busy) {
+        if (dismiss) {
           event.preventDefault();
-          onCancel();
+          dismiss();
         }
       } else if (event.key === 'Tab' && dialogRef.current) {
         trapTab(event, dialogRef.current);
@@ -114,12 +139,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [busy, onCancel]);
+  }, [dismiss]);
 
   return createPortal(
-    <div
-      className="motion-backdrop fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center"
-    >
+    <div className="motion-backdrop fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center">
       <div
         ref={dialogRef}
         role="dialog"
@@ -127,31 +150,40 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         tabIndex={-1}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="motion-dialog max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border
-          border-slate-200 bg-white p-4 text-slate-900 shadow-2xl outline-none
+        className="desk-review motion-dialog max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain
+          rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none
           dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
-        <div className="flex items-start gap-2">
-          <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+        <div className="desk-review-heading flex items-start gap-2 px-4 pt-4">
+          {variant === 'retry'
+            ? <MessageSquare aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            : <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />}
           <div>
             <h2 id={titleId} className="text-base font-semibold">{title}</h2>
             <p id={descriptionId} className="mt-1 text-sm text-slate-600 dark:text-slate-300">{description}</p>
           </div>
         </div>
-        {children && <div className="mt-3">{children}</div>}
-        <div className="mt-4 flex justify-end gap-2">
-          <button ref={cancelRef} type="button" className={secondaryButtonClass} onClick={onCancel} disabled={busy}>
-            {t('actions.cancel')}
-          </button>
-          <button
-            type="button"
-            className={tone === 'danger' ? dangerButtonClass : primaryButtonClass}
-            onClick={onConfirm}
-            disabled={busy}
-          >
-            {busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-            {confirmLabel}
-          </button>
+        {children && <div className="desk-review-details mt-3 px-4">{children}</div>}
+        <div className="desk-review-actions">
+          {progress ? <>
+            <p role="status" id={progressId} className="flex items-center gap-2 text-sm">
+              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              {progress.message}
+            </p>
+            <button ref={dismissRef} type="button" className={secondaryButtonClass} aria-describedby={progressId}
+              onClick={progress.onHide}>
+              {progress.label}
+            </button>
+          </> : <>
+            <button ref={dismissRef} type="button" className={secondaryButtonClass} onClick={onCancel} disabled={busy}>
+              {t('actions.cancel')}
+            </button>
+            <button type="button" className={tone === 'danger' ? dangerButtonClass : primaryButtonClass} onClick={onConfirm}
+              data-desk-retry={variant === 'retry' ? '' : undefined} disabled={busy || confirmDisabled}>
+              {busy && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+              {confirmLabel}
+            </button>
+          </>}
         </div>
       </div>
     </div>,

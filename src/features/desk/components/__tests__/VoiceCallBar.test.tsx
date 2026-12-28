@@ -15,6 +15,7 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
   mode: 'call',
   heard: '',
   said: '',
+  dictationShown: () => true,
   unspoken: null,
   muted: false,
   micActive: true,
@@ -23,6 +24,7 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
   error: null,
   elapsedSeconds: 0,
   liveArtifacts: [],
+  priorOrders: new Map(),
   active: true,
   start: vi.fn(async () => undefined),
   hangup: vi.fn(),
@@ -102,7 +104,7 @@ describe('VoiceCallBar', () => {
 
   it('explains a dictation that stopped before its last words arrived', () => {
     render(<VoiceCallBar voice={voice({ state: 'error', active: false, error: VOICE_ERROR.dictationInterrupted })} />);
-    expect(screen.getByRole('alert').textContent).toContain('The dictation stopped before its last words arrived.');
+    expect(screen.getByRole('alert').textContent).toContain('Dictation cut off. Check the last few words before sending.');
   });
 });
 

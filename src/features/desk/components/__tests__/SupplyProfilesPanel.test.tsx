@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import type { DeskApi } from '../../api/deskApi';
 import type { SupplyProfile, SupplyProfileInput } from '../../api/deskTypes';
+import { StartInChatContext } from '../StartInChat';
 import { SupplyProfilesPanel } from '../SupplyProfilesPanel';
 
 beforeAll(async () => {
@@ -40,12 +41,30 @@ function fakeApi() {
 }
 
 describe('SupplyProfilesPanel', () => {
+  it('starts a supply profile discussion without sending saved data or editing a profile', async () => {
+    const { api, create, archive } = fakeApi();
+    const start = vi.fn();
+    render(
+      <StartInChatContext.Provider value={start}>
+        <SupplyProfilesPanel api={api} />
+      </StartInChatContext.Provider>,
+    );
+    fireEvent.click(await screen.findByText('Choose a profile in chat'));
+    expect(start).toHaveBeenCalledWith(i18n.t('desk:settingsChat.supplyPrompt'));
+    expect(create).not.toHaveBeenCalled();
+    expect(archive).not.toHaveBeenCalled();
+  });
+
   it('lists stored profiles', async () => {
     const { api } = fakeApi();
     render(<SupplyProfilesPanel api={api} />);
 
     const profile = await screen.findByTestId('supply-profile');
     expect(within(profile).getByText('UCOME Malaysia')).toBeTruthy();
+    const details = within(profile).getByText('Compliance details');
+    expect(details.closest('details')?.open).toBe(false);
+    fireEvent.click(details);
+    expect(details.closest('details')?.open).toBe(true);
     expect(within(profile).getByText('14.2')).toBeTruthy();
   });
 
@@ -56,9 +75,15 @@ describe('SupplyProfilesPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add profile' }));
     const form = screen.getByRole('form', { name: 'New supply profile' });
-    expect(within(form).getByText('The Desk attaches these declarations to your ASK orders.')).toBeTruthy();
+    expect(within(form).getByText('Vela attaches these declarations to your sell orders.')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'Save profile' }));
-    expect(within(form).getByRole('alert').textContent).toBe('Enter a label of 1 to 120 characters.');
+    const message = within(form).getByRole('alert');
+    expect(message.textContent).toBe('Enter a label of 1 to 120 characters.');
+    const field = within(form).getByLabelText('Label');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toBe(message.id);
+    expect(document.activeElement).toBe(field);
+    expect(create).not.toHaveBeenCalled();
 
     const fill = (label: string, value: string) => fireEvent.change(within(form).getByLabelText(label), {
       target: { value },

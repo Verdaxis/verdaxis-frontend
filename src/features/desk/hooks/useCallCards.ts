@@ -1,14 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
-import type { DeskArtifact, OrderProposalArtifact } from '../api/deskTypes';
+import type { DeskArtifact, DeskEvent, OrderProposalArtifact } from '../api/deskTypes';
+import { sameTerms } from '../api/proposalTerms';
 import { useDeskLive } from './useDeskLive';
 
 const PLACEMENT_STORAGE_KEY = 'verdaxis_velaCards';
 
 type CardPlacement = 'call' | 'chat';
 
+interface CallOrder {
+  artifact: OrderProposalArtifact;
+  event?: DeskEvent;
+}
+
 /** Where the order cards of a call wait for the user. */
 export interface CallCards {
+  /** The same order and saved origin must be used in both locations. */
+  orders: ReadonlyMap<string, CallOrder>;
+  conflictingOrders: ReadonlySet<string>;
   /** The cards that wait below the conversation, newest first. The feed shows a short line in their place. */
   pinned: OrderProposalArtifact[];
   /** The artifact IDs of `pinned`. */
@@ -22,6 +31,8 @@ export interface CallCards {
 
 const NO_IDS: ReadonlySet<string> = new Set();
 export const NO_CALL_CARDS: CallCards = {
+  orders: new Map(),
+  conflictingOrders: NO_IDS,
   pinned: [],
   pinnedIds: NO_IDS,
   movableIds: NO_IDS,
@@ -70,12 +81,38 @@ const expiryOf = (artifact: OrderProposalArtifact) => (
  * settles them or they expire; or, when the user prefers it, in the
  * conversation. A settled card is only in the conversation, as its record.
  */
-export function useCallCards(liveArtifacts: DeskArtifact[]): CallCards {
+export function useCallCards(
+  liveArtifacts: DeskArtifact[],
+  events: DeskEvent[],
+  enabled: boolean,
+  priorOrders?: ReadonlyMap<string, OrderProposalArtifact>,
+): CallCards {
   const { proposals } = useDeskLive();
   const [placement, setPlacementState] = useState(readPlacement);
   const short = useMediaQuery(SHORT_SCREEN);
-  const orders = useMemo(() => liveArtifacts.filter(isOrder), [liveArtifacts]);
-  const now = useNowUntil(orders.map(expiryOf));
+  const live = useMemo(() => new Map(liveArtifacts.filter(isOrder).map(card => [card.artifact_id, card])), [liveArtifacts]);
+  const { matched, conflictingOrders } = useMemo(() => {
+    const matched = new Map<string, CallOrder>();
+    for (const [id, artifact] of live) matched.set(id, { artifact });
+    const conflictingOrders = new Set<string>();
+    if (!live.size && !priorOrders?.size) return { matched, conflictingOrders };
+    for (const event of events) {
+      if (event.mode !== 'call') continue;
+      for (const saved of event.artifacts) {
+        if (!isOrder(saved)) continue;
+        const current = live.get(saved.artifact_id) ?? priorOrders?.get(saved.artifact_id);
+        if (!current) continue;
+        // A saved withdrawal must remove a pending pin. Conversely, a delayed
+        // pending read must not reopen an order that the gateway withdrew.
+        const matches = saved.proposal_id === current.proposal_id && sameTerms(current, saved);
+        if (!matches && saved.status === 'pending') conflictingOrders.add(saved.proposal_id);
+        const withdrawn = matches && saved.status === 'pending' && current.status !== 'pending';
+        matched.set(saved.artifact_id, { artifact: withdrawn ? current : saved, event });
+      }
+    }
+    return { matched, conflictingOrders };
+  }, [events, live, priorOrders]);
+  const now = useNowUntil(Array.from(matched.values(), ({ artifact }) => expiryOf(artifact)));
 
   const setPlacement = useCallback((next: CardPlacement) => {
     setPlacementState(next);
@@ -87,16 +124,26 @@ export function useCallCards(liveArtifacts: DeskArtifact[]): CallCards {
   }, []);
 
   return useMemo(() => {
-    const waiting = orders.filter((artifact) => (
-      artifact.status === 'pending'
-      && (proposals.get(artifact.proposal_id)?.status ?? 'pending') === 'pending'
-      && !(expiryOf(artifact) <= now)
-    )).reverse();
+    if (!matched.size) return NO_CALL_CARDS;
+    const orders = new Map(matched);
+    const waiting: OrderProposalArtifact[] = [];
+    for (const [id, order] of matched) {
+      const { artifact } = order;
+      if (artifact.status !== 'pending') continue;
+      if (expiryOf(artifact) <= now) {
+        orders.set(id, { ...order, artifact: { ...artifact, status: 'expired' } });
+      } else if (enabled && live.has(id) && !conflictingOrders.has(artifact.proposal_id)
+        && (proposals.get(artifact.proposal_id)?.status ?? 'pending') === 'pending') {
+        waiting.push(artifact);
+      }
+    }
+    waiting.reverse();
     const newestId = waiting[0]?.artifact_id ?? null;
-    if (short) return { ...NO_CALL_CARDS, newestId, setPlacement };
+    const common = { orders, conflictingOrders, newestId, setPlacement };
+    if (short) return { ...NO_CALL_CARDS, ...common };
     const ids = new Set(waiting.map((artifact) => artifact.artifact_id));
     return placement === 'call'
-      ? { pinned: waiting, pinnedIds: ids, movableIds: NO_IDS, newestId, setPlacement }
-      : { pinned: [], pinnedIds: NO_IDS, movableIds: ids, newestId, setPlacement };
-  }, [orders, proposals, placement, short, now, setPlacement]);
+      ? { ...common, pinned: waiting, pinnedIds: ids, movableIds: NO_IDS }
+      : { ...common, pinned: [], pinnedIds: NO_IDS, movableIds: ids };
+  }, [live, matched, conflictingOrders, proposals, placement, enabled, short, now, setPlacement]);
 }

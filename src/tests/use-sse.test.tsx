@@ -88,10 +88,70 @@ describe('useSSE', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     resetStreamHealth();
     invalidateReadCache();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  async function advance(ms: number) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  }
+
+  async function startTimedStream(channel: 'trades' | 'orderbook', onEvent = vi.fn()) {
+    vi.useFakeTimers();
+    render(<Harness channel={channel} onEvent={onEvent} />);
+    await advance(0); // Settle the private token request before emitting events.
+    expect(FakeEventSource.instances).toHaveLength(1);
+    return FakeEventSource.instances[0];
+  }
+
+  // Math.random is fixed at zero. Check that recovery is neither early nor late.
+  async function reconnect(previous: number, delay = 1_000) {
+    await advance(delay - 1);
+    expect(FakeEventSource.instances).toHaveLength(previous);
+    await advance(1);
+    expect(FakeEventSource.instances).toHaveLength(previous + 1);
+    return FakeEventSource.instances[previous];
+  }
+
+  it('keeps snapshot reads available without a stream token or offline alarm when SSE is missing', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('EventSource', undefined);
+    const result = vi.fn();
+    render(<><Harness channel="trades" onResult={result} /><Harness channel="orderbook" /></>);
+    const load = vi.fn().mockResolvedValueOnce('previous').mockResolvedValueOnce('current');
+    const read = () => cachedRead('orderbook:snapshot:test', 'public', 1_000, load);
+    await expect(read()).resolves.toBe('previous');
+    await advance(60_000);
+    await expect(read()).resolves.toBe('current');
+    expect(result).toHaveBeenLastCalledWith({ isConnected: false, heartbeat: null });
+    expect(deriveConnectionState(getStreamHealthSnapshot(), Date.now())).toBe('none');
+    expect(authTokenMocks.refreshAccessToken).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('backs off after a rejected constructor and refreshes the snapshot on recovery', async () => {
+    vi.useFakeTimers();
+    const onEvent = vi.fn();
+    vi.stubGlobal('EventSource', class {
+      constructor() { throw new DOMException('Blocked', 'SecurityError'); }
+    });
+    const view = render(<Harness channel="trades" onEvent={onEvent} />);
+    await advance(999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const recovered = await reconnect(0, 2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    act(() => recovered.emit('open'));
+    expect(onEvent).toHaveBeenCalledWith('reconnect', { reason: 'transport_reconnected' });
+    act(() => recovered.emit('error'));
+    view.unmount();
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('requests a stream token before opening private trade streams', async () => {
@@ -129,20 +189,20 @@ describe('useSSE', () => {
   });
 
   it('reconnects private streams with the latest durable event cursor', async () => {
-    render(<Harness channel="trades" />);
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
-
-    const first = FakeEventSource.instances[0];
+    const first = await startTimedStream('trades');
     act(() => {
       first.emit('trade_confirmed', { data: '{"trade_id":"trade-1"}', lastEventId: '42' });
       first.emit('error');
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    const second = await reconnect(1);
+    expect(second.url).toContain('last_event_id=42');
+    expect(second.url).toContain('stream_token=stream-token');
 
-    expect(FakeEventSource.instances[1].url).toContain('last_event_id=42');
-    expect(FakeEventSource.instances[1].url).toContain('stream_token=stream-token');
+    // A failed attempt before open doubles the delay without losing the cursor.
+    act(() => second.emit('error'));
+    const third = await reconnect(2, 2_000);
+    expect(third.url).toContain('last_event_id=42');
   });
 
   it('hands the durable event id to the handler, and omits it when the frame has none', async () => {
@@ -285,10 +345,7 @@ describe('useSSE', () => {
     expectedData,
   }) => {
     const onEvent = vi.fn();
-    render(<Harness channel="trades" onEvent={onEvent} />);
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
-
-    const first = FakeEventSource.instances[0];
+    const first = await startTimedStream('trades', onEvent);
     act(() => {
       first.emit('trade_confirmed', { data: '{}', lastEventId: '42' });
     });
@@ -300,23 +357,27 @@ describe('useSSE', () => {
     expect(onEvent).toHaveBeenLastCalledWith('reset', expectedData);
     await expect(cachedRead('trades:test', 'public', 1_000, load)).resolves.toBe('after-reset');
     expect(load).toHaveBeenCalledTimes(2);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
-    expect(FakeEventSource.instances[1].url).not.toContain('last_event_id');
+    const second = await reconnect(1);
+    expect(second.url).not.toContain('last_event_id');
 
-    const second = FakeEventSource.instances[1];
-    act(() => second.emit('auth_expired'));
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(3));
-    expect(FakeEventSource.instances[2].url).toContain('stream_token=stream-token');
+    fetchMock.mockResolvedValueOnce({
+      ok: true, status: 200, json: async () => ({ stream_token: 'renewed-token' }),
+    });
+    act(() => {
+      // A successful open restores the initial delay. Expiry renews only the token.
+      second.emit('open');
+      second.emit('trade_confirmed', { data: '{}', lastEventId: '43' });
+      second.emit('auth_expired');
+    });
+    const third = await reconnect(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(third.url).toContain('stream_token=renewed-token');
+    expect(third.url).toContain('last_event_id=43');
   });
 
   it('preserves the private cursor after an overflow reset', async () => {
     const onEvent = vi.fn();
-    render(<Harness channel="trades" onEvent={onEvent} />);
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
-
-    const first = FakeEventSource.instances[0];
+    const first = await startTimedStream('trades', onEvent);
     act(() => {
       first.emit('trade_confirmed', { data: '{}', lastEventId: '42' });
       first.emit('reset', {
@@ -329,9 +390,8 @@ describe('useSSE', () => {
       reason: 'subscriber_overflow',
       resync_required: true,
     });
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
-    expect(FakeEventSource.instances[1].url).toContain('last_event_id=42');
+    const second = await reconnect(1);
+    expect(second.url).toContain('last_event_id=42');
   });
 
   it('drops a pending source when the account scope changes', async () => {
@@ -401,17 +461,13 @@ describe('useSSE', () => {
       .mockResolvedValueOnce('after-reconnect');
     await cachedRead('orderbook:snapshot:test', 'public', 60_000, load);
     const onEvent = vi.fn();
-    render(<Harness channel="orderbook" onEvent={onEvent} />);
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
-
-    const first = FakeEventSource.instances[0];
+    const first = await startTimedStream('orderbook', onEvent);
     act(() => {
       first.emit('open');
       first.emit('error');
     });
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
-    act(() => FakeEventSource.instances[1].emit('open'));
+    const second = await reconnect(1);
+    act(() => second.emit('open'));
 
     expect(onEvent).toHaveBeenCalledWith('reconnect', {
       reason: 'transport_reconnected',
@@ -450,9 +506,7 @@ describe('useSSE', () => {
     });
 
     it('does not move the replay cursor', async () => {
-      render(<Harness channel="trades" />);
-      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
-      const first = FakeEventSource.instances[0];
+      const first = await startTimedStream('trades');
 
       act(() => {
         first.emit('trade_confirmed', { data: '{}', lastEventId: '42' });
@@ -460,10 +514,8 @@ describe('useSSE', () => {
         first.emit('heartbeat', { data: heartbeatData('operational'), lastEventId: '99' });
         first.emit('error');
       });
-      await new Promise((resolve) => setTimeout(resolve, 1100));
-      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
-
-      expect(FakeEventSource.instances[1].url).toContain('last_event_id=42');
+      const second = await reconnect(1);
+      expect(second.url).toContain('last_event_id=42');
     });
 
     it('does not invalidate cached reads', async () => {

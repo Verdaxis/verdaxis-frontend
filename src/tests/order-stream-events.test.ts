@@ -4,6 +4,8 @@ import {
   OWN_ORDERS_REFRESH_DEBOUNCE_MS,
   PRIVATE_ORDER_EVENTS,
   announceOwnOrdersChanged,
+  subscribeToExecutionChanges,
+  announceTradeChange,
   eventChangesOwnOrders,
   isPrivateOrderEvent,
   subscribeToOwnOrderChanges,
@@ -39,6 +41,32 @@ describe('own order change announcements', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('coalesces both sides of a match and keeps trade-only changes off the order list', () => {
+    const receipt = vi.fn();
+    const list = vi.fn();
+    const leaveReceipt = subscribeToExecutionChanges(receipt);
+    const leaveList = subscribeToOwnOrderChanges(list);
+    try {
+      announceTradeChange('trade_auto_matched');
+      vi.advanceTimersByTime(400);
+      announceOwnOrdersChanged();
+      vi.advanceTimersByTime(100);
+      expect(receipt).toHaveBeenCalledTimes(1);
+      expect(list).toHaveBeenCalledTimes(1);
+      announceTradeChange('trade_declined');
+      announceTradeChange('trade_confirmed');
+      vi.advanceTimersByTime(500);
+      expect(receipt).toHaveBeenCalledTimes(2);
+      expect(list).toHaveBeenCalledTimes(1);
+      announceTradeChange('price_alert_triggered');
+      vi.advanceTimersByTime(500);
+      expect(receipt).toHaveBeenCalledTimes(2);
+    } finally {
+      leaveReceipt();
+      leaveList();
+    }
   });
 
   it('tells listeners once after a burst of events', () => {

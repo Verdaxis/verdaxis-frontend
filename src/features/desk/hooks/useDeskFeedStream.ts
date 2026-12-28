@@ -6,14 +6,16 @@
 // - `proactive_card`   `{ "event": DeskEvent }`, a card the Desk found;
 // - `execution_receipt` `{ "event": DeskEvent }`, an order placed for the user;
 // - `proposal_updated` `{ "proposal": DeskProposal }`, a proposal whose status changed.
+// - `spread_unavailable` `{ "watch_id": UUID }`, an ephemeral signal to discard prices.
+// - `spread_changed` `{ "watch_id": UUID }`, a hint to refresh a visible firm comparison.
 //
 // The connection closes when the view unmounts, when the user signs out or
 // changes identity, while the tab is hidden, and while the Desk is paused or
 // its proactive features are off. A dropped connection opens again after a
 // delay that doubles from 1 s up to 30 s, with a new token each time.
 //
-// The feed snapshot (`GET /api/desk/feed`) is read only after the stream is
-// open. An event that happens while the snapshot is on its way then arrives
+// The feed snapshot (`GET /api/desk/feed`) normally starts when the stream
+// opens. An event that happens while the snapshot is on its way then arrives
 // on the stream, and the store drops the copy that is in both, so no event
 // falls between the snapshot and the stream. A complete read records its
 // newest event as the recovery checkpoint; a read of an empty feed records
@@ -39,7 +41,8 @@
 // request and the read without a stream both failed. A read that is on its way
 // when a gap is marked does not end at the newest page: it goes back as far
 // as the mark says.
-// A read that fails while the stream stays open runs again after a short delay.
+// A stalled handshake falls back to HTTP. Visible sessions finish pending
+// pages even without a stream. Opening the stream always checks for a gap.
 //
 // Each time the stream opens, also the first time (the Desk was closed, so the
 // stream did not report anything), the proposals, the mandates and the shown
@@ -58,7 +61,10 @@
 // Each artifact of a streamed or read event must pass the same shape check as
 // a voice artifact; one that fails is dropped before it reaches a store.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeskLive } from './useDeskLive';
+import { mergeEvents } from './mergeEvents';
+import type { DeskVisit } from './useDeskNotification';
 import { API_URL } from '../../../services/config';
 import { AUTH_IDENTITY_CHANGED_EVENT } from '../../../services/authToken';
 import {
@@ -66,6 +72,7 @@ import {
   DeskApiError,
   MARKET_SUPPORT_ACTIVE_CODE,
   isIdentityChangeAbort,
+  withDeskDeadline,
   type DeskApi,
 } from '../api/deskApi';
 import type {
@@ -77,11 +84,18 @@ import type {
   DeskProposal,
 } from '../api/deskTypes';
 import { withValidArtifacts } from '../api/artifactValidation';
+import { notifyMonitorChange, signalledWatch } from '../api/spreadMonitor';
 import { PROPOSAL_PAGE_LIMIT, deskLadderStatus, readLadderProposals, type LadderStatusStore } from '../ladderStatus';
+import { onDeskLiveOwnerChange } from '../liveOwner';
 import {
   compareEvents,
+  deepLinkedEventId,
   deskLiveStore,
+  matchesDeepLink,
+  mergeFeedEvents,
+  publishProposalUpdate,
   type DeskLiveStore,
+  type FeedBoundary,
   type FeedGapBeforeFirstRead,
 } from '../liveUpdates';
 
@@ -94,6 +108,11 @@ export const FEED_RECONNECT_MAX_MS = 30_000;
 /** How many feed events one page of a resynchronization reads. */
 export const FEED_SYNC_PAGE_SIZE = 50;
 
+const FEED_READ_MS = 10_000;
+const MONITOR_FEED_INTERVAL_MS = 30_000;
+const MONITOR_FOCUS_DEDUP_MS = 2_000;
+const MONITOR_FEED_PAGE_SIZE = 10;
+
 /**
  * The most pages that one pass of a resynchronization reads, so one gap does
  * not send a long series of requests at once. A pass that reaches this limit
@@ -105,7 +124,7 @@ export const FEED_SYNC_MAX_PAGES = 10;
 /** The delay before the next pass of a resynchronization that the page limit stopped. */
 export const FEED_SYNC_CONTINUE_MS = 1_000;
 
-/** The delay before a failed feed read runs again while the stream stays open. */
+/** The delay before a failed feed read runs again while the view is visible. */
 export const FEED_SYNC_RETRY_MS = 2_000;
 
 /** The most times that a failed feed read runs again before the next open of the stream. */
@@ -120,7 +139,9 @@ export const FEED_SYNC_MAX_RETRIES = 5;
  */
 export const PROPOSAL_LOOKUP_LIMIT = 20;
 
-const STREAM_EVENT_TYPES = ['proactive_card', 'execution_receipt', 'proposal_updated'] as const;
+const STREAM_EVENT_TYPES = [
+  'proactive_card', 'execution_receipt', 'proposal_updated', 'spread_unavailable', 'spread_changed',
+] as const;
 
 /** Server events that end the stream's authorization; a new token opens it again. */
 const AUTH_CONTROL_EVENTS = ['auth_expired', 'auth_revoked'];
@@ -133,8 +154,14 @@ type StreamEventType = (typeof STREAM_EVENT_TYPES)[number];
 
 /** True when the live proactive feed may run: the Desk is on, not paused, and offers proactive features. */
 export const feedStreamAllowed = (capabilities: DeskCapabilities | null | undefined): boolean => (
-  Boolean(capabilities?.enabled && capabilities.proactive_enabled && !capabilities.paused)
+  Boolean(capabilities?.enabled && !capabilities.paused
+    && (capabilities.proactive_enabled || (capabilities.role === 'BUYER' && capabilities.watch_mode === 'manual')))
 );
+
+// A manually tracked voyage can receive a booking reminder without any
+// price monitoring. The shell cannot see watches created in another tab.
+export const monitorFeedAllowed = (capabilities: DeskCapabilities | null | undefined) =>
+  feedStreamAllowed(capabilities) && capabilities?.role === 'BUYER' && capabilities.watch_mode === 'manual';
 
 /** The delay before reconnect attempt `attempt` (0 for the first). */
 export function reconnectDelay(attempt: number): number {
@@ -173,6 +200,87 @@ const readDeskEvents = (values: readonly unknown[]): DeskEvent[] => (
   values.flatMap((value) => readDeskEvent(value) ?? [])
 );
 
+function earlierBoundary(events: DeskEvent[], before: string | null): FeedBoundary | undefined {
+  // Feed pages are newest first. Never use the oldest row of the merged
+  // timeline: a targeted read can put an isolated alert much further back.
+  const anchor = events.at(-1);
+  return before && anchor ? { before, anchor, error: false } : undefined;
+}
+
+/** A targeted row can precede the page. Match its identity in both
+ * directions before projecting any status onto the original card. */
+function mergeEarlierFeed(current: DeskEvent[], events: DeskEvent[], anchor: DeskEvent) {
+  const ids = new Map<string, DeskEvent>();
+  const positions = new Map<number, string>();
+  let previous = anchor.seq;
+  for (const event of events) {
+    if (!event.id.trim() || ids.has(event.id) || !Number.isSafeInteger(event.seq) || event.seq < 1
+      || event.seq >= previous || event.thread_id !== anchor.thread_id || event.mode !== 'proactive'
+      || (event.kind !== 'proactive_card' && event.kind !== 'system_event')) return;
+    previous = event.seq;
+    ids.set(event.id, event);
+    positions.set(event.seq, event.id);
+  }
+  const overlap: DeskEvent[] = [];
+  for (const row of current) {
+    if (row.thread_id === anchor.thread_id && positions.has(row.seq) && positions.get(row.seq) !== row.id) return;
+    const incoming = ids.get(row.id);
+    if (!incoming) continue;
+    if (row.thread_id !== incoming.thread_id || row.seq !== incoming.seq
+      || row.kind !== incoming.kind || row.mode !== incoming.mode) return;
+    overlap.push(row);
+  }
+  if (!overlap.length) return mergeFeedEvents(current, events);
+  // The ordinary history merge retains immutable terms and terminal
+  // outcomes. Only its reconciled copy may win an ID tie in the timeline.
+  return mergeFeedEvents(mergeEvents(overlap, events.slice().reverse()), current);
+}
+
+export interface EarlierFeed {
+  anchorId: string;
+  loading: boolean;
+  error: boolean;
+  load: () => Promise<void>;
+}
+
+/** Explicit backward reads share the owner-scoped feed, never the stream
+ * recovery cursor. A click in a second view joins the same pending page. */
+export function useEarlierFeed(
+  api: Pick<DeskApi, 'feed'>, enabled: boolean, live: DeskLiveStore = deskLiveStore,
+): EarlierFeed | undefined {
+  const cursor = useDeskLive(live).earlierFeed;
+  return useMemo(() => {
+    if (!enabled || !cursor) return;
+    const { before, anchor, error } = cursor;
+    const loading = Boolean(cursor.request);
+    const load = async () => {
+      // Feed state belongs to this sign-in, not the open chat. Clearing
+      // the store aborts the request even if its original view has closed.
+      const pending = { ...cursor, request: new AbortController(), error: false };
+      if (loading || !live.replaceEarlierFeed(cursor, pending)) return;
+      try {
+        const page = await withDeskDeadline(FEED_READ_MS,
+          signal => api.feed({ limit: FEED_SYNC_PAGE_SIZE, before }, signal), pending.request.signal);
+        const snapshot = live.getSnapshot();
+        if (snapshot.earlierFeed !== pending) return;
+        const events = readDeskEvents(page.items);
+        // The previous page promised another event. Keep the same cursor
+        // for retry if the server ignored it or returned a broken page.
+        if (!events.length || events.length !== page.items.length || events.length > FEED_SYNC_PAGE_SIZE
+          || page.next_cursor === before || (page.next_cursor !== null && !page.next_cursor.trim())) {
+          throw new Error('Invalid feed page');
+        }
+        const merged = mergeEarlierFeed(snapshot.feedEvents, events, anchor);
+        if (!merged) throw new Error('Conflicting earlier update');
+        live.replaceEarlierFeed(pending, earlierBoundary(events, page.next_cursor), merged);
+      } catch (failure) {
+        live.replaceEarlierFeed(pending, { ...cursor, error: !isStopError(failure) });
+      }
+    };
+    return { anchorId: anchor.id, loading, error, load };
+  }, [api, enabled, live, cursor]);
+}
+
 /** The ID of the newest event, or null for no events. */
 const newestEventId = (events: readonly DeskEvent[]): string | null => (
   events.reduce<DeskEvent | null>((newest, event) => (
@@ -193,6 +301,10 @@ export function parseFeedMessage(type: StreamEventType, data: string): DeskFeedS
     return null;
   }
   if (!isRecord(body)) return null;
+  if (type === 'spread_unavailable' || type === 'spread_changed') {
+    const watchId = signalledWatch(body);
+    return watchId ? { type, watch_id: watchId } : null;
+  }
   if (type === 'proposal_updated') {
     return isDeskProposal(body.proposal) ? { type, proposal: body.proposal } : null;
   }
@@ -215,7 +327,19 @@ export function applyFeedMessage(
   ladderStatus: LadderStatusStore,
 ): void {
   switch (message.type) {
+    case 'spread_unavailable':
+    case 'spread_changed':
+      notifyMonitorChange(message.watch_id, message.type === 'spread_changed' ? 'changed' : 'unavailable');
+      return;
     case 'proactive_card': {
+      // The dated crossing carries the same signal for an already open
+      // voyage panel. Its replacement in chat will fetch on mount.
+      for (const artifact of message.event.artifacts) {
+        if (artifact.artifact_type === 'spread_monitor' && artifact.kind === 'crossing'
+          && !live.getSnapshot().feedEvents.some(event => event.id === message.event.id)) {
+          notifyMonitorChange(artifact.watch_id, 'changed');
+        }
+      }
       live.addFeedEvents([message.event]);
       if (message.event.artifacts.some(offersProposal)) live.invalidate('proposals');
       if (message.event.artifacts.some((artifact) => artifact.artifact_type === 'mandate_proposal')) {
@@ -230,10 +354,7 @@ export function applyFeedMessage(
       live.invalidate('mandates');
       return;
     case 'proposal_updated':
-      live.applyProposal(message.proposal);
-      // The server sent this state now, so it is newer than every earlier read.
-      ladderStatus.applyProposals([message.proposal], ladderStatus.beginRead());
-      live.invalidate('proposals');
+      publishProposalUpdate(message.proposal, live, ladderStatus);
       return;
     default:
       return;
@@ -305,8 +426,10 @@ const eventSourceAvailable = () => typeof EventSource !== 'undefined';
 
 interface DeskFeedStreamOptions {
   api: DeskApi;
+  visit?: DeskVisit;
   /** False while the Desk is paused or its proactive features are off. */
   enabled: boolean;
+  monitoring?: boolean;
   live?: DeskLiveStore;
   ladderStatus?: LadderStatusStore;
   /** Opens the stream; tests replace it. */
@@ -321,12 +444,16 @@ interface DeskFeedStreamOptions {
  */
 export function useDeskFeedStream({
   api,
+  visit,
   enabled,
+  monitoring = false,
   live = deskLiveStore,
   ladderStatus = deskLadderStatus,
   createEventSource,
 }: DeskFeedStreamOptions): FeedStreamStatus {
   const [status, setStatus] = useState<FeedStreamStatus>('off');
+  const checkMonitorFeed = useRef<((focused: boolean) => void) | undefined>(undefined);
+  const openLink = useRef<((id: string | null) => void) | undefined>(undefined);
 
   useEffect(() => {
     if (!enabled) {
@@ -335,6 +462,11 @@ export function useDeskFeedStream({
     }
     const openSource = createEventSource ?? (eventSourceAvailable() ? defaultEventSource : null);
     let disposed = false;
+    let suspended = false;
+    const available = () => !disposed && !suspended && navigator.onLine && document.visibilityState !== 'hidden';
+    const session = new AbortController();
+    let tokenRequest: AbortController | undefined;
+    let openingTimer: ReturnType<typeof setTimeout> | undefined;
     let source: EventSource | null = null;
     let sourceOpened = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -345,6 +477,7 @@ export function useDeskFeedStream({
     // True after the first feed read started, so a stream that cannot open
     // still shows the feed once.
     let feedReadStarted = false;
+    let lastOpenOrFocusRead = -Infinity;
     // True while a feed pass runs. The passes run one at a time, so two of
     // them never start from the same checkpoint.
     let feedSyncRunning = false;
@@ -352,6 +485,9 @@ export function useDeskFeedStream({
     let feedGapPending = false;
     // A resynchronization that the page limit stopped; the next pass continues it.
     let feedRecovery: FeedRecovery | null = null;
+    let pendingLink: string | null = null;
+    let visitNumber = 0;
+    let recoveryNumber = 0;
     // True after the user signed out or changed identity. The store has then
     // forgotten this user's feed, so the stream that closes marks no gap in it.
     let signedOut = false;
@@ -385,6 +521,49 @@ export function useDeskFeedStream({
     // the page. That refresh reads them when it ends, also when it fails.
     const deferredWatches = new Set<string>();
 
+    // Only the opening link waits for the normal snapshot. Later visits use
+    // the existing feed without reconnecting or moving its checkpoint.
+    const loadLinkedEvent = async () => {
+      if (!available()) return;
+      const id = pendingLink;
+      const requested = visitNumber;
+      const started = recoveryNumber;
+      pendingLink = null;
+      if (!id) return;
+      const inFeed = () => live.getSnapshot().feedEvents.some((event) => matchesDeepLink(event, id));
+      if (inFeed()) return;
+      live.setUnavailableLinkedId(null);
+      let event: DeskEvent | undefined;
+      try {
+        const page = await withDeskDeadline(FEED_READ_MS,
+          signal => api.feed({ event_id: id }, signal), session.signal);
+        event = readDeskEvents(page.items).find((item) => item.id === id);
+      } catch (error) {
+        if (disposed || requested !== visitNumber || inFeed() || isStopError(error)) return;
+        // Defer a transient failure to the next successful feed pass or
+        // reconnect. A successful empty lookup stays terminal for this visit.
+        if (!(error instanceof DeskApiError) || error.status === 408 || error.status === 429 || error.status >= 500) {
+          pendingLink = id;
+          // An online event or successful snapshot can beat a late network
+          // failure. Consume that opportunity once, without overlapping reads.
+          if (started !== recoveryNumber && available()) return void loadLinkedEvent();
+        }
+      }
+      if (disposed || requested !== visitNumber || inFeed()) return;
+      if (event) live.addFeedEvents([event], 'link');
+      else live.setUnavailableLinkedId(id);
+    };
+    const recoverLink = () => {
+      recoveryNumber++;
+      if (pendingLink) void loadLinkedEvent();
+    };
+    openLink.current = id => {
+      if (disposed) return;
+      pendingLink = id;
+      visitNumber++;
+      if (id && visitNumber > 1) void loadLinkedEvent();
+    };
+
     /**
      * Where the next feed pass is complete. After a complete read, at its
      * checkpoint, or at the last page when the feed was empty. Before one, the
@@ -406,7 +585,7 @@ export function useDeskFeedStream({
       if (gap !== null) return gapPassEnd(gap);
       // The feed events are oldest first. A failed or limited pass adds only
       // events newer than this one, so the next pass keeps the same end.
-      const oldestStreamed = live.getSnapshot().feedEvents[0];
+      const oldestStreamed = live.getColdFeedAnchor();
       return oldestStreamed ? { kind: 'streamedEvent', event: oldestStreamed } : { kind: 'newestPage' };
     };
 
@@ -422,15 +601,20 @@ export function useDeskFeedStream({
      * its way, for example when the stream drops during the first snapshot.
      * The pass then ends where that mark says, not where it said at the start.
      */
-    const readFeedPass = async (): Promise<FeedPassResult> => {
+    const readFeedPass = async (monitorCheck: boolean): Promise<FeedPassResult> => {
       const gapAtStart = live.getFeedGapBeforeFirstRead();
       let end = nextFeedPassEnd();
       const continued = feedRecovery;
+      if (!continued && !monitorCheck) lastOpenOrFocusRead = Date.now();
       let before = continued?.before;
       let newestId = continued?.newestId ?? null;
       try {
         for (let pageCount = 0; pageCount < FEED_SYNC_MAX_PAGES; pageCount += 1) {
-          const page = await api.feed({ limit: FEED_SYNC_PAGE_SIZE, before });
+          // In the common case only a few events have arrived. A larger
+          // gap resumes normal page sizes without moving the older cursor.
+          const limit = monitorCheck && pageCount === 0 ? MONITOR_FEED_PAGE_SIZE : FEED_SYNC_PAGE_SIZE;
+          const page = await withDeskDeadline(FEED_READ_MS,
+            signal => api.feed({ limit, before }, signal), session.signal);
           if (disposed) return 'stopped';
           const gap = live.getFeedGapBeforeFirstRead();
           if (gap !== null && gap !== gapAtStart) end = gapPassEnd(gap);
@@ -439,12 +623,16 @@ export function useDeskFeedStream({
           if (!continued && pageCount === 0) newestId = newestEventId(events);
           if (pageReachesEnd(end, page, events) || !page.next_cursor) {
             feedRecovery = null;
-            live.setFeedCheckpoint(newestId);
+            live.setFeedCheckpoint(newestId, earlierBoundary(events, page.next_cursor));
+            recoverLink();
             return 'complete';
           }
           before = page.next_cursor;
+          // Preserve the exact next page if the tab hid during this read.
+          if (!available()) break;
         }
-      } catch {
+      } catch (error) {
+        if (disposed || isStopError(error)) return 'stopped';
         // The checkpoint and a recovery's cursor stay, so the next pass reads these pages again.
         return 'failed';
       }
@@ -458,15 +646,21 @@ export function useDeskFeedStream({
      * for one while a pass ran. A pass that stops at the page limit continues
      * after a short delay; a failed pass runs again after a short delay.
      */
-    const runFeedSync = async () => {
+    const runFeedSync = async (monitorCheck = false) => {
       if (feedSyncRunning) return;
       feedSyncRunning = true;
       clearTimeout(syncTimer);
       try {
-        while (!disposed && (feedRecovery !== null || feedGapPending)) {
+        while (available()
+          && (monitorCheck || feedRecovery !== null || feedGapPending)) {
           const isNewPass = feedRecovery === null;
           if (isNewPass) feedGapPending = false;
-          const result = await readFeedPass();
+          const passive = monitorCheck;
+          monitorCheck = false;
+          const result = await readFeedPass(passive);
+          // A missed probe waits for the next tick. A reconnect that was
+          // requested while reading still runs immediately, even on failure.
+          if (passive && result === 'failed') continue;
           if (result === 'stopped') return;
           if (result === 'failed') {
             if (isNewPass) feedGapPending = true;
@@ -491,12 +685,31 @@ export function useDeskFeedStream({
       void runFeedSync();
     };
 
-    /**
-     * Runs the due feed passes after `delay` while the stream is open. A
-     * stream that drops runs them when it opens again.
-     */
+    // SSE fan-out can be local to the replica that committed the crossing.
+    // Reuse the same checkpoint and single reader. A pending reconnect,
+    // limited page or failed read retains its existing retry policy.
+    checkMonitorFeed.current = (focused) => {
+      if (!available() || !feedReadStarted || tokenRequest || (source && !sourceOpened) || feedSyncRunning
+        || Date.now() - lastOpenOrFocusRead < MONITOR_FOCUS_DEDUP_MS) return;
+      if (feedRecovery || feedGapPending) {
+        // After bounded retries, one probe per normal tick can still recover
+        // a browser that has no stream to trigger another full read.
+        if (syncRetryCount >= FEED_SYNC_MAX_RETRIES) {
+          if (focused) lastOpenOrFocusRead = Date.now();
+          void runFeedSync();
+        }
+        return;
+      }
+      // Coalesce the focus burst with a fresh handshake or another focus.
+      // A background timer tick may have preceded the missed event.
+      if (focused) lastOpenOrFocusRead = Date.now();
+      void runFeedSync(true);
+    };
+
+    // HTTP recovery can outlast the stream attempt that started it. Neither
+    // a handshake failure nor its reconnect timer should cancel page 11.
     const scheduleSync = (delay: number) => {
-      if (disposed || !sourceOpened) return;
+      if (!available()) return;
       clearTimeout(syncTimer);
       syncTimer = setTimeout(() => void runFeedSync(), delay);
     };
@@ -704,7 +917,9 @@ export function useDeskFeedStream({
     const stop = () => {
       attemptSeq += 1;
       clearTimeout(retryTimer);
-      clearTimeout(syncTimer);
+      clearTimeout(openingTimer);
+      tokenRequest?.abort();
+      tokenRequest = undefined;
       closeSource();
     };
 
@@ -731,19 +946,20 @@ export function useDeskFeedStream({
     const connect = async () => {
       stop();
       const thisAttempt = attemptSeq;
-      if (disposed || document.visibilityState === 'hidden') return;
+      if (!available()) return;
       if (!openSource) {
-        // Without a stream, the feed shows what the server has now.
-        if (!feedReadStarted) requestFeedSync();
+        requestFeedSync();
         return;
       }
       setStatus('connecting');
       let token: string;
+      tokenRequest = new AbortController();
       try {
-        token = await api.streamToken();
+        token = await withDeskDeadline(FEED_READ_MS, signal => api.streamToken(signal), tokenRequest.signal);
       } catch (error) {
         if (disposed || thisAttempt !== attemptSeq) return;
         if (isStopError(error)) {
+          dispose();
           setStatus('off');
           return;
         }
@@ -751,8 +967,18 @@ export function useDeskFeedStream({
         return;
       }
       if (disposed || thisAttempt !== attemptSeq) return;
-      const stream = openSource(feedStreamUrl(API_URL, window.location.href, token));
+      tokenRequest = undefined;
+      let stream: EventSource;
+      try {
+        stream = openSource(feedStreamUrl(API_URL, window.location.href, token));
+      } catch {
+        scheduleRetry();
+        return;
+      }
       source = stream;
+      openingTimer = setTimeout(() => {
+        if (source === stream && !sourceOpened) scheduleRetry();
+      }, FEED_READ_MS);
       // The listeners are added before the stream can open, so the first
       // event after the snapshot read starts is never missed.
       for (const type of STREAM_EVENT_TYPES) {
@@ -765,6 +991,7 @@ export function useDeskFeedStream({
       }
       stream.onopen = () => {
         if (source !== stream) return;
+        clearTimeout(openingTimer);
         sourceOpened = true;
         attempt = 0;
         syncRetryCount = 0;
@@ -777,42 +1004,105 @@ export function useDeskFeedStream({
       };
     };
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        stop();
-        setStatus('off');
-        return;
-      }
-      if (source === null) {
-        attempt = 0;
-        void connect();
-      }
-    };
-
-    const handleSignOut = () => {
-      signedOut = true;
-      disposed = true;
+    const suspend = () => {
+      suspended = true;
+      clearTimeout(syncTimer);
       stop();
       setStatus('off');
     };
 
+    const resume = () => {
+      if (disposed || !navigator.onLine || document.visibilityState === 'hidden') return;
+      const returning = suspended;
+      suspended = false;
+      if (tokenRequest || (source && !sourceOpened)) return;
+      // A network return can precede the browser's stream error, or arrive
+      // several times. Keep a healthy connection and retry only missed work.
+      if (sourceOpened || (!openSource && !returning && feedReadStarted
+        && Date.now() - lastOpenOrFocusRead < MONITOR_FOCUS_DEDUP_MS)) {
+        if (feedRecovery || feedGapPending) void runFeedSync();
+        else if (!feedSyncRunning) recoverLink();
+        return;
+      }
+      attempt = 0;
+      syncRetryCount = 0;
+      if (openSource && (feedRecovery || feedGapPending)) scheduleSync(FEED_SYNC_CONTINUE_MS);
+      void connect();
+    };
+    const handleVisibility = () => document.visibilityState === 'hidden' ? suspend() : resume();
+
+    const dispose = () => {
+      disposed = true;
+      session.abort();
+      clearTimeout(syncTimer);
+      stop();
+    };
+    const endSession = () => {
+      signedOut = true;
+      dispose();
+      setStatus('off');
+    };
+
     const unsubscribeWatches = live.subscribeWatches(handleProposalWatched);
+    // Stop before the old shell's passive cleanup can mark a gap in the
+    // new feed. A profile switch can keep the same authentication session.
+    const unsubscribeOwner = onDeskLiveOwnerChange(endSession);
     void connect();
     document.addEventListener('visibilitychange', handleVisibility);
-    for (const type of SIGN_OUT_EVENTS) window.addEventListener(type, handleSignOut);
+    window.addEventListener('offline', suspend);
+    window.addEventListener('online', resume);
+    for (const type of SIGN_OUT_EVENTS) window.addEventListener(type, endSession);
 
     return () => {
-      disposed = true;
-      stop();
+      checkMonitorFeed.current = undefined;
+      openLink.current = undefined;
+      dispose();
       // The feed is unknown from now until the next mount reads it. Before
       // the first complete read, nothing else marks where that gap starts,
       // also when the stream never opened. A signed-out user has no feed.
       if (!signedOut) live.recordFeedGapBeforeFirstRead();
+      unsubscribeOwner();
       unsubscribeWatches();
       document.removeEventListener('visibilitychange', handleVisibility);
-      for (const type of SIGN_OUT_EVENTS) window.removeEventListener(type, handleSignOut);
+      window.removeEventListener('offline', suspend);
+      window.removeEventListener('online', resume);
+      for (const type of SIGN_OUT_EVENTS) window.removeEventListener(type, endSession);
     };
   }, [api, enabled, live, ladderStatus, createEventSource]);
+
+  // Keep this independent of stream setup. A capability change should
+  // neither reopen the connection nor refresh proposals, orders or mandates.
+  useEffect(() => {
+    if (!enabled || (!monitoring && (createEventSource || eventSourceAvailable()))) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const refresh = () => checkMonitorFeed.current?.(false);
+    const pause = () => clearInterval(timer);
+    const schedule = () => {
+      pause();
+      if (navigator.onLine && document.visibilityState !== 'hidden') timer = setInterval(refresh, MONITOR_FEED_INTERVAL_MS);
+    };
+    const returned = () => {
+      schedule();
+      checkMonitorFeed.current?.(true);
+    };
+    schedule();
+    document.addEventListener('visibilitychange', returned);
+    window.addEventListener('focus', returned);
+    window.addEventListener('offline', pause);
+    window.addEventListener('online', schedule);
+    return () => {
+      pause();
+      document.removeEventListener('visibilitychange', returned);
+      window.removeEventListener('focus', returned);
+      window.removeEventListener('offline', pause);
+      window.removeEventListener('online', schedule);
+    };
+  }, [enabled, monitoring, createEventSource]);
+
+  useEffect(() => {
+    const direct = window.location.pathname === '/m/desk' ? deepLinkedEventId(window.location.search) : null;
+    openLink.current?.(visit ? visit.id : direct);
+  }, [visit, api, enabled, live, ladderStatus, createEventSource]);
 
   return status;
 }

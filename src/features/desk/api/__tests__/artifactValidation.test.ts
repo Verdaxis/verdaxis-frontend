@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidDeskArtifact } from '../artifactValidation';
+import { isValidDeskArtifact, withValidArtifacts } from '../artifactValidation';
 import {
   compliantCost,
   executionReceipt,
@@ -7,8 +7,8 @@ import {
   mandateProposal,
   offerTable,
   orderProposal,
+  spreadSnapshot,
 } from '../../__tests__/fixtures';
-import { withValidArtifacts } from '../artifactValidation';
 
 describe('isValidDeskArtifact', () => {
   it('accepts each artifact with the fields that its card reads', () => {
@@ -139,6 +139,58 @@ describe('isValidDeskArtifact', () => {
     expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, reporting_year: Number.NaN } })).toBe(false);
     expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, vessel_name: 7 } })).toBe(false);
     expect(isValidDeskArtifact({ ...compliantCost(), assumptions: { ...assumptions, vessel_name: null } })).toBe(true);
+  });
+
+  it.each(['max_price_usd', 'spread_over_index_usd', 'last_look_threshold_mt'])(
+    'requires decimal text for a buyer mandate’s %s when set',
+    (field) => {
+      const buyer = mandateProposal({ spread_over_index_usd: '-2.125', last_look_threshold_mt: '50.5' });
+      expect(isValidDeskArtifact(buyer)).toBe(true);
+      expect(isValidDeskArtifact({ ...buyer, [field]: 1.25 })).toBe(false);
+      expect(isValidDeskArtifact({ ...buyer, [field]: '50 MT' })).toBe(false);
+    },
+  );
+
+  it('accepts omitted or null limits and drops a malformed market rule before rendering', () => {
+    const buyer = mandateProposal({ rules: null, last_look_threshold_mt: null });
+    expect(isValidDeskArtifact(buyer)).toBe(true);
+    expect(isValidDeskArtifact(mandateProposal({ rules: undefined }))).toBe(true);
+    const malformed = { ...buyer, rules: { delivery_point: { name: 'Singapore' } } };
+    expect(withValidArtifacts({ artifacts: [malformed, buyer] }).artifacts).toEqual([buyer]);
+  });
+
+  it('accepts partial coverage only with typed quantities and flags', () => {
+    const cost = compliantCost();
+    const withCoverage = (available: unknown, covers: unknown) => ({
+      ...cost,
+      options: [{ ...cost.options[0], available_quantity_mt: available, covers_requested_quantity: covers }],
+    });
+    expect(isValidDeskArtifact(withCoverage(null, null))).toBe(true);
+    expect(isValidDeskArtifact(withCoverage('300.25', false))).toBe(true);
+    expect(isValidDeskArtifact(withCoverage(300, false))).toBe(false);
+    expect(isValidDeskArtifact(withCoverage('300', 'false'))).toBe(false);
+    expect(isValidDeskArtifact(withCoverage('300 MT', false))).toBe(false);
+  });
+
+  it('validates trade value, demo coverage and provenance while accepting older digests', () => {
+    const trade = { delivery_point: 'Singapore', price_usd_per_mt: '750.00', quantity_mt: '1', value_usd: '750.00' };
+    const digest = { artifact_type: 'trade_digest', artifact_id: 'digest-1', trades: [trade] };
+    expect(isValidDeskArtifact(digest)).toBe(true);
+    expect(isValidDeskArtifact({ ...digest, total_value_usd: null })).toBe(true);
+    expect(isValidDeskArtifact({ ...digest, total_value_usd: '750.00', includes_demo_trades: true,
+      trades: [{ ...trade, provenance: 'LIVE' }, { ...trade, provenance: 'DEMO' }] })).toBe(true);
+    expect(isValidDeskArtifact({ ...digest, total_value_usd: 750 })).toBe(false);
+    expect(isValidDeskArtifact({ ...digest, total_value_usd: 'NaN' })).toBe(false);
+    expect(isValidDeskArtifact({ ...digest, includes_demo_trades: 'false' })).toBe(false);
+    expect(isValidDeskArtifact({ ...digest, trades: [{ ...trade, provenance: 'UNKNOWN' }] })).toBe(false);
+  });
+
+  it('requires decimal text for optional spread figures on both slices', () => {
+    const spread = spreadSnapshot();
+    expect(isValidDeskArtifact(spread)).toBe(true);
+    expect(isValidDeskArtifact({ ...spread, best_bid_diff_usd: -8.50 })).toBe(false);
+    expect(isValidDeskArtifact({ ...spread, slice_a: { ...spread.slice_a, best_real_bid_quantity_mt: 3 } })).toBe(false);
+    expect(isValidDeskArtifact({ ...spread, slice_b: { ...spread.slice_b, real_bid_ask_spread_usd_per_mt: {} } })).toBe(false);
   });
 
   it('refuses an offer table whose certified-only flag is not a boolean', () => {

@@ -2,7 +2,7 @@
 // docs/market-event-dispatch.md). They say that one of the organization's own
 // orders changed: a teammate placed, edited or cancelled it, it matched, or it
 // expired. They carry an order id and plain order fields, not a trade, so they
-// refresh order lists only. They never raise a toast, a notification entry, a
+// refresh order views, including visible receipts. They never raise a toast, a notification entry, a
 // sound or a trade-list refetch.
 //
 // `order_outbid` is not listed: the backend defines the builder but never
@@ -35,27 +35,19 @@ export const OWN_ORDERS_REFRESH_DEBOUNCE_MS = 500;
 type Listener = () => void;
 
 const listeners = new Set<Listener>();
+const receipts = new Set<Listener>();
+let ordersChanged = false;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * Call `listener` once after a burst of changes to the organization's own
- * orders. The private trade stream is owned by `TradeNotifier`; order views
- * listen here instead of opening a second stream. Returns the unsubscribe
- * function.
- */
-export const subscribeToOwnOrderChanges = (listener: Listener): (() => void) => {
-    listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-    };
-};
-
-/** Report a change to the organization's own orders. Listeners run after a short debounce. */
-export const announceOwnOrdersChanged = (): void => {
+// A matching run can publish both a trade and an order update. Start one
+// timer on the first event so continued traffic never postpones the read.
+function scheduleRefresh() {
     if (refreshTimer !== null) return;
     refreshTimer = setTimeout(() => {
         refreshTimer = null;
-        for (const listener of [...listeners]) {
+        const batch = ordersChanged ? new Set([...listeners, ...receipts]) : new Set(receipts);
+        ordersChanged = false;
+        for (const listener of batch) {
             try {
                 listener();
             } catch {
@@ -63,4 +55,26 @@ export const announceOwnOrdersChanged = (): void => {
             }
         }
     }, OWN_ORDERS_REFRESH_DEBOUNCE_MS);
-};
+}
+
+export function subscribeToOwnOrderChanges(listener: Listener) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+export function announceOwnOrdersChanged() {
+    ordersChanged = true;
+    scheduleRefresh();
+}
+
+// A trade can gain or lose confirmation without an order version change.
+// Only signal a receipt read. Never use the notification itself as a fill.
+export function subscribeToExecutionChanges(listener: Listener) {
+    receipts.add(listener);
+    return () => { receipts.delete(listener); };
+}
+
+export function announceTradeChange(event: string) {
+    if (receipts.size && ['trade_created', 'trade_auto_matched', 'trade_confirmed',
+        'trade_declined', 'trade_delivered', 'trade_paid'].includes(event)) scheduleRefresh();
+}

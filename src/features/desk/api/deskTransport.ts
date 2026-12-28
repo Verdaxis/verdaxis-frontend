@@ -114,6 +114,8 @@ export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestIn
   const url = `${API_URL}${path}`;
   const generation = getAuthGeneration();
   const send = (token: string | null) => {
+    // A shared token refresh can outlive this particular request.
+    init?.signal?.throwIfAborted();
     assertDeskAvailable();
     return fetch(url, {
       ...init,
@@ -125,6 +127,7 @@ export const deskFetch: DeskTransport = async <T>(path: string, init?: RequestIn
   let response = await send(getAccessToken());
   assertSameIdentity(generation);
   if (response.status === 401) {
+    init?.signal?.throwIfAborted();
     const refreshed = await refreshAccessToken();
     assertSameIdentity(generation);
     if (refreshed) {

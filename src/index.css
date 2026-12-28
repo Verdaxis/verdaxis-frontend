@@ -160,6 +160,17 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep release controls out of modal focus order and away from the keys
+   while someone is typing on a small screen. */
+body:has([aria-modal="true"]:not([hidden], [aria-hidden="true"])) .verdaxis-update {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 480px) {
+  body:has(:is(input, textarea, [contenteditable="true"]):focus) .verdaxis-update {
+    display: none;
+  }
+}
+
 /* ============================================
    Theme CSS custom properties — light and dark
    ============================================ */

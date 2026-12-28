@@ -1,0 +1,40 @@
+.desk-next-booking {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: .5rem;
+  margin: .25rem auto 0;
+  padding: .375rem .5rem;
+  width: calc(100% - 2 * var(--desk-gutter));
+  max-width: var(--desk-measure);
+  min-height: 44px;
+  color: var(--desk-ink);
+  text-align: start;
+  font-size: .875rem;
+  line-height: 1.4;
+  border-radius: .625rem;
+}
+.desk-next-booking:hover, .desk-next-booking:focus-visible { background: var(--desk-tint); }
+.desk-next-booking svg { flex: none; color: var(--desk-muted); }
+.desk-next-booking svg:first-child { color: #a65309; }
+.dark .desk-next-booking svg:first-child { color: #f9bf6a; }
+.desk-next-booking > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.desk-next-booking strong {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.desk-next-booking time { color: var(--desk-muted); }
+@container desk (max-height: 350px) {
+  .desk-next-booking { display: none; }
+}

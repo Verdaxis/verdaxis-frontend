@@ -112,7 +112,9 @@ export function subscribeStream(channel: SSEChannel, scope: string, subscriber: 
     entry.subscribers.add(subscriber);
     subscriber.onStatus(entry.connected);
     subscriber.onHeartbeat?.(entry.heartbeat);
-    if (entry.subscribers.size === 1) {
+    // A browser without SSE can still read snapshots. Avoid requesting a
+    // private stream token or reporting a permanently offline connection.
+    if (entry.subscribers.size === 1 && typeof EventSource === 'function') {
         const current = entry;
         const notify: SSEHandler = (event, data, eventId) => {
             for (const listener of [...current.subscribers]) {
@@ -216,7 +218,7 @@ export function subscribeStream(channel: SSEChannel, scope: string, subscriber: 
             };
 
             async function connect() {
-                if (!isActive() || sourceRef.current) return;
+                if (!isActive() || sourceRef.current || typeof EventSource !== 'function') return;
 
                 let streamToken: string | null = null;
                 if (channel === 'trades') {
@@ -244,7 +246,14 @@ export function subscribeStream(channel: SSEChannel, scope: string, subscriber: 
                 const url = `${API_URL}/stream/${channel}${query ? `?${query}` : ''}`;
                 const isReconnect = sourceAttempts > 0;
                 sourceAttempts += 1;
-                const source = new EventSource(url);
+                let source: EventSource;
+                try {
+                    source = new EventSource(url);
+                } catch {
+                    // A browser may reject the connection before onerror exists.
+                    scheduleReconnect();
+                    return;
+                }
                 sourceRef.current = source;
 
                 source.onopen = () => {

@@ -6,11 +6,12 @@ const MobileGateScreen = lazyWithRetry(() => import('./MobileGateScreen'));
 
 interface MobileDesktopGateProps {
   children: React.ReactNode;
+  deskOwner?: string;
 }
 
 const DESKTOP_MEDIA_QUERY = '(min-width: 768px)';
 
-export const MobileDesktopGate: React.FC<MobileDesktopGateProps> = ({ children }) => {
+export const MobileDesktopGate: React.FC<MobileDesktopGateProps> = ({ children, deskOwner }) => {
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_MEDIA_QUERY).matches);
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export const MobileDesktopGate: React.FC<MobileDesktopGateProps> = ({ children }
 
   return (
     <Suspense fallback={null}>
-      <MobileGateScreen />
+      <MobileGateScreen key={deskOwner} checkDesk={Boolean(deskOwner)} />
     </Suspense>
   );
 };

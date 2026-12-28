@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AlertTriangle, MessageSquare, Mic, MicOff, MonitorOff, MonitorPlay, PhoneOff, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IconSwap } from '../../../components/motion/IconSwap';
@@ -10,6 +10,7 @@ import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
 import { ScreenViewStatus } from './ScreenViewStatus';
 import { VelaFold } from './VelaFold';
 import './velaVoice.css';
+import './VoiceCallBar.css';
 
 const ERROR_KEYS: Record<string, string> = {
   [VOICE_ERROR.micDenied]: 'voice.errors.micDenied',
@@ -25,6 +26,8 @@ const ERROR_KEYS: Record<string, string> = {
   VOICE_UNAVAILABLE: 'voice.errors.unavailable',
   VOICE_BUSY: 'voice.errors.unavailable',
   [MARKET_SUPPORT_ACTIVE_CODE]: 'voice.errors.assisted',
+  DESK_ALREADY_STARTED: 'voice.errors.startedElsewhere',
+  DESK_CONVERSATION_CHANGED: 'voice.errors.chatChanged',
   DESK_PAUSED: 'errors.paused',
   TRADER_REQUIRED: 'errors.forbidden',
 };
@@ -43,7 +46,7 @@ export function formatElapsed(totalSeconds: number): string {
 export function voicePresence(voice: DeskVoice) {
   if (voice.state === 'idle' || voice.state === 'error') return voice.state;
   if (voice.mode === 'call' && voice.playing) return 'speaking';
-  if (voice.state === 'speaking' || voice.state === 'thinking') return 'working';
+  if (voice.state === 'speaking' || voice.state === 'thinking' || voice.state === 'finishing') return 'working';
   if (voice.state === 'connecting') return 'connecting';
   if (voice.muted) return 'ready';
   return voice.micActive ? 'listening' : 'awaitingMic';
@@ -98,13 +101,43 @@ const barButtonClass = 'inline-flex h-7 shrink-0 items-center gap-1 rounded-md p
 export const VoiceCallBar: React.FC<{
   voice: DeskVoice;
   blocked?: boolean;
-  panelRef?: React.Ref<HTMLElement>;
-  onDismiss?: () => void;
+  focusOnStart?: boolean;
   screen?: VelaScreen;
   cards?: CallCards;
-}> = ({ voice, blocked, panelRef, onDismiss, screen, cards = NO_CALL_CARDS }) => {
+}> = ({ voice, blocked, focusOnStart, screen, cards = NO_CALL_CARDS }) => {
   const { t } = useTranslation('desk');
   const presence = voicePresence(voice);
+  const errorId = useId();
+  const finishing = voice.state === 'finishing';
+
+  // A short call remounts the composer. Find the fresh trigger in this chat
+  // only after a keyboard activation, and leave focus alone on disconnect.
+  const returnTo = useRef<HTMLElement | null>(null);
+  const finish = (action: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0 && event.currentTarget === document.activeElement) {
+      returnTo.current = event.currentTarget.closest<HTMLElement>('.desk-session');
+    }
+    action();
+  };
+  useLayoutEffect(() => {
+    const session = returnTo.current;
+    if (!session) return;
+    const cancel = () => { returnTo.current = null; };
+    if (finishing) {
+      // The final dictated phrase can take seconds. Respect further input.
+      const controller = new AbortController();
+      for (const event of ['pointerdown', 'focusin', 'blur']) {
+        window.addEventListener(event, cancel, { signal: controller.signal });
+      }
+      return () => controller.abort();
+    }
+    cancel();
+    if (document.activeElement === document.body && !document.hidden) {
+      const mode = voice.mode ?? 'dictate';
+      session.querySelector<HTMLButtonElement>(`[data-voice-start="${mode}"]`)?.focus({ preventScroll: true });
+    }
+  }, [finishing, voice.mode, voice.state, voice.error]);
+
   const isCall = voice.mode === 'call';
   const isError = presence === 'error';
   const mic = voice.micActive ? 'on' : voice.active && voice.muted ? 'muted' : 'off';
@@ -128,9 +161,8 @@ export const VoiceCallBar: React.FC<{
       data-cards={cards.pinned.length > 0 || undefined}
       // At rest only a screen reader finds the row; the cards of an ended call can still wait below it.
       data-rest={presence === 'idle' && !blocked ? (cards.pinned.length > 0 ? 'cards' : 'empty') : undefined}
-      ref={panelRef}
-      tabIndex={-1}
-      className="vela-voice"
+      data-playing={presence === 'speaking' || undefined}
+      className={voice.active || isError ? 'vela-voice desk-voice' : 'vela-voice'}
     >
       <div ref={edgeRef} aria-hidden="true" className="vela-voice__edge" />
       <div className="vela-voice__body">
@@ -139,8 +171,9 @@ export const VoiceCallBar: React.FC<{
           <span className="vela-voice__name font-serif text-base font-semibold leading-none">{t('vela.name')}</span>
           <div className="vela-voice__lines">
             <div role="status" aria-atomic="true" className="vela-voice__status">
-              <span className="truncate">
-                {t(!isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)}
+              <span>
+                {t(finishing ? 'voice.states.finishing'
+                  : !isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)}
               </span>
               <span className="vela-voice__mic">
                 {mic === 'on' ? <Mic aria-hidden="true" className="h-3 w-3" /> : <MicOff aria-hidden="true" className="h-3 w-3" />}
@@ -151,6 +184,7 @@ export const VoiceCallBar: React.FC<{
               <div className="vela-voice__detail">
                 {voice.active && (
                   <span
+                    role="timer"
                     aria-label={t('voice.elapsed', { time: formatElapsed(voice.elapsedSeconds) })}
                     className="font-mono tabular-nums"
                   >
@@ -182,9 +216,11 @@ export const VoiceCallBar: React.FC<{
               <>
                 <button
                   type="button"
+                  autoFocus={focusOnStart}
                   aria-pressed={voice.muted}
                   onClick={voice.toggleMute}
                   aria-label={t('voice.mute')}
+                  title={t(voice.muted ? 'voice.unmute' : 'voice.mute')}
                   className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
                 >
                   <IconSwap
@@ -195,7 +231,7 @@ export const VoiceCallBar: React.FC<{
                 </button>
                 <button
                   type="button"
-                  onClick={voice.hangup}
+                  onClick={finish(voice.hangup)}
                   className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
                 >
                   <PhoneOff aria-hidden="true" className="h-3.5 w-3.5" />
@@ -206,8 +242,9 @@ export const VoiceCallBar: React.FC<{
             {voice.active && !isCall && (
               <button
                 type="button"
-                onClick={presence === 'working' ? undefined : voice.finishDictation}
-                aria-disabled={presence === 'working'}
+                autoFocus={focusOnStart}
+                onClick={finishing ? undefined : finish(voice.finishDictation)}
+                aria-disabled={finishing}
                 className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
               >
                 <Square aria-hidden="true" className="h-3.5 w-3.5" />
@@ -217,7 +254,8 @@ export const VoiceCallBar: React.FC<{
             {isError && (
               <button
                 type="button"
-                onClick={onDismiss ?? voice.dismissError}
+                aria-describedby={errorId}
+                onClick={finish(voice.dismissError)}
                 className={`${barButtonClass} border border-[#7a80a3] hover:bg-white/10`}
               >
                 <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -228,7 +266,7 @@ export const VoiceCallBar: React.FC<{
         </div>
 
         {isError && (
-          <p role="alert" className="vela-voice__alert">
+          <p role="alert" id={errorId} className="vela-voice__alert">
             <AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
             {t(voiceErrorKey(voice.error))}
           </p>
@@ -258,7 +296,10 @@ export const VoiceCallBar: React.FC<{
               </button>
             </div>
             <div className="vela-voice__card-list">
-              {cards.pinned.map((artifact) => <ArtifactRenderer key={artifact.artifact_id} artifact={artifact} />)}
+              {cards.pinned.map((artifact) => (
+                <ArtifactRenderer key={artifact.artifact_id} artifact={artifact}
+                  event={cards.orders.get(artifact.artifact_id)?.event} />
+              ))}
             </div>
           </div>
         )}

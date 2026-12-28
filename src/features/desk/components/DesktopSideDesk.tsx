@@ -1,23 +1,41 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { deskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
-import { feedStreamAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
-import type { DeskDraft } from '../hooks/useDeskDraft';
+import { feedStreamAllowed, monitorFeedAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
+import { DeskIdentity } from './DeskIdentity';
+import { DeskHistorySlot } from './DeskConversations';
 import { useVelaScreen, type WorkspaceNavigation } from '../hooks/useVelaScreen';
 import { DeskPausedBanner } from './DeskPausedBanner';
-import { DESK_TABS, DeskTabContent, type DeskTab } from './DeskTabContent';
-
-/** The drawer width. A wide window leaves this room free; in a narrower one the drawer covers the right side. */
-const DRAWER_WIDTH = '460px';
+import { DESK_TABS, DeskTabContent, type DeskTab, useOrderLinks } from './DeskTabContent';
+import './DeskShell.css';
 
 interface DesktopSideDeskProps extends WorkspaceNavigation {
   capabilities: DeskCapabilities;
   onCapabilitiesChanged: () => void;
   onClose: () => void;
-  draft: DeskDraft;
+}
+
+// The drawer is fixed to the right edge. At high zoom it can cover the
+// entire workspace. Only then should Tab wrap at its first and last controls.
+function wrapDrawerTab(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  const drawer = event.currentTarget;
+  // A portaled review still bubbles through the drawer in React.
+  if (!drawer.contains(event.target as Node) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+  const { left, width } = drawer.getBoundingClientRect();
+  if (left > 0 || !width) return;
+  const controls = Array.from(drawer.querySelectorAll<HTMLElement>(
+    'a[href], button, input, select, textarea, summary, [tabindex]',
+  )).filter(control => control.tabIndex >= 0 && !control.matches(':disabled') && control.offsetWidth > 0
+    && getComputedStyle(control).visibility === 'visible');
+  const first = controls[0];
+  const last = controls.at(-1);
+  if (!first || !last || event.target !== (event.shiftKey ? first : last)) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first).focus();
 }
 
 /**
@@ -30,33 +48,46 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
   onClose,
   onNavigate,
   onOpenMarket,
-  draft,
 }) => {
   const { t } = useTranslation('desk');
+  const [historySlot, setHistorySlot] = useState<HTMLSpanElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<DeskTab>('desk');
+  const links = useOrderLinks(tab, setTab);
+  const [focusedTab, setFocusedTab] = useState<DeskTab>();
   const titleId = useId();
+  const panelId = `${titleId}-panel`;
+  const tabId = (value: DeskTab) => `${titleId}-tab-${value}`;
   const closeRef = useRef<HTMLButtonElement>(null);
   const screen = useVelaScreen({ onNavigate, onOpenMarket });
   // The live feed runs only while the drawer is open, so the closed workspace holds no stream.
-  useDeskFeedStream({ api: deskApi, enabled: feedStreamAllowed(capabilities) });
+  useDeskFeedStream({
+    api: deskApi,
+    enabled: feedStreamAllowed(capabilities),
+    monitoring: monitorFeedAllowed(capabilities),
+  });
 
   useEffect(() => {
     closeRef.current?.focus();
   }, []);
 
-  // `Layout` reads this room as its right padding in wide windows.
-  useEffect(() => {
+  // Match the drawer and the workspace gutter when docked. Expansion may
+  // overlay the page, but never squeezes the workspace below 1280px.
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--vela-dock', DRAWER_WIDTH);
+    const width = expanded ? '68rem' : '36rem';
+    root.style.setProperty('--vela-dock', `min(${width}, 100vw - 1280px)`);
     return () => {
       root.style.removeProperty('--vela-dock');
     };
-  }, []);
+  }, [expanded]);
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      // An open confirmation dialog handles its own Escape first.
-      if (event.key !== 'Escape' || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // A dialog can consume Escape and unmount before this event reaches window.
+      // While busy it stays mounted and still owns the keyboard.
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       // Closing the drawer discards a form, so Escape in a field with text does nothing.
       const field = event.target;
       const isTextField = field instanceof HTMLTextAreaElement
@@ -68,56 +99,84 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onClose]);
 
+  // Let Enter or Space activate a tab. Browsing the tab list should not end a call.
+  const moveFocus = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const count = DESK_TABS.length;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = (index + count - 1) % count; break;
+      case 'ArrowRight': next = (index + 1) % count; break;
+      case 'Home': next = 0; break;
+      case 'End': next = count - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    document.getElementById(tabId(DESK_TABS[next]))?.focus();
+  };
+
   return createPortal(
     <aside
       role="complementary"
       aria-labelledby={titleId}
       data-testid="desktop-side-desk"
-      className="fixed inset-y-0 right-0 z-[150] flex w-full max-w-[460px] flex-col border-l border-slate-200 bg-white
-        text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+      data-expanded={expanded}
+      onKeyDown={wrapDrawerTab}
+      className="desk-shell desk-drawer fixed inset-y-0 right-0 z-[150] flex w-full flex-col border-l border-slate-200 shadow-2xl dark:border-slate-700"
     >
-      <header
-        className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800"
-      >
-        <h2 id={titleId} className="text-base font-semibold">{t('shell.title')}</h2>
+      <header className="desk-brand">
+        <DeskIdentity id={titleId} section={tab} />
+        <span className="contents" ref={setHistorySlot} />
+        <button
+          type="button"
+          data-testid="desk-expand"
+          aria-expanded={expanded}
+          title={t(expanded ? 'launcher.shrink' : 'launcher.expand')}
+          aria-label={t(expanded ? 'launcher.shrink' : 'launcher.expand')}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <Minimize2 size={18} aria-hidden /> : <Maximize2 size={18} aria-hidden />}
+        </button>
         <button
           ref={closeRef}
           type="button"
           onClick={onClose}
           aria-label={t('launcher.close')}
-          className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
-          <X aria-hidden="true" className="h-5 w-5" />
+          <X aria-hidden="true" size={21} />
         </button>
       </header>
-      <div role="tablist" aria-label={t('shell.tabsLabel')} className="flex gap-1 border-b border-slate-200 px-2 py-1.5
-        dark:border-slate-800">
-        {DESK_TABS.map((value) => (
+      <div role="tablist" aria-label={t('shell.tabsLabel')} className="desk-sections">
+        {DESK_TABS.map((value, index) => (
           <button
             key={value}
             type="button"
             role="tab"
+            id={tabId(value)}
+            aria-controls={panelId}
             aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={`rounded-md px-2.5 py-1 text-sm font-medium ${tab === value
-              ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+            tabIndex={(focusedTab ?? tab) === value ? 0 : -1}
+            onFocus={() => setFocusedTab(value)}
+            onBlur={() => setFocusedTab(undefined)}
+            onKeyDown={(event) => moveFocus(event, index)}
+            onClick={() => { if (value === 'orders') links.clear(); setTab(value); }}
           >
             {t(`tabs.${value}`)}
           </button>
         ))}
       </div>
       <DeskPausedBanner capabilities={capabilities} />
-      <div role="tabpanel" className="flex min-h-0 flex-1 flex-col">
-        <DeskTabContent
-          tab={tab}
-          api={deskApi}
-          capabilities={capabilities}
-          onCapabilitiesChanged={onCapabilitiesChanged}
-          screen={screen}
-          draft={draft}
-        />
-      </div>
+      <DeskHistorySlot.Provider value={historySlot}>
+        <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab)} className="flex min-h-0 flex-1 flex-col">
+          <DeskTabContent
+            tab={tab}
+            links={links} screen={screen}
+            api={deskApi}
+            capabilities={capabilities}
+            onCapabilitiesChanged={onCapabilitiesChanged}
+          />
+        </div>
+      </DeskHistorySlot.Provider>
     </aside>,
     document.body,
   );

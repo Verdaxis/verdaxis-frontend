@@ -1,0 +1,44 @@
+/* A draft in the chat shares the comparison's margin. The itemized
+   confirmation dialog and order-management screens keep their own layout. */
+.desk-artifact.desk-order-draft {
+  padding: 0 0 0 14px;
+  border: 0;
+  border-inline-start: 3px solid var(--desk-accent);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.desk-order-draft > header { flex-wrap: wrap; margin-bottom: .375rem; }
+.desk-order-draft > header > div { flex: 1 0 auto; max-width: 100%; }
+.desk-order-draft .desk-order-preview {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: .45rem;
+  row-gap: .125rem;
+}
+
+.desk-order-preview > div:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+}
+.desk-order-preview > div[hidden] { display: none; }
+.desk-order-preview > div dd { text-align: start; }
+.desk-order-preview :is(.point,.window)::before { content: '·'; opacity: .7; }
+.desk-order-preview :is(.size, .limit) dd { font-size: 1.1rem; line-height: 1.6; }
+.desk-order-preview::before { content: ''; order: 1; flex-basis: 100%; }
+.desk-order-preview :is(.size,.limit) { order: 2; }
+.desk-order-preview .limit::before { content: '·'; opacity: .7; }
+.desk-order-preview .value, .desk-order-preview .expiry { order: 3; flex-basis: 100%; }
+.desk-order-preview div dt:not(.sr-only) { max-width: 100%; }
+.desk-order-preview .value dd, .desk-order-preview .expiry dd { font-weight: 500; }
+.desk-order-context { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; }
+.desk-order-context > details { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.desk-order-context > details[open] { flex-basis: 100%; }
+.desk-order-context summary { min-height: 44px; line-height: 1.25rem; padding-block: .75rem; }
+.desk-order-draft [data-desk-busy], .desk-order-draft > div:last-child:has(.desk-action) { margin-top: .125rem; }

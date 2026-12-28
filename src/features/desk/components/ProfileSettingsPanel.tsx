@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Loader2, Trash2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { ChevronDown, Loader2, MessageCircle, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '../../../components/ui/InfoTip';
 import type { DeskApi } from '../api/deskApi';
+import { physicalAlertMode } from '../api/physicalAlerts';
 import type { DeskCapabilities, DeskMemoryItem, DeskProfile, DeskProfileUpdate } from '../api/deskTypes';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { actionErrorKey } from './DeskActionsContext';
@@ -11,12 +12,15 @@ import { PasskeySection } from './PasskeySection';
 import { PushSection } from './PushSection';
 import { TriggersSection } from './TriggersSection';
 import { ConfirmDialog } from './artifacts/ConfirmDialog';
-import { ErrorText, primaryButtonClass } from './artifacts/cardParts';
 import { useFieldProblem } from './fieldProblem';
+import { ErrorText, primaryButtonClass, secondaryButtonClass } from './artifacts/cardParts';
 import { UNSIGNED_DECIMAL, inputClass, sectionClass, twoDigits } from './formParts';
+import { useStartInChat } from './StartInChat';
+import { chatAction, settingsRow } from './settingsParts';
+import { useSettingsEdit } from './SettingsScope';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-const MINUTES = [0, 10, 20, 30, 40, 50];
+const END_HOURS = [...HOURS, 24];
 
 const splitList = (value: string) => value.split(',').map((item) => item.trim()).filter((item) => item !== '');
 
@@ -33,14 +37,18 @@ interface ProfileDraft {
   quietEnabled: boolean;
   quietStart: number;
   quietEnd: number;
-  briefEnabled: boolean;
-  briefHour: number;
-  briefMinute: number;
+  briefTime: string;
+}
+
+const BUYING_FIELDS = new Set<keyof ProfileDraft>(['allowSplit', 'maxQuoteAge', 'minSplitSavings']);
+
+function buyingPreferences(profile: DeskProfile): Record<string, unknown> {
+  const stored = profile.compliance_posture?.procurement;
+  return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored as Record<string, unknown> : {};
 }
 
 function draftFrom(profile: DeskProfile): ProfileDraft {
-  const saved = profile.compliance_posture.procurement;
-  const procurement = saved !== null && typeof saved === 'object' ? saved as Record<string, unknown> : {};
+  const procurement = buyingPreferences(profile);
   return {
     vesselName: profile.fleet_defaults.vessel_name ?? '',
     defaultQuantity: profile.fleet_defaults.default_quantity_mt ?? '',
@@ -54,15 +62,14 @@ function draftFrom(profile: DeskProfile): ProfileDraft {
     quietEnabled: profile.quiet_hours.enabled,
     quietStart: profile.quiet_hours.start_hour_utc,
     quietEnd: profile.quiet_hours.end_hour_utc,
-    briefEnabled: profile.brief_schedule.enabled,
-    briefHour: profile.brief_schedule.hour_utc,
-    briefMinute: profile.brief_schedule.minute_utc,
+    briefTime: `${twoDigits(profile.brief_schedule.hour_utc ?? 23)}:${twoDigits(profile.brief_schedule.minute_utc ?? 40)}`,
   };
 }
 
 const optionalText = (value: string) => (value.trim() === '' ? null : value.trim());
 
 function updateFrom(draft: ProfileDraft, profile: DeskProfile, withProcurement: boolean): DeskProfileUpdate {
+  const [hour, minute] = draft.briefTime.split(':').map(Number);
   return {
     fleet_defaults: {
       vessel_name: optionalText(draft.vesselName),
@@ -72,70 +79,100 @@ function updateFrom(draft: ProfileDraft, profile: DeskProfile, withProcurement: 
     },
     preferred_hubs: splitList(draft.hubs),
     preferred_products: splitList(draft.products).map((product) => product.toUpperCase()),
-    // An absent field keeps its stored value, so a hidden section never changes what is saved.
+    // Profile updates replace the entire compliance object. Keep unrelated settings,
+    // and omit it on ordinary saves so another device's preferences survive.
     ...(withProcurement ? {
       compliance_posture: {
         ...profile.compliance_posture,
-        procurement: { allow_split: draft.allowSplit, max_quote_age_minutes: optionalText(draft.maxQuoteAge) === null
-          ? null : Number(draft.maxQuoteAge), minimum_net_split_savings_usd: optionalText(draft.minSplitSavings) },
+        procurement: {
+          ...buyingPreferences(profile),
+          allow_split: draft.allowSplit,
+          max_quote_age_minutes: draft.maxQuoteAge.trim() ? Number(draft.maxQuoteAge) : null,
+          minimum_net_split_savings_usd: optionalText(draft.minSplitSavings),
+        },
       },
     } : {}),
     quiet_hours: { enabled: draft.quietEnabled, start_hour_utc: draft.quietStart, end_hour_utc: draft.quietEnd },
-    brief_schedule: { enabled: draft.briefEnabled, hour_utc: draft.briefHour, minute_utc: draft.briefMinute },
+    // The alert controls delivery. Preserve legacy schedule fields when editing its time.
+    brief_schedule: { ...profile.brief_schedule, hour_utc: hour, minute_utc: minute },
   };
 }
 
-interface ProfileFormProps {
+const ProfileForm: React.FC<{
   api: DeskApi;
   profile: DeskProfile;
-  procurementEnabled: boolean;
-}
-
-const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnabled }) => {
+  showProcurement: boolean;
+  title: string;
+  manageBrief?: () => void;
+  onSaved: (profile: DeskProfile) => void;
+  editTime: React.RefObject<(() => void) | null>;
+}> = ({ api, profile, showProcurement, title, manageBrief, onSaved, editTime }) => {
   const { t } = useTranslation('desk');
-  const showProcurement = procurementEnabled && profile.role === 'BUYER';
+  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof ProfileDraft>();
+  const [editor, setEditor] = useState<'defaults' | 'time' | null>(null);
+  const expanded = editor !== null;
+  const timeInput = useRef<HTMLInputElement>(null);
+  React.useImperativeHandle(editTime, () => () => {
+    if (timeInput.current) timeInput.current.focus();
+    else setEditor('time');
+  }, []);
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(profile));
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [lastSaved, setLastSaved] = useState<ProfileDraft | null>(null);
+  const savingNow = useRef(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
-  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof ProfileDraft>();
 
-  useEffect(() => {
-    setDraft(draftFrom(profile));
-  }, [profile]);
+  const saved = lastSaved ?? draftFrom(profile);
+  const changed = (Object.keys(saved) as Array<keyof ProfileDraft>).filter((key) => saved[key] !== draft[key]);
+  const buyingChanged = showProcurement && changed.some((key) => BUYING_FIELDS.has(key));
+  const dirty = buyingChanged || changed.some((key) => !BUYING_FIELDS.has(key));
+  useSettingsEdit(dirty || saving);
 
   const setField = <K extends keyof ProfileDraft>(field: K, value: ProfileDraft[K]) => {
-    setSaved(false);
     setProblem(null);
     setDraft((current) => ({ ...current, [field]: value }));
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (savingNow.current) return;
+    setErrorKey(null);
     const quantity = draft.defaultQuantity.trim();
     if (quantity !== '' && !UNSIGNED_DECIMAL.test(quantity)) {
       setProblem({ field: 'defaultQuantity', key: 'profile.errors.quantity' });
       return;
     }
-    const savings = draft.minSplitSavings.trim();
-    if (showProcurement && savings && (!/^\d+(\.\d{1,2})?$/.test(savings) || Number(savings) > 1_000_000)) {
-      setProblem({ field: 'minSplitSavings', key: 'procurement.badSavings' });
-      return;
-    }
     const age = draft.maxQuoteAge.trim();
-    if (showProcurement && age && (!/^\d+$/.test(age) || Number(age) < 1 || Number(age) > 10080)) {
+    if (buyingChanged && age && (!/^\d+$/.test(age) || Number(age) < 1 || Number(age) > 10080)) {
       setProblem({ field: 'maxQuoteAge', key: 'procurement.badAge' });
       return;
     }
+    const savings = draft.minSplitSavings.trim();
+    if (buyingChanged && savings && (!/^\d+(\.\d{1,2})?$/.test(savings) || Number(savings) > 1_000_000)) {
+      setProblem({ field: 'minSplitSavings', key: 'procurement.badSavings' });
+      return;
+    }
+    savingNow.current = true;
     setSaving(true);
-    setErrorKey(null);
+    setProblem(null);
     try {
-      const updated = await api.profile.update(updateFrom(draft, profile, showProcurement));
-      setDraft(draftFrom(updated));
-      setSaved(true);
+      const updated = await api.profile.update(updateFrom(draft, profile, buyingChanged));
+      // Keep edits made in flight, but still pick up other settings the server
+      // returned, such as a fresher quote age saved on another device.
+      const confirmed = draftFrom(updated);
+      setDraft((current) => {
+        if (current === draft) return confirmed;
+        const edits = (Object.keys(current) as Array<keyof ProfileDraft>)
+          .filter((key) => current[key] !== draft[key])
+          .map((key) => [key, current[key]]);
+        return { ...confirmed, ...Object.fromEntries(edits) };
+      });
+      setLastSaved(confirmed);
+      onSaved(updated);
     } catch (error) {
       setErrorKey(actionErrorKey(error));
     } finally {
+      savingNow.current = false;
       setSaving(false);
     }
   };
@@ -156,7 +193,7 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
     </div>
   );
 
-  const hourSelect = (field: 'quietStart' | 'quietEnd' | 'briefHour') => (
+  const hourSelect = (field: 'quietStart' | 'quietEnd') => (
     <label className="text-xs text-slate-600 dark:text-slate-300">
       {t(`profile.fields.${field}`)}
       <select
@@ -164,103 +201,127 @@ const ProfileForm: React.FC<ProfileFormProps> = ({ api, profile, procurementEnab
         value={draft[field]}
         onChange={(event) => setField(field, Number(event.target.value))}
       >
-        {HOURS.map((hour) => <option key={hour} value={hour}>{`${twoDigits(hour)}:00 UTC`}</option>)}
+        {(field === 'quietEnd' ? END_HOURS : HOURS).map((hour) => <option key={hour} value={hour}>{`${twoDigits(hour)}:00 UTC`}</option>)}
       </select>
     </label>
   );
 
+  const summary = [
+    saved.vesselName, saved.defaultQuantity && `${saved.defaultQuantity} MT`,
+    [saved.fromPort, saved.toPort].filter(Boolean).join(' → '), saved.hubs, saved.products,
+    saved.quietEnabled && saved.quietStart !== saved.quietEnd
+      && `${t('profile.quietTitle')} ${twoDigits(saved.quietStart)}:00–${twoDigits(saved.quietEnd)}:00 UTC`,
+  ].filter(Boolean).join(' · ');
+
   return (
-    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-3">
-      <fieldset className={sectionClass}>
-        <legend className="px-1 text-sm font-semibold">{t('profile.fleetTitle')}</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {text('vesselName')}
-          {text('defaultQuantity')}
-          {text('fromPort')}
-          {text('toPort')}
-        </div>
-      </fieldset>
-      <fieldset className={sectionClass}>
-        <legend className="px-1 text-sm font-semibold">{t('profile.marketsTitle')}</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {text('hubs')}
-          {text('products')}
-        </div>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('profile.listHint')}</p>
-      </fieldset>
-      {showProcurement && (
-        <fieldset className={sectionClass}>
-          <legend className="px-1 text-sm font-semibold">{t('procurement.splitTitle')}</legend>
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={draft.allowSplit}
-              onChange={(event) => setField('allowSplit', event.target.checked)} />
-            {t('procurement.allowSplit')}
-          </label>
-          <label className="block text-xs text-slate-600 dark:text-slate-300">
-            {t('procurement.agePreference')}
-            <input className={inputClass} value={draft.maxQuoteAge} inputMode="numeric"
-              onChange={(event) => setField('maxQuoteAge', event.target.value)} {...invalidProps('maxQuoteAge')} />
-          </label>
-          {problemText('maxQuoteAge')}
-          <label className="block text-xs text-slate-600 dark:text-slate-300">
-            {t('procurement.minSavings')}
-            <input className={inputClass} value={draft.minSplitSavings} inputMode="decimal"
-              onChange={(event) => setField('minSplitSavings', event.target.value)} {...invalidProps('minSplitSavings')} />
-          </label>
-          {problemText('minSplitSavings')}
-          <p className="text-xs text-slate-500 dark:text-slate-400">{t('procurement.preferenceHint')}</p>
-        </fieldset>
+    <>
+      <button
+        type="button"
+        data-edit-profile
+        aria-expanded={expanded}
+        className="flex min-h-11 items-center justify-between gap-3 text-left text-sm font-semibold"
+        onClick={() => setEditor(expanded ? null : 'defaults')}
+      >
+        {title}
+        <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+      {!expanded && summary && <p className="break-words text-sm text-slate-600 dark:text-slate-300">{summary}</p>}
+      {!expanded && dirty && <p className="text-xs text-amber-700 dark:text-amber-300">{t('settingsChat.unsaved')}</p>}
+      {expanded && (
+        <form ref={formRef} onSubmit={submit} className="flex flex-col gap-3">
+          <fieldset className={sectionClass}>
+            <legend className="px-1 text-sm font-semibold">{t('profile.fleetTitle')}</legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {text('vesselName')}
+              {text('defaultQuantity')}
+              {text('fromPort')}
+              {text('toPort')}
+            </div>
+          </fieldset>
+          <fieldset className={sectionClass}>
+            <legend className="px-1 text-sm font-semibold">{t('profile.marketsTitle')}</legend>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {text('hubs')}
+              {text('products')}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('profile.listHint')}</p>
+          </fieldset>
+          {showProcurement && (
+            <fieldset className={sectionClass}>
+              <legend className="px-1 text-sm font-semibold">{t('procurement.splitTitle')}</legend>
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={draft.allowSplit}
+                  onChange={(event) => setField('allowSplit', event.target.checked)} />
+                {t('procurement.allowSplit')}
+              </label>
+              <label className="block text-xs text-slate-600 dark:text-slate-300">
+                {t('procurement.agePreference')}
+                <input className={inputClass} value={draft.maxQuoteAge} inputMode="numeric"
+                  onChange={(event) => setField('maxQuoteAge', event.target.value)} {...invalidProps('maxQuoteAge')} />
+              </label>
+              {problemText('maxQuoteAge')}
+              <label className="block text-xs text-slate-600 dark:text-slate-300">
+                {t('procurement.minSavings')}
+                <input className={inputClass} value={draft.minSplitSavings} inputMode="decimal"
+                  onChange={(event) => setField('minSplitSavings', event.target.value)} {...invalidProps('minSplitSavings')} />
+              </label>
+              {problemText('minSplitSavings')}
+              <p className="text-xs text-slate-500 dark:text-slate-400">{t('procurement.preferenceHint')}</p>
+            </fieldset>
+          )}
+          <fieldset className={sectionClass}>
+            <legend className="px-1 text-sm font-semibold">{t('profile.quietTitle')}</legend>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={draft.quietEnabled}
+                onChange={(event) => setField('quietEnabled', event.target.checked)}
+              />
+              {t('profile.fields.quietEnabled')}
+            </label>
+            <p className="text-xs text-slate-600 dark:text-slate-300">{t('profile.quietExceptions')}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {hourSelect('quietStart')}
+              {hourSelect('quietEnd')}
+            </div>
+            {draft.quietEnabled && draft.quietStart === draft.quietEnd && (
+              <p role="status" className="text-xs text-amber-800 dark:text-amber-300">{t('profile.noQuietHours')}</p>
+            )}
+          </fieldset>
+          {manageBrief && (
+            <fieldset className={sectionClass}>
+              <legend className="px-1 text-sm font-semibold">{t('profile.briefTitle')}</legend>
+              <label className="text-xs text-slate-600 dark:text-slate-300">
+                {t('profile.fields.briefTime')}
+                <input
+                  className={inputClass}
+                  ref={timeInput}
+                  autoFocus={editor === 'time'}
+                  type="time"
+                  required
+                  value={draft.briefTime}
+                  onChange={(event) => setField('briefTime', event.target.value)}
+                />
+              </label>
+              <p className="text-xs text-slate-600 dark:text-slate-300">{t('profile.briefHint')}</p>
+              <button type="button" className={secondaryButtonClass} onClick={manageBrief}>
+                {t('profile.manageBrief')}
+              </button>
+            </fieldset>
+          )}
+          <ErrorText message={errorKey ? t(errorKey) : null} />
+          <div className="flex items-center justify-end gap-2">
+            {lastSaved === draft && (
+              <span role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{t('profile.saved')}</span>
+            )}
+            <button type="submit" className={primaryButtonClass} disabled={saving}>
+              {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+              {t('profile.save')}
+            </button>
+          </div>
+        </form>
       )}
-      <fieldset className={sectionClass}>
-        <legend className="px-1 text-sm font-semibold">{t('profile.quietTitle')}</legend>
-        <label className="flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={draft.quietEnabled}
-            onChange={(event) => setField('quietEnabled', event.target.checked)}
-          />
-          {t('profile.fields.quietEnabled')}
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          {hourSelect('quietStart')}
-          {hourSelect('quietEnd')}
-        </div>
-      </fieldset>
-      <fieldset className={sectionClass}>
-        <legend className="px-1 text-sm font-semibold">{t('profile.briefTitle')}</legend>
-        <label className="flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={draft.briefEnabled}
-            onChange={(event) => setField('briefEnabled', event.target.checked)}
-          />
-          {t('profile.fields.briefEnabled')}
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          {hourSelect('briefHour')}
-          <label className="text-xs text-slate-600 dark:text-slate-300">
-            {t('profile.fields.briefMinute')}
-            <select
-              className={inputClass}
-              value={draft.briefMinute}
-              onChange={(event) => setField('briefMinute', Number(event.target.value))}
-            >
-              {MINUTES.map((minute) => <option key={minute} value={minute}>{twoDigits(minute)}</option>)}
-            </select>
-          </label>
-        </div>
-      </fieldset>
-      <ErrorText message={errorKey ? t(errorKey) : null} />
-      <div className="flex items-center justify-end gap-2">
-        {saved && (
-          <span role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{t('profile.saved')}</span>
-        )}
-        <button type="submit" className={primaryButtonClass} disabled={saving}>
-          {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-          {t('profile.save')}
-        </button>
-      </div>
-    </form>
+    </>
   );
 };
 
@@ -268,10 +329,13 @@ const memoryValue = (value: unknown) => (typeof value === 'string' ? value : JSO
 
 const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
   const { t } = useTranslation('desk');
+  const start = useStartInChat();
   const memory = useDeskResource(api.memory.list);
   const [forgetting, setForgetting] = useState<DeskMemoryItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+
+  useSettingsEdit(!!forgetting || busy);
 
   const forget = async (item: DeskMemoryItem) => {
     setBusy(true);
@@ -288,16 +352,22 @@ const MemorySection: React.FC<{ api: DeskApi }> = ({ api }) => {
   };
 
   return (
-    <section aria-labelledby="desk-memory" className={sectionClass}>
+    <section aria-labelledby="desk-memory" className="flex flex-col gap-1">
       <div className="flex items-center gap-1">
-        <h2 id="desk-memory" className="text-sm font-semibold">{t('memory.title')}</h2>
-        <InfoTip about={t('memory.title')} className="-my-1">{t('memory.description')}</InfoTip>
+        <h2 id="desk-memory" className="text-base font-semibold">{t('settingsChat.memory')}</h2>
+        <InfoTip about={t('settingsChat.memory')} className="-my-1">{t('memory.description')}</InfoTip>
       </div>
+      {start && (
+        <button type="button" data-chat-memory className={chatAction} onClick={() => start(t('settingsChat.rememberPrompt'))}>
+          <MessageCircle aria-hidden="true" className="h-4 w-4" />
+          {t('settingsChat.remember')}
+        </button>
+      )}
       {memory.state === 'loading' && memory.data === null && (
         <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>
       )}
       {memory.state === 'error' && <LoadError message={t('memory.loadError')} onRetry={memory.reload} />}
-      {memory.state === 'ready' && memory.data?.length === 0 && (
+      {!start && memory.state === 'ready' && memory.data?.length === 0 && (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('memory.empty')}</p>
       )}
       <ul className="flex flex-col gap-1">
@@ -368,30 +438,51 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
 }) => {
   const { t } = useTranslation('desk');
   const profile = useDeskResource(api.profile.get);
+  const canManageAlerts = capabilities.enabled && capabilities.proactive_enabled && !capabilities.paused;
+  const canCancelAlerts = capabilities.enabled && !capabilities.paused && capabilities.role === 'BUYER'
+    && (capabilities.manage_port_savings === true || capabilities.manage_physical_offer_alerts === true);
+  const showProcurement = capabilities.procurement_enabled === true && capabilities.role === 'BUYER'
+    && profile.data?.role === 'BUYER';
+  const title = t(showProcurement ? 'settingsChat.buyingDefaults' : 'settingsChat.defaults');
+  const alerts = useRef<HTMLElement>(null);
+  const editTime = useRef<(() => void) | null>(null);
+  const manageBrief = () => {
+    // Move to the real delivery control, including a disabled schedule.
+    const section = alerts.current;
+    const target = section?.querySelector<HTMLElement>('[data-brief-toggle]:enabled')
+      ?? section?.querySelector<HTMLElement>('[data-add-alert]:enabled, [data-new-alert-kind]:enabled')
+      ?? section?.querySelector<HTMLElement>('button:enabled');
+    target?.focus();
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      <section aria-labelledby="desk-profile" className="flex flex-col gap-2">
-        <h2 id="desk-profile" className="text-base font-semibold">{t('profile.title')}</h2>
+      <MemorySection api={api} />
+      <section aria-label={title} className={settingsRow}>
         {profile.state === 'loading' && <p role="status" className="text-sm text-slate-500">{t('session.loading')}</p>}
         {profile.state === 'error' && <LoadError message={t('profile.loadError')} onRetry={profile.reload} />}
-        {profile.data && (
-          <ProfileForm
-            api={api}
-            profile={profile.data}
-            procurementEnabled={capabilities.procurement_enabled === true}
-          />
+        {/* Mount once per loaded profile. A second draft reset after paint
+            can overwrite the first keystroke in the newly visible form. */}
+        {profile.state === 'ready' && profile.data && (
+          <ProfileForm api={api} profile={profile.data} onSaved={profile.setData} editTime={editTime}
+            showProcurement={showProcurement} title={title}
+            manageBrief={canManageAlerts ? manageBrief : undefined} />
         )}
       </section>
-      {capabilities.proactive_enabled ? (
-        <>
-          <TriggersSection api={api} />
-          <PushSection api={api} capabilities={capabilities} onCapabilitiesChanged={onCapabilitiesChanged} />
-        </>
+      {canManageAlerts || canCancelAlerts ? (
+        <TriggersSection api={api} oneTimeOnly={!canManageAlerts} sectionRef={alerts}
+          physicalOffers={physicalAlertMode(capabilities)}
+          portVoyageSavings={canManageAlerts && capabilities.port_savings === true && capabilities.port_voyage_savings === true}
+          brief={profile.data ? {
+          time: draftFrom(profile.data).briefTime,
+          edit: () => editTime.current?.(),
+        } : undefined} />
       ) : (
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('triggers.unavailable')}</p>
       )}
-      <MemorySection api={api} />
+      {(canManageAlerts || capabilities.has_push) && (
+        <PushSection api={api} capabilities={capabilities} onCapabilitiesChanged={onCapabilitiesChanged} />
+      )}
       <PasskeySection api={api} capabilities={capabilities} onCapabilitiesChanged={onCapabilitiesChanged} />
     </div>
   );

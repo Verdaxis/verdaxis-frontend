@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals } from '../format';
+import { compareDecimals, formatDecimal, formatUsdDecimal, formatUsdDifference, sumDecimals, sumLadderValueUsd } from '../format';
 
 describe('Desk decimal formatting', () => {
   it('groups the integer digits and keeps every fraction digit as sent', () => {
@@ -43,6 +43,16 @@ describe('Desk decimal formatting', () => {
   it('gives no sum when a value is not a plain decimal', () => {
     expect(sumDecimals(['1.5', 'n/a'])).toBeNull();
     expect(sumDecimals(['1e3'])).toBeNull();
+  });
+
+  it('rounds a ladder total only after summing the exact products', () => {
+    const row = (quantity_mt: string, limit_price_usd: string) => ({ quantity_mt, limit_price_usd });
+    expect(sumLadderValueUsd([row('100.500', '100.010')])).toBe('10051.01');
+    expect(sumLadderValueUsd([row('100.49', '100.01')])).toBe('10050.00');
+    expect(sumLadderValueUsd([row('100.49', '100.01'), row('100.49', '100.03')])).toBe('20102.02');
+    expect(sumLadderValueUsd(Array(24).fill(row('100000', '100000.00')))).toBe('240000000000.00');
+    expect(sumLadderValueUsd([row('100.007', '1.00')])).toBeNull();
+    expect(sumLadderValueUsd([row('100', 'n/a')])).toBeNull();
   });
 
   it('compares decimal strings exactly, beyond floating-point precision', () => {

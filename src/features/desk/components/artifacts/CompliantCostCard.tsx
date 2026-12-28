@@ -1,176 +1,140 @@
-import React, { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { positiveAmount } from '../../api/alertPrice';
 import type { CompliantCostArtifact, CompliantCostAssumptions } from '../../api/deskTypes';
 import { formatMarketProduct } from '../../../../utils/marketProduct';
 import { formatDecimal, formatUsdDecimal, formatUsdDifference } from '../../format';
-import { useDeskActions } from '../DeskActionsContext';
-import { useFieldProblem } from '../fieldProblem';
+import { useCostActions } from '../DeskActionsContext';
+import { CostAssumptions, costPort, isCostAmount, isCostName } from './CostAssumptions';
 import { ProcurementPlanPanel } from './ProcurementPlanPanel';
-import {
-  ArtifactFrame,
-  ProvenanceBadge,
-  TermList,
-  cellClass,
-  headerCellClass,
-  numberCellClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  tableClass,
-} from './cardParts';
+import { isPartialOption, validFee } from './procurementPlan';
+import { marketTerms, MarketQuestion } from './MarketQuestion';
+import { ArtifactFrame, ProvenanceBadge, TermList, cellClass, headerCellClass, numberCellClass, tableClass } from './cardParts';
 
-const POSITIVE_DECIMAL = /^\d+(\.\d+)?$/;
-
-interface AssumptionDraft {
-  vesselName: string;
-  fromPort: string;
-  toPort: string;
-  etsPrice: string;
-  eurToUsd: string;
-}
-
-const draftFrom = (assumptions: CompliantCostAssumptions): AssumptionDraft => ({
-  vesselName: assumptions.vessel_name ?? '',
-  fromPort: assumptions.from_port,
-  toPort: assumptions.to_port,
-  etsPrice: assumptions.ets_price_eur_per_tonne,
-  eurToUsd: assumptions.eur_to_usd,
-});
-
-/** The first field that a recalculation cannot use, or null. */
-function invalidField(draft: AssumptionDraft): keyof AssumptionDraft | null {
-  if (draft.fromPort.trim() === '') return 'fromPort';
-  if (draft.toPort.trim() === '') return 'toPort';
-  if (!POSITIVE_DECIMAL.test(draft.etsPrice.trim())) return 'etsPrice';
-  if (!POSITIVE_DECIMAL.test(draft.eurToUsd.trim())) return 'eurToUsd';
-  return null;
-}
-
-const inputClass = 'mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm '
-  + 'dark:border-slate-600 dark:bg-slate-950';
-
-/**
- * Total compliant cost per delivery point: fuel price plus EU ETS cost plus the
- * FuelEU delta. Editing an assumption asks the Desk to recalculate; the client
- * does no arithmetic of its own.
- */
 export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = ({ artifact }) => {
   const { t } = useTranslation('desk');
-  const { sendText, sending } = useDeskActions();
+  const actions = useCostActions();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<AssumptionDraft>(() => draftFrom(artifact.assumptions));
-  const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof AssumptionDraft>();
-  const { assumptions, recommendation } = artifact;
+  const [opened, setOpened] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  const { assumptions, recommendation: plan, quantity_mt: quantity } = artifact;
   const product = formatMarketProduct(artifact.market_product);
+  const market = marketTerms(artifact.market_product, artifact.availability_window,
+    plan?.searched_points ?? artifact.options.map(option => option.delivery_point));
 
-  const updateDraft = (field: keyof AssumptionDraft) => (event: React.ChangeEvent<HTMLInputElement>) => {
-    setProblem(null);
-    setDraft((current) => ({ ...current, [field]: event.target.value }));
-  };
-
-  const recalculate = async (selected: AssumptionDraft, splitFee?: string) => {
-    if (invalidField(selected)) return;
-    const vessel = selected.vesselName.trim() || t('compliant.noVessel');
-    const message = t('compliant.requeryMessage', {
-      product,
-      window: artifact.availability_window,
-      quantity: artifact.quantity_mt,
-      vessel,
-      from: selected.fromPort.trim(),
-      to: selected.toPort.trim(),
-      ets: selected.etsPrice.trim(),
-      fx: selected.eurToUsd.trim(),
+  // Reuse only structured terms in a new turn. Keep the complete search,
+  // even ports that returned no quotes. Never include a supplier's commentary.
+  function question(a: CompliantCostAssumptions, fee?: string) {
+    const from = costPort(a.from_port);
+    const to = costPort(a.to_port);
+    if (!market || !positiveAmount(quantity) || !Number.isSafeInteger(a.reporting_year)
+      || !isCostAmount(a.eur_to_usd) || !isCostAmount(a.ets_price_eur_per_tonne)
+      || !isCostAmount(a.fueleu_target_gco2_mj) || !from || !to
+      || (a.vessel_name && !isCostName(a.vessel_name))) return;
+    const route = t(a.vessel_name ? 'marketChat.vesselRoute' : 'marketChat.route', {
+      vessel: a.vessel_name, from, to,
     });
-    const additions = recommendation && [
-      recommendation.delivery_on && t('procurement.refreshDate', { date: recommendation.delivery_on }),
-      recommendation.specification && t('procurement.refreshSpec', { spec: recommendation.specification }),
-      recommendation.max_quote_age_minutes != null && t('procurement.refreshAge', { age: recommendation.max_quote_age_minutes }),
-      recommendation.allow_split && t('procurement.refreshFloor', { value: recommendation.min_net_savings_usd }),
-      (splitFee ?? recommendation.split_delivery_usd) != null
-        && t('procurement.refreshFee', { value: splitFee ?? recommendation.split_delivery_usd }),
+    const message = t('marketChat.cost', {
+      ...market, quantity, route, year: a.reporting_year, target: a.fueleu_target_gco2_mj,
+      ets: a.ets_price_eur_per_tonne, fx: a.eur_to_usd,
+    });
+    if (!plan) return message;
+    const charge = fee ?? plan.split_delivery_usd;
+    if ((plan.delivery_on && !/^\d{4}-\d{2}-\d{2}$/.test(plan.delivery_on))
+      || (plan.specification && (!/^[\p{L}\p{N} .%/()_:-]{1,120}$/u.test(plan.specification)
+        || /(?:^|\D):|:(?:\D|$)/.test(plan.specification)))
+      || (plan.max_quote_age_minutes != null && (!Number.isSafeInteger(plan.max_quote_age_minutes)
+        || plan.max_quote_age_minutes < 1 || plan.max_quote_age_minutes > 10_080))
+      || (plan.allow_split && !validFee(plan.min_net_savings_usd))
+      || (charge != null && !validFee(charge))) return;
+    return [
+      message,
+      t(plan.allow_split ? 'procurement.splitAllowed' : 'procurement.singleOnly'),
+      plan.delivery_on && t('procurement.refreshDate', { date: plan.delivery_on }),
+      plan.specification && t('procurement.refreshSpec', { spec: plan.specification }),
+      plan.max_quote_age_minutes != null && t('procurement.refreshAge', { age: plan.max_quote_age_minutes }),
+      plan.allow_split && t('procurement.refreshFloor', { value: plan.min_net_savings_usd }),
+      plan.allow_split && charge != null && t('procurement.refreshFee', { value: charge }),
     ].filter(Boolean).join(' ');
-    const constraints = recommendation ? t('procurement.refreshConstraints', {
-      points: recommendation.searched_points.join(', '),
-      split: String(recommendation.allow_split),
-      additions,
-    }) : '';
-    const sent = await sendText(constraints ? `${message} ${constraints}` : message);
-    if (sent) setEditing(false);
+  }
+
+  const draft = actions && question(assumptions);
+  const recalculate = async (selected: CompliantCostAssumptions, fee?: string) => {
+    const message = question(selected, fee);
+    if (!actions || actions.sending || !message) return false;
+    const sent = await actions.sendText(message, artifact.artifact_id);
+    if (sent && editing) setEditing(false);
+    return sent;
   };
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    const field = invalidField(draft);
-    setProblem(field && { field, key: 'compliant.errors.assumptions' });
-    if (!field) void recalculate(draft);
-  };
-
-  const fields: Array<{ field: keyof AssumptionDraft; label: string; inputMode?: 'decimal' }> = [
-    { field: 'vesselName', label: t('compliant.assumptions.vessel') },
-    { field: 'fromPort', label: t('compliant.assumptions.from') },
-    { field: 'toPort', label: t('compliant.assumptions.to') },
-    { field: 'etsPrice', label: t('compliant.assumptions.etsPrice'), inputMode: 'decimal' },
-    { field: 'eurToUsd', label: t('compliant.assumptions.eurToUsd'), inputMode: 'decimal' },
-  ];
-
-  return (
-    <ArtifactFrame
-      testId="artifact-compliant-cost"
-      title={t('compliant.title')}
-      subtitle={t('compliant.subtitle', {
-        product,
-        window: artifact.availability_window,
-        quantity: formatDecimal(artifact.quantity_mt),
-      })}
-    >
-      {recommendation && (
-        <ProcurementPlanPanel artifact={artifact} plan={recommendation} refresh={(fee) => recalculate(draftFrom(assumptions), fee)} />
-      )}
-      <div className="mb-3 rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">
-        <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-xs font-semibold">{t('compliant.assumptions.title')}</h4>
-          {!editing && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline
-                dark:text-sky-300"
-              onClick={() => setEditing(true)}
-            >
-              <Pencil aria-hidden="true" className="h-3 w-3" />
-              {t('compliant.edit')}
-            </button>
-          )}
-        </div>
-        {editing ? (
-          <form ref={formRef} data-desk-busy onSubmit={submit} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {fields.map(({ field, label, inputMode }) => (
-              <div key={field}>
-                <label className="text-xs text-slate-600 dark:text-slate-300">
-                  {label}
-                  <input
-                    className={inputClass}
-                    value={draft[field]}
-                    inputMode={inputMode}
-                    onChange={updateDraft(field)}
-                    {...invalidProps(field)}
-                  />
-                </label>
-                {problemText(field)}
-              </div>
-            ))}
-            <div className="flex items-end justify-end gap-2 sm:col-span-2">
-              <button type="button" className={secondaryButtonClass} onClick={() => {
-                setProblem(null);
-                setEditing(false);
-              }}>
-                {t('actions.cancel')}
-              </button>
-              <button type="submit" className={primaryButtonClass} disabled={sending}>
-                {t('compliant.recalculate')}
-              </button>
-            </div>
-          </form>
-        ) : (
+  // The server ranks by unit cost. For a purchase show full coverage first,
+  // retaining the server's price order within each group and in older rankings.
+  const options = plan && opened
+    ? [...artifact.options].sort((left, right) =>
+      Number(isPartialOption(left, quantity)) - Number(isPartialOption(right, quantity)))
+    : artifact.options;
+  // Keep unopened historical plans light. Once seen, retain the comparison
+  // and any unsent cost edits when the buyer folds it away.
+  const comparison = (!plan || opened) && (
+    <>
+      {options.length > 0 && <div className="desk-costs overflow-x-auto fade-edges-x" data-plan-costs={plan ? true : undefined}>
+        <table className={tableClass}>
+          <thead>
+            <tr>
+              {!plan && <th scope="col" className={headerCellClass}>{t('compliant.columns.rank')}</th>}
+              <th scope="col" className={headerCellClass}>{t('compliant.columns.point')}</th>
+              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.fuel')}</th>
+              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.ets')}</th>
+              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.fueleu')}</th>
+              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.total')}</th>
+              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.voyage')}</th>
+              <th scope="col" className={headerCellClass}>{t('compliant.columns.source')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {options.map((option) => {
+              const available = option.available_quantity_mt;
+              const partial = isPartialOption(option, quantity);
+              return (
+                <tr
+                  key={`${option.rank}-${option.delivery_point}`}
+                  className={!plan && !partial && option.rank === 1 ? 'bg-emerald-50 dark:bg-emerald-950/40' : undefined}
+                >
+                  {!plan && <td className={cellClass} data-rank>{option.rank}</td>}
+                  <td className={cellClass}>
+                    <span className="font-medium">{option.delivery_point}</span>
+                    {!partial && <span className="block text-[10px] text-slate-500 dark:text-slate-400">{option.reason}</span>}
+                    {partial && (
+                      <span className="mt-0.5 block w-fit rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium
+                        text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                        {available ? t('compliant.partialCoverage', {
+                          available: formatDecimal(available), requested: formatDecimal(quantity),
+                        }) : t('compliant.partialUnknown')}
+                      </span>
+                    )}
+                    {!option.executable && (
+                      <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                        {t('offers.notExecutable')}
+                      </span>
+                    )}
+                  </td>
+                  <td data-cost={t('compliant.columns.fuel')} className={numberCellClass}>{formatUsdDecimal(option.fuel_price_usd_per_mt)}</td>
+                  <td data-cost={t('compliant.columns.ets')} className={numberCellClass}>{formatUsdDecimal(option.ets_cost_usd_per_mt)}</td>
+                  <td data-cost={t('compliant.columns.fueleu')} className={numberCellClass}>{formatUsdDifference(option.fueleu_delta_usd_per_mt)}</td>
+                  <td data-cost={t('compliant.columns.total')} className={`${numberCellClass} font-semibold`}>
+                    {formatUsdDecimal(option.total_compliant_usd_per_mt)}
+                  </td>
+                  <td data-cost={t('compliant.columns.voyage')} className={numberCellClass}>{partial ? '—' : formatUsdDecimal(option.total_voyage_compliant_usd)}</td>
+                  <td className={cellClass}><ProvenanceBadge provenance={option.provenance} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>}
+      <div className="desk-cost-actions">
+        <details>
+          <summary>{t('compliant.assumptions.title')}</summary>
           <TermList
             terms={[
               { label: t('compliant.assumptions.vessel'), value: assumptions.vessel_name || t('compliant.noVessel') },
@@ -184,61 +148,46 @@ export const CompliantCostCard: React.FC<{ artifact: CompliantCostArtifact }> = 
               { label: t('compliant.assumptions.target'), value: assumptions.fueleu_target_gco2_mj },
             ]}
           />
+        </details>
+        {draft && !editing && (
+          <>
+            <button ref={edit} type="button" className="desk-market-question" disabled={actions.sending} onClick={() => setEditing(true)}>
+              {t('compliant.edit')}
+            </button>
+            <MarketQuestion label={t('marketChat.changeCost')} question={draft} />
+          </>
         )}
       </div>
-      <div className="overflow-x-auto fade-edges-x">
-        <table className={tableClass}>
-          <thead>
-            <tr>
-              <th scope="col" className={headerCellClass}>{t('compliant.columns.rank')}</th>
-              <th scope="col" className={headerCellClass}>{t('compliant.columns.point')}</th>
-              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.fuel')}</th>
-              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.ets')}</th>
-              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.fueleu')}</th>
-              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.total')}</th>
-              <th scope="col" className={`${headerCellClass} text-right`}>{t('compliant.columns.voyage')}</th>
-              <th scope="col" className={headerCellClass}>{t('compliant.columns.source')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {artifact.options.map((option) => (
-              <tr
-                key={`${option.rank}-${option.delivery_point}`}
-                className={!recommendation && option.rank === 1 ? 'bg-emerald-50 dark:bg-emerald-950/40' : undefined}
-              >
-                <td className={cellClass}>{option.rank}</td>
-                <td className={cellClass}>
-                  <span className="font-medium">{option.delivery_point}</span>
-                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">{option.reason}</span>
-                  {option.covers_requested_quantity === false && option.available_quantity_mt && (
-                    <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium
-                      text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                      {t('compliant.partialCoverage', {
-                        available: formatDecimal(option.available_quantity_mt),
-                        requested: formatDecimal(artifact.quantity_mt),
-                      })}
-                    </span>
-                  )}
-                  {!option.executable && (
-                    <span className="block text-[10px] text-slate-500 dark:text-slate-400">
-                      {t('offers.notExecutable')}
-                    </span>
-                  )}
-                </td>
-                <td className={numberCellClass}>{formatUsdDecimal(option.fuel_price_usd_per_mt)}</td>
-                <td className={numberCellClass}>{formatUsdDecimal(option.ets_cost_usd_per_mt)}</td>
-                <td className={numberCellClass}>{formatUsdDifference(option.fueleu_delta_usd_per_mt)}</td>
-                <td className={`${numberCellClass} font-semibold`}>
-                  {formatUsdDecimal(option.total_compliant_usd_per_mt)}
-                </td>
-                <td className={numberCellClass}>{option.covers_requested_quantity === false
-                  ? '—' : formatUsdDecimal(option.total_voyage_compliant_usd)}</td>
-                <td className={cellClass}><ProvenanceBadge provenance={option.provenance} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {actions && editing && (
+        <CostAssumptions assumptions={assumptions} sending={actions.sending}
+          submit={next => void recalculate(next)}
+          cancel={() => {
+            setEditing(false);
+            requestAnimationFrame(() => edit.current?.focus());
+          }} />
+      )}
+    </>
+  );
+
+  if (plan) {
+    return (
+      <section data-testid="artifact-compliant-cost" className="min-w-0 text-sm">
+        <ProcurementPlanPanel key={plan.observed_at} artifact={artifact} plan={plan} editing={editing}
+          refresh={draft ? fee => recalculate(assumptions, fee) : undefined} />
+        <details className="desk-plan-comparison" onToggle={event => {
+          if (event.currentTarget.open) setOpened(true);
+        }}>
+          <summary>{t(options.length ? 'procurement.compare' : 'procurement.terms')}</summary>
+          {comparison}
+        </details>
+      </section>
+    );
+  }
+
+  return (
+    <ArtifactFrame testId="artifact-compliant-cost" title={t('compliant.title')}
+      subtitle={t('compliant.subtitle', { product, window: artifact.availability_window, quantity: formatDecimal(quantity) })}>
+      {comparison}
     </ArtifactFrame>
   );
 };

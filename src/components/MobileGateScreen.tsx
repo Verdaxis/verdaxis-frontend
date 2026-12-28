@@ -1,13 +1,24 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Monitor } from 'lucide-react';
+import { ArrowRight, Monitor } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WORDMARK_SRC_SET } from '../utils/brandImages';
 import './MobileGateScreen.css';
 
 /** The full-screen notice shown instead of the app below 768 px. */
-const MobileGateScreen: React.FC = () => {
+const MobileGateScreen: React.FC<{ checkDesk?: boolean }> = ({ checkDesk }) => {
   const { t } = useTranslation('common');
+  const [enabled, setEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!checkDesk) return;
+    let current = true;
+    void import('../features/desk/api/capabilities')
+      .then(({ fetchDeskCapabilities }) => current ? fetchDeskCapabilities() : null)
+      .then(caps => { if (current) setEnabled(caps?.enabled === true); })
+      .catch(() => { /* The ordinary workspace notice remains available offline. */ });
+    return () => { current = false; };
+  }, [checkDesk]);
 
   return (
       <div className="mobile-desktop-gate" aria-live="polite">
@@ -42,17 +53,29 @@ const MobileGateScreen: React.FC = () => {
             className="mobile-desktop-gate__logo"
           />
           <div className="mobile-desktop-gate__divider" />
-          <Monitor className="mobile-desktop-gate__icon" aria-hidden="true" />
-          <h1 className="mobile-desktop-gate__heading">{t('mobileGate.heading')}</h1>
-          <p className="mobile-desktop-gate__body">
-            {t('mobileGate.bodyLine1')}
-            <br />
-            {t('mobileGate.bodyLine2')}
-          </p>
-          <div className="mobile-desktop-gate__pill">
-            <span className="mobile-desktop-gate__pill-dot" />
-            {t('mobileGate.platform')}
-          </div>
+          {enabled && checkDesk ? (
+            <>
+              <h1 className="mobile-desktop-gate__heading">{t('mobileGate.velaHeading')}</h1>
+              <p className="mobile-desktop-gate__body">{t('mobileGate.velaBody')}</p>
+              <Link to="/m/desk" className="mobile-desktop-gate__vela">
+                {t('mobileGate.openVela')} <ArrowRight size={18} aria-hidden />
+              </Link>
+            </>
+          ) : (
+            <>
+              <Monitor className="mobile-desktop-gate__icon" aria-hidden="true" />
+              <h1 className="mobile-desktop-gate__heading">{t('mobileGate.heading')}</h1>
+              <p className="mobile-desktop-gate__body">
+                {t('mobileGate.bodyLine1')}
+                <br />
+                {t('mobileGate.bodyLine2')}
+              </p>
+              <div className="mobile-desktop-gate__pill">
+                <span className="mobile-desktop-gate__pill-dot" />
+                {t('mobileGate.platform')}
+              </div>
+            </>
+          )}
           <Link to="/" className="mt-6 inline-block text-sm font-semibold text-blue-700 hover:text-blue-900 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
             {t('mobileGate.publicSite')}
           </Link>

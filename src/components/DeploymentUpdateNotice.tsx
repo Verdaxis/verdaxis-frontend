@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 const ENTRY_ASSET_PATTERN = /\/assets\/index-[^/"']+\.js$/;
@@ -17,28 +16,35 @@ const entryAssetPath = (documentValue: Document): string | null => {
   return entry ? new URL(entry.src, window.location.origin).pathname : null;
 };
 
-export const deployedEntryAssetChanged = async (
+// A matching release clears an obsolete notice. An inconclusive read leaves
+// the previous result alone.
+const availableUpdate = async (
   currentDocument: Document,
   signal?: AbortSignal,
-): Promise<boolean> => {
+): Promise<string | null | undefined> => {
   const currentEntry = entryAssetPath(currentDocument);
-  if (!currentEntry) return false;
+  if (!currentEntry) return;
 
   const response = await fetch(`/?release-check=${Date.now()}`, {
     cache: 'no-store',
     credentials: 'same-origin',
     signal,
   });
-  if (!response.ok) return false;
+  if (!response.ok) return;
 
   const latestDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
   const latestEntry = entryAssetPath(latestDocument);
-  return Boolean(latestEntry && latestEntry !== currentEntry);
+  if (!latestEntry) return;
+  return latestEntry !== currentEntry ? latestEntry : null;
 };
+
+export const deployedEntryAssetChanged = async (currentDocument: Document, signal?: AbortSignal): Promise<boolean> =>
+  Boolean(await availableUpdate(currentDocument, signal));
 
 export const DeploymentUpdateNotice: React.FC = () => {
   const { t } = useTranslation('common');
-  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [update, setUpdate] = useState<string | null>(null);
+  const [deferred, defer] = useState<string | null>(null);
 
   useEffect(() => {
     if (import.meta.env.DEV) return undefined;
@@ -50,9 +56,9 @@ export const DeploymentUpdateNotice: React.FC = () => {
       if (disposed || controller || document.visibilityState !== 'visible') return;
       const request = new AbortController();
       controller = request;
-      void deployedEntryAssetChanged(document, request.signal)
-        .then((changed) => {
-          if (changed && !disposed) setUpdateAvailable(true);
+      void availableUpdate(document, request.signal)
+        .then((entry) => {
+          if (entry !== undefined && !disposed) setUpdate(entry);
         })
         .catch(() => undefined)
         .finally(() => {
@@ -80,25 +86,33 @@ export const DeploymentUpdateNotice: React.FC = () => {
     };
   }, []);
 
-  if (!updateAvailable) return null;
+  if (!update || update === deferred) return null;
 
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-1/2 z-[300] flex w-[min(calc(100vw-2rem),520px)] -translate-x-1/2 items-center justify-between gap-4 rounded-lg border border-amber-300 bg-white px-4 py-3 text-slate-900 shadow-2xl dark:border-amber-700 dark:bg-slate-900 dark:text-white"
+      className="verdaxis-update fixed top-[max(.75rem,env(safe-area-inset-top))] left-1/2 z-[100] flex w-[min(calc(100vw-1.5rem),520px)] -translate-x-1/2 flex-wrap items-center justify-end gap-1 rounded-xl border border-slate-200 bg-white p-2 text-slate-900 sm:gap-3 sm:p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white"
     >
-      <div className="min-w-0">
+      <div className="min-w-0 flex-[1_1_7.5rem] px-1">
         <p className="text-sm font-bold">{t('deploymentUpdate.title')}</p>
         <p className="text-xs text-slate-600 dark:text-slate-300">{t('deploymentUpdate.message')}</p>
       </div>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="flex shrink-0 items-center gap-2 rounded-lg bg-verdaxis px-3 py-2 text-sm font-bold text-slate-900 hover:bg-verdaxis/90"
-      >
-        <RefreshCw size={15} aria-hidden="true" />
-        {t('deploymentUpdate.refresh')}
-      </button>
+      <div className="flex flex-wrap justify-end gap-1">
+        <button
+          type="button"
+          onClick={() => defer(update)}
+          className="min-h-11 rounded-lg px-3 text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
+          {t('deploymentUpdate.later')}
+        </button>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="min-h-11 rounded-lg bg-verdaxis px-3 py-2 text-sm font-bold text-slate-900 hover:bg-verdaxis/90"
+        >
+          {t('deploymentUpdate.refresh')}
+        </button>
+      </div>
     </div>
   );
 };

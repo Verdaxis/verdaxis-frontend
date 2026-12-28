@@ -1,6 +1,6 @@
 import { LazySkeleton } from './skeleton/LazySkeleton';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigationType } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { ArrowRight, FileText, Gavel, HandCoins, Search, SlidersHorizontal, X } from 'lucide-react';
 import { Trade, Page, ViewMode } from '../types';
 import { ApiOutcomeUnknownError, api, isKycRequiredError } from '../services/api';
@@ -99,6 +99,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     const { context, isActive: isMarketSupportActive } = useMarketSupport();
     const placeOrderDenial = useAbilityDenial(PLACE_ORDER_ABILITY[CTA_CONFIG[viewMode].primary.side]);
     const navigationType = useNavigationType();
+    const navigationKey = useLocation().key;
     const loadGeneration = useRef(0);
     const queueHeadingRef = useRef<HTMLHeadingElement>(null);
     const confirmWasOpen = useRef(false);
@@ -198,17 +199,24 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
     }, [loadDashboardData, refreshWatchlist]);
     useSSE('trades', refreshTradeData, isAuthenticated && ready && !isMarketSupportActive, scopeKey);
 
+    // A request can arrive before the queue, after it loads, or again for
+    // the same trade. Unrelated queue refreshes should leave the buyer in place.
+    const requestedTrade = trades.some(trade => trade.id === openOrderId) ? openOrderId : undefined;
     useEffect(() => {
-        // Back and Forward return to the place the user left instead.
-        if (!loading && !dashboardLayout.loading && openOrderId && navigationType !== 'POP') {
-            const el = document.getElementById(`order-${openOrderId}`);
-            if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.classList.add('ring-2', 'ring-emerald-500', 'ring-offset-2');
-                setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-500', 'ring-offset-2'), 3000);
-            }
-        }
-    }, [loading, dashboardLayout.loading, openOrderId]);
+        if (navigationType === 'POP' || !ready || loading || dashboardLayout.loading || !requestedTrade) return;
+        const row = document.getElementById(`order-${requestedTrade}`);
+        if (!row) return;
+
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const highlight = ['ring-2', 'ring-emerald-500', 'ring-offset-2'];
+        row.classList.add(...highlight);
+        const clear = () => row.classList.remove(...highlight);
+        const timer = window.setTimeout(clear, 3000);
+        return () => {
+            window.clearTimeout(timer);
+            clear();
+        };
+    }, [navigationKey, navigationType, ready, loading, dashboardLayout.loading, requestedTrade]);
 
     const handleConfirmTrade = useCallback((tradeId: string) => {
         confirmRequestRef.current = null;

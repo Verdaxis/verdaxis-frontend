@@ -1,8 +1,10 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../App';
+import { EMPTY_DRAFT } from '../components/DeskComposer';
+import { DeskDraftScope, useDeskDraft } from '../components/DeskDraftScope';
 
 const { authControl } = vi.hoisted(() => {
   const signedIn = (isAuthenticated: boolean) => ({
@@ -14,13 +16,30 @@ const { authControl } = vi.hoisted(() => {
     isBackendUnavailable: false,
     checkAuth: () => undefined,
   });
-  return { authControl: { current: signedIn(true), signedIn } };
+  return { authControl: { current: signedIn(true), signedIn, support: null as { id: string } | null } };
 });
 
 vi.mock('../../../context/AuthContext', () => ({
   useAuth: () => authControl.current,
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock('../../../context/MarketSupportContext', () => ({
+  useMarketSupport: () => ({ context: authControl.support }),
+  MarketSupportProvider: ({ children }: React.PropsWithChildren) => children,
+}));
+vi.mock('../../../components/Layout', () => ({ Layout: ({ children, headerAction }: React.PropsWithChildren<{ headerAction?: React.ReactNode }>) =>
+  <>{headerAction}{children}</> }));
+vi.mock('../../../components/CommandCenter', () => ({ BuyerDashboard: () => null }));
+vi.mock('../components/DeskLauncher', () => ({
+  DeskLauncher: () => <DeskDraftScope><DraftInput /></DeskDraftScope>,
+}));
+
+let restoreLate: () => void;
+function DraftInput() {
+  const [draft, setDraft] = useDeskDraft(EMPTY_DRAFT, 'first');
+  restoreLate = () => setDraft({ ...EMPTY_DRAFT, text: 'Old request' });
+  return <input value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />;
+}
 vi.mock('../components/MobileDeskShell', async () => {
   const { useLocation } = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   const MobileDeskShellStub = () => <div data-testid="mobile-desk-shell" data-path={useLocation().pathname} />;
@@ -64,6 +83,7 @@ describe('the mobile Desk route', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     authControl.current = authControl.signedIn(true);
+    authControl.support = null;
   });
 
   const deskPaths = ['/m', '/m/desk', '/m/orders', '/m/profile'];
@@ -97,6 +117,36 @@ describe('the mobile Desk route', () => {
 
     expect(await screen.findByTestId('desktop-only-gate')).toBeTruthy();
     expect(screen.queryByTestId('mobile-desk-shell')).toBeNull();
+  });
+
+  it.each(['user', 'organization', 'support'])('keeps drafts across zoom but clears them on a %s change while gated', async (change) => {
+    const desktop = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', (query: string) => query === '(min-width: 768px)' ? desktop : new EventTarget());
+    const resize = (width: number) => act(() => {
+      desktop.matches = width >= 768;
+      desktop.dispatchEvent(Object.assign(new Event('change'), { matches: desktop.matches }));
+    });
+    const app = () => <MemoryRouter initialEntries={['/app/home']}><AppRoutes /></MemoryRouter>;
+    const view = render(app());
+    await act(() => vi.dynamicImportSettled());
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Compare January offers' } });
+    resize(683);
+    expect(await screen.findByTestId('desktop-only-gate')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    resize(850);
+    expect(await screen.findByRole('textbox')).toHaveProperty('value', 'Compare January offers');
+    const oldRequest = restoreLate;
+    resize(683);
+    if (change === 'support') authControl.support = { id: 'assisted' };
+    else if (change === 'user') authControl.current.user!.id = 'second-user';
+    else authControl.current.user!.organization_id = 'second-organization';
+    view.rerender(app());
+    authControl.current = authControl.signedIn(true);
+    authControl.support = null;
+    view.rerender(app());
+    act(() => oldRequest());
+    resize(850);
+    expect(await screen.findByRole('textbox')).toHaveProperty('value', '');
   });
 
   it('sends a signed-out visitor to the login page', async () => {
