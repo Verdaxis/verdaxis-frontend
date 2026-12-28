@@ -129,11 +129,10 @@
 /* Let a wide comparison scroll in its own wrapper before splitting a
    vessel, price or time across lines. */
 .desk-prose table { overflow-wrap: normal; }
+/* Keep this icon in the text line. As a float it is left out of the width of
+   the bubble, so a short message breaks inside a word. */
 .desk-spoken {
-  float: inline-start;
   display: inline-flex;
-  align-items: center;
-  height: 1.6em;
   margin-inline-end: .375rem;
   color: var(--desk-muted);
 }

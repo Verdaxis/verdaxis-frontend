@@ -456,12 +456,12 @@ describe('DeskSession', () => {
   });
 
   it('keeps Enter as a new line on a touch keyboard', async () => {
-    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('pointer: coarse'),
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
-    }) as unknown as MediaQueryList);
+    }));
     try {
       const { api, sendTurn } = fakeApi();
       render(<DeskSession api={api} capabilities={capabilities()} />);
@@ -470,7 +470,7 @@ describe('DeskSession', () => {
       expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(true);
       expect(sendTurn).not.toHaveBeenCalled();
     } finally {
-      matchMedia.mockRestore();
+      vi.unstubAllGlobals();
     }
   });
 
