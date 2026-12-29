@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { VelaFold } from './VelaFold';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
 import { fetchDeskCapabilities } from '../api/capabilities';
@@ -61,7 +62,7 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
     >
       {open
         ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-        : <Sparkles aria-hidden="true" className="h-4 w-4" />}
+        : <VelaFold className="vela-launch-mark h-5 w-5" />}
       {t('launcher.open')}
     </button>
   );

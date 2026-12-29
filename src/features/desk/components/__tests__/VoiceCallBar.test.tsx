@@ -35,6 +35,19 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
 });
 
 describe('VoiceCallBar', () => {
+  it('drives the logo from call playback and keeps it mounted through pauses', () => {
+    const { rerender } = render(<VoiceCallBar voice={voice({ heard: 'Hello' })} />);
+    const bar = screen.getByTestId('voice-call-bar');
+    const mark = bar.querySelector('.vela-voice__mark');
+    expect(mark).toBeTruthy();
+    expect(bar.dataset.playing).toBeUndefined();
+    rerender(<VoiceCallBar voice={voice({ playing: true })} />);
+    expect(bar.dataset.playing).toBe('true');
+    rerender(<VoiceCallBar voice={voice()} />);
+    expect(bar.dataset.playing).toBeUndefined();
+    expect(bar.querySelector('.vela-voice__mark')).toBe(mark);
+  });
+
   it('takes no room before a session opens, and still tells a screen reader that voice is off', () => {
     render(<VoiceCallBar voice={voice({ state: 'idle', active: false, micActive: false })} />);
     expect(screen.getByRole('status').textContent).toBe('Voice offMic off');

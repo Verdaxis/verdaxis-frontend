@@ -50,41 +50,10 @@
   gap: .5rem;
   color: #122031;
 }
-.desk-vela-wordmark { flex-shrink: 0; }
+.desk-vela-wordmark { font: 500 1.125rem/1 Lato, sans-serif; letter-spacing: .2em; text-transform: uppercase; }
 .dark .desk-vela { color: #f3f7fb; }
-.dark .desk-vela-sails path:first-child { fill: #a9afff; }
-.dark .desk-vela-sails path:last-child { fill: #64deca; }
 @media (forced-colors: active) {
-  .desk-vela-sails path { fill: CanvasText; }
-}
-
-/* The bars indicate output playback, never microphone input. */
-.desk-vela-wave {
-  display: none;
-  align-items: end;
-  gap: 3px;
-  color: var(--desk-accent);
-  height: 16px;
-}
-.desk-shell:has(.desk-voice[data-playing]) .desk-vela-wave { display: flex; }
-.desk-vela-wave i {
-  background: currentColor;
-  width: 2px;
-  height: 8px;
-  transform-origin: bottom;
-}
-.desk-vela-wave i:nth-child(2n) { height: 12px; animation-delay: -.32s; }
-.desk-vela-wave i:nth-child(3) { height: 16px; animation-delay: -.64s; }
-.desk-vela-wave i:nth-child(4) { height: 14px; animation-delay: -.52s; }
-.desk-vela-wave i:nth-child(5) { height: 11px; animation-delay: -.19s; }
-@media (prefers-reduced-motion: no-preference) {
-  .desk-vela-wave i { animation: desk-speaking .78s ease-in-out infinite alternate; }
-}
-@keyframes desk-speaking {
-  0% { transform: scaleY(.4); }
-  45% { transform: scaleY(1); }
-  70% { transform: scaleY(.6); }
-  100% { transform: scaleY(.85); }
+  .desk-vela-sails path, .vela-voice__mark path, .vela-launch-mark path { fill: CanvasText !important; }
 }
 .desk-agent-kind {
   font: 600 .75rem/1.2 Lato, sans-serif;

@@ -1,0 +1,24 @@
+/* The SVG has the finished sails as a static fallback. */
+@supports (d: path("M0 0")) {
+  button:not(:hover, :focus-visible, :active) .vela-launch-mark > path,
+  .vela-voice:not([data-playing]) .vela-voice__mark > path {
+    d: var(--brand-line);
+  }
+  button:not(:hover, :focus-visible, :active) .vela-launch-mark .vela-wake,
+  .vela-voice:not([data-playing]) .vela-voice__mark .vela-wake {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.vela-launch-mark, .vela-voice__mark) > path {
+      transition: d 220ms ease-out;
+    }
+    :is(.vela-launch-mark, .vela-voice__mark) .vela-wake {
+      transition: opacity 140ms ease-out;
+    }
+    /* Bridge brief gaps in output without delaying the first syllable. */
+    .vela-voice:not([data-playing]) .vela-voice__mark > :is(path, .vela-wake) {
+      transition-delay: 350ms;
+    }
+  }
+}
