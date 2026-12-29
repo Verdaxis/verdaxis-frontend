@@ -107,6 +107,26 @@ describe('A question after a spread alert', () => {
     return { field, type, send, show, sendTurn };
   }
 
+  it.each([false, true])('shows the pinned vessel and lets me ask an unrelated question without losing my words (book %s)', async book => {
+    const first = crossing(1, book);
+    const { field, type, show, send } = await open([first], { book });
+    show();
+    type('Has anything changed?');
+    const label = () => document.getElementById(field.getAttribute('aria-describedby')!);
+    const expected = i18n.t(book ? 'desk:bookMonitor.crossing' : 'desk:monitor.crossing', {
+      vessel: 'Aurora', port: 'Singapore',
+    });
+    expect(label()?.textContent).toBe(expected);
+    act(() => deskLiveStore.addFeedEvents([crossing(2, book)]));
+    expect(label()?.textContent).toBe(expected);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:monitor.detach') }));
+    expect(field.hasAttribute('aria-describedby')).toBe(false);
+    expect(document.activeElement).toBe(field);
+    expect(field).toHaveProperty('value', 'Has anything changed?');
+    type('Has anything changed in Shanghai?');
+    expect((await send()).spread_alert_id).toBeUndefined();
+  });
+
   it('keeps the first event through edits, a second alert and a failed send', async () => {
     const first = crossing();
     const { field, type, send, show, sendTurn } = await open([first], { fail: true });

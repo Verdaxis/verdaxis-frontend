@@ -167,6 +167,7 @@
     "assumed": "Your assumed bid"
   },
   "monitor": {
+    "detach": "Remove the link to this alert",
     "history": "Spread request · {{vessel}}",
     "past": "{{vessel}} · {{port}} spread met target",
     "latest": "See latest update",

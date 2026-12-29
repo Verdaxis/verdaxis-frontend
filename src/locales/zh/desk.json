@@ -167,6 +167,7 @@
     "assumed": "假设买价"
   },
   "monitor": {
+    "detach": "取消关联这条提醒",
     "past": "{{vessel}} · {{port}} 价差曾达到目标",
     "latest": "查看最新动态",
     "history": "{{vessel}} · 价差监测请求",
