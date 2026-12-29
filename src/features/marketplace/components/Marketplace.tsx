@@ -1,3 +1,4 @@
+import { publishMarketplaceSelection } from '../../../utils/curveSelection';
 import { ListingsTable } from './ListingsTable';
 import { MarketplaceHeader } from './MarketplaceHeader';
 import { MarketplaceTabs } from './MarketplaceTabs';
@@ -145,6 +146,12 @@ export const Marketplace: React.FC<MarketplaceProps> = ({ initialPort, viewMode,
         cancellationOutcomeUnknown, cancellationError, myOrdersError, handleCancelOrder, confirmCancelOrder, closeCancellationModal,
     } = cancellation;
     useDashboardContentReady('MARKETPLACE', ready && (marketTab !== 'market' || (!loading && hasLoadedListings)));
+
+    React.useLayoutEffect(() => {
+        if (marketTab === 'my_orders' || isMarketSupportActive || marketProduct === ALL_MARKET_PRODUCTS
+            || !resolvedDeliveryPointId || !resolvedPort) return;
+        return publishMarketplaceSelection({ product: marketProduct, port: resolvedPort, window: availability });
+    }, [availability, isMarketSupportActive, marketProduct, marketTab, resolvedDeliveryPointId, resolvedPort]);
 
     const currentSliceTarget = useMemo(() => {
         if (marketProduct === ALL_MARKET_PRODUCTS || !resolvedPort || !availability) return null;

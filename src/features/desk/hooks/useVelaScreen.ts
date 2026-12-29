@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Page } from '../../../types';
 import { isOrderbookMarketProduct } from '../../../utils/marketProduct';
 import { parseSlicePath, sliceToPath, type MarketSlice } from '../../../utils/sliceUrl';
+import { readCurveSelection, readMarketplaceCurveTarget } from '../../../utils/curveSelection';
 import { highlightTarget } from '../voice/highlight';
 import type { ScreenPage, ScreenView } from '../voice/screenView';
 
 /** The app navigation that the workspace gives to the side Desk. */
 export interface WorkspaceNavigation {
-  onNavigate: (page: Page) => void;
+  onNavigate: (page: Page, curve?: Partial<MarketSlice>) => void;
   /** Opens the order book of one market. */
   onOpenMarket: (slice: MarketSlice) => void;
 }
@@ -90,7 +91,13 @@ export function useVelaScreen({ onNavigate, onOpenMarket }: WorkspaceNavigation)
       const { page, path, target: item } = PAGES[view.page];
       // The query of the marketplace selects one of its tabs, so a bare path opens the listings.
       const otherTab = view.page === 'marketplace' && window.location.search !== '';
-      if (window.location.pathname !== path || otherTab) navigation.current.onNavigate(page);
+      if (view.page === 'forward_curve' && (view.market_product || view.delivery_point || view.availability_window)) {
+        const curve = { product: view.market_product, port: view.delivery_point, window: view.availability_window };
+        const active = readCurveSelection();
+        if (!active || active.product !== curve.product || active.port !== curve.port || active.window !== curve.window) {
+          navigation.current.onNavigate(page, curve);
+        }
+      } else if (window.location.pathname !== path || otherTab) navigation.current.onNavigate(page);
       target = item;
     } else {
       const slice = sliceOf(view);
@@ -107,6 +114,18 @@ export function useVelaScreen({ onNavigate, onOpenMarket }: WorkspaceNavigation)
 
   const show = useCallback((view: ScreenView, requested: boolean) => {
     if (view.kind === 'market' && !sliceOf(view)) return;
+    // Pin a held request to the market the caller was looking at when they asked.
+    if (view.kind === 'page' && view.page === 'forward_curve') {
+      const [product, port, period] = window.location.pathname.split('/').slice(3);
+      const active = window.location.pathname.startsWith('/app/m/')
+        ? parseSlicePath(product, port, period) : readCurveSelection() ?? readMarketplaceCurveTarget();
+      if (active) view = {
+        ...view,
+        market_product: view.market_product ?? active.product,
+        delivery_point: view.delivery_point ?? active.port,
+        availability_window: view.availability_window ?? active.window,
+      };
+    }
     const onForm = !requested && FORM_PAGES.some((path) => window.location.pathname.startsWith(path));
     const held = !follow || onForm || workspaceBusy();
     setLatest({ view, held });

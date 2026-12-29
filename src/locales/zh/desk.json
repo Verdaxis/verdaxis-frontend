@@ -589,6 +589,8 @@
     "regionAlias": "（{{alias}}）",
     "certifiedOnly": "仅限认证",
     "empty": "没有符合条件的报价。可让 Vela 查询其他交付期或更多交付地点。",
+    "showAll": "查看全部 {{count}} 条报价",
+    "showLess": "只看前 3 条",
     "cheapest": "最低价",
     "notExecutable": "当前不可成交",
     "noCertification": "未说明",

@@ -1,3 +1,4 @@
+import { followScreen } from './screenContext';
 import { OUTPUT_SAMPLE_RATE, createPcmPlayer, startMicCapture, type MicCapture, type PcmPlayer } from './pcmAudio';
 import { createLocalSpeech } from './localSpeech';
 import { interruptsAnswer, parseServerFrame, type ClientVoiceFrame, type ServerVoiceFrame, type VoiceMode } from './voiceProtocol';
@@ -40,6 +41,8 @@ export interface VoiceConnectionEvents {
  * capture worklet loads, is released at once.
  */
 export class VoiceConnection {
+  private screenRequested = false;
+  private stopScreen?: () => void;
   private socket: WebSocket | null = null;
   private mic: MicCapture | null = null;
   private readonly player: PcmPlayer | null;
@@ -107,6 +110,7 @@ export class VoiceConnection {
     });
     const url = await Promise.race([resolveUrl(), stopped]);
     if (this.disposed || url === undefined || !this.events.stillAllowed()) return;
+    this.screenRequested = this.mode === 'call' && new URL(url, window.location.href).searchParams.get('screen') === '1';
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
@@ -180,6 +184,7 @@ export class VoiceConnection {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stopScreen?.();
     this.localSpeech?.stop();
     clearTimeout(this.connectTimer);
     clearTimeout(this.flushTimer);
@@ -296,6 +301,15 @@ export class VoiceConnection {
     if (typeof data !== 'string') return;
     const frame = parseServerFrame(data);
     if (!frame) return;
+    // Older gateways reject unknown client messages. Wait for explicit support.
+    if (frame.type === 'screen_ready') {
+      if (this.screenRequested && !this.stopScreen) {
+        this.stopScreen = followScreen(selection => {
+          if (!this.disposed && this.events.stillAllowed()) this.send({ type: 'screen_context', selection });
+        });
+      }
+      return;
+    }
     // The gateway returns to listening as soon as it sends a checked answer.
     // Playback can outlast that turn, so a follow-up may arrive without barge_in.
     if (interruptsAnswer(frame)) {

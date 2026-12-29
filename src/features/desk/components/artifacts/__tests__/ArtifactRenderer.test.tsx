@@ -229,12 +229,36 @@ describe('OfferTableCard', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('previews the first three offers and expands the complete ranked slice', () => {
+    const table = offerTable();
+    const rows = ['1017.50', '1025.60', '1033.70', '1041.80', '1049.90'].map((price, i) => ({
+      ...table.rows[0], delivery_point: 'Singapore', price_usd_per_mt: price, is_cheapest: i === 0,
+      provenance: 'DEMO' as const, executable: false,
+    }));
+    renderArtifact({ ...table, searched_points: ['Singapore'], rows });
+    const card = screen.getByTestId('artifact-offer-table');
+    expect(card.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(card.querySelectorAll('tr[data-shared-terms]')).toHaveLength(2);
+    expect(card.querySelectorAll('[data-provenance]')).toHaveLength(3);
+    expect(screen.queryByText('$1,041.80')).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Show all 5 offers' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(card.querySelectorAll('tbody tr')).toHaveLength(5);
+    expect(screen.getByText('$1,049.90')).toBeTruthy();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Show top 3' }));
+    expect(card.querySelectorAll('tbody tr')).toHaveLength(3);
+  });
+
   it('labels every row with its provenance and highlights the cheapest offer', () => {
     renderArtifact(offerTable());
 
     const card = screen.getByTestId('artifact-offer-table');
     const provenance = Array.from(card.querySelectorAll('[data-provenance]')).map((badge) => badge.textContent);
     expect(provenance).toEqual(['Live', 'Benchmark', 'Demo']);
+    expect(card.querySelector('[data-shared-terms]')).toBeNull();
+    expect(card.querySelector('[aria-expanded]')).toBeNull();
 
     const cheapest = card.querySelector('tr[data-cheapest="true"]') as HTMLElement;
     expect(within(cheapest).getByText('Rotterdam')).toBeTruthy();

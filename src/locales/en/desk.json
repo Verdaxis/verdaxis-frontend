@@ -589,6 +589,8 @@
     "regionAlias": "({{alias}})",
     "certifiedOnly": "Certified only",
     "empty": "No offers match this request. Ask Vela to check another window or more delivery points.",
+    "showAll": "Show all {{count}} offers",
+    "showLess": "Show top 3",
     "cheapest": "Cheapest",
     "notExecutable": "Not executable now",
     "noCertification": "Not stated",

@@ -3,6 +3,7 @@
 // Binary frames carry 16-bit signed little-endian mono PCM: 16 kHz from the
 // client, 24 kHz from the server. JSON frames carry control and results.
 
+import type { ScreenContext } from './screenContext';
 import { isValidDeskArtifact } from '../api/artifactValidation';
 import type { DeskArtifact } from '../api/deskTypes';
 import { parseScreenView, type ScreenView } from './screenView';
@@ -12,6 +13,7 @@ export type VoiceMode = 'call' | 'dictate';
 export type ServerVoiceState = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended';
 
 export type ClientVoiceFrame =
+  | { type: 'screen_context'; selection: ScreenContext }
   | { type: 'end_turn' }
   | { type: 'hangup' }
   | { type: 'set_mode'; mode: VoiceMode };
@@ -21,6 +23,7 @@ export type ClientVoiceFrame =
  * that preview. A long checked answer can span several final frames.
  */
 export type ServerVoiceFrame =
+  | { type: 'screen_ready' }
   | { type: 'state'; state: ServerVoiceState }
   | { type: 'transcript_in'; text: string; final: boolean }
   | { type: 'transcript_out'; text: string; final: boolean }
@@ -53,6 +56,8 @@ export function parseServerFrame(raw: string): ServerVoiceFrame | null {
   }
   if (!isRecord(frame)) return null;
   switch (frame.type) {
+    case 'screen_ready':
+      return { type: 'screen_ready' };
     case 'state':
       return SERVER_STATES.includes(frame.state as ServerVoiceState)
         ? { type: 'state', state: frame.state as ServerVoiceState }

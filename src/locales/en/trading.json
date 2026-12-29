@@ -617,6 +617,7 @@
   "forwardCurve.loading": "Loading Forward Curve monitoring...",
   "forwardCurve.error": "Forward Curve monitoring is unavailable.",
   "forwardCurve.emptyMarkets": "No approved forward-curve markets are available yet. Check Marketplace for open spot and near-dated liquidity.",
+  "forwardCurve.unavailableSelection": "That market or period is unavailable. Choose another cell in the market matrix.",
   "forwardCurve.noMarketSelected": "No market selected",
   "forwardCurve.noPeriodSelected": "No period selected",
   "forwardCurve.selectMatrixCell": "Select a matrix cell",

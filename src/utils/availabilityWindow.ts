@@ -179,6 +179,12 @@ export function formatAvailabilityWindowPeriod(value: string | null | undefined,
     return normalizedLocale(locale) === 'zh-CN' ? `${parsed.year}年` : `CAL ${String(parsed.year).slice(-2)}`;
 }
 
+/** The quarter that contains a `YYYY-MM` month, or `null` for another period. */
+export function quarterOfMonth(window: string): string | null {
+    const month = window.match(MONTH_WINDOW_RE)?.groups;
+    return month ? `${month.year}-Q${getQuarter(Number(month.month))}` : null;
+}
+
 export function getAvailabilityWindowOptions(options?: {
     now?: Date;
     timeZone?: string;

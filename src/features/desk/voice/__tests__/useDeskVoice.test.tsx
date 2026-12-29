@@ -75,6 +75,19 @@ describe('voiceStartBlock', () => {
 });
 
 describe('useDeskVoice call', () => {
+  it.each([true, false])('shares a selection only on negotiated screen calls (screen=%s)', async enabled => {
+    const { result, resolveUrl, unmount } = renderVoice();
+    if (enabled) resolveUrl.mockResolvedValue('wss://api.test/api/desk/voice/ws?mode=call&screen=1');
+    const socket = await startOpen(result);
+    expect(socket.jsonFrames()).toEqual([]);
+    act(() => {
+      socket.serverJson({ type: 'screen_ready' });
+      socket.serverJson({ type: 'screen_ready' });
+    });
+    expect(socket.jsonFrames()).toEqual(enabled ? [{ type: 'screen_context', selection: null }] : []);
+    unmount();
+  });
+
   it('sends 16 kHz PCM, plays 24 kHz PCM and releases everything on hangup', async () => {
     const { result, onEnded } = renderVoice();
     const socket = await startOpen(result);

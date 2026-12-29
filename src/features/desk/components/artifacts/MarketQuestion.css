@@ -55,6 +55,15 @@
   .desk-offers [data-volume]::after { content: " " attr(data-volume) / ""; }
   .desk-offers [data-cert] { margin-inline-start: auto; }
   .desk-offers [data-cert]::before { content: attr(data-cert) " · " / ""; }
+  /* The lead quote carries shared terms. Keep the cells for screen readers. */
+  .desk-offers tr[data-shared-terms] {
+    padding-block: .5rem;
+    align-items: center;
+  }
+  .desk-offers tr[data-shared-terms] :is(td:first-child, [data-cert]) { @apply sr-only; }
+  .desk-offers tr[data-shared-terms] [data-unit] { width: auto; font-size: .875rem; }
+  .desk-offers tr[data-shared-terms] [data-volume] { margin-inline-start: auto; }
+  .desk-offers tr[data-shared-terms] td:last-child { order: 0; }
   .desk-costs [data-rank]::before { content: "#" / ""; }
   .desk-costs [data-cost] {
     width: 100%;
