@@ -16,7 +16,7 @@ import type {
     MarketProduct,
     Page,
 } from '../types';
-import { formatAvailabilityWindow, formatAvailabilityWindowPeriod, getAvailabilityWindowOptions } from '../utils/availabilityWindow';
+import { formatAvailabilityWindow, formatAvailabilityWindowPeriod, getAvailabilityWindowOptions, quarterOfMonth } from '../utils/availabilityWindow';
 import { getForwardCurveHorizon, getForwardCurveTicks, getPriceTicks, type ForwardCurveHorizon } from '../utils/forwardCurveAxis';
 import { formatMarketProduct, isOrderbookMarketProduct } from '../utils/marketProduct';
 import { writeMarketplaceSlice } from '../utils/marketplaceSelection';
@@ -182,7 +182,8 @@ const pickInitialSelection = (table: ForwardCurveTableResponse): SelectedSlice |
 };
 
 // Resolve port names only through approved rows. Never substitute a different
-// market or period just because it has a price.
+// market or period just because it has a price. The curve has no column for a
+// month after this quarter, so such a month opens on the quarter it is in.
 function requestedSelection(table: ForwardCurveTableResponse, request: Partial<MarketSlice>): SelectedSlice | null {
     const previous = request.product && request.port ? null : getStoredSelection();
     const row = table.rows.find(item =>
@@ -190,8 +191,10 @@ function requestedSelection(table: ForwardCurveTableResponse, request: Partial<M
         && (request.port
             ? item.delivery_point_name.toLowerCase() === request.port.toLowerCase()
             : item.delivery_point_id === previous?.deliveryPointId));
-    const period = request.window ?? 'SPOT';
-    const cell = table.columns.some(column => column.availability_window === period) && row?.cells[period];
+    const requested = request.window ?? 'SPOT';
+    const period = [requested, quarterOfMonth(requested)]
+        .find(window => table.columns.some(column => column.availability_window === window));
+    const cell = period && row?.cells[period];
     return cell ? cellToSlice(cell) : null;
 }
 
@@ -1321,7 +1324,8 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                                                                     }`}
                                                                 >
                                                                     <span className="sr-only">{formatMarketProduct(row.market_product)} · {row.delivery_point_name} · {formatAvailabilityWindowPeriod(column.availability_window, locale)}</span>
-                                                                    <div className="flex items-center justify-end gap-1.5">
+                                                                    {/* The source label moves above the price when the column is too narrow for both. */}
+                                                                    <div className="flex flex-wrap items-center justify-end gap-x-1.5">
                                                                         {tone && tone.tone !== 'empty' && (
                                                                             <span className={`inline-flex items-center ${marketActivityTextClass(tone.tone)}`}>
                                                                                 {/* Mixed sources: show the label as text, so it never depends on colour alone. */}
