@@ -343,13 +343,24 @@ const WatchAlerts = createContext<{
   show: (artifactId: string) => void;
 } | null>(null);
 
+// Only the follow-up depends on composer availability. Typing must not
+// refresh every price alert and booking reminder in the feed.
+function InsightFollowUp({ observation, createdAt }: { observation: string; createdAt: string }) {
+  const prefill = useContext(PriceQuestionContext);
+  const { t, i18n } = useTranslation('desk');
+  if (!prefill) return null;
+  return <button type="button" className="desk-market-question text-sm"
+    onClick={() => prefill(t('insight.prompt', {
+      when: formatDateTime(createdAt, i18n.language), observation, nest: false,
+    }))}>{t('insight.ask')}</button>;
+}
+
 const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event, linked }) => {
   const { t, i18n } = useTranslation('desk');
   const latest = React.useContext(LatestMonitor);
   const briefTarget = useContext(AnnualReplyTarget);
   const source = useContext(PriceDraftContext);
   const alerts = useContext(WatchAlerts);
-  const prefill = useContext(PriceQuestionContext);
   const [first, ...rest] = event.artifacts;
   const crossing = first?.artifact_type === 'spread_monitor' && first.kind !== 'review'
     && event.mode === 'proactive' ? first : undefined;
@@ -379,10 +390,7 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
       {sent && <div className="mb-1 text-xs text-[var(--desk-muted)]">{sent}</div>}
       <p>{observation}</p>
       <p>{question}</p>
-      {prefill && sent && <button type="button" className="desk-market-question text-sm"
-        onClick={() => prefill(t('insight.prompt', {
-          when: formatDateTime(event.created_at, i18n.language), observation, nest: false,
-        }))}>{t('insight.ask')}</button>}
+      {sent && <InsightFollowUp observation={observation} createdAt={event.created_at} />}
     </div>;
   }
   // Only archived events describe the original hit. The latest quote can
