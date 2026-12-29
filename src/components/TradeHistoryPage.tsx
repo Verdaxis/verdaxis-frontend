@@ -37,7 +37,7 @@ const TABS: { id: TabId; labelKey: string; icon: React.ElementType }[] = [
 ];
 
 const FIELD_CLASS = 'w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-[#5DADE2]';
-const LABEL_CLASS = 'block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5';
+const LABEL_CLASS = 'block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5';
 const FIELD_ERROR_CLASS = 'mt-1 text-xs text-red-600 dark:text-red-400';
 const CREATE_CLASS = 'inline-flex items-center gap-1.5 px-4 py-2 bg-[#5DADE2] hover:bg-[#4394C8] text-white text-sm font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
@@ -180,7 +180,7 @@ const PerformanceTab: React.FC = () => {
                             <div className={`w-9 h-9 rounded-lg ${kpi.bg} flex items-center justify-center`}>
                                 <kpi.icon size={18} className={kpi.color} />
                             </div>
-                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{kpi.label}</span>
+                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{kpi.label}</span>
                         </div>
                         <p className="text-xl lg:text-2xl font-bold text-slate-800 dark:text-white font-['Montserrat']"><Odometer value={kpi.value} />{kpi.unit}</p>
                     </div>
@@ -189,7 +189,7 @@ const PerformanceTab: React.FC = () => {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="v-card p-5">
-                    <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4 uppercase tracking-wider">{t('tradeHistory.performance.volumeByFuel')}</h3>
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4">{t('tradeHistory.performance.volumeByFuel')}</h3>
                     {model.volumeByFuel.length === 0 ? (
                         <p className="text-sm text-slate-400 py-8 text-center">{t('tradeHistory.performance.noVolume')}</p>
                     ) : (
@@ -202,7 +202,7 @@ const PerformanceTab: React.FC = () => {
                                     </div>
                                     <div className="h-3 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                                         <div
-                                            className="h-full bg-gradient-to-r from-[#5DADE2] to-[#48C9B0] rounded-full transition-all duration-500"
+                                            className="h-full bg-[#5DADE2] rounded-full transition-all duration-500"
                                             style={{ width: `${(entry.volumeMt / maxVolume) * 100}%` }}
                                         />
                                     </div>
@@ -213,14 +213,14 @@ const PerformanceTab: React.FC = () => {
                 </div>
 
                 <div className="v-card p-5">
-                    <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4 uppercase tracking-wider">{t('tradeHistory.performance.monthlyCount')}</h3>
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-white mb-4">{t('tradeHistory.performance.monthlyCount')}</h3>
                     <div className="flex items-end gap-4 h-40">
                         {model.monthlyTradeCounts.map((entry) => (
                             <div key={entry.label} className="flex-1 flex flex-col items-center">
                                 <span className="text-sm font-bold text-slate-700 dark:text-white mb-1">{entry.count}</span>
                                 <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-t-lg overflow-hidden" style={{ height: '120px' }}>
                                     <div
-                                        className="w-full bg-gradient-to-t from-[#5DADE2] to-[#85D4F2] rounded-t-lg transition-all duration-500"
+                                        className="w-full bg-[#5DADE2] rounded-t-lg transition-all duration-500"
                                         style={{
                                             height: `${maxMonthly > 0 ? (entry.count / maxMonthly) * 100 : 0}%`,
                                             marginTop: `${maxMonthly > 0 ? (1 - entry.count / maxMonthly) * 100 : 100}%`,
@@ -236,7 +236,7 @@ const PerformanceTab: React.FC = () => {
 
             <div className="v-card p-5">
                 <div className="mb-4 flex items-center gap-1">
-                    <h3 className="text-sm font-bold text-slate-700 dark:text-white uppercase tracking-wider">{t('tradeHistory.performance.executionVsReference')}</h3>
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-white">{t('tradeHistory.performance.executionVsReference')}</h3>
                     <InfoTip about={t('tradeHistory.performance.executionVsReference')} className="-my-1">{t('tradeHistory.performance.referenceNote')}</InfoTip>
                 </div>
                 {referenceDates.length > 0 && (
@@ -254,7 +254,7 @@ const PerformanceTab: React.FC = () => {
                     <div className="overflow-x-auto fade-edges-x">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="text-xs text-slate-500 dark:text-slate-400 uppercase border-b border-slate-100 dark:border-slate-700">
+                                <tr className="text-xs text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-700">
                                     <th className="text-left py-2 font-bold">{t('tradeHistory.col.fuel')}</th>
                                     <th className="text-right py-2 font-bold">{t('tradeHistory.col.avgExecution')}</th>
                                     <th className="text-right py-2 font-bold">{t('tradeHistory.col.internalReference')}</th>
@@ -465,7 +465,7 @@ const AlertsTab: React.FC = () => {
             {showForm && (
                 <div className="v-card p-5 border-2 border-[#5DADE2]/30">
                     <div className="mb-4 flex items-center gap-1">
-                        <h3 className="text-sm font-bold text-slate-700 dark:text-white uppercase tracking-wider">{t('tradeHistory.alert.new')}</h3>
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-white">{t('tradeHistory.alert.new')}</h3>
                         <InfoTip about={t('tradeHistory.alert.new')} className="-my-1">{t('tradeHistory.alert.description')}</InfoTip>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -579,7 +579,7 @@ const AlertsTab: React.FC = () => {
                     <div className="overflow-x-auto fade-edges-x">
                         <table className="w-full text-left text-sm">
                             <thead>
-                                <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider">
+                                <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 font-bold">
                                     <th className="px-4 lg:px-6 py-3">{t('tradeHistory.col.fuel')}</th>
                                     <th className="px-4 lg:px-6 py-3">{t('tradeHistory.col.port')}</th>
                                     <th className="px-4 lg:px-6 py-3">{t('tradeHistory.col.direction')}</th>

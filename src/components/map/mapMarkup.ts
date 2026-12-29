@@ -95,7 +95,7 @@ export const portPopupHtml = ({ port, market, isDark, selectedProduct, translate
     const fuelRowsHtml = market.fuelRows.length > 0
         ? '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:10px">'
             + '<thead><tr style="border-bottom:1px solid rgba(148,163,184,0.3)">'
-            + '<th style="text-align:left;padding:3px 0;color:#94A3B8;font-weight:600;font-size:10px;text-transform:uppercase">' + escapeHtml(translate('buyerMap.popup.fuel')) + '</th>'
+            + '<th style="text-align:left;padding:3px 0;color:#94A3B8;font-weight:600;font-size:10px">' + escapeHtml(translate('buyerMap.popup.fuel')) + '</th>'
             + '<th style="text-align:right;padding:3px 4px;color:#94A3B8;font-weight:600;font-size:10px">' + escapeHtml(translate('buyerMap.popup.bid')) + '</th>'
             + '<th style="text-align:right;padding:3px 4px;color:#94A3B8;font-weight:600;font-size:10px">' + escapeHtml(translate('buyerMap.popup.ask')) + '</th>'
             + '<th style="text-align:right;padding:3px 0;color:#94A3B8;font-weight:600;font-size:10px">#</th>'
@@ -144,7 +144,7 @@ export const portPopupHtml = ({ port, market, isDark, selectedProduct, translate
     const marketIntelHtml = '<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.15)">'
         // Product-specific SPOT indication
         + '<div style="margin-bottom:6px">'
-        + '<div style="font-size:10px;color:#94A3B8;text-transform:uppercase;font-weight:600;margin-bottom:2px">' + escapeHtml(referenceLabel) + '</div>'
+        + '<div style="font-size:10px;color:#94A3B8;font-weight:600;margin-bottom:2px">' + escapeHtml(referenceLabel) + '</div>'
         + '<div style="font-size:16px;font-weight:700;color:#F8FAFC;font-family:\'IBM Plex Mono\',monospace">' + spotPrice + '</div>'
         + '</div>'
         + externalReferencesHtml

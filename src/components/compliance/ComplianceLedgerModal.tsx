@@ -30,7 +30,7 @@ export const ComplianceLedgerModal: React.FC<ComplianceLedgerModalProps> = ({ on
                 <div className="p-6 overflow-x-auto">
                     <table className="w-full text-left">
                         <thead>
-                            <tr className="bg-slate-50 text-xs uppercase text-slate-500 font-bold tracking-wider">
+                            <tr className="bg-slate-50 text-xs text-slate-500 font-bold">
                                 <th className="px-6 py-4">{t('ledger.date')}</th>
                                 <th className="px-6 py-4">{t('ledger.type')}</th>
                                 <th className="px-6 py-4">{t('ledger.counterparty')}</th>
@@ -47,7 +47,7 @@ export const ComplianceLedgerModal: React.FC<ComplianceLedgerModalProps> = ({ on
                                 { date: '2023-08-10', type: 'Purchase', item: 'EUA Futures', party: 'ICE Endex', vol: '+1,000', price: '€82.10', total: '-€82,100' },
                             ].map((tx, i) => (
                                 <tr key={i} className="hover:bg-slate-50 transition-colors">
-                                    <td className="px-6 py-4 font-mono text-slate-600">{new Date(`${tx.date}T00:00:00Z`).toLocaleDateString(i18n.language, { timeZone: 'UTC' })}</td>
+                                    <td className="px-6 py-4 tabular-nums text-slate-600">{new Date(`${tx.date}T00:00:00Z`).toLocaleDateString(i18n.language, { timeZone: 'UTC' })}</td>
                                     <td className="px-6 py-4">
                                         <div className="flex items-center space-x-2">
                                             {tx.type === 'Surrender' ? <ArrowUpRight size={14} className="text-amber-500" /> : <ArrowDownLeft size={14} className="text-green-500" />}

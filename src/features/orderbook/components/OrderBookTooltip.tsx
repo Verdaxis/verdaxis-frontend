@@ -55,7 +55,7 @@ export const OrderBookTooltip = ({ hoverTooltip, tooltipId, marketProduct, local
                 <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     {formatMarketProduct(hoverTooltip.order.market_product || marketProduct || 'BIO_METHANOL')}
                 </span>
-                <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-bold uppercase text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300">
                     {hoverTooltip.order.side}
                 </span>
             </div>
@@ -69,19 +69,19 @@ export const OrderBookTooltip = ({ hoverTooltip, tooltipId, marketProduct, local
             )}
             <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-slate-600 dark:text-slate-300">
                 <div>
-                    <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{t('marketplace.modal.certification')}</span>
+                    <span className="block text-[11px] font-bold text-slate-400">{t('marketplace.modal.certification')}</span>
                     <span>{hoverTooltip.order.certification_scheme || hoverTooltip.order.certifications?.[0] || t('orderPlaceModal.option.anyCertifiedScheme')}</span>
                 </div>
                 <div>
-                    <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{t('orderPlaceModal.label.origin')}</span>
+                    <span className="block text-[11px] font-bold text-slate-400">{t('orderPlaceModal.label.origin')}</span>
                     <span>{hoverTooltip.order.origin || t('common.notSpecified')}</span>
                 </div>
                 <div>
-                    <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{t('orderPlaceModal.label.feedstock')}</span>
+                    <span className="block text-[11px] font-bold text-slate-400">{t('orderPlaceModal.label.feedstock')}</span>
                     <span>{hoverTooltip.order.feedstock || t('common.notSpecified')}</span>
                 </div>
                 <div>
-                    <span className="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{t(biofuelKey ? `${biofuelKey}.wholeBlendCiLabel` : 'orderBook.ci')}</span>
+                    <span className="block text-[11px] font-bold text-slate-400">{t(biofuelKey ? `${biofuelKey}.wholeBlendCiLabel` : 'orderBook.ci')}</span>
                     <span>{hoverTooltip.order.carbon_intensity_gco2_mj != null ? Math.round(hoverTooltip.order.carbon_intensity_gco2_mj).toString() : t('common.notAvailable')}</span>
                 </div>
             </div>

@@ -56,19 +56,19 @@ export const ComplianceDataInput: React.FC = () => {
                     
                     <div className="grid grid-cols-2 gap-6 mb-8">
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">{t('upload.vessel')}</label>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{t('upload.vessel')}</label>
                             <input type="text" value="Verdaxis Pioneer" className="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-bold text-[#334155] dark:text-slate-200" readOnly />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">{t('upload.port')}</label>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{t('upload.port')}</label>
                             <input type="text" value="Singapore" className="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-bold text-[#334155] dark:text-slate-200" readOnly />
                         </div>
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">{t('upload.fuel')}</label>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{t('upload.fuel')}</label>
                             <input type="text" value="Bio-Methanol (ISCC)" className="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-bold text-[#334155] dark:text-slate-200" readOnly />
                         </div>
                          <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1">{t('upload.quantity')}</label>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{t('upload.quantity')}</label>
                             <input type="text" value="500.00" className="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded font-bold text-[#334155] dark:text-slate-200" readOnly />
                         </div>
                     </div>

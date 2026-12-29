@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import {
   Reveal,
-  GradientOrb,
   DotGrid,
   CircuitLines,
   HoverButton,
@@ -48,23 +47,13 @@ export const ComplianceInfoPage: React.FC = () => {
       {/* ---- Hero ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '96px 24px 72px',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          color="rgba(93,173,226,0.08)"
-          size={500}
-          style={{ top: -200, left: -150 }}
-        />
-        <GradientOrb
-          color="rgba(76,175,80,0.06)"
-          size={400}
-          style={{ bottom: -180, right: -120 }}
-        />
         <CircuitLines
           color="rgba(93,173,226,0.06)"
           style={{ width: 220, top: 40, right: 40 }}
@@ -261,16 +250,6 @@ export const ComplianceInfoPage: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          color="rgba(93,173,226,0.06)"
-          size={350}
-          style={{ top: -120, right: -100 }}
-        />
-        <GradientOrb
-          color="rgba(76,175,80,0.05)"
-          size={300}
-          style={{ bottom: -100, left: -80 }}
-        />
 
         <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 1 }}>
           <Reveal>

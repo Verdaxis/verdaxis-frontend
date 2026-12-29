@@ -136,6 +136,11 @@ A screen shows names, values and actions. Explanations wait behind an `InfoTip` 
 - The public site, legal pages, sign-in pages and emails keep their text.
 
 ## Anti-Patterns
+- No all-caps labels or widened letter spacing, in styles or in the text itself. Demo labels keep their capitals, so invented data stands out.
+- No eyebrow line above a heading and no "Step 01" numbering. The heading says it.
+- No glow, blurred orb or two-tone background. Only the brand blend is a gradient, and only where "Brand blend" above allows it.
+- No negative letter spacing. No full stop at the end of a title.
+- Code font only for prices in the order book, quantities in tables, and IDs. Never for sentences, dates or email addresses; figures there use `tabular-nums`.
 - No stars, hearts, or consumer "saved items" language.
 - No isolated watchlist page that is disconnected from Marketplace and Command Center.
 - No full-width empty whitespace cards.

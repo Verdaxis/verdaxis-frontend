@@ -166,7 +166,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                         <div className="p-6 grid grid-cols-1 gap-6">
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                                    <div className="flex items-center space-x-2 text-slate-500 mb-2 font-bold text-xs uppercase">
+                                    <div className="flex items-center space-x-2 text-slate-500 mb-2 font-bold text-xs">
                                         <Gauge size={16} />
                                         <span>{t('detail.currentCii')}</span>
                                     </div>
@@ -178,7 +178,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                     </div>
                                 </div>
                                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                                    <div className="flex items-center space-x-2 text-slate-500 mb-2 font-bold text-xs uppercase">
+                                    <div className="flex items-center space-x-2 text-slate-500 mb-2 font-bold text-xs">
                                         <Navigation size={16} />
                                         <span>{t('detail.currentStatus')}</span>
                                     </div>
@@ -186,7 +186,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                     <div className="text-xs text-slate-500 mt-1">{localizedVoyage}</div>
                                 </div>
                                 <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                                    <div className="flex items-center space-x-2 text-slate-500 mb-2 font-bold text-xs uppercase">
+                                    <div className="flex items-center space-x-2 text-slate-500 mb-2 font-bold text-xs">
                                         <Calendar size={16} />
                                         <span>{t('detail.nextDryDock')}</span>
                                     </div>
@@ -226,7 +226,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                     ) : (
                         // --- CII OPTIMIZER TAB ---
                         <div className="p-6">
-                            <div className="bg-gradient-to-br from-green-50 to-emerald-50 border border-green-100 rounded-xl p-6 mb-8">
+                            <div className="bg-green-50 border border-green-100 rounded-xl p-6 mb-8">
                                 <div className="flex items-center gap-4">
                                     <div className="bg-white p-3 rounded-full shadow-sm text-green-600">
                                         <Leaf size={24} />
@@ -242,7 +242,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                 {/* Inputs */}
                                 <div className="space-y-6">
                                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                                        <label className="text-xs font-bold text-slate-500 uppercase mb-3 block">{t('detail.optimizer.targetStep')}</label>
+                                        <label className="text-xs font-bold text-slate-500 mb-3 block">{t('detail.optimizer.targetStep')}</label>
                                         <div className="grid grid-cols-3 gap-3">
                                             {['A', 'B', 'C'].map((rating) => (
                                                 <button
@@ -265,7 +265,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                     </div>
 
                                     <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                                        <label className="text-xs font-bold text-slate-500 uppercase mb-3 block">{t('detail.optimizer.blendStep')}</label>
+                                        <label className="text-xs font-bold text-slate-500 mb-3 block">{t('detail.optimizer.blendStep')}</label>
                                         <div className="space-y-3">
                                             {[
                                                 { id: 'B24', name: 'B24 Biofuel', percent: 24, price: '$780/MT' },
@@ -315,7 +315,7 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
                                     ) : (
                                         <div className="space-y-6 flex-1">
                                             <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
-                                                <div className="text-xs font-bold text-slate-400 uppercase mb-1">{t('detail.optimizer.required')}</div>
+                                                <div className="text-xs font-bold text-slate-400 mb-1">{t('detail.optimizer.required')}</div>
                                                 <div className="flex items-end gap-2">
                                                     <span className="text-4xl font-bold text-[#334155]">{calculation.requiredVol.toLocaleString(i18n.language)}</span>
                                                     <span className="text-lg font-medium text-slate-500 mb-1">MT</span>
@@ -328,11 +328,11 @@ export const VesselDetailModal: React.FC<VesselDetailModalProps> = ({ vessel, on
 
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div className="bg-white p-3 rounded-lg border border-slate-200">
-                                                    <div className="text-[10px] font-bold text-slate-400 uppercase mb-1">{t('detail.optimizer.estimatedCost')}</div>
+                                                    <div className="text-[10px] font-bold text-slate-400 mb-1">{t('detail.optimizer.estimatedCost')}</div>
                                                     <div className="text-lg font-bold text-[#334155]">${calculation.cost.toLocaleString(i18n.language)}</div>
                                                 </div>
                                                 <div className="bg-green-50 p-3 rounded-lg border border-green-100">
-                                                    <div className="text-[10px] font-bold text-green-600 uppercase mb-1">{t('detail.optimizer.etsSavings')}</div>
+                                                    <div className="text-[10px] font-bold text-green-600 mb-1">{t('detail.optimizer.etsSavings')}</div>
                                                     <div className="text-lg font-bold text-green-700">-${calculation.etsSavings.toLocaleString(i18n.language)}</div>
                                                 </div>
                                             </div>

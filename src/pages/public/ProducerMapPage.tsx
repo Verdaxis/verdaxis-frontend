@@ -189,7 +189,7 @@ const FutureProjectCard: React.FC<{
         <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #F1F5F9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
             <Factory size={12} color="#5DADE2" />
-            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{labels.capacity}</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', }}>{labels.capacity}</span>
           </div>
           <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>
             {formatCapacity(project.capacityKtpa)} <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>ktpa</span>
@@ -198,14 +198,14 @@ const FutureProjectCard: React.FC<{
         <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #F1F5F9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
             <Calendar size={12} color="#FF9800" />
-            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{labels.expectedCod}</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', }}>{labels.expectedCod}</span>
           </div>
           <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>{project.codYear}</div>
         </div>
         <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #F1F5F9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
             <MapPin size={12} color="#4CAF50" />
-            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{labels.location}</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', }}>{labels.location}</span>
           </div>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A' }}>
             {project.city ? `${project.city}, ${project.country}` : project.country}
@@ -217,7 +217,7 @@ const FutureProjectCard: React.FC<{
         <div style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, border: '1px solid #F1F5F9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
             <Zap size={12} color="#9C27B0" />
-            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{labels.pathway}</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', }}>{labels.pathway}</span>
           </div>
           <div style={{ fontSize: 12, fontWeight: 600, color: '#0F172A', lineHeight: 1.3 }}>
             {labels.projectPathway.length > 30 ? labels.projectPathway.slice(0, 30) + '...' : labels.projectPathway}
@@ -553,7 +553,7 @@ export const ProducerMapPage: React.FC = () => {
 
               {/* Fuel Type Checkboxes */}
               <div style={{ marginBottom: 20 }}>
-                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, }}>
                   {t('producerMap.sidebar.fuelType')}
                 </h4>
                 {ALL_FUEL_TYPES.map((ft) => (
@@ -567,7 +567,7 @@ export const ProducerMapPage: React.FC = () => {
 
               {/* Status Filter */}
               <div style={{ marginBottom: 20 }}>
-                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, }}>
                   {t('producerMap.sidebar.status')}
                 </h4>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -595,7 +595,7 @@ export const ProducerMapPage: React.FC = () => {
 
               {/* COD Year Range */}
               <div style={{ marginBottom: 20 }}>
-                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, }}>
                   {t('producerMap.sidebar.codYearRange')}
                 </h4>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -664,7 +664,7 @@ export const ProducerMapPage: React.FC = () => {
 
               {/* Legend */}
               <div>
-                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: '#475569', marginBottom: 8, }}>
                   {t('producerMap.sidebar.legend')}
                 </h4>
                 {ALL_FUEL_TYPES.map((ft) => (
@@ -817,7 +817,6 @@ export const ProducerMapPage: React.FC = () => {
                         borderRadius: 8,
                         fontSize: 18,
                         fontWeight: 800,
-                        letterSpacing: '-0.02em',
                       }}
                     >
                       {year}
