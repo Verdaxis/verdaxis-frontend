@@ -78,7 +78,7 @@ Market Radar should feel like an operations console rather than a consumer favor
 ## Premium Motion (2026-12, owner request)
 Shared effects live in `src/components/motion/`. Use them; do not add a motion library to the app bundle.
 
-- **When.** Motion answers the user or marks a result, once. No loops. Live prices, order books, trade tapes and charts hold still while they refresh.
+- **When.** Motion answers the user or marks a result, once. No loops, except a progress ring while its action runs. Live prices, order books, trade tapes and charts hold still while they refresh.
 - **Honest.** A success effect (pulse, drawn check, decoded reference) runs only after the server confirmed. No effect delays an action, a figure or a warning.
 - **Money.** Swipe and drag never place, confirm, cancel or discard an order.
 - **Accessible.** Everything is still with `prefers-reduced-motion`. The page text always holds the real value. Every drag or swipe has a button that does the same.
@@ -89,6 +89,9 @@ Shared effects live in `src/components/motion/`. Use them; do not add a motion l
 | Pulse to confirm | `.motion-pulse` |
 | Icon crossfade with blur | `IconSwap` |
 | Checkmark draw | `DrawnCheck` |
+| Ring to check | `RingCheck`, where the progress and the result share one place |
+| Text morph | `TextMorph`, for a short status only; never a figure, a term or an error |
+| Stagger | `.motion-stagger`, for the cards and offers of the newest reply; they stay readable from the first frame |
 | Mask reveal | `.motion-reveal` |
 | Stage the focus | `.motion-backdrop`, `.motion-dialog` |
 | Number odometer | `Odometer`, for counts and past totals only; never in an order form, a review step or a live price |

@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, u
 import { Info, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DecodeText } from '../../../../components/motion/DecodeText';
-import { DrawnCheck } from '../../../../components/motion/DrawnCheck';
+import { RingCheck } from '../../../../components/motion/RingCheck';
 import { positiveAmount } from '../../api/alertPrice';
 import { DeskApiError, historyOrderCheck } from '../../api/deskApi';
 import type { DeskEvent, DeskProposal, OrderProposalArtifact } from '../../api/deskTypes';
@@ -94,7 +94,8 @@ export const OrderProposalCard: React.FC<{
   const state = displayedOrder(localResult ?? current, liveProposal);
   const [dialog, setDialog] = useState<{ action: 'confirm' | 'discard'; terms: OrderProposalArtifact } | null>(null);
   const [opened, setOpened] = useState(!foldWhenSettled);
-  const [justConfirmed, setJustConfirmed] = useState(false);
+  const [placement, setPlacement] = useState<'placing' | 'confirmed' | null>(null);
+  const justConfirmed = placement === 'confirmed';
   const notExecutableId = useId();
   const conflict = conflictingOrders?.has(artifact.proposal_id);
   const [localBusy, setBusy] = useState(false);
@@ -102,7 +103,10 @@ export const OrderProposalCard: React.FC<{
   // A live update can arrive before the POST. Its claim is released only
   // once the response is verified, including on a newly mounted voice card.
   useLayoutEffect(() => {
-    if (!pendingAction && justConfirmedHere(liveProposal)) setJustConfirmed(true);
+    if (pendingAction === 'confirm') setPlacement('placing');
+    else if (!pendingAction && justConfirmedHere(liveProposal)) setPlacement('confirmed');
+    // A failure or an unknown outcome takes the ring away. A confirmation stays.
+    else setPlacement(shown => (shown === 'placing' ? null : shown));
   }, [liveProposal, pendingAction]);
   const account = useContext(DeskReloadOwner);
   const ladderBlock = useSyncExternalStore(ladderStatus.subscribe,
@@ -349,7 +353,7 @@ export const OrderProposalCard: React.FC<{
           && sameTerms(artifact, latest.current.artifact),
       }));
       if (!unlinked && result.proposal.status === 'confirmed' && 'order' in result && result.order) {
-        setJustConfirmed(true);
+        setPlacement('confirmed');
       }
       setLocalResult(result.proposal);
       setDialog(null);
@@ -396,7 +400,7 @@ export const OrderProposalCard: React.FC<{
     <span ref={badge} data-desk-order-badge="" tabIndex={-1} role="group" aria-label={`${title} ${statusText}`}
       onFocus={() => { badgeFocused.current = true; }} onBlur={() => { badgeFocused.current = false; }}
       className="inline-flex items-center gap-1">
-      {justConfirmed && <DrawnCheck size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />}
+      {placement && <RingCheck done={justConfirmed} className="shrink-0 text-emerald-600 dark:text-emerald-400" />}
       {!awaitingReview && <SideBadge side={artifact.side} />}
       {checkingHistory ? <span role="status" className="text-xs">{statusText}</span>
         : <StatusBadge status={state.status} label={statusText} />}
