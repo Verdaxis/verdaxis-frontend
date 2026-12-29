@@ -538,6 +538,7 @@ export interface DeskCapabilities {
   enabled: boolean;
   voice_enabled: boolean;
   proactive_enabled: boolean;
+  intelligence_enabled?: boolean;
   accumulation_strategies?: boolean;
   paused: boolean;
   pause_reason: string | null;
@@ -569,6 +570,8 @@ export interface FleetDefaults {
 }
 
 export interface BriefSchedule {
+  intelligence_enabled?: boolean;
+  intelligence_language?: 'zh' | 'en';
   enabled: boolean;
   hour_utc: number;
   minute_utc: number;

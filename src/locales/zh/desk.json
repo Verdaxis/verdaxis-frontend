@@ -1,5 +1,6 @@
 {
   "insight": {
+    "enable": "让 Vela 主动提醒我采购机会",
     "ask": "聊聊这件事",
     "prompt": "你在 {{when}} 提到“{{observation}}”。后来有什么变化？你现在有什么建议？"
   },

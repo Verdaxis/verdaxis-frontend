@@ -1,5 +1,6 @@
 {
   "insight": {
+    "enable": "Let Vela flag opportunities",
     "ask": "Talk it through",
     "prompt": "You flagged “{{observation}}” ({{when}}). What’s changed since then, and what would you suggest now?"
   },
