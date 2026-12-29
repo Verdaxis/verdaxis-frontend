@@ -48,22 +48,22 @@ function expectTree(name: string) {
     expect(digest).toBe(contracts[name]);
 }
 const contracts: Record<string, string> = {
-    'buyer-listings': '8ed9e442520a750928c2953bfa73804e83124cf2d482c470277f0eb5300d5c2a',
-    'advanced-filters': '31ee957bf0ea6013be0c8d590d612b89d1c794e16f86962b4f9b8782caec6511',
-    'supplier-listings': '72ab8506a129c7f70826ddd1bfe0f66d93bd6549f372609f6c9beb30a14aa8f3',
-    'loading': '9e85777efe1acd91a862fb5b2dab4a095a1b97a5454b077aec9da53e5fcda35f',
-    'error': '50db3fb82dce6cd5d4ca2c90945dab04ea86745f4a01227ff88444a38c720e3f',
-    'empty': '24b31d7d82d9b84ad452b3bd960ac9ec175f8c478f0c939b792de3169e8aeeb8',
-    'depth-gate': 'dd599ea9f0df71f05a73f92d02c68e0e759ff392c3dc876a8813bf32a29bcef1',
-    'my-orders': '04a4429c12e73a175310655ab970ac5a39849bd3a3c13a39183def0b826b68a5',
-    'cancellation': '8e5bac08a04d955a995100827ad4e2bb394f3b805e43132a8961b18124e20737',
-    'lng-paired-rows': 'bd6ab154ce1cb5db7abd6c135b01e95e0fbaccb480b8ea7b59674390a3c7db1f',
-    'refresh-warning': '0680b312566126e90d22f0da21ec10992843b609e5c2f331764885fc80c99059',
-    'take-confirming': '7f7953ca8d223427ffb63bef99ff2219d97eaa7c4787f892171fa2eb0e443ee2',
-    'take-reviewing': '7dee8ac3844c2a133899ab9c92899724663123283aeeafbba2980423a5cb71c0',
-    'take-success': '653e674b2580ead60909aa4229de26c8cdc4df34bd89d7d41ac9682571c80931',
-    'take-error': '66cf3b099b1ae063fe19cae6893ab47db5878c37dc047bf787d5982db2e54ceb',
-    'take-unknown': '8c602032b635c645b173481e8abe423ce609bda634ea153531998d2d465733d8',
+    'buyer-listings': '2a90c4a10ac732929ea1143203b3677bc5a068ec8a3c5c478af88d537f1d7556',
+    'advanced-filters': 'dd658df667876eb50da96336ce85cf62e3cbaaff1a4faf8e70decbd62a1e7ba1',
+    'supplier-listings': 'e17edea2e8b1b90df7b3d7b995e65ba810fcf08b75f6b7a4939cc767f51768e0',
+    'loading': '0d60295482de7757d200880f8f10867afb7293138f3aca9d220f0715cdcbbaf2',
+    'error': '78a17a8e64fdf009656722287684464c6b51244502b7b6578ee7e07ac88dee1d',
+    'empty': 'b6c9492e852aa31e9557865de987c2c7b92068ca2bb2460e9e6a9610ef8886da',
+    'depth-gate': 'a86f39f494520cbd7b0e5eb8a5f1c12a195b45fafca4443186b526fd0a77c0fe',
+    'my-orders': '0cab1f1d07039683cb15d7b037948ce1d2213733a86f9fa2a53dd6531767be34',
+    'cancellation': '1b0bd71752e819ce7a11e9aa4f9c93e9a5be1e64dbad3c29815191af410993f1',
+    'lng-paired-rows': 'c430a4a69e5a4f67ad1728049c9ec55512f90efb523b511eafe1f929cc9085d3',
+    'refresh-warning': '0bba6ff43a76712a7065cee12bf7b9bc4857e9cad8dfccf9595382e6021caed8',
+    'take-confirming': '8596e61d075df5baf39d87c114cc2e05838aaf0d6ceab304799d5ab912501e4d',
+    'take-reviewing': '77323c2a0768d96433e16775350d99317761ed1e747bbaf511418b8c70f936f5',
+    'take-success': 'ec81d863422f46b16078331e87c90a7f4a08718012fa468c623274efac05eca2',
+    'take-error': 'b3b85cf9b8f147d55c6b4f1988d0925453fbbfa904ed73437d6d16c5b9f2e42d',
+    'take-unknown': '8622f2afb7766a64f3d605fa48e4d8d34b1e6a893557d34956f8d800b51cc5be',
 };
 
 beforeEach(async () => {

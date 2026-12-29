@@ -69,7 +69,7 @@ function CheckboxGroup<T extends string>({ name, label, values, options, selecte
     disabled?: boolean;
 }) {
     return <fieldset className="space-y-2">
-        <legend className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 leading-4">{label}</legend>
+        <legend className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 leading-4">{label}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
             {values.map(value => <label key={value} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-200">
                 <input

@@ -49,7 +49,7 @@ export const Training: React.FC = () => {
                     <div className="h-48 bg-[#334155] relative flex items-center justify-center">
                          <GraduationCap className="text-white/20 w-32 h-32 absolute" />
                          <div className="relative z-10 text-center p-6">
-                            <span className="inline-block px-3 py-1 rounded-full bg-[#5DADE2] text-white text-xs font-bold mb-3 uppercase tracking-wider">
+                            <span className="inline-block px-3 py-1 rounded-full bg-[#5DADE2] text-white text-xs font-bold mb-3">
                                 {course.category}
                             </span>
                             <h1 className="mb-3 text-3xl font-['Montserrat'] font-bold text-white">{course.title}</h1>
@@ -66,21 +66,21 @@ export const Training: React.FC = () => {
                             <div className="flex items-center space-x-3">
                                 <Clock className="text-[#5DADE2]" size={24} />
                                 <div>
-                                    <div className="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold">{t('training.duration')}</div>
+                                    <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">{t('training.duration')}</div>
                                     <div className="font-bold text-[#334155] dark:text-white">{course.duration}</div>
                                 </div>
                             </div>
                             <div className="flex items-center space-x-3">
                                 <Award className="text-[#4CAF50]" size={24} />
                                 <div>
-                                    <div className="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold">{t('training.level')}</div>
+                                    <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">{t('training.level')}</div>
                                     <div className="font-bold text-[#334155] dark:text-white">{course.level}</div>
                                 </div>
                             </div>
                              <div className="flex items-center space-x-3">
                                 <BookOpen className="text-amber-500" size={24} />
                                 <div>
-                                    <div className="text-xs text-slate-500 dark:text-slate-400 uppercase font-bold">{t('training.modules')}</div>
+                                    <div className="text-xs text-slate-500 dark:text-slate-400 font-bold">{t('training.modules')}</div>
                                     <div className="font-bold text-[#334155] dark:text-white">{t('training.units', { count: course.syllabus.length })}</div>
                                 </div>
                             </div>
@@ -121,7 +121,6 @@ export const Training: React.FC = () => {
                     const copy = localizeCourse(course, t);
                     return <div key={course.id} className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden hover:shadow-md transition-shadow flex flex-col">
                         <div className="h-32 bg-slate-100 flex items-center justify-center relative overflow-hidden">
-                            <div className="absolute inset-0 bg-gradient-to-br from-[#5DADE2]/20 to-transparent"></div>
                             <GraduationCap size={48} className="text-slate-300 relative z-10" />
                             <div className="absolute top-3 right-3 bg-white px-2 py-1 rounded text-xs font-bold text-slate-500 z-10 shadow-sm">
                                 {copy.category}

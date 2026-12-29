@@ -538,7 +538,7 @@ export const MyTrades: React.FC<{ embedded?: boolean }> = ({ embedded = false })
                     <div className="overflow-x-auto fade-edges-x">
                         <table className="w-full text-left">
                             <thead>
-                                <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider">
+                                <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 font-bold">
                                     <th className="px-4 lg:px-6 py-4">{t('myTrades.col.date')}</th>
                                     <th className="px-4 lg:px-6 py-4">{t('myTrades.col.fuel')}</th>
                                     <th className="px-4 lg:px-6 py-4">{t('myTrades.col.region')}</th>

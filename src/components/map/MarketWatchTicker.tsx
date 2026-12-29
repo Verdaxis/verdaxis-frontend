@@ -416,10 +416,10 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
             data-market-watch-item={row.key}
             className="verdaxis-market-watch-chip flex min-w-fit items-center gap-2 whitespace-nowrap rounded-md border border-slate-200/70 bg-slate-50/80 px-2.5 py-1 dark:border-slate-700/80 dark:bg-slate-950/40"
         >
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-300">
                 {getPortLabel(row.port)}
             </span>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
                 {formatMarketProduct(row.product)}
             </span>
             <span className={`text-sm font-bold tabular-nums ${
@@ -440,7 +440,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                     {row.change === 'Preview' ? t('marketWatch.preview') : row.change}
                 </span>
             )}
-            <span className={`rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider ${
+            <span className={`rounded-full px-1.5 py-0.5 text-[8px] font-bold ${
                 row.status === 'LIVE'
                     ? 'bg-green-500/10 text-green-600'
                     : row.status === 'DEMO'
@@ -468,10 +468,10 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                         {headerStatus === 'UNAVAILABLE' && <WifiOff size={18} className="text-red-500" />}
 
                         <div>
-                            <span className="block whitespace-nowrap text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                            <span className="block whitespace-nowrap text-[11px] font-bold text-slate-600 dark:text-slate-300">
                                 {t('marketWatch.title')}
                             </span>
-                            <span className="block max-w-[180px] truncate whitespace-nowrap text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <span className="block max-w-[180px] truncate whitespace-nowrap text-[9px] font-bold text-slate-500 dark:text-slate-400">
                                 {countLabel(t, 'productsCount', selectedProducts.length)} · {countLabel(t, 'pinnedCount', selectedPorts.length)} · {headerStatusLabel(headerStatus)}
                             </span>
                         </div>
@@ -496,7 +496,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                         ref={triggerRef}
                         type="button"
                         onClick={() => setEditorOpen(current => !current)}
-                        className="flex min-w-fit items-center gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 transition hover:border-emerald-500/40 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 dark:border-slate-700 dark:text-slate-300"
+                        className="flex min-w-fit items-center gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-[10px] font-bold text-slate-500 transition hover:border-emerald-500/40 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 dark:border-slate-700 dark:text-slate-300"
                         aria-expanded={editorOpen}
                         aria-controls={editorId}
                         aria-label={t('marketWatch.configure')}
@@ -509,7 +509,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                         <button
                             type="button"
                             onClick={onOpenPanel}
-                            className="hidden min-w-fit text-[10px] font-bold uppercase tracking-wider text-verdaxis hover:text-verdaxis-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 xl:inline"
+                            className="hidden min-w-fit text-[10px] font-bold text-verdaxis hover:text-verdaxis-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 xl:inline"
                             aria-label={t('marketWatch.viewFullAnalytics')}
                         >
                             {t('marketWatch.viewFullAnalytics')}
@@ -530,7 +530,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                 >
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-1">
-                            <div id={titleId} className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-300">
+                            <div id={titleId} className="text-[10px] font-bold text-slate-500 dark:text-slate-300">
                                 {t('marketWatch.configure')}
                             </div>
                             <InfoTip id={helpId} about={t('marketWatch.configure')}>{t('marketWatch.configureHelp')}</InfoTip>
@@ -547,7 +547,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
 
                     <div className="mt-3 grid gap-3">
                         <div>
-                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+                            <label className="mb-1 block text-[10px] font-bold text-slate-500 dark:text-slate-300">
                                 {t('marketWatch.products')}
                             </label>
                             <div className="flex flex-wrap gap-1.5">
@@ -559,7 +559,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                                             type="button"
                                             onClick={() => toggleProduct(option.value)}
                                             aria-pressed={selected}
-                                            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 ${
+                                            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 ${
                                                 selected
                                                     ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
                                                     : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-slate-100'
@@ -575,7 +575,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
 
                         <div>
                             <div className="mb-1 flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-300">
                                     {t('marketWatch.deliveryPoints')}
                                 </span>
                                 <span className="text-[10px] text-slate-500 dark:text-slate-300">
@@ -591,7 +591,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                                             type="button"
                                             onClick={() => togglePort(port.id)}
                                             aria-pressed={selected}
-                                            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 ${
+                                            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 ${
                                                 selected
                                                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                                     : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-slate-100'

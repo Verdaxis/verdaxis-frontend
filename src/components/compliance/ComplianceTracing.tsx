@@ -24,12 +24,12 @@ export const ComplianceTracing: React.FC = () => {
                         
                         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start bg-slate-50 dark:bg-slate-900/30 p-4 rounded-lg border border-slate-100 dark:border-slate-700 group-hover:border-[#5DADE2] transition-colors">
                             <div className="flex-1">
-                                <div className="text-xs font-bold text-slate-400 uppercase mb-1">{t(`tracing.events.${event.id}.stage`, { defaultValue: event.stage })}</div>
+                                <div className="text-xs font-bold text-slate-400 mb-1">{t(`tracing.events.${event.id}.stage`, { defaultValue: event.stage })}</div>
                                 <h3 className="font-bold text-[#334155] dark:text-white text-lg mb-1">{t(`tracing.events.${event.id}.description`, { defaultValue: event.description })}</h3>
                                 <div className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2">
                                     <span>{event.location}</span>
                                     <span>•</span>
-                                    <span className="font-mono">{event.timestamp}</span>
+                                    <span className="tabular-nums">{event.timestamp}</span>
                                 </div>
                             </div>
 

@@ -88,7 +88,7 @@ const PartnerCard: React.FC<{ partner: Partner & { role: string; description: st
             left: 0,
             right: 0,
             height: 3,
-            background: `linear-gradient(90deg, ${partner.color}, ${partner.color}40)`,
+            background: partner.color,
           }}
         />
 
@@ -135,7 +135,6 @@ const PartnerCard: React.FC<{ partner: Partner & { role: string; description: st
                   fontWeight: 700,
                   color: '#0F172A',
                   marginBottom: 4,
-                  letterSpacing: '-0.01em',
                 }}
               >
                 {partner.name}
@@ -164,8 +163,6 @@ const PartnerCard: React.FC<{ partner: Partner & { role: string; description: st
                     fontSize: 11,
                     fontWeight: 600,
                     color: partner.color,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.06em',
                   }}
                 >
                   {partner.role}
@@ -216,7 +213,6 @@ const PartnerCard: React.FC<{ partner: Partner & { role: string; description: st
                 fontSize: 11,
                 fontWeight: 600,
                 color: '#64748B',
-                letterSpacing: '0.04em',
               }}
             >
               {resourceLabel}
@@ -278,7 +274,7 @@ export const PartnerShowcasePage: React.FC = () => {
           >
             V
           </div>
-          <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em', color: '#0F172A' }}>
+          <span style={{ fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
             {t('partnerShowcase.topBar.brandName')}
           </span>
         </div>
@@ -287,8 +283,6 @@ export const PartnerShowcasePage: React.FC = () => {
             fontSize: 11,
             color: '#94A3B8',
             fontWeight: 500,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
           }}
         >
           {t('partnerShowcase.topBar.label')}
@@ -328,7 +322,7 @@ export const PartnerShowcasePage: React.FC = () => {
                 display: 'inline-block',
               }}
             />
-            <span style={{ fontSize: 12, fontWeight: 600, color: '#5DADE2', letterSpacing: '0.06em' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#5DADE2', }}>
               {t('partnerShowcase.hero.ecosystemLabel')}
             </span>
           </div>
@@ -342,7 +336,6 @@ export const PartnerShowcasePage: React.FC = () => {
               fontWeight: 400,
               lineHeight: 1.1,
               marginBottom: 24,
-              letterSpacing: '-0.02em',
               color: '#0F172A',
             }}
           >
@@ -383,7 +376,7 @@ export const PartnerShowcasePage: React.FC = () => {
           transition={{ duration: 1.2, delay: 0.6, ease: [0.16, 1, 0.3, 1] }}
           style={{
             height: 1,
-            background: 'linear-gradient(90deg, transparent, #CBD5E1, transparent)',
+            background: '#CBD5E1',
             transformOrigin: 'center',
             maxWidth: 400,
             margin: '0 auto',
@@ -422,18 +415,6 @@ export const PartnerShowcasePage: React.FC = () => {
       >
         <div style={{ maxWidth: 800, margin: '0 auto', textAlign: 'center' }}>
           <Reveal>
-            <p
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.12em',
-                color: '#4CAF50',
-                marginBottom: 16,
-              }}
-            >
-              {t('partnerShowcase.memberRepresentation.eyebrow')}
-            </p>
             <h2
               style={{
                 fontFamily: '"DM Serif Display", serif',
@@ -477,8 +458,6 @@ export const PartnerShowcasePage: React.FC = () => {
                   fontSize: 11,
                   fontWeight: 600,
                   color: '#94A3B8',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.1em',
                   marginBottom: 16,
                 }}
               >
@@ -583,7 +562,7 @@ export const PartnerShowcasePage: React.FC = () => {
                   { label: t('partnerShowcase.memberRepresentation.labels.pathway'), value: 'e-Methanol' },
                 ].map((item) => (
                   <div key={item.label}>
-                    <div style={{ fontSize: 10, color: '#94A3B8', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                    <div style={{ fontSize: 10, color: '#94A3B8', fontWeight: 600, marginBottom: 4 }}>
                       {item.label}
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#334155' }}>

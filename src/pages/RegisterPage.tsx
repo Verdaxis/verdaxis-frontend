@@ -171,7 +171,7 @@ const RegisterPage: React.FC = () => {
 
       <div className="w-full max-w-lg px-4 sm:px-8 relative z-10">
         <div className="text-center mb-6 sm:mb-10">
-           <h1 className="text-4xl font-light tracking-tight text-white mb-2">Verdaxis</h1>
+           <h1 className="text-4xl font-light text-white mb-2">Verdaxis</h1>
            <p className="text-slate-400">{t('register.subtitle')}</p>
         </div>
 

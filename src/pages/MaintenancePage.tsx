@@ -12,12 +12,10 @@ export const MaintenancePage: React.FC<MaintenancePageProps> = ({ onRetry, isRet
 
   return (
     <main className="min-h-screen bg-[#07110f] text-white relative overflow-hidden flex items-center justify-center px-6 py-10">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.18),transparent_32%),radial-gradient(circle_at_80%_70%,rgba(20,184,166,0.12),transparent_34%)]" />
-      <div className="absolute inset-0 opacity-[0.18] bg-[linear-gradient(rgba(148,163,184,0.14)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.14)_1px,transparent_1px)] bg-[size:44px_44px]" />
       <section className="relative w-full max-w-3xl border border-emerald-300/20 bg-slate-950/78 backdrop-blur-xl shadow-2xl shadow-emerald-950/40 rounded-xl overflow-hidden">
-        <div className="border-b border-emerald-300/15 px-5 py-3 flex items-center justify-between text-xs uppercase tracking-[0.18em] text-emerald-200/80">
+        <div className="border-b border-emerald-300/15 px-5 py-3 flex items-center justify-between text-xs text-emerald-200/80">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_18px_rgba(252,211,77,0.85)]" />
+            <span className="h-2 w-2 rounded-full bg-amber-300" />
             {t('maintenance.platformStatus')}
           </div>
           <span>{t('maintenance.status')}</span>
@@ -28,7 +26,7 @@ export const MaintenancePage: React.FC<MaintenancePageProps> = ({ onRetry, isRet
             <Activity className="text-emerald-200" size={26} />
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-white max-w-2xl">
+          <h1 className="text-3xl sm:text-5xl font-semibold text-white max-w-2xl">
             {t('maintenance.title')}
           </h1>
           <p className="mt-5 text-base sm:text-lg leading-7 text-slate-300 max-w-2xl">
@@ -37,15 +35,15 @@ export const MaintenancePage: React.FC<MaintenancePageProps> = ({ onRetry, isRet
 
           <div className="mt-8 grid gap-3 sm:grid-cols-3">
             <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
-              <div className="text-xs uppercase tracking-[0.16em] text-slate-500">{t('maintenance.trading')}</div>
+              <div className="text-xs text-slate-500">{t('maintenance.trading')}</div>
               <div className="mt-2 text-sm font-medium text-slate-200">{t('maintenance.tradingStatus')}</div>
             </div>
             <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
-              <div className="text-xs uppercase tracking-[0.16em] text-slate-500">{t('maintenance.sessions')}</div>
+              <div className="text-xs text-slate-500">{t('maintenance.sessions')}</div>
               <div className="mt-2 text-sm font-medium text-slate-200">{t('maintenance.sessionsStatus')}</div>
             </div>
             <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
-              <div className="text-xs uppercase tracking-[0.16em] text-slate-500">{t('maintenance.access')}</div>
+              <div className="text-xs text-slate-500">{t('maintenance.access')}</div>
               <div className="mt-2 text-sm font-medium text-slate-200">{t('maintenance.accessStatus')}</div>
             </div>
           </div>

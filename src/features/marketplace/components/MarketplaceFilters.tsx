@@ -44,7 +44,7 @@ export function MarketplaceFilters({ t, marketProduct, marketProductCounts, hand
                         <div className="flex flex-col gap-3">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                                 <div className="mr-auto flex items-center gap-1">
-                                    <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('marketplace.ucomeRfq.products')}</span>
+                                    <span className="text-[11px] font-bold text-slate-400">{t('marketplace.ucomeRfq.products')}</span>
                                     <InfoTip about={t('marketplace.ucomeRfq.products')} className="-my-1">{t('marketplace.b100.productsHint')}</InfoTip>
                                 </div>
                                 <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">

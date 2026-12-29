@@ -47,8 +47,6 @@ const Stat: React.FC<{ value: number; suffix: string; label: string }> = ({ valu
         style={{
           fontSize: 13,
           fontWeight: 600,
-          textTransform: 'uppercase',
-          letterSpacing: '0.08em',
           color: '#64748B',
         }}
       >
@@ -132,9 +130,9 @@ export const LandingPage: React.FC = () => {
   ];
 
   const howSteps = [
-    { num: '01', stepLabel: t('landing.how.steps.0.step'), icon: ClipboardCheck, title: t('landing.how.steps.0.title'), body: t('landing.how.steps.0.body') },
-    { num: '02', stepLabel: t('landing.how.steps.1.step'), icon: ShieldCheck, title: t('landing.how.steps.1.title'), body: t('landing.how.steps.1.body') },
-    { num: '03', stepLabel: t('landing.how.steps.2.step'), icon: BarChart3, title: t('landing.how.steps.2.title'), body: t('landing.how.steps.2.body') },
+    { icon: ClipboardCheck, title: t('landing.how.steps.0.title'), body: t('landing.how.steps.0.body') },
+    { icon: ShieldCheck, title: t('landing.how.steps.1.title'), body: t('landing.how.steps.1.body') },
+    { icon: BarChart3, title: t('landing.how.steps.2.title'), body: t('landing.how.steps.2.body') },
   ];
 
   const roleCards = [
@@ -242,18 +240,6 @@ export const LandingPage: React.FC = () => {
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
           <RevealSection reducedMotion={reducedMotion}>
             <div style={{ textAlign: 'center', marginBottom: 56 }}>
-              <p
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                  color: '#4CAF50',
-                  marginBottom: 12,
-                }}
-              >
-                {t('landing.why.eyebrow')}
-              </p>
               <h2
                 style={{
                   fontFamily: '"DM Serif Display", serif',
@@ -361,18 +347,6 @@ export const LandingPage: React.FC = () => {
               flexShrink: 0,
             }}
           >
-            <p
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.12em',
-                color: '#5DADE2',
-                marginBottom: 12,
-              }}
-            >
-              {t('landing.how.eyebrow')}
-            </p>
             <h2
               style={{
                 fontFamily: '"DM Serif Display", serif',
@@ -412,9 +386,9 @@ export const LandingPage: React.FC = () => {
           </div>
 
           {/* Step cards */}
-          {howSteps.map(({ num, stepLabel, icon: Icon, title, body }) => (
+          {howSteps.map(({ icon: Icon, title, body }) => (
             <div
-              key={num}
+              key={title}
               style={{
                 minWidth: 380,
                 maxWidth: 380,
@@ -436,7 +410,7 @@ export const LandingPage: React.FC = () => {
                     width: 56,
                     height: 56,
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, rgba(76,175,80,0.08), rgba(93,173,226,0.08))',
+                    background: 'rgba(76,175,80,0.08)',
                     border: '2px solid #E2E8F0',
                     display: 'flex',
                     alignItems: 'center',
@@ -445,17 +419,6 @@ export const LandingPage: React.FC = () => {
                   }}
                 >
                   <Icon size={24} color="#4CAF50" />
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: '#94A3B8',
-                    letterSpacing: '0.1em',
-                    marginBottom: 10,
-                  }}
-                >
-                  {stepLabel} {num}
                 </div>
                 <h3
                   style={{
@@ -479,22 +442,18 @@ export const LandingPage: React.FC = () => {
         {/* Static steps for mobile and reduced motion */}
         <div className="how-mobile-fallback" style={{ display: reducedMotion ? 'block' : 'none', padding: '80px 24px' }}>
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <p style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#5DADE2', marginBottom: 12 }}>
-              {t('landing.how.eyebrow')}
-            </p>
             <h2 style={{ fontFamily: '"DM Serif Display", serif', fontSize: 34, fontWeight: 400, color: '#0F172A', marginBottom: 16 }}>
               {t('landing.how.title')}
             </h2>
           </div>
           <div style={{ maxWidth: 500, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {howSteps.map(({ num, stepLabel, icon: Icon, title, body }) => (
-              <div key={num} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 28 }}>
+            {howSteps.map(({ icon: Icon, title, body }) => (
+              <div key={title} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 28 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
                   <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'rgba(76,175,80,0.08)', border: '2px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Icon size={20} color="#4CAF50" />
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', letterSpacing: '0.1em' }}>{stepLabel} {num}</div>
                     <h3 style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 17, fontWeight: 700, color: '#0F172A' }}>{title}</h3>
                   </div>
                 </div>
@@ -521,18 +480,6 @@ export const LandingPage: React.FC = () => {
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
           <RevealSection reducedMotion={reducedMotion}>
             <div style={{ textAlign: 'center', marginBottom: 56 }}>
-              <p
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                  color: '#4CAF50',
-                  marginBottom: 12,
-                }}
-              >
-                {t('landing.roles.eyebrow')}
-              </p>
               <h2
                 style={{
                   fontFamily: '"DM Serif Display", serif',
@@ -665,8 +612,6 @@ export const LandingPage: React.FC = () => {
               style={{
                 fontSize: 13,
                 fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
                 color: '#94A3B8',
                 marginBottom: 28,
               }}
@@ -696,7 +641,6 @@ export const LandingPage: React.FC = () => {
                     fontSize: 14,
                     fontWeight: 600,
                     color: '#334155',
-                    letterSpacing: '-0.01em',
                   }}
                 >
                   {name}
@@ -717,35 +661,7 @@ export const LandingPage: React.FC = () => {
           textAlign: 'center',
         }}
       >
-        <div
-          className="float-slow"
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            width: 600,
-            height: 600,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(76,175,80,0.06) 0%, transparent 60%)',
-            pointerEvents: 'none',
-          }}
-        />
         <div style={{ maxWidth: 640, margin: '0 auto', position: 'relative', zIndex: 1 }}>
-          <RevealSection reducedMotion={reducedMotion}>
-            <p
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.12em',
-                color: '#4CAF50',
-                marginBottom: 16,
-              }}
-            >
-              {t('landing.cta.eyebrow')}
-            </p>
-          </RevealSection>
           <RevealSection reducedMotion={reducedMotion} delay={0.1}>
             <h2
               style={{

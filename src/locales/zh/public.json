@@ -12,7 +12,6 @@
       "marketAccess": "市场接入"
     },
     "why": {
-      "eyebrow": "平台简介",
       "title": "为何选择 Verdaxis",
       "subtitle": "面向可持续船用燃料的统一市场，按平台支持的实物市场组织 BID、ASK 和标明来源的参考数据。",
       "cards": {
@@ -35,32 +34,26 @@
       }
     },
     "how": {
-      "eyebrow": "解决方案",
       "title": "Verdaxis\n如何运作",
       "subtitle": "从挂单到在 Verdaxis 交易所成交，只需三步。",
       "seeFullProcess": "查看完整流程",
-      "stepLabel": "步骤",
       "mobileTitle": "Verdaxis 如何运作",
       "steps": {
         "0": {
-          "step": "步骤",
           "title": "挂单与记录",
           "body": "供应商输入燃料供应、市场条款及相关可持续发展数据。"
         },
         "1": {
-          "step": "步骤",
           "title": "发现与交易",
           "body": "按产品、交付地点和可用期查看实物燃料 BID 与 ASK。"
         },
         "2": {
-          "step": "步骤",
           "title": "管理与优化",
           "body": "在同一工作区监控市场动态、远期曲线、自选市场和交易记录。"
         }
       }
     },
     "roles": {
-      "eyebrow": "市场参与者",
       "title": "专为每类参与者服务",
       "subtitle": "生产商、买家、交易商和金融机构使用相同的平台支持市场切片、来源标签以及订单与交易状态记录。",
       "learnMore": "了解更多",
@@ -103,7 +96,6 @@
       "label": "监管与行业参考背景"
     },
     "cta": {
-      "eyebrow": "加入试点",
       "title": "准备好共同定义市场了吗？",
       "subtitle": "Verdaxis 正在引入有限数量的试点参与者，包括希望共同塑造低碳燃料商业标准的生产商、买家、交易商和金融机构。",
       "applyButton": "申请试点",
@@ -735,7 +727,6 @@
       "subtitle": "此处展示独立的定价、监管、技术和标准资源以提供背景信息；在此列出不表示与 Verdaxis 存在关联、背书、数据集成或核验关系。"
     },
     "memberRepresentation": {
-      "eyebrow": "成员展示",
       "title": "示例挂单标签",
       "subtitle": "仅为示例。会员资格、评估来源、认证和合规状态均需支持证据，Verdaxis 不对其进行核验。",
       "exampleListing": "市场挂单示例",
@@ -761,12 +752,10 @@
   },
   "partnerLanding": {
     "partners": {
-      "eyebrow": "行业背景",
       "title": "影响市场的行业资源",
       "subtitle": "独立的标准、监管、定价和分析机构为市场提供背景信息；在此列出不表示存在合作或背书关系。"
     },
     "why": {
-      "eyebrow": "行业痛点",
       "title": "Verdaxis 为何存在",
       "subtitle": "市场碎片化、数据不一致和合规不确定性阻碍了低碳燃料转型。",
       "cards": {
@@ -789,7 +778,6 @@
       }
     },
     "how": {
-      "eyebrow": "解决方案",
       "title": "Verdaxis\n如何运作",
       "subtitle": "通过三个步骤，从已披露的市场字段转到实物订单详情。",
       "seeFullProcess": "查看完整流程",
@@ -810,7 +798,6 @@
       }
     },
     "roles": {
-      "eyebrow": "面向所有角色",
       "title": "为每类参与者而建",
       "subtitle": "各类角色使用相同的平台支持市场记录和来源标签，并通过账户与组织审批控制访问。",
       "learnMore": "了解更多",
@@ -861,7 +848,6 @@
       }
     },
     "cta": {
-      "eyebrow": "加入试点",
       "title": "准备好共同定义市场？",
       "subtitle": "Verdaxis 正在引入有限数量的试点参与者，包括希望共同塑造低碳燃料商业标准的生产商、买家、交易商和金融机构。",
       "applyButton": "申请试点",
@@ -1261,7 +1247,7 @@
       "gt500k": "500,000+"
     },
     "success": {
-      "heading": "感谢您！我们将在48小时内与您联系。",
+      "heading": "感谢您！我们将在48小时内与您联系",
       "body": "或直接发送邮件至",
       "email": "pilot@verdaxis.exchange"
     }

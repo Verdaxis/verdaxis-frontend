@@ -55,7 +55,7 @@ export function CancelOrderDialog({ pendingCancellation, closeCancellationModal,
                         price: formatUsd(pendingCancellation.price_per_mt_usd),
                     })}
                 </p>}
-                <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
+                <label className="mb-2 block text-xs font-bold text-slate-500">
                     {t('marketplace.cancel.reasonLabel')}
                     <textarea
                         aria-label={t('marketplace.cancel.reasonLabel')}

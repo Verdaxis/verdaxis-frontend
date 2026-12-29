@@ -374,7 +374,7 @@ body:has([aria-modal="true"]:not([hidden], [aria-hidden="true"])) .verdaxis-upda
   }
 
   .v-label {
-    @apply block text-xs font-bold text-verdaxis-text-muted uppercase tracking-wider mb-2 transition-colors duration-200;
+    @apply block text-xs font-bold text-verdaxis-text-muted mb-2 transition-colors duration-200;
   }
 
   .v-input {

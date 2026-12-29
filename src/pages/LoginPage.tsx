@@ -149,7 +149,7 @@ const LoginPage: React.FC = () => {
 
       <div className="w-full max-w-md p-8 relative z-10 pointer-events-auto">
         <div className="text-center mb-10">
-           <h1 className="text-4xl font-light tracking-tight text-white mb-2">Verdaxis</h1>
+           <h1 className="text-4xl font-light text-white mb-2">Verdaxis</h1>
            <p className="text-slate-400">{t('login.subtitle')}</p>
         </div>
 

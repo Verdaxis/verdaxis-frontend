@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Clock } from 'lucide-react';
 import { motion } from 'motion/react';
 import { EDUCATION_CATEGORY_KEYS, getEducationArticles } from '../../data/educationArticles';
-import { Reveal, GradientOrb, HoverButton } from '../../components/public/motionUtils';
+import { Reveal, HoverButton } from '../../components/public/motionUtils';
 import { useNamespace } from '../../hooks/useNamespace';
 import { useLocalePath } from '../../hooks/useLocalePath';
 
@@ -85,23 +85,13 @@ export const EducationArticlePage: React.FC = () => {
       {/* ---- Header ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '96px 24px 64px',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
         {/* Decorative gradient orbs */}
-        <GradientOrb
-          color="rgba(93,173,226,0.08)"
-          size={500}
-          style={{ top: -180, right: -120 }}
-        />
-        <GradientOrb
-          color="rgba(76,175,80,0.06)"
-          size={350}
-          style={{ bottom: -100, left: -80 }}
-        />
 
         <motion.div
           initial={{ opacity: 0, y: 30 }}

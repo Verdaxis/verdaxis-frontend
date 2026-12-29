@@ -3,7 +3,7 @@ import { InfoTip } from '../ui/InfoTip';
 import { VerdaxisSelect } from '../ui/VerdaxisSelect';
 
 const inputClass = 'w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[#5DADE2] focus:ring-1 focus:ring-[#5DADE2] disabled:opacity-60';
-const labelClass = 'block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 leading-4';
+const labelClass = 'block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 leading-4';
 export const gridClass = 'grid gap-4 sm:grid-cols-2';
 
 export function TextField({ label, hint, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {

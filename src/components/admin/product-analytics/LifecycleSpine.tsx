@@ -24,7 +24,7 @@ export const LifecycleSpine: React.FC<{
               className="group min-w-[96px] text-left rounded px-2.5 py-1.5 border-b-2 border-transparent hover:border-verdaxis hover:bg-verdaxis-dim transition-colors"
               aria-label={t('pa.lifecycle.openDetail', { stage: t(`pa.lifecycle.${stage.key}`) })}
             >
-              <div className="text-[11px] uppercase tracking-wider text-verdaxis-text-muted">
+              <div className="text-[11px] text-verdaxis-text-muted">
                 {t(`pa.lifecycle.${stage.key}`)}
               </div>
               <div className="text-xl font-mono font-semibold tabular-nums group-hover:text-verdaxis transition-colors">

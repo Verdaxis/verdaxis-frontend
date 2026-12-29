@@ -837,7 +837,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
     };
 
     const inputClass = "w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-sm text-slate-900 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-[#5DADE2] focus:ring-1 focus:ring-[#5DADE2]";
-    const labelTextClass = "block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase leading-4";
+    const labelTextClass = "block text-xs font-bold text-slate-500 dark:text-slate-400 leading-4";
     const labelClass = `${labelTextClass} mb-1`;
     const labelRowClass = "mb-1 flex items-center gap-1";
 
@@ -884,11 +884,11 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                         ) : modalState === 'auto_matched' ? (
                             <>
                                 <div className="motion-pulse mx-auto w-20 h-20 mb-5 rounded-full">
-                                    <div className="w-20 h-20 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-violet-500/30">
+                                    <div className="w-20 h-20 rounded-full bg-violet-600 flex items-center justify-center">
                                         <DrawnCheck size={40} className="text-white" />
                                     </div>
                                 </div>
-                                <h3 id="order-place-result-title" className="text-2xl font-extrabold text-slate-900 dark:text-white mb-5 tracking-tight">
+                                <h3 id="order-place-result-title" className="text-2xl font-extrabold text-slate-900 dark:text-white mb-5">
                                     {t('orderPlaceModal.autoMatched.title')}
                                 </h3>
                                 {matchResult?.trades?.map((trade: any, i: number) => {
@@ -897,24 +897,23 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                     // (tracker decision 71).
                                     const totalValue = (trade.quantity_mt || 0) * (trade.price_per_mt_usd || 0);
                                     return (
-                                        <div key={i} className="relative overflow-hidden bg-gradient-to-r from-violet-50 to-fuchsia-50 dark:from-violet-900/20 dark:to-fuchsia-900/20 border border-violet-200 dark:border-violet-700/50 rounded-xl p-5 text-left mb-3">
-                                            <div className="absolute top-0 right-0 w-16 h-16 bg-gradient-to-bl from-violet-200/40 dark:from-violet-600/10 to-transparent rounded-bl-full" />
+                                        <div key={i} className="relative overflow-hidden bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-700/50 rounded-xl p-5 text-left mb-3">
                                             <div className="grid grid-cols-2 gap-3 relative">
                                                 <div>
-                                                    <div className="text-[11px] font-bold uppercase tracking-wider text-violet-400 dark:text-violet-500 mb-0.5">{t('orderPlaceModal.autoMatched.quantity')}</div>
+                                                    <div className="text-[11px] font-bold text-violet-400 dark:text-violet-500 mb-0.5">{t('orderPlaceModal.autoMatched.quantity')}</div>
                                                     <div className="text-lg font-extrabold text-slate-900 dark:text-white">{formatQuantity(trade.quantity_mt, locale)} <span className="text-sm font-medium text-slate-400">MT</span></div>
                                                 </div>
                                                 <div className="text-right">
                                                     <div className="mb-0.5 flex items-center justify-end gap-1">
                                                         <InfoTip className="-my-1" about={t('orderPlaceModal.autoMatched.price')}>{t('orderPlaceModal.autoMatched.makerPrice')}</InfoTip>
-                                                        <span className="text-[11px] font-bold uppercase tracking-wider text-violet-400 dark:text-violet-500">{t('orderPlaceModal.autoMatched.price')}</span>
+                                                        <span className="text-[11px] font-bold text-violet-400 dark:text-violet-500">{t('orderPlaceModal.autoMatched.price')}</span>
                                                     </div>
                                                     <div className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">${formatUsd(trade.price_per_mt_usd)}<span className="text-sm font-medium">/MT</span></div>
                                                 </div>
                                             </div>
                                             <div className="mt-3 pt-3 border-t border-violet-200/60 dark:border-violet-700/30 flex justify-between items-center">
                                                 <div>
-                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-violet-400 dark:text-violet-500">{t('orderPlaceModal.autoMatched.total')}</span>
+                                                    <span className="text-[11px] font-bold text-violet-400 dark:text-violet-500">{t('orderPlaceModal.autoMatched.total')}</span>
                                                     <div className="text-base font-bold text-slate-800 dark:text-slate-200">${totalValue.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/50">
@@ -1062,7 +1061,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                         ...orderSnapshot.reviewDetails.map(({ label, value }) => [label, value]),
                                     ].map(([label, value]) => (
                                         <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-4 px-4 py-3">
-                                            <dt className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</dt>
+                                            <dt className="text-xs font-bold text-slate-500 dark:text-slate-400">{label}</dt>
                                             <dd className="text-sm font-semibold text-right text-slate-900 dark:text-slate-100 break-words">
                                                 {value}
                                             </dd>
@@ -1177,7 +1176,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                                     <div>
                                         <div className="flex items-center gap-1">
-                                            <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.marketProduct')}</span>
+                                            <span className="text-slate-400 dark:text-slate-500 font-bold">{t('orderPlaceModal.label.marketProduct')}</span>
                                             {!biofuelSpecification && selectedProduct.spec_description && (
                                                 <InfoTip className="-my-1" about={t('orderPlaceModal.label.marketProduct')}>
                                                     {locale.startsWith('zh') ? t('orderPlaceModal.productSpecifications.generic') : selectedProduct.spec_description}
@@ -1187,11 +1186,11 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                         <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">{formatMarketProduct(selectedProduct.market_product)}</div>
                                     </div>
                                     <div>
-                                        <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.unit')}</span>
+                                        <span className="text-slate-400 dark:text-slate-500 font-bold">{t('orderPlaceModal.label.unit')}</span>
                                         <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">{selectedProduct.unit}</div>
                                     </div>
                                     <div>
-                                        <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.minLot')}</span>
+                                        <span className="text-slate-400 dark:text-slate-500 font-bold">{t('orderPlaceModal.label.minLot')}</span>
                                         <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">
                                             {hasValidCatalogMinimum
                                                 ? `${minimumQuantityMt.toLocaleString(locale)} MT`
@@ -1200,7 +1199,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                     </div>
                                     {selectedDeliveryPoint && (
                                         <div>
-                                            <span className="text-slate-400 dark:text-slate-500 uppercase font-bold">{t('orderPlaceModal.label.region')}</span>
+                                            <span className="text-slate-400 dark:text-slate-500 font-bold">{t('orderPlaceModal.label.region')}</span>
                                             <div className="font-bold text-slate-700 dark:text-slate-200 mt-0.5">{getDeliveryPointRegionLabel(selectedDeliveryPoint.region)}</div>
                                         </div>
                                     )}
@@ -1288,7 +1287,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                                 className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900 flex items-center justify-between text-left"
                             >
                                 <div>
-                                    <div className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                    <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
                                         {t('orderPlaceModal.label.advanced')}
                                     </div>
                                     <div className="text-sm font-medium text-slate-700 dark:text-slate-200 mt-0.5">
@@ -1535,7 +1534,7 @@ export const OrderPlaceModal: React.FC<OrderPlaceModalProps> = ({
                         {formData.quantity_mt > 0 && formData.price_per_mt_usd > 0 && (
                             <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2">
                                 <div className="flex justify-between items-center">
-                                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('orderPlaceModal.label.estimatedTotal')}</span>
+                                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{t('orderPlaceModal.label.estimatedTotal')}</span>
                                     <span className="text-xl font-bold text-slate-800 dark:text-white">
                                         ${(formData.quantity_mt * formData.price_per_mt_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>

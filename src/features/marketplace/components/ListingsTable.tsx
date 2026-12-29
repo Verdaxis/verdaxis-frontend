@@ -95,7 +95,7 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
                             )}
                             {order.is_demo_listing && (
                                 <span
-                                    className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                                    className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
                                     title={t('marketplace.demo.tooltip')}
                                 >
                                     <AlertCircle size={11} />
@@ -137,14 +137,14 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
                 );
             case 'volume':
                 return (
-                    <td key={col} className="px-4 py-2 whitespace-nowrap font-mono text-slate-700 dark:text-slate-200 text-xs">
+                    <td key={col} className="px-4 py-2 whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200 text-xs">
                         {formatQuantity(order.remaining_quantity_mt)}
                     </td>
                 );
             case 'price': {
                 const overlay = order.side === 'ASK' ? complianceOverlays[order.id] : null;
                 return (
-                    <td key={col} className="w-[160px] max-w-[160px] whitespace-nowrap px-4 py-2 font-mono text-xs xl:w-auto xl:max-w-none">
+                    <td key={col} className="w-[160px] max-w-[160px] whitespace-nowrap px-4 py-2 tabular-nums text-xs xl:w-auto xl:max-w-none">
                         <BenchmarkPriceBlock
                             priceUsd={order.price_per_mt_usd}
                             benchmarkUsd={order.benchmark_price_per_mt_usd}
@@ -286,7 +286,7 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
                                         {configBase.columns.map((col) => (
                                             <th
                                                 key={col}
-                                                className={`${col === 'action' ? 'text-right' : 'text-left'} px-3 py-2 text-xs uppercase tracking-wider text-slate-500 font-semibold whitespace-nowrap ${
+                                                className={`${col === 'action' ? 'text-right' : 'text-left'} px-3 py-2 text-xs text-slate-500 font-semibold whitespace-nowrap ${
                                                     col === 'fuel' ? 'sticky left-0 z-40 bg-slate-100 dark:bg-slate-800 min-w-[180px]' :
                                                     col === 'grade' || col === 'window' || col === 'expiry' || col === 'cert' ? 'hidden xl:table-cell' :
                                                     col === 'action' ? 'sticky right-0 z-40 min-w-[108px] bg-slate-100 text-right shadow-[-12px_0_18px_-18px_rgba(15,23,42,0.55)] dark:bg-slate-800' : ''

@@ -104,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {!isCollapsed && (
-                <div className="px-6 mt-6 mb-2 text-xs text-slate-400 uppercase tracking-wider font-bold truncate flex items-center justify-between">
+                <div className="px-6 mt-6 mb-2 text-xs text-slate-400 font-bold truncate flex items-center justify-between">
                     <span>{viewMode === 'BUYER' ? t('sidebar.buyerPlatform') : t('sidebar.supplierPlatform')}</span>
                     <div className={`w-2 h-2 rounded-full ${viewMode === 'BUYER' ? 'bg-verdaxis' : 'bg-[#22D37A]'}`}></div>
                 </div>
