@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Forward Curve · Standalone design study</title>
+<!-- Desktop host for issue 194. Standalone, illustrative prices, no platform services. The separate CSS and JS files are the same snippets as below. -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:white}
+.vela .page{height:100dvh;width:100%;overflow-y:auto}
+.fwd .curve table{border-collapse:collapse}.fwd .curve h3{font-family:Montserrat,sans-serif}.fwd :focus-visible,.fwd:focus-visible{outline:2px solid #0d73a6;outline-offset:-3px}
+.vela[data-wide] .page.app.fwd {container-type:inline-size;overflow-y:auto;scrollbar-width:thin;color:#132239;font-family:Lato,sans-serif;line-height:1.45;font-variant-numeric:tabular-nums}
+.fwd .curve{padding:clamp(22px,4.2cqi,52px);padding-top:24px;max-width:1460px;margin:auto}
+.fwd .sectioncap,.fwd .quote-row,.fwd .plot-title{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.fwd .sectioncap{padding-bottom:21px;border-bottom:1px solid #dde4ee}
+.fwd .sectioncap h2{margin:0;font:600 1.22rem/1.35 Montserrat,sans-serif;letter-spacing:-.03em}
+.fwd small,.fwd .plot-title,.fwd .product span{color:#506077;font-size:.91rem}
+.fwd .quote-row{padding-block:25px;align-items:center;gap:20px}
+.fwd .product{font:600 1.55rem/1.3 Montserrat,sans-serif;letter-spacing:-.045em}
+.fwd .product span{display:block;margin-top:6px;letter-spacing:0;font:400 1rem/1.4 Lato,sans-serif}
+.fwd .quote-row dl{display:flex;flex-wrap:wrap;gap:clamp(16px,3.3cqi,44px);margin:0}
+.fwd .quote-row dt{color:#506077;margin-bottom:4px;font-size:.885rem}
+.fwd .quote-row dd{margin:0;line-height:1.15;font-size:clamp(1.25rem,3.15cqi,1.625rem);font-weight:700;letter-spacing:-.03em}
+.fwd .quote-row dl div:nth-child(2) :is(dt,dd){color:#006759;font-weight:700}
+.fwd .quote-row dl dd+dd{font-size:.9rem;color:#506077;margin-top:5px;font-weight:400;letter-spacing:0}
+.fwd .plot-title{gap:8px 22px;font-size:.88rem}
+.fwd .plot-title>span{display:flex;align-items:center;gap:10px}
+.fwd .plot-title>span:nth-child(2){margin-right:auto}
+.fwd .plot-title>span:first-child:before{content:"";width:19px;height:3px;border-radius:2px;background:#0b6aa8}
+.fwd .plot-title>span:nth-child(2):before{content:"";height:15px;width:4px;border-radius:3px;background:#a0b4c6}
+.fwd .plot{display:block;margin-top:12px}
+.fwd .curve svg text{font:400 .86rem/1.25 Lato,sans-serif;fill:#506077}
+.fwd .curve svg text.sel{font-weight:700;fill:#046956}
+.fwd .curve h3{font-size:1.08rem;letter-spacing:-.024em;margin:24px 0 12px}
+.fwd .curve table{border-collapse:collapse;font-size:.975rem;text-align:right;min-width:100%;white-space:nowrap}
+.fwd .curve table :is(th,td){padding:11px 12px;line-height:1.4;font-weight:400;text-align:right;border-top:1px solid #e4eaf0;border-bottom:1px solid #e4eaf0}
+.fwd .curve table thead th{font-size:.875rem;color:#506077}
+.fwd .curve table th:first-child{text-align:left;padding-left:2px;min-width:94px}
+.fwd .curve table .spot {background:#ebf8f3;color:#03614f;font-weight:700}
+.fwd .curve table td:last-child{padding-right:8px}
+.fwd .curve .x-scroll{overflow:auto;scrollbar-width:thin}
+@container (max-width:660px){
+.fwd .quote-row{padding-block:18px;gap:12px}
+.fwd .quote-row dl{width:100%;gap:12px}
+.fwd .quote-row dl>div{flex:1;white-space:nowrap}
+.fwd .plot-title{font-size:.81rem}
+.fwd .curve h3{margin-top:18px}
+}
+</style>
+<body class="vela" data-wide><main class="page app"></main>
+<script>
+const $=s=>document.querySelector(s),textSize=()=>parseFloat(getComputedStyle(document.documentElement).fontSize);
+ function drawPage(){
+  /* Sample curve the buyer already has open. The Vela update never changes the selection. */
+  const page=$('.page');page.classList.add('fwd');page.tabIndex=0;
+  const saved=page.scrollTop,left=page.querySelector('.x-scroll')?.scrollLeft||0;
+  const w=Math.round(page.clientWidth-2*Math.min(52,Math.max(22,page.clientWidth*.042)));
+  const width=Math.max(262,Math.min(1356,w)),scale=textSize()/16;
+  const height=Math.round(Math.max(205,170*scale,Math.min(430,page.clientHeight*.295)));
+  // Same sample periods and order book as the embedded platform chart.
+  const tick=new Date(),m=tick.getUTCMonth(),yyyy=tick.getUTCFullYear();
+  const periods=['Spot'],q=Math.floor(m/3);
+  for(let k=m;k<3*(q+1);k++){
+    periods.push(new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'}).format(new Date(Date.UTC(yyyy,k,1)))+' '+String(yyyy).slice(-2))
+  }
+  for(let j=q+1;periods.length<12;j++)periods.push('Q'+(1+j%4)+' '+String(yyyy+Math.floor(j/4)).slice(-2))
+  const mid=[904,906,908.25,907.25,910.5,914.75,913,918.75,921,920.75,926,928]
+  const side=i=>i?1.5+i*.25:1.25,bid=mid.map((v,i)=>v-side(i)),ask=mid.map((v,i)=>v+side(i)),spread=mid.map((_,i)=>side(i)*2);
+  const a=47*scale,b=31*scale,y0=17*scale,y1=height-42*scale;
+  const y=p=>y1-(p-900)*(y1-y0)/35,x=i=>a+(width-a-b)*i/(periods.length-1);
+  const n=width/scale<500?[0,1,2]:[0,1,2,3,4];
+  const skip=width/scale>811?1:width/scale>438?2:width/scale>236?4:12;
+  const steps=width/scale>610?[900,905,910,915,920,925,930,935]:[900,910,920,930];
+  const line='M'+mid.map((p,i)=>x(i).toFixed(2)+' '+y(p).toFixed(2)).join('L');
+  page.innerHTML=`<section class="curve" aria-label="Selected market, illustrative data">
+   <div class="sectioncap"><h2>Forward Curve</h2><small>Sample market · 14:00 SGT</small></div>
+   <div class="quote-row"><div class="product">Bio Methanol<span>Singapore · Spot</span></div>
+   <dl><div><dt>Best bid</dt><dd>$902.75</dd><dd>400 MT</dd></div><div><dt>Best ask</dt><dd>$905.25</dd><dd>250.5 MT</dd></div><div><dt>Midpoint</dt><dd>$904.00</dd><dd>Spread $2.50</dd></div></dl></div>
+   <div class="plot-title"><span>Midpoint</span><span>Bid–ask range</span><span>USD/MT</span></div>
+   <svg class="plot" width="100%" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Illustrative midpoints from $904 per MT for spot to $928 for ${periods.at(-1)}.">
+    ${steps.map(p=>`<path d="M${a-9} ${y(p)}H${width-b+10}" stroke="#e1e7ed"/><text x="2" y="${y(p)+4}">${p}</text>`).join('')}
+    <path d="M${a} ${y(mid[0])}V${y1+4}" stroke="#047857" stroke-width="1.2" stroke-dasharray="3,4"/>
+    ${bid.map((b,i)=>`<path d="M${x(i)} ${y(b)}V${y(ask[i])}" stroke="#a0b4c6" stroke-width="5" stroke-linecap="round"/>`).join('')}
+    <path d="${line}" fill="none" stroke="#0b6aa8" stroke-width="2.3" stroke-linejoin="round"/>
+    ${mid.map((q,i)=>`${i?'':`<circle cx="${a}" cy="${y(q)}" r="12" fill="#047857" opacity=".15"/>`}<circle cx="${x(i)}" cy="${y(q)}" r="${i?4.5:6.2}" stroke="white" stroke-width="2" fill="${i?'#0b6aa8':'#047857'}"/>${i%skip?'':`<text x="${x(i)}" text-anchor="middle" y="${y1+29*scale}" class="${i?'':'sel'}">${periods[i]}</text>`}`).join('')}
+   </svg>
+   <h3>Singapore · Bio Methanol</h3>
+   <div class="x-scroll" tabindex="0" role="region" aria-label="Price table"><table aria-label="Illustrative prices in USD per metric tonne"><thead><tr><th scope="col">USD/MT</th>${n.map(i=>`<th scope="col" class="${i?'':'spot'}">${periods[i]}</th>`).join('')}</tr></thead>
+   <tbody>${[['Bid',bid],['Ask',ask],['Midpoint',mid],['Spread',spread]].map(([label,values])=>`<tr><th scope="row">${label}</th>${n.map(i=>`<td class="${i?'':'spot'}">${values[i].toFixed(2)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  </section>`;
+  page.scrollTop=saved;page.querySelector('.x-scroll').scrollLeft=left
+ }
+
+const el=$('.page');
+new ResizeObserver(()=>drawPage()).observe(el)
+drawPage()
+</script></body></html>
