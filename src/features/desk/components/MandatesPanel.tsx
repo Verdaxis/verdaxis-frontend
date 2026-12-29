@@ -7,7 +7,8 @@ import { formatMarketProduct } from '../../../utils/marketProduct';
 import { getAuthGeneration } from '../../../services/authToken';
 import type { ReceiptRule } from './artifacts/ExecutionReceiptCard';
 import { DeskApiError, type DeskApi } from '../api/deskApi';
-import type { DeskCapabilities, DeskMandate, MandateKind } from '../api/deskTypes';
+import { strategyError } from '../api/accumulation';
+import type { AccumulationStrategy, DeskCapabilities, DeskMandate, MandateKind } from '../api/deskTypes';
 import { compareDecimals, formatDecimal } from '../format';
 import { useDeskResource } from '../hooks/useDeskResource';
 import { useLiveReload } from '../hooks/useDeskLive';
@@ -65,6 +66,9 @@ export interface MandateDraft {
   maxOrder: string;
   maxDaily: string;
   maxPrice: string;
+  pacing?: AccumulationStrategy['pacing'] | '';
+  target?: string;
+  participation?: string;
   spread: string;
   lastLook: string;
   expiresOn: string;
@@ -91,6 +95,9 @@ const orderProblemFields: Record<string, keyof MandateDraft> = {
   'mandates.errors.maxDaily': 'maxDaily',
   'mandates.errors.orderAboveDaily': 'maxOrder',
   'mandates.errors.maxPrice': 'maxPrice',
+  'mandates.errors.pacing': 'pacing',
+  'mandates.errors.target': 'target',
+  'mandates.errors.participation': 'participation',
 };
 
 /** The first problem in the draft, or null when the draft is valid. */
@@ -131,7 +138,14 @@ export function mandateFromDraft(draft: MandateDraft, kind: MandateKind, clientR
   return {
     kind,
     label: draft.label.trim(),
-    rules: { market_product: draft.product, delivery_point: draft.hub.trim() },
+    rules: {
+      market_product: draft.product, delivery_point: draft.hub.trim(),
+      ...(draft.pacing && { accumulation: {
+        pacing: draft.pacing,
+        target_mt: draft.target?.trim() ?? '',
+        participation_pct: draft.participation?.trim() ?? '',
+      } }),
+    },
     max_order_qty_mt: draft.maxOrder.trim(),
     max_daily_qty_mt: draft.maxDaily.trim(),
     max_price_usd: isBuyer ? draft.maxPrice.trim() : null,
@@ -143,6 +157,7 @@ export function mandateFromDraft(draft: MandateDraft, kind: MandateKind, clientR
 }
 
 interface MandateFormProps {
+  strategies: boolean;
   kind: MandateKind;
   saved: ReturnType<typeof useMandateDraft>;
   actions: MandateActions;
@@ -151,7 +166,7 @@ interface MandateFormProps {
 }
 
 /** The form of a new mandate, then a dialog that activates it. */
-const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreated, onCancel }) => {
+const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreated, onCancel, strategies }) => {
   const { t } = useTranslation('desk');
   const [draft, setDraft] = useState<MandateDraft>(() => saved.fields ?? emptyDraft(new Date()));
   const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof MandateDraft>();
@@ -161,7 +176,9 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreat
   const lotNote = market.minimumLot && belowCurrentLot(draft.maxOrder.trim(), market.minimumLot)
     ? t('mandates.belowLot', { minimum: formatDecimal(market.minimumLot) }) : null;
   const [review, setReview] = useState<NewMandate | null>(null);
-  const trackReview = useMandateReview(review, !market.issue, actions);
+  // If a rollout changes while editing, never send a broader unpaced order.
+  const blocked = !!market.issue || (!!draft.pacing && !strategies);
+  const trackReview = useMandateReview(review, !blocked, actions);
   const [busy, setBusy] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   // Reuse the same ID even if a lost response led the user to edit and
@@ -172,8 +189,8 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreat
   // A late catalog read can rule out a lane entered while loading. Keep
   // the draft so the user can select a new port and review the new terms.
   useEffect(() => {
-    if (market.issue && !busy) setReview(null);
-  }, [market.issue, busy]);
+    if (blocked && !busy) setReview(null);
+  }, [blocked, busy]);
 
   const setField = (field: keyof MandateDraft, value: string) => {
     setProblem(null);
@@ -188,7 +205,7 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreat
     const problem = mandateDraftProblem(draft, kind, new Date());
     setProblem(problem);
     setErrorKey(null);
-    if (problem || market.issue) return;
+    if (problem || blocked) return;
     const terms = mandateFromDraft(draft, kind, '');
     const key = JSON.stringify(terms);
     const id = reviewedIds.current.get(key) ?? crypto.randomUUID();
@@ -220,10 +237,10 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreat
         <input
           className={inputClass}
           autoFocus={field === 'label'}
-          value={draft[field]}
+          value={draft[field] ?? ''}
           aria-describedby={field === 'lastLook' ? lastLookHint : undefined}
           {...invalidProps(field)}
-          inputMode={decimal ? 'decimal' : undefined}
+          inputMode={field === 'participation' ? 'numeric' : decimal ? 'decimal' : undefined}
           onChange={(event) => setField(field, event.target.value)}
         />
       </label>
@@ -263,16 +280,38 @@ const MandateForm: React.FC<MandateFormProps> = ({ kind, saved, actions, onCreat
           </label>
           {problemText('expiresOn')}
         </div>
+        {isBuyer && strategies && (
+          <>
+            <div className="sm:col-span-2">
+              <label className={fieldLabelClass}>
+                {t('mandate.pacing')}
+                <select className={inputClass} value={draft.pacing ?? ''} {...invalidProps('pacing')}
+                  onChange={event => setField('pacing', event.target.value)}>
+                  <option value="">{t('mandate.unpaced')}</option>
+                  <option value="even">{t('mandate.even')}</option>
+                  <option value="accelerating">{t('mandate.accelerating')}</option>
+                </select>
+              </label>
+              {problemText('pacing')}
+            </div>
+            {draft.pacing && <>
+              {text('target', true)}
+              {text('participation')}
+              <p className={`${hintClass} sm:col-span-2`}>{t('mandate.strategyHint')}</p>
+            </>}
+          </>
+        )}
+        {draft.pacing && !strategies && <ErrorText message={t('mandate.activationUnavailable')} />}
       </div>
       {lotNote && <p className={hintClass}>{lotNote}</p>}
       {!review && <ErrorText message={errorKey ? t(errorKey) : null} />}
       <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>{t('actions.cancel')}</button>
-        <button type="submit" className={primaryButtonClass} disabled={Boolean(market.issue)}>
+        <button type="submit" className={primaryButtonClass} disabled={blocked}>
           {t('mandates.review')}
         </button>
       </div>
-      {review && (
+      {review && !blocked && (
         <ActivationDialog
           mandate={review}
           lotNote={lotNote}
@@ -350,6 +389,7 @@ const MandateItem: React.FC<MandateItemProps> = ({
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const isLive = mandate.status === 'active' || mandate.status === 'paused';
 
+  const strategy = !strategyError(mandate) && mandate.rules?.accumulation;
   const scheduled = mandate.status === 'paused' && mandate.resume_at;
   const market = startInChat && canResume && mandate.status === 'active'
     && marketTerms(mandate.rules?.market_product ?? '', 'SPOT', [mandate.rules?.delivery_point ?? '']);
@@ -411,12 +451,12 @@ const MandateItem: React.FC<MandateItemProps> = ({
       {compact ? (
         <details>
           <summary className="min-h-11 cursor-pointer py-2 text-sm text-[var(--desk-accent)]">
-            {t('orderChat.summary', {
+            {t(strategy ? 'mandate.summary' : 'orderChat.summary', {
               market: t('priceCheck.market', {
                 product: formatMarketProduct(mandate.rules?.market_product) || t('mandate.anyProduct'),
                 point: mandate.rules?.delivery_point || t('mandate.anyHub'),
               }),
-              quantity: formatDecimal(mandate.max_order_qty_mt),
+              quantity: formatDecimal(strategy ? strategy.target_mt : mandate.max_order_qty_mt),
             })}
           </summary>
           <MandateLimits mandate={mandate} showNote={isLive} />
@@ -577,8 +617,9 @@ const ScopedMandatesPanel: React.FC<MandatesPanelProps> = ({ api, capabilities, 
     item.scrollIntoView?.({ block: 'nearest' });
   }, [result]);
   const actions = useMemo(
-    () => createMandateActions({ api, account, hasPasskey: capabilities.has_passkey }),
-    [account, api, capabilities.has_passkey],
+    () => createMandateActions({ api, account, hasPasskey: capabilities.has_passkey,
+      accumulationStrategies: capabilities.accumulation_strategies }),
+    [account, api, capabilities.has_passkey, capabilities.accumulation_strategies],
   );
 
   const replace = (mandate: DeskMandate) => {
@@ -654,6 +695,7 @@ const ScopedMandatesPanel: React.FC<MandatesPanelProps> = ({ api, capabilities, 
         <MandateForm
           key={kind}
           kind={kind}
+          strategies={capabilities.accumulation_strategies === true}
           saved={saved}
           actions={actions}
           onCreated={(mandate) => {
@@ -676,6 +718,12 @@ const ScopedMandatesPanel: React.FC<MandatesPanelProps> = ({ api, capabilities, 
             >
               <MessageCircle aria-hidden="true" size={16} />
               {t(kind === 'buyer_mandate' ? 'orderChat.mandate' : 'orderChat.rule')}
+            </button>
+          )}
+          {startInChat && kind === 'buyer_mandate' && capabilities.accumulation_strategies === true && (
+            <button type="button" className="min-h-11 text-sm font-semibold text-[var(--desk-accent)] hover:underline"
+              onClick={() => startInChat(t('mandate.strategyPrompt'))}>
+              {t('mandate.strategyChat')}
             </button>
           )}
           <button
@@ -703,7 +751,8 @@ const ScopedMandatesPanel: React.FC<MandatesPanelProps> = ({ api, capabilities, 
               mandate={mandate}
               startInChat={!editing && !receipt ? startInChat : undefined}
               compact={!receipt && (rows.length > 1 || !!startInChat) && mandate.status !== 'paused'}
-              canResume={mandate.kind === kind}
+              canResume={mandate.kind === kind && !strategyError(mandate)
+                && (!mandate.rules?.accumulation || capabilities.accumulation_strategies === true)}
               actions={actions}
               onChanged={replace}
               onResult={setResult}

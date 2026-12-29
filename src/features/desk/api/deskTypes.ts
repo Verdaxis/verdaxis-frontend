@@ -529,6 +529,7 @@ export interface DeskCapabilities {
   enabled: boolean;
   voice_enabled: boolean;
   proactive_enabled: boolean;
+  accumulation_strategies?: boolean;
   paused: boolean;
   pause_reason: string | null;
   role: DeskRole;
@@ -818,13 +819,21 @@ export interface LadderConfirmResult {
   artifact: LadderProposalArtifact;
 }
 
+export type AccumulationStrategy = {
+  target_mt: string;
+  participation_pct: string;
+  pacing: 'even' | 'accelerating';
+};
+
 /** The market that a mandate or quote rule applies to, kept in its `rules`. */
 export type MandateRules = {
+  accumulation?: AccumulationStrategy;
   market_product?: string | null;
   delivery_point?: string | null;
 };
 
 export interface DeskMandate extends MandateTerms {
+  committed_qty_mt?: string;
   resume_at?: string | null;
   id: string;
   rules: MandateRules;

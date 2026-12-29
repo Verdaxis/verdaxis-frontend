@@ -5,6 +5,7 @@
 // actions send. An artifact without them would crash the card, so the client
 // drops it before it reaches state.
 
+import { accumulationError } from './accumulation';
 import { validAttentionSummary } from './voyageAttention';
 import { validMonitorArtifact } from './spreadMonitor';
 import { compareDecimals, sumDecimals } from '../format';
@@ -239,6 +240,7 @@ function validAlertChange({ artifact_id, before, after }: Record<string, unknown
 function validMandatePause({ artifact_id, mandate: rule, resume_at: resume }: Record<string, unknown>) {
   if (!alertId(artifact_id) || !isRecord(rule) || !alertId(rule.id) || rule.status !== 'active' || rule.resume_at != null
     || !isString(rule.label) || !rule.label.trim() || !isRecord(rule.rules)
+    || accumulationError(rule.kind, rule.max_order_qty_mt, rule.rules.accumulation)
     || !hasStringFields(rule.rules, ['delivery_point', 'market_product'])
     || !isDecimalText(rule.max_order_qty_mt) || !isDecimalText(rule.max_daily_qty_mt)
     || !optionalFieldsPass(rule, MANDATE_AMOUNTS, isDecimalText)
@@ -344,6 +346,7 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     && optionalFieldsPass(artifact, MANDATE_AMOUNTS, isDecimalText)
     && (artifact.rules == null || (
       isRecord(artifact.rules) && hasStringFields(artifact.rules, [], ['market_product', 'delivery_point'])
+      && !accumulationError(artifact.kind, artifact.max_order_qty_mt, artifact.rules.accumulation)
     ))
   ),
   spread_monitor: validMonitorArtifact,

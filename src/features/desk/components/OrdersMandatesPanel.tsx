@@ -137,7 +137,7 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
   const actions = useMemo<DeskActions>(() => {
     const approval = { api, account, hasPasskey: capabilities.has_passkey };
     const execution = createExecutionActions({ ...approval, ladderStatus: deskLadderStatus });
-    const mandates = createMandateActions(approval);
+    const mandates = createMandateActions({ ...approval, accumulationStrategies: capabilities.accumulation_strategies });
     return {
       ...execution,
       checkOrderOutcome: async (id) => {
@@ -147,6 +147,7 @@ export const OrdersMandatesPanel: React.FC<OrdersMandatesPanelProps> = ({ api, c
       },
       paused: capabilities.paused,
       activationKind: mandateActivationKind(capabilities),
+      accumulationStrategies: capabilities.accumulation_strategies === true,
       activateMandateProposal: mandates.activateMandateProposal,
       discardMandateProposal: mandates.discardMandateProposal,
       // This tab has no thread to send a message into.

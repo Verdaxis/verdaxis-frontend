@@ -98,6 +98,68 @@ describe('MandatesPanel', () => {
     expect(mandates.create).not.toHaveBeenCalled();
   });
 
+  it('opens a paced buying question in chat only when supported, without activating a mandate', async () => {
+    const { api, mandates, webauthn } = fakeApi([]);
+    const start = vi.fn();
+    const panel = (enabled: boolean) => <MandatesPanel api={api} startInChat={start}
+      capabilities={capabilities({ proactive_enabled: true, accumulation_strategies: enabled })} />;
+    const view = render(panel(false));
+    await screen.findByText('You have no mandates.');
+    expect(screen.queryByRole('button', { name: 'Buy over time' })).toBeNull();
+    view.rerender(panel(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Buy over time' }));
+    expect(start).toHaveBeenCalledWith(i18n.t('desk:mandate.strategyPrompt'));
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(mandates.create).not.toHaveBeenCalled();
+    expect(webauthn.stepUpStart).not.toHaveBeenCalled();
+  });
+
+  it('reviews, signs and displays an optional paced purchase, preserving decimal spelling', async () => {
+    assertion.mockResolvedValue(signed);
+    const { api, mandates, webauthn } = fakeApi([]);
+    render(<MandatesPanel api={api} capabilities={capabilities({
+      proactive_enabled: true, has_passkey: true, accumulation_strategies: true,
+    })} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New buyer mandate' }));
+    const form = screen.getByRole('form');
+    fill(form, 'Name', 'Singapore top-up');
+    fill(form, 'Product', 'B30');
+    fill(form, 'Delivery point', 'Singapore');
+    fill(form, 'Largest order (MT)', '500');
+    fill(form, 'Daily limit (MT)', '1000');
+    fill(form, 'Highest price (USD/MT)', '760.00');
+    fill(form, 'Buying pace', 'accelerating');
+    fill(form, 'Total target (MT)', '2500.00');
+    fill(form, 'Best eligible ask per decision (%)', '20');
+    fireEvent.click(within(form).getByRole('button', { name: 'Review and activate' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Start slowly, then increase')).toBeTruthy();
+    expect(within(dialog).getByText('20%')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Simulate strategy' })).toBeTruthy();
+    expect(mandates.create).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Activate mandate' }));
+    const result = await screen.findByTestId('desk-mandate');
+    expect(within(result).getByText('Start slowly, then increase')).toBeTruthy();
+    const input = mandates.create.mock.calls[0][0];
+    expect(input.rules.accumulation).toEqual({ pacing: 'accelerating', target_mt: '2500.00', participation_pct: '20' });
+    const canonicalTerms = '{"expires_at":"' + input.expires_at + '","kind":"buyer_mandate","label":"Singapore top-up",'
+      + '"last_look_threshold_mt":null,"max_daily_qty_mt":"1000","max_order_qty_mt":"500","max_price_usd":"760.00",'
+      + '"rules":{"accumulation":{"pacing":"accelerating","participation_pct":"20","target_mt":"2500.00"},'
+      + '"delivery_point":"Singapore","market_product":"B30"},"spread_over_index_usd":null}';
+    expect(webauthn.stepUpStart).toHaveBeenCalledWith('activate_mandate', `create-mandate:${sha256Hex(canonicalTerms)}`);
+  });
+
+  it('keeps counts visible when the rollout is off and preserves pause and revoke', async () => {
+    const { api } = fakeApi([mandate({ committed_qty_mt: '450', rules: {
+      ...mandate().rules, accumulation: { pacing: 'even', target_mt: '2500', participation_pct: '30' },
+    } })]);
+    render(<MandatesPanel api={api} capabilities={capabilities({ proactive_enabled: true })} />);
+    expect((await screen.findByText('Counted toward target')).nextSibling?.textContent).toBe('450 MT');
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'New buyer mandate' }));
+    expect(screen.queryByLabelText('Buying pace')).toBeNull();
+  });
+
   it('creates a buyer mandate after review, signed with the passkey', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
@@ -623,6 +685,17 @@ describe('mandateDraftProblem', () => {
     lastLook: '',
     expiresOn: '2026-12-31',
     ...overrides,
+  });
+
+  it.each([
+    ['500', '1', null], ['500000.00', '100', null], ['499.99', '25', 'target'],
+    ['500000.01', '25', 'target'], ['500.000', '25', 'target'], ['0500', '25', 'target'],
+    ['500', '0', 'participation'], ['500', '101', 'participation'], ['500', '1.5', 'participation'],
+    ['500', '01', 'participation'],
+  ])('checks target %s and share %s', (target, participation, issue) => {
+    const terms = draft({ pacing: 'even', target: target!, participation: participation! });
+    expect(mandateDraftError(terms, 'buyer_mandate', now)).toBe(issue ? `mandates.errors.${issue}` : null);
+    expect(mandateDraftError(terms, 'supplier_quote_rule', now)).toBe('mandates.errors.pacing');
   });
 
   it.each([

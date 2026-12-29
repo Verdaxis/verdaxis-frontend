@@ -480,12 +480,13 @@ const Conversation: React.FC<DeskSessionProps & {
   const actions = useMemo<DeskActions>(() => {
     const alerts = physicalAlertMode(capabilities);
     const approval = { api, account, hasPasskey: capabilities.has_passkey };
-    const mandates = createMandateActions(approval);
+    const mandates = createMandateActions({ ...approval, accumulationStrategies: capabilities.accumulation_strategies });
     const generation = getAuthGeneration();
     return {
       ...createExecutionActions(approval),
       conflictingOrders,
       activationKind: mandateActivationKind(capabilities),
+      accumulationStrategies: capabilities.accumulation_strategies === true,
       mandatePauseActions: mandateActivationKind(capabilities) ? approval : undefined,
       alertDraftApi: mandateActivationKind(capabilities) ? api : undefined,
       portRecheck,
