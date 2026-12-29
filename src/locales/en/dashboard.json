@@ -138,6 +138,8 @@
   },
   "buyerMap": {
     "loading": "Loading Intelligence Map...",
+    "unavailableSelection": "This market is unavailable on the map.",
+    "dismiss": "Dismiss",
     "portsError": "Some ports or fuels did not load.",
     "pricesNotLoaded": "Market prices did not load.",
     "pricesNotUpdated": "Market prices did not update. The prices shown may be old.",

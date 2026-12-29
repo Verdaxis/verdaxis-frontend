@@ -2,10 +2,13 @@ import type { MarketSlice } from './sliceUrl';
 
 // Only publish mounted, resolved selections. A saved preference or pending
 // navigation may refer to an entirely different market.
-type Source = 'curve' | 'marketplace';
-const active: Partial<Record<Source, MarketSlice>> = {};
+// The map allows independent product and port filters. Empty means all.
+export type MapSelection = { product: MarketSlice['product'] | ''; port: string; window: 'SPOT' };
+type Active = { curve: MarketSlice; marketplace: MarketSlice; map: MapSelection };
+const active: Partial<Active> = {};
 const listeners = new Set<() => void>();
 
+export const readMapSelection = () => active.map ?? null;
 export const readCurveSelection = () => active.curve ?? null;
 export const readMarketplaceSelection = () => active.marketplace ?? null;
 
@@ -21,7 +24,7 @@ export function subscribeCurveSelection(listener: () => void) {
     return () => { listeners.delete(listener); };
 }
 
-function publish(source: Source, slice: MarketSlice) {
+function publish<K extends keyof Active>(source: K, slice: Active[K]) {
     active[source] = slice;
     listeners.forEach(listener => listener());
     return () => {
@@ -31,5 +34,6 @@ function publish(source: Source, slice: MarketSlice) {
     };
 }
 
+export const publishMapSelection = (slice: MapSelection) => publish('map', slice);
 export const publishCurveSelection = (slice: MarketSlice) => publish('curve', slice);
 export const publishMarketplaceSelection = (slice: MarketSlice) => publish('marketplace', slice);

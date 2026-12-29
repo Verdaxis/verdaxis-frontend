@@ -1,7 +1,9 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 
+import { screenContext } from '../features/desk/voice/screenContext';
+import { PORTS } from '../data';
 import { BuyerMap } from '../components/BuyerMap';
 import i18n from '../i18n';
 import { renderWithProviders } from './test-utils';
@@ -9,6 +11,8 @@ import { renderWithProviders } from './test-utils';
 const lifecycle = vi.hoisted(() => ({
   ready: false,
   constructors: 0,
+  flyTo: vi.fn(),
+  fitBounds: vi.fn(),
   removes: 0,
   container: null as HTMLElement | null,
   contentReady: false,
@@ -55,6 +59,9 @@ vi.mock('mapbox-gl', () => {
     addControl() {}
     addLayer() {}
     addSource() {}
+    flyTo = lifecycle.flyTo;
+    fitBounds = lifecycle.fitBounds;
+    getZoom() { return 2; }
     getCanvas() { return { style: {} }; }
     getLayer() { return undefined; }
     getSource() { return undefined; }
@@ -99,6 +106,8 @@ describe('BuyerMap retained lifecycle', () => {
     await i18n.changeLanguage('en');
     lifecycle.ready = false;
     lifecycle.constructors = 0;
+    lifecycle.flyTo.mockClear();
+    lifecycle.fitBounds.mockClear();
     lifecycle.removes = 0;
     lifecycle.container = null;
     lifecycle.contentReady = false;
@@ -111,6 +120,44 @@ describe('BuyerMap retained lifecycle', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('focuses a requested market once and follows manual filters only while active', async () => {
+    lifecycle.ready = true;
+    const props = { onPortSelect: vi.fn(), onNavigate: vi.fn() };
+    const request = { key: 'a', product: 'E_METHANOL', port: 'Singapore' };
+    const view = renderWithProviders(<BuyerMap {...props} mapRequest={request} />);
+    await act(async () => { await Promise.resolve(); });
+    const { lng, lat } = PORTS.find(port => port.name === 'Singapore')!.location;
+    expect(lifecycle.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [lng, lat] }));
+    expect(screen.getByText('e-Methanol').getAttribute('aria-pressed')).toBe('true');
+    expect(screenContext('/app/map')).toEqual({ page: 'map', market: { product: 'E_METHANOL', port: 'Singapore', window: 'SPOT' } });
+
+    fireEvent.click(screen.getByText('Bio Ethanol'));
+    view.rerender(<BuyerMap {...props} mapRequest={{ ...request }} />);
+    expect(lifecycle.flyTo).toHaveBeenCalledTimes(1);
+    expect(screenContext('/app/map')?.market?.product).toBe('BIO_ETHANOL');
+
+    view.rerender(<BuyerMap {...props} mapRequest={{ key: 'b', port: 'Shanghai' }} />);
+    expect(screenContext('/app/map')?.market).toEqual({ product: '', port: 'Shanghai', window: 'SPOT' });
+    view.rerender(<BuyerMap {...props} active={false} />);
+    expect(screenContext('/app/map')).toEqual({ page: 'map' });
+
+    view.rerender(<BuyerMap {...props} mapRequest={{ key: 'c', product: 'B30' }} />);
+    expect(screenContext('/app/map')?.market).toEqual({ product: 'B30', port: '', window: 'SPOT' });
+    view.rerender(<BuyerMap {...props} mapRequest={{ key: 'd' }} />);
+    expect(screenContext('/app/map')).toEqual({ page: 'map' });
+    expect(lifecycle.fitBounds).toHaveBeenCalledTimes(2);
+    expect(lifecycle.constructors).toBe(1);
+  });
+
+  it('keeps a restricted market without a valid catalog lane off the map', async () => {
+    lifecycle.ready = true;
+    renderWithProviders(<BuyerMap onNavigate={vi.fn()} onPortSelect={vi.fn()}
+      mapRequest={{ key: 'bad', port: 'Singapore', product: 'BIO_LNG' }} />);
+    expect(await screen.findByText('buyerMap.unavailableSelection')).toBeTruthy();
+    expect(lifecycle.flyTo).not.toHaveBeenCalled();
+    expect(screenContext('/app/map')).toEqual({ page: 'map' });
+  });
 
   it('creates after a hide-before-ready transition and retains the canvas through later readiness changes', async () => {
     const props = { onPortSelect: vi.fn(), onNavigate: vi.fn() };
