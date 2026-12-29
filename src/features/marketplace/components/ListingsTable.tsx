@@ -95,7 +95,7 @@ export function ListingsTable({ marketTab, error, hasLoadedListings, configBase,
                             )}
                             {order.is_demo_listing && (
                                 <span
-                                    className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                                    className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
                                     title={t('marketplace.demo.tooltip')}
                                 >
                                     <AlertCircle size={11} />

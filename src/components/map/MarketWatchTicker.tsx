@@ -444,7 +444,7 @@ export const MarketWatchTicker: React.FC<MarketWatchTickerProps> = ({
                 row.status === 'LIVE'
                     ? 'bg-green-500/10 text-green-600'
                     : row.status === 'DEMO'
-                        ? 'bg-amber-500/10 text-amber-600'
+                        ? 'bg-amber-500/10 uppercase tracking-wider text-amber-600'
                         : row.status === 'MIXED'
                             ? 'bg-orange-500/10 text-orange-600'
                         : row.status === 'UNAVAILABLE'
