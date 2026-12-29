@@ -22,8 +22,6 @@ const MobileGateScreen: React.FC<{ checkDesk?: boolean }> = ({ checkDesk }) => {
 
   return (
       <div className="mobile-desktop-gate" aria-live="polite">
-        <div className="mobile-desktop-gate__orb mobile-desktop-gate__orb--blue" />
-        <div className="mobile-desktop-gate__orb mobile-desktop-gate__orb--green" />
 
         <svg
           className="mobile-desktop-gate__wave"

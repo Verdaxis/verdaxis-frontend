@@ -19,7 +19,7 @@ export const ThankYouPage: React.FC = () => {
         {confirmed && (
           <CheckCircle2 aria-hidden="true" className="mx-auto mb-5 text-emerald-400" size={48} />
         )}
-        <h1 className="text-3xl font-semibold tracking-tight">
+        <h1 className="text-3xl font-semibold">
           {t(confirmed ? 'thankYou.confirmed.title' : 'thankYou.direct.title')}
         </h1>
         <p className="mx-auto mt-4 max-w-md text-base leading-7 text-slate-300">

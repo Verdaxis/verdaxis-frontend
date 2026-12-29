@@ -330,7 +330,7 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
           <>
             <section aria-labelledby="offboard-counts-title" className="rounded-lg border border-verdaxis-border p-3">
               <div className="flex items-center gap-1">
-                <h4 id="offboard-counts-title" className="text-xs font-semibold uppercase text-verdaxis-text-muted">
+                <h4 id="offboard-counts-title" className="text-xs font-semibold text-verdaxis-text-muted">
                   {t('offboard.counts.title')}
                 </h4>
                 <InfoTip about={t('offboard.counts.title')} className="-my-1">{t('offboard.counts.note')}</InfoTip>
@@ -365,7 +365,7 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
 
             <section aria-labelledby="offboard-warning-title" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
               <div className="flex items-center gap-1">
-                <h4 id="offboard-warning-title" className="text-xs font-semibold uppercase text-amber-500">
+                <h4 id="offboard-warning-title" className="text-xs font-semibold text-amber-500">
                   {t('offboard.warning.title')}
                 </h4>
                 <InfoTip about={t('offboard.warning.title')} className="-my-1">{t('offboard.messageHint')}</InfoTip>
@@ -457,7 +457,7 @@ export const OffboardMemberDialog: React.FC<OffboardMemberDialogProps> = ({
 
         {stage === 'unknown' && (
           <section aria-labelledby="offboard-reread-title" className="rounded-lg border border-verdaxis-border p-3 text-sm" data-testid="offboard-reread">
-            <h4 id="offboard-reread-title" className="text-xs font-semibold uppercase text-verdaxis-text-muted">
+            <h4 id="offboard-reread-title" className="text-xs font-semibold text-verdaxis-text-muted">
               {t('offboard.reread.title')}
             </h4>
             {(!reread || reread.state === 'loading') && (

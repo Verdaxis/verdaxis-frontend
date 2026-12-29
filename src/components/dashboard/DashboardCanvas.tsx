@@ -522,7 +522,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({
                       >
                         <GripVertical className="h-4 w-4" />
                       </span>
-                      <span className="mr-2 text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-200">{label}</span>
+                      <span className="mr-2 text-xs font-bold text-sky-800 dark:text-sky-200">{label}</span>
                       {MOVES.map(({ direction, Icon }) => (
                         <button
                           key={direction}

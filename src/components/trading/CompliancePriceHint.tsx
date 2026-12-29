@@ -35,7 +35,7 @@ export const CompliancePriceHint: React.FC<CompliancePriceHintProps> = ({ overla
     tooltipParts.push(t('marketplace.fueleu.tooltip.estimate'));
 
     return (
-        <div className="mt-0.5 font-mono text-[10px] leading-tight text-slate-500 dark:text-slate-400" title={tooltipParts.join('\n')}>
+        <div className="mt-0.5 tabular-nums text-[10px] leading-tight text-slate-500 dark:text-slate-400" title={tooltipParts.join('\n')}>
             <div className="truncate">{t('marketplace.fueleu.unpriced')}</div>
             <div className="truncate">
                 {t('marketplace.fueleu.tco2eAvoided', { amount: tco2e.toFixed(2) })}

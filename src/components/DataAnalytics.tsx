@@ -197,19 +197,19 @@ export const DataAnalytics: React.FC = () => {
             {/* KPI Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-lg p-4 shadow-sm dark:shadow-none">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider font-bold mb-1">{t('dataAnalytics.kpi.projectsTracked')}</div>
+                    <div className="text-xs text-slate-500 font-bold mb-1">{t('dataAnalytics.kpi.projectsTracked')}</div>
                     <div className="text-2xl font-bold text-verdaxis">{producerProjects.length}</div>
                 </div>
                 <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-lg p-4 shadow-sm dark:shadow-none">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider font-bold mb-1">{t('dataAnalytics.kpi.operational')}</div>
+                    <div className="text-xs text-slate-500 font-bold mb-1">{t('dataAnalytics.kpi.operational')}</div>
                     <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{operationalCapacity.toLocaleString()} <span className="text-sm font-normal text-slate-500">ktpa</span></div>
                 </div>
                 <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-lg p-4 shadow-sm dark:shadow-none">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider font-bold mb-1">{t('dataAnalytics.kpi.pipeline')}</div>
+                    <div className="text-xs text-slate-500 font-bold mb-1">{t('dataAnalytics.kpi.pipeline')}</div>
                     <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{pipelineCapacity.toLocaleString()} <span className="text-sm font-normal text-slate-500">ktpa</span></div>
                 </div>
                 <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-lg p-4 shadow-sm dark:shadow-none">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider font-bold mb-1">{t('dataAnalytics.kpi.dualFuelOrders')}</div>
+                    <div className="text-xs text-slate-500 font-bold mb-1">{t('dataAnalytics.kpi.dualFuelOrders')}</div>
                     <div className="text-2xl font-bold text-slate-900 dark:text-white">{totalOrderedVessels} <span className="text-sm font-normal text-slate-500">{t('dataAnalytics.vessels')}</span></div>
                 </div>
             </div>
@@ -221,7 +221,7 @@ export const DataAnalytics: React.FC = () => {
                 <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-lg overflow-hidden shadow-sm dark:shadow-none">
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700/50 flex items-center gap-2">
                         <Factory size={14} className="text-emerald-600 dark:text-emerald-400" />
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">{t('dataAnalytics.supply.title')}</span>
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('dataAnalytics.supply.title')}</span>
                         <span className="ml-auto text-xs text-slate-500">{t('dataAnalytics.projectsCount', { count: producerProjects.length })}</span>
                     </div>
                     <div className="overflow-x-auto fade-edges-x max-h-80 overflow-y-auto">
@@ -264,7 +264,7 @@ export const DataAnalytics: React.FC = () => {
                     </div>
                     {/* Capacity by fuel summary */}
                     <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/50">
-                        <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold mb-2">{t('dataAnalytics.supply.capacityByFuel')}</div>
+                        <div className="text-[10px] text-slate-500 font-bold mb-2">{t('dataAnalytics.supply.capacityByFuel')}</div>
                         <div className="space-y-1.5">
                             {Object.entries(supplyByFuel).map(([fuel, data]) => (
                                 <div key={fuel} className="flex items-center justify-between">
@@ -280,7 +280,7 @@ export const DataAnalytics: React.FC = () => {
                 <div className="bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-lg overflow-hidden shadow-sm dark:shadow-none">
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700/50 flex items-center gap-2">
                         <Ship size={14} className="text-amber-500 dark:text-amber-400" />
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">{t('dataAnalytics.demand.title')}</span>
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('dataAnalytics.demand.title')}</span>
                         <span className="ml-auto text-xs text-slate-500">{t('dataAnalytics.deliveredCount', { delivered: totalDelivered, ordered: totalOrderedVessels })}</span>
                     </div>
                     <div className="p-4 space-y-4">
@@ -328,7 +328,7 @@ export const DataAnalytics: React.FC = () => {
 
                     {/* S&D Balance */}
                     <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/50">
-                        <div className="text-[10px] text-slate-500 uppercase tracking-wider font-bold mb-2">
+                        <div className="text-[10px] text-slate-500 font-bold mb-2">
                             <TrendingUp size={10} className="inline mr-1" />
                             {t('dataAnalytics.balance.title')}
                         </div>

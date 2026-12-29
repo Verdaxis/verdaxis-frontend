@@ -125,9 +125,9 @@ export const PartnerLandingPage: React.FC = () => {
   ];
 
   const howSteps = [
-    { num: '01', icon: ClipboardCheck, title: t('partnerLanding.how.steps.0.title'), body: t('partnerLanding.how.steps.0.body') },
-    { num: '02', icon: ShieldCheck,    title: t('partnerLanding.how.steps.1.title'), body: t('partnerLanding.how.steps.1.body') },
-    { num: '03', icon: BarChart3,      title: t('partnerLanding.how.steps.2.title'), body: t('partnerLanding.how.steps.2.body') },
+    { icon: ClipboardCheck, title: t('partnerLanding.how.steps.0.title'), body: t('partnerLanding.how.steps.0.body') },
+    { icon: ShieldCheck,    title: t('partnerLanding.how.steps.1.title'), body: t('partnerLanding.how.steps.1.body') },
+    { icon: BarChart3,      title: t('partnerLanding.how.steps.2.title'), body: t('partnerLanding.how.steps.2.body') },
   ];
 
   const roleCards = [
@@ -210,18 +210,6 @@ export const PartnerLandingPage: React.FC = () => {
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
           <RevealSection>
             <div style={{ textAlign: 'center', marginBottom: 48 }}>
-              <p
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.14em',
-                  color: '#94A3B8',
-                  marginBottom: 14,
-                }}
-              >
-                {t('partnerLanding.partners.eyebrow')}
-              </p>
               <h2
                 style={{
                   fontFamily: '"DM Serif Display", serif',
@@ -332,8 +320,6 @@ export const PartnerLandingPage: React.FC = () => {
                         fontSize: 11,
                         fontWeight: 600,
                         color: p.color,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.06em',
                       }}
                     >
                       {t(`partnerShowcase.partners.${i}.role`)}
@@ -370,18 +356,6 @@ export const PartnerLandingPage: React.FC = () => {
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
           <RevealSection>
             <div style={{ textAlign: 'center', marginBottom: 56 }}>
-              <p
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                  color: '#4CAF50',
-                  marginBottom: 12,
-                }}
-              >
-                {t('partnerLanding.why.eyebrow')}
-              </p>
               <h2
                 style={{
                   fontFamily: '"DM Serif Display", serif',
@@ -488,18 +462,6 @@ export const PartnerLandingPage: React.FC = () => {
               flexShrink: 0,
             }}
           >
-            <p
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.12em',
-                color: '#5DADE2',
-                marginBottom: 12,
-              }}
-            >
-              {t('partnerLanding.how.eyebrow')}
-            </p>
             <h2
               style={{
                 fontFamily: '"DM Serif Display", serif',
@@ -539,9 +501,9 @@ export const PartnerLandingPage: React.FC = () => {
             </Link>
           </div>
 
-          {howSteps.map(({ num, icon: Icon, title, body }) => (
+          {howSteps.map(({ icon: Icon, title, body }) => (
             <div
-              key={num}
+              key={title}
               style={{
                 minWidth: 380,
                 maxWidth: 380,
@@ -563,7 +525,7 @@ export const PartnerLandingPage: React.FC = () => {
                     width: 56,
                     height: 56,
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, rgba(76,175,80,0.08), rgba(93,173,226,0.08))',
+                    background: 'rgba(76,175,80,0.08)',
                     border: '2px solid #E2E8F0',
                     display: 'flex',
                     alignItems: 'center',
@@ -572,17 +534,6 @@ export const PartnerLandingPage: React.FC = () => {
                   }}
                 >
                   <Icon size={24} color="#4CAF50" />
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: '#94A3B8',
-                    letterSpacing: '0.1em',
-                    marginBottom: 10,
-                  }}
-                >
-                  {t('landing.how.stepLabel')} {num}
                 </div>
                 <h3
                   style={{
@@ -606,22 +557,18 @@ export const PartnerLandingPage: React.FC = () => {
         {/* Mobile fallback: vertical stack */}
         <div className="how-mobile-fallback" style={{ display: 'none', padding: '80px 24px' }}>
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
-            <p style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.12em', color: '#5DADE2', marginBottom: 12 }}>
-              {t('partnerLanding.how.eyebrow')}
-            </p>
             <h2 style={{ fontFamily: '"DM Serif Display", serif', fontSize: 34, fontWeight: 400, color: '#0F172A', marginBottom: 16 }}>
               {t('partnerLanding.how.mobileTitle')}
             </h2>
           </div>
           <div style={{ maxWidth: 500, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {howSteps.map(({ num, icon: Icon, title, body }) => (
-              <div key={num} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 28 }}>
+            {howSteps.map(({ icon: Icon, title, body }) => (
+              <div key={title} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 28 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
                   <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'rgba(76,175,80,0.08)', border: '2px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Icon size={20} color="#4CAF50" />
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', letterSpacing: '0.1em' }}>{t('landing.how.stepLabel')} {num}</div>
                     <h3 style={{ fontFamily: '"Montserrat", sans-serif', fontSize: 17, fontWeight: 700, color: '#0F172A' }}>{title}</h3>
                   </div>
                 </div>
@@ -648,18 +595,6 @@ export const PartnerLandingPage: React.FC = () => {
         <div style={{ maxWidth: 1100, margin: '0 auto' }}>
           <RevealSection>
             <div style={{ textAlign: 'center', marginBottom: 56 }}>
-              <p
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                  color: '#4CAF50',
-                  marginBottom: 12,
-                }}
-              >
-                {t('partnerLanding.roles.eyebrow')}
-              </p>
               <h2
                 style={{
                   fontFamily: '"DM Serif Display", serif',
@@ -792,8 +727,6 @@ export const PartnerLandingPage: React.FC = () => {
               style={{
                 fontSize: 13,
                 fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
                 color: '#94A3B8',
                 marginBottom: 28,
               }}
@@ -823,7 +756,6 @@ export const PartnerLandingPage: React.FC = () => {
                     fontSize: 14,
                     fontWeight: 600,
                     color: '#334155',
-                    letterSpacing: '-0.01em',
                   }}
                 >
                   {t(`partnerLanding.frameworks.items.${index}`)}
@@ -844,35 +776,7 @@ export const PartnerLandingPage: React.FC = () => {
           textAlign: 'center',
         }}
       >
-        <div
-          className="float-slow"
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%, -50%)',
-            width: 600,
-            height: 600,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(76,175,80,0.06) 0%, transparent 60%)',
-            pointerEvents: 'none',
-          }}
-        />
         <div style={{ maxWidth: 640, margin: '0 auto', position: 'relative', zIndex: 1 }}>
-          <RevealSection>
-            <p
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.12em',
-                color: '#4CAF50',
-                marginBottom: 16,
-              }}
-            >
-              {t('partnerLanding.cta.eyebrow')}
-            </p>
-          </RevealSection>
           <RevealSection delay={0.1}>
             <h2
               style={{

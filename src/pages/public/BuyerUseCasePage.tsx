@@ -14,7 +14,6 @@ import {
   HoverCard,
   StaggerGrid,
   StaggerItem,
-  GradientOrb,
   DotGrid,
   HoverButton,
 } from '../../components/public/motionUtils';
@@ -101,18 +100,13 @@ export const BuyerUseCasePage: React.FC = () => {
       {/* ---- Hero ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '96px 24px 72px',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          size={500}
-          color="rgba(93,173,226,0.07)"
-          style={{ top: -150, right: -100 }}
-        />
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -291,11 +285,6 @@ export const BuyerUseCasePage: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          size={500}
-          color="rgba(76,175,80,0.05)"
-          style={{ top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}
-        />
         <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 1 }}>
           <Reveal>
             <h2

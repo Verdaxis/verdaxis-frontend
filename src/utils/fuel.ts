@@ -120,11 +120,11 @@ export function formatExpiry(order: OrderBookOrder, locale = 'en'): React.ReactN
   const expiryDate = order.expires_at;
   if (!expiryDate) {
     return React.createElement('span', {
-      className: 'text-xs bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded font-mono'
+      className: 'text-xs bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded tabular-nums'
     }, 'GTC');
   }
   return React.createElement('span', {
-    className: 'text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded font-mono whitespace-nowrap'
+    className: 'text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded tabular-nums whitespace-nowrap'
   }, formatOrderExpiry(expiryDate, locale));
 }
 

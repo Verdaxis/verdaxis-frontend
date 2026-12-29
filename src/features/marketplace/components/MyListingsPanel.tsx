@@ -107,15 +107,15 @@ export function MyListingsPanel({ marketTab, myOrdersError, readFailed, myOrders
                                 <table className="w-full min-w-[980px] border-collapse text-sm">
                                     <thead className="sticky top-0 z-30 bg-slate-100 dark:bg-slate-800">
                                         <tr>
-                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('myTrades.col.side')}</th>
-                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.modal.product')}</th>
-                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.myOrders.delivery')}</th>
-                                            <th className="text-right px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.modal.price')}</th>
-                                            <th className="text-right px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.myOrders.quantity')}</th>
-                                            <th className="text-right px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.myOrders.remaining')}</th>
-                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.col.window')}</th>
-                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.col.status')}</th>
-                                            <th className="text-center px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.col.action')}</th>
+                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('myTrades.col.side')}</th>
+                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.modal.product')}</th>
+                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.myOrders.delivery')}</th>
+                                            <th className="text-right px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.modal.price')}</th>
+                                            <th className="text-right px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.myOrders.quantity')}</th>
+                                            <th className="text-right px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.myOrders.remaining')}</th>
+                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.col.window')}</th>
+                                            <th className="text-left px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.col.status')}</th>
+                                            <th className="text-center px-3 py-2 text-xs font-bold text-slate-500 dark:text-slate-400">{t('marketplace.col.action')}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -157,7 +157,7 @@ export function MyListingsPanel({ marketTab, myOrdersError, readFailed, myOrders
                                                         {formatDeliveryWindow(order, locale)}
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${
                                                             order.status === 'OPEN' ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400' :
                                                             order.status === 'PARTIALLY_FILLED' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400' :
                                                             order.status === 'FILLED' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400' :

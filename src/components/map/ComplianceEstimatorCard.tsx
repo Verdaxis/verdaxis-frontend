@@ -172,7 +172,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
                     <Calculator size={16} aria-hidden="true" />
                 </span>
-                <span className="min-w-0 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200">
+                <span className="min-w-0 text-xs font-bold text-slate-600 dark:text-slate-200">
                     {t('intelligencePanel.estimator.title')}
                 </span>
                 <InfoTip about={t('intelligencePanel.estimator.title')} className="-ml-1">{t('intelligencePanel.estimator.about')}</InfoTip>
@@ -190,7 +190,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                         <div>
                             <div className="mb-2 flex items-center justify-between gap-2">
                                 <div>
-                                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                         {t('intelligencePanel.estimator.voyageSegments')}
                                     </div>
                                     <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
@@ -203,7 +203,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                 <button
                                     type="button"
                                     onClick={addSegment}
-                                    className="flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300"
+                                    className="flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300"
                                 >
                                     <Plus size={11} aria-hidden="true" />
                                     {t('intelligencePanel.estimator.addSegment')}
@@ -212,12 +212,12 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                             <div className="space-y-2">
                                 {voyageSegments.map((segment, index) => (
                                     <div key={segment.id} className="grid grid-cols-[1fr_70px_24px] items-end gap-2 rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                        <label className="min-w-0 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        <label className="min-w-0 text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                             {t('intelligencePanel.estimator.segmentType', { index: index + 1 })}
                                             <select
                                                 value={segment.mode}
                                                 onChange={event => updateSegmentMode(segment.id, event.target.value as VoyageSegmentMode)}
-                                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                                             >
                                                 {VOYAGE_SEGMENT_MODES.map(option => (
                                                     <option key={option.value} value={option.value}>
@@ -226,7 +226,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                                 ))}
                                             </select>
                                         </label>
-                                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                             {t('intelligencePanel.estimator.segmentDays')}
                                             <input
                                                 type="number"
@@ -234,7 +234,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                                 max={120}
                                                 value={segment.days}
                                                 onChange={event => updateSegmentDays(segment.id, Number(event.target.value))}
-                                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                                             />
                                         </label>
                                         <button
@@ -252,7 +252,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                         </div>
 
                         <div>
-                            <div id={fuelLabelId} className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <div id={fuelLabelId} className="mb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                             {t('intelligencePanel.estimator.fuelPathway')}
                             </div>
                             <VerdaxisSelect
@@ -267,7 +267,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
 
                         <div>
                             <div className="mb-1 flex items-center gap-1">
-                                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                     {t('intelligencePanel.estimator.marketplacePort')}
                                 </div>
                                 <InfoTip about={t('intelligencePanel.estimator.marketplacePort')} className="-my-1">{t('intelligencePanel.estimator.portSelectionHelp')}</InfoTip>
@@ -284,7 +284,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                 {t('intelligencePanel.estimator.dailyBurn')}
                                 <input
                                     type="number"
@@ -292,19 +292,19 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                     max={200}
                                     value={dailyConsumption}
                                     onChange={setNumericState(setDailyConsumption)}
-                                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                 />
                             </label>
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                 {t('intelligencePanel.estimator.etsCoverage')}
-                                <div className="mt-1 rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                                <div className="mt-1 rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                                     {etsCoveragePct}%
                                 </div>
                             </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                 {t('intelligencePanel.estimator.conventionalPrice')}
                                 <input
                                     type="number"
@@ -312,10 +312,10 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                     max={2000}
                                     value={conventionalPrice}
                                     onChange={setNumericState(setConventionalPrice)}
-                                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                 />
                             </label>
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                 {t('intelligencePanel.estimator.euaPrice')}
                                 <input
                                     type="number"
@@ -323,12 +323,12 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                     max={300}
                                     value={euaPrice}
                                     onChange={setNumericState(setEuaPrice)}
-                                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                 />
                             </label>
                         </div>
 
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                             {t('intelligencePanel.estimator.target')}
                             <input
                                 type="number"
@@ -337,7 +337,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                                 step={0.1}
                                 value={planningTarget}
                                 onChange={setNumericState(setPlanningTarget)}
-                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                             />
                         </label>
 
@@ -345,7 +345,7 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
 
                     <div>
                         <div className="mb-2 flex items-center gap-1">
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                 {t('intelligencePanel.estimator.results')}
                             </div>
                             <InfoTip about={t('intelligencePanel.estimator.results')} className="-my-1">
@@ -359,27 +359,27 @@ export const ComplianceEstimatorCard: React.FC<ComplianceEstimatorCardProps> = (
                         <div role="status" aria-live="polite" aria-atomic="true" className="grid grid-cols-2 gap-2">
                             <span className="sr-only">{resultSummary}</span>
                             <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.fuelCost')}</div>
+                                <div className="text-[11px] font-bold leading-snug text-slate-500">{t('intelligencePanel.estimator.fuelCost')}</div>
                                 <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.conventionalFuelCostEur)}</div>
                             </div>
                             <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.totalEstimate')}</div>
+                                <div className="text-[11px] font-bold leading-snug text-slate-500">{t('intelligencePanel.estimator.totalEstimate')}</div>
                                 <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.totalConventionalEstimateEur)}</div>
                             </div>
                             <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.etsExposure')}</div>
+                                <div className="text-[11px] font-bold leading-snug text-slate-500">{t('intelligencePanel.estimator.etsExposure')}</div>
                                 <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.indicativeEtsExposureEur)}</div>
                             </div>
                             <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.shortfall')}</div>
+                                <div className="text-[11px] font-bold leading-snug text-slate-500">{t('intelligencePanel.estimator.shortfall')}</div>
                                 <div className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">{eur(result.fuelEuStyleShortfallEur)}</div>
                             </div>
                             <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.blend')}</div>
+                                <div className="text-[11px] font-bold leading-snug text-slate-500">{t('intelligencePanel.estimator.blend')}</div>
                                 <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">{pct(result.blend.ratio)}</div>
                             </div>
                             <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-900">
-                                <div className="text-[11px] font-bold uppercase leading-snug text-slate-500">{t('intelligencePanel.estimator.greenVolume')}</div>
+                                <div className="text-[11px] font-bold leading-snug text-slate-500">{t('intelligencePanel.estimator.greenVolume')}</div>
                                 <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-300">
                                     {result.blend.feasible ? tonnes(result.blend.greenFuelMt) : '--'}
                                 </div>

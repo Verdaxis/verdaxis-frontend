@@ -68,7 +68,7 @@ export const ActivationTab: React.FC<{
             <li key={ratio.key}>
               <span className="text-verdaxis-text-muted">{t(`pa.ratio.${ratio.key}`)}</span>{' '}
               {ratio.ratio.rate_pct !== null ? `${ratio.ratio.rate_pct}%` : '—'}
-              <span className="ml-1 text-[10px] uppercase text-verdaxis-text-muted/60">
+              <span className="ml-1 text-[10px] text-verdaxis-text-muted/60">
                 {t(`pa.ratio.kind_${ratio.kind}`)}
               </span>
             </li>

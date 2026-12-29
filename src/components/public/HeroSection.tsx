@@ -22,8 +22,6 @@ export const HeroSection: React.FC = () => {
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   const sectionRef = useRef<HTMLElement>(null);
-  const orbGreenRef = useRef<HTMLDivElement>(null);
-  const orbBlueRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,29 +36,7 @@ export const HeroSection: React.FC = () => {
     const section = sectionRef.current;
     if (!section || reducedMotion) return;
 
-    // Parallax: orbs drift up slower than scroll
     const ctx = gsap.context(() => {
-      gsap.to(orbGreenRef.current, {
-        y: -80,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: section,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: 1,
-        },
-      });
-      gsap.to(orbBlueRef.current, {
-        y: -50,
-        x: 30,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: section,
-          start: 'top top',
-          end: 'bottom top',
-          scrub: 1.5,
-        },
-      });
       // Grid fades out as you scroll down
       gsap.to(gridRef.current, {
         opacity: 0,
@@ -102,35 +78,6 @@ export const HeroSection: React.FC = () => {
         padding: '110px 24px 88px',
       }}
     >
-      {/* Background orbs with GSAP parallax */}
-      <div
-        ref={orbGreenRef}
-        style={{
-          position: 'absolute',
-          top: -100,
-          right: -60,
-          width: 520,
-          height: 520,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(76,175,80,0.07) 0%, transparent 70%)',
-          pointerEvents: 'none',
-          willChange: 'transform',
-        }}
-      />
-      <div
-        ref={orbBlueRef}
-        style={{
-          position: 'absolute',
-          bottom: -40,
-          left: -80,
-          width: 440,
-          height: 440,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(93,173,226,0.06) 0%, transparent 70%)',
-          pointerEvents: 'none',
-          willChange: 'transform',
-        }}
-      />
       {/* Procedural data-ocean canvas */}
       <div ref={gridRef} style={{ position: 'absolute', inset: 0 }}>
         <DataOcean />
@@ -182,7 +129,6 @@ export const HeroSection: React.FC = () => {
             lineHeight: 1.08,
             color: '#0F172A',
             marginBottom: 24,
-            letterSpacing: '-0.015em',
           }}
         >
           {t('hero.titleLine1')}

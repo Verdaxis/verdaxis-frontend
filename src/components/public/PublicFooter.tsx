@@ -15,8 +15,6 @@ const FooterColumn: React.FC<{ title: string; links: { label: string; to: string
       style={{
         fontSize: 13,
         fontWeight: 700,
-        textTransform: 'uppercase',
-        letterSpacing: '0.08em',
         color: '#94A3B8',
         marginBottom: 16,
       }}

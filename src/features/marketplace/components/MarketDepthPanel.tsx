@@ -35,7 +35,7 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, or
                             aria-label={t('marketScope.title')}
                         >
                             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                                <div className="text-[11px] font-bold text-slate-400">
                                     {t('marketScope.title')}
                                 </div>
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:min-w-[720px]">
@@ -53,7 +53,7 @@ export function MarketDepthPanel({ marketTab, t, orderbookRequiresExactSlice, or
                                             >
                                                 <Icon size={18} className="flex-shrink-0" aria-hidden="true" />
                                                 <div className="min-w-0">
-                                                    <div className="text-[11px] font-bold uppercase tracking-[0.14em] opacity-70">
+                                                    <div className="text-[11px] font-bold opacity-70">
                                                         {requirement.label}
                                                     </div>
                                                     <div className="mt-0.5 truncate text-sm font-bold">

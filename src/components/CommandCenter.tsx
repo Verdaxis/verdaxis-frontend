@@ -408,7 +408,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({ viewMode, onNaviga
                                 ['commandCenter.metrics.confirmedTrades', summary.confirmed_count, 'text-emerald-600 dark:text-emerald-400'],
                             ].map(([labelKey, value, color]) => (
                                 <div key={labelKey} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
-                                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t(String(labelKey))}</div>
+                                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">{t(String(labelKey))}</div>
                                     <div className={`mt-1 text-2xl font-bold tabular-nums ${color}`}><Odometer value={value} /></div>
                                 </div>
                             ))}
