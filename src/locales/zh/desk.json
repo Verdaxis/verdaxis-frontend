@@ -1,4 +1,8 @@
 {
+  "insight": {
+    "ask": "聊聊这件事",
+    "prompt": "你在 {{when}} 提到“{{observation}}”。后来有什么变化？你现在有什么建议？"
+  },
   "voyageFollowup": {
     "both": "我会在 <early>{{first}}</early> 和 <closing>{{last}}</closing> 提醒你。",
     "scheduled": "提前提醒 <early>{{first}}</early> · 最后提醒 <closing>{{last}}</closing>。",

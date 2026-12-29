@@ -260,6 +260,40 @@ describe('A question after a spread alert', () => {
 });
 
 describe('DeskSession', () => {
+  it('keeps a dated insight in the feed and only drafts a follow-up when the composer is empty', async () => {
+    const { api, create, sendTurn } = fakeApi();
+    const observation = 'Aurora’s berth moved in Singapore.';
+    const question = 'Want to check the new window?';
+    const created_at = new Date().toISOString();
+    deskLiveStore.addFeedEvents([deskEvent(1, 'proactive_card', observation, {
+      id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', created_at,
+      artifacts: [{ artifact_type: 'procurement_insight', artifact_id: crypto.randomUUID(),
+        topic: 'voyage', observation, question }],
+    })]);
+    const { unmount } = render(<DeskSession api={api} capabilities={capabilities({ proactive_enabled: true })} />);
+    try {
+      const field = await screen.findByRole<HTMLTextAreaElement>('textbox');
+      const ask = () => screen.queryByRole('button', { name: 'Talk it through' });
+      const note = screen.getByTestId('desk-proactive-card');
+      expect(note.querySelector('time')?.dateTime).toBe(created_at);
+      expect(screen.getAllByText(observation)).toHaveLength(1);
+      expect(screen.getByText(question)).toBeTruthy();
+      fireEvent.change(field, { target: { value: 'My draft' } });
+      expect(ask()).toBeNull();
+      expect(field.value).toBe('My draft');
+      fireEvent.change(field, { target: { value: '' } });
+      fireEvent.click(ask()!);
+      expect(field.value).toContain(observation);
+      expect(field.value).toContain(note.querySelector('time')!.textContent);
+      expect(ask()).toBeNull();
+      expect(create).not.toHaveBeenCalled();
+      expect(sendTurn).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      deskLiveStore.clear();
+    }
+  });
+
   it('can retry a failed conversation load without creating a chat or sending anything', async () => {
     const { api, create, sendTurn } = fakeApi();
     vi.mocked(api.threads.list).mockRejectedValueOnce(new TypeError('offline'));

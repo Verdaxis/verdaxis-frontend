@@ -349,6 +349,7 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   const briefTarget = useContext(AnnualReplyTarget);
   const source = useContext(PriceDraftContext);
   const alerts = useContext(WatchAlerts);
+  const prefill = useContext(PriceQuestionContext);
   const [first, ...rest] = event.artifacts;
   const crossing = first?.artifact_type === 'spread_monitor' && first.kind !== 'review'
     && event.mode === 'proactive' ? first : undefined;
@@ -372,6 +373,18 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
         : formatDateTime(event.created_at, i18n.language)}
     </time>
   );
+  if (first?.artifact_type === 'procurement_insight' && event.mode === 'proactive' && !rest.length) {
+    const { observation, question } = first;
+    return <div data-testid="desk-proactive-card" className="desk-message">
+      {sent && <div className="mb-1 text-xs text-[var(--desk-muted)]">{sent}</div>}
+      <p>{observation}</p>
+      <p>{question}</p>
+      {prefill && sent && <button type="button" className="desk-market-question text-sm"
+        onClick={() => prefill(t('insight.prompt', {
+          when: formatDateTime(event.created_at, i18n.language), observation, nest: false,
+        }))}>{t('insight.ask')}</button>}
+    </div>;
+  }
   // Only archived events describe the original hit. The latest quote can
   // move outside the target or disappear while this heading stays visible.
   const crossingLabel = crossing && t((crossing.kind === 'book_crossing' ? 'bookMonitor.' : 'monitor.')

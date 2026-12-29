@@ -350,6 +350,8 @@ const ARTIFACT_SHAPE_CHECKS: Record<DeskArtifactType, (artifact: Record<string, 
     ))
   ),
   spread_monitor: validMonitorArtifact,
+  procurement_insight: (a) => [a.artifact_id, a.topic, a.observation, a.question]
+    .every(field => isString(field) && field.trim().length > 0),
   booking_reminder: (a) => validHeadsUp(a.heads_up_hours) && isString(a.watch_id) && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(a.watch_id)
     && Number.isSafeInteger(a.revision) && Number(a.revision) > 0
     && isString(a.cutoff_at) && /(?:Z|\+00:00)$/.test(a.cutoff_at) && Number.isFinite(Date.parse(a.cutoff_at))

@@ -11,6 +11,17 @@ import {
 } from '../../__tests__/fixtures';
 
 describe('isValidDeskArtifact', () => {
+  it('requires a complete, readable procurement insight', () => {
+    const insight = { artifact_type: 'procurement_insight', artifact_id: 'i1', topic: 'voyage',
+      observation: 'The berth moved.', question: 'Check the revised timing?' };
+    expect(isValidDeskArtifact(insight)).toBe(true);
+    for (const field of ['artifact_id', 'topic', 'observation', 'question']) {
+      for (const value of [undefined, '  ', {}]) {
+        expect(isValidDeskArtifact({ ...insight, [field]: value })).toBe(false);
+      }
+    }
+  });
+
   it('accepts each artifact with the fields that its card reads', () => {
     expect(isValidDeskArtifact(orderProposal())).toBe(true);
     expect(isValidDeskArtifact(ladderProposal())).toBe(true);

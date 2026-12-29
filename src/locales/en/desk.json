@@ -1,4 +1,8 @@
 {
+  "insight": {
+    "ask": "Talk it through",
+    "prompt": "You flagged “{{observation}}” ({{when}}). What’s changed since then, and what would you suggest now?"
+  },
   "voyageFollowup": {
     "both": "I’ll remind you on <early>{{first}}</early> and <closing>{{last}}</closing>.",
     "scheduled": "Early check-in <early>{{first}}</early> · Final reminder <closing>{{last}}</closing>.",

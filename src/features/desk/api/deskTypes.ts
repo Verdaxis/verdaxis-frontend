@@ -408,6 +408,14 @@ export interface VoyageQuoteArtifact {
 
 export type { SpreadMonitorArtifact } from './spreadMonitor';
 
+export interface ProcurementInsightArtifact {
+  artifact_type: 'procurement_insight';
+  artifact_id: string;
+  topic: string;
+  observation: string;
+  question: string;
+}
+
 export interface BookingReminderArtifact {
   artifact_type: 'booking_reminder';
   heads_up_hours?: number;
@@ -501,6 +509,7 @@ export type DeskArtifact =
   | VoyageDraftArtifact
   | VoyageQuoteArtifact
   | SpreadMonitorArtifact
+  | ProcurementInsightArtifact
   | BookingReminderArtifact
   | ProactiveOpportunityArtifact
   | ExecutionReceiptArtifact;
