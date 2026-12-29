@@ -47,6 +47,77 @@
   from { stroke-dashoffset: 1; }
 }
 
+/* Ring to check: a progress ring turns, then closes and its checkmark draws. */
+.motion-ring circle,
+.motion-ring path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+/* The round line caps would show a dot before the checkmark draws. */
+.motion-ring path { opacity: 0; }
+.motion-ring circle { stroke-dashoffset: 0.7; }
+
+.motion-ring[data-done] circle {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 260ms ease-out;
+}
+
+.motion-ring[data-done] path {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 220ms 200ms ease-out, opacity 1ms 200ms;
+}
+
+.motion-ring__turn {
+  transform-origin: 12px 12px;
+  animation: motion-turn 800ms linear infinite;
+}
+
+@keyframes motion-turn {
+  to { transform: rotate(360deg); }
+}
+
+/* Text morph. The old words lie over the new ones, and only their animation shows them. */
+.motion-morph {
+  position: relative;
+  display: inline-block;
+}
+
+.motion-morph > span { display: inline-block; }
+
+.motion-morph[data-before]::after {
+  content: attr(data-before) / '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+/*
+ * Stagger: the cards of a new reply, and the offers in them, settle one after
+ * another. They stay readable from the first frame, so no figure waits. They
+ * move down into place: a move from below would flash a scrollbar in the table.
+ */
+.motion-stagger > *,
+.motion-stagger .desk-offers tbody > tr {
+  animation: motion-settle 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.motion-stagger > :nth-child(2),
+.motion-stagger .desk-offers tbody > :nth-child(2) { animation-delay: 45ms; }
+.motion-stagger > :nth-child(3),
+.motion-stagger .desk-offers tbody > :nth-child(3) { animation-delay: 90ms; }
+.motion-stagger > :nth-child(4),
+.motion-stagger .desk-offers tbody > :nth-child(4) { animation-delay: 135ms; }
+.motion-stagger > :nth-child(n + 5),
+.motion-stagger .desk-offers tbody > :nth-child(n + 5) { animation-delay: 180ms; }
+
+@keyframes motion-settle {
+  from { opacity: 0.35; transform: translateY(-8px); }
+}
+
 /* Reveal with a mask: a heading or result rises from behind its own edge. */
 .motion-reveal {
   animation: motion-reveal 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
@@ -141,6 +212,9 @@
   .motion-pulse,
   .motion-check circle,
   .motion-check path,
+  .motion-ring__turn,
+  .motion-stagger > *,
+  .motion-stagger .desk-offers tbody > tr,
   .motion-reveal,
   .motion-backdrop,
   .motion-dialog,
@@ -149,6 +223,8 @@
   }
 
   .motion-swap > span,
+  .motion-ring[data-done] circle,
+  .motion-ring[data-done] path,
   .motion-odometer__reel,
   .motion-press {
     transition: none;

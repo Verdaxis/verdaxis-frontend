@@ -1,10 +1,12 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DecodeText, scramble } from '../DecodeText';
 import { foldAway, rubberBand, wipeTheme } from '../effects';
 import { IconSwap } from '../IconSwap';
 import { Odometer } from '../Odometer';
+import { RingCheck } from '../RingCheck';
+import { TextMorph } from '../TextMorph';
 
 const { matchMedia } = window;
 const reduceMotion = () => {
@@ -110,5 +112,73 @@ describe('text and number effects', () => {
     const { container } = render(<IconSwap on whenOn={<i id="on" />} whenOff={<i id="off" />} />);
     expect(container.querySelector('#on')?.parentElement?.dataset.shown).toBe('true');
     expect(container.querySelector('#off')?.parentElement?.dataset.shown).toBe('false');
+  });
+});
+
+describe('RingCheck', () => {
+  it('keeps one ring from progress to result, and stops it only at the end of a turn', () => {
+    const { container, rerender } = render(<RingCheck done={false} />);
+    const ring = container.querySelector('.motion-ring')!;
+    expect(ring.hasAttribute('data-done')).toBe(false);
+    fireEvent.animationIteration(ring.querySelector('g')!);
+    expect(ring.querySelector('.motion-ring__turn')).toBeTruthy();
+
+    rerender(<RingCheck done />);
+    expect(container.querySelector('.motion-ring')).toBe(ring);
+    expect(ring.hasAttribute('data-done')).toBe(true);
+    expect(ring.querySelector('.motion-ring__turn')).toBeTruthy();
+    fireEvent.animationIteration(ring.querySelector('g')!);
+    expect(ring.querySelector('.motion-ring__turn')).toBeNull();
+  });
+
+  it('draws the whole checkmark when no ring came before it', () => {
+    const { container } = render(<RingCheck done />);
+    expect(container.querySelector('.motion-check')).toBeTruthy();
+    expect(container.querySelector('.motion-ring')).toBeNull();
+  });
+});
+
+describe('TextMorph', () => {
+  const animate = () => {
+    const animations: { cancel: ReturnType<typeof vi.fn>; onfinish?: () => void }[] = [];
+    const spy = vi.fn(() => {
+      const animation = { cancel: vi.fn() };
+      animations.push(animation);
+      return animation;
+    });
+    Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: spy });
+    return { spy, animations };
+  };
+
+  it('has only the new words as page text, and drops the old ones at the end', () => {
+    const { spy, animations } = animate();
+    const { container, rerender } = render(<TextMorph text="Listening" />);
+    rerender(<TextMorph text="Listening" />);
+    expect(spy).not.toHaveBeenCalled();
+    rerender(<TextMorph text="Working" />);
+    const box = container.querySelector<HTMLElement>('.motion-morph')!;
+    expect(container.textContent).toBe('Working');
+    expect(box.dataset.before).toBe('Listening');
+    animations[0].onfinish?.();
+    expect(box.dataset.before).toBeUndefined();
+  });
+
+  it('starts again from the latest words when the status changes during a morph', () => {
+    const { animations } = animate();
+    const { container, rerender } = render(<TextMorph text="Listening" />);
+    rerender(<TextMorph text="Working" />);
+    rerender(<TextMorph text="Speaking" />);
+    expect(animations[0].cancel).toHaveBeenCalled();
+    expect(animations[1].cancel).toHaveBeenCalled();
+    expect(container.querySelector<HTMLElement>('.motion-morph')!.dataset.before).toBe('Working');
+  });
+
+  it('only changes the words with reduced motion', () => {
+    const { spy } = animate();
+    reduceMotion();
+    const { container, rerender } = render(<TextMorph text="Listening" />);
+    rerender(<TextMorph text="Working" />);
+    expect(container.textContent).toBe('Working');
+    expect(spy).not.toHaveBeenCalled();
   });
 });

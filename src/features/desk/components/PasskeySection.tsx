@@ -1,7 +1,8 @@
 import React, { useContext, useRef, useState } from 'react';
-import { KeyRound, Loader2, Trash2 } from 'lucide-react';
+import { KeyRound, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { foldAway } from '../../../components/motion/effects';
+import { RingCheck } from '../../../components/motion/RingCheck';
 import { InfoTip } from '../../../components/ui/InfoTip';
 import { getAuthGeneration } from '../../../services/authToken';
 import type { DeskApi } from '../api/deskApi';
@@ -33,6 +34,7 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
   const credentials = useDeskResource(api.webauthn.credentials);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
   const [removing, setRemoving] = useState<DeskPasskeyCredential | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   useSettingsEdit(busy || !!label.trim() || !!removing);
@@ -45,6 +47,7 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
+    setAdded(false);
     setErrorKey(null);
     try {
       await action();
@@ -80,7 +83,10 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
       label: label.trim() || t('passkey.defaultLabel'),
       credential,
     });
-    if (current()) setLabel('');
+    if (current()) {
+      setLabel('');
+      setAdded(true);
+    }
   });
 
   // A removal lowers the protection of every confirmation, so a user with a
@@ -167,7 +173,7 @@ export const PasskeySection: React.FC<PasskeySectionProps> = ({ api, capabilitie
             </label>
           </details>
           <button type="button" className={secondaryButtonClass} onClick={() => void register()} disabled={busy}>
-            {busy && !removing && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
+            {((busy && !removing) || added) && <RingCheck done={added} />}
             {capabilities.has_passkey ? t('passkey.addAnother') : t('passkey.add')}
           </button>
         </div>
