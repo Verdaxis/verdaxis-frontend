@@ -15,6 +15,10 @@ describe('isValidDeskArtifact', () => {
     const insight = { artifact_type: 'procurement_insight', artifact_id: 'i1', topic: 'voyage',
       observation: 'The berth moved.', question: 'Check the revised timing?' };
     expect(isValidDeskArtifact(insight)).toBe(true);
+    // The figures are optional evidence. They never decide whether the message shows.
+    for (const offer of [{ price_usd_per_mt: '905.25', offered_mt: '250.5', needed_mt: '500' }, null, 'unknown']) {
+      expect(isValidDeskArtifact({ ...insight, offer })).toBe(true);
+    }
     for (const field of ['artifact_id', 'topic', 'observation', 'question']) {
       for (const value of [undefined, '  ', {}]) {
         expect(isValidDeskArtifact({ ...insight, [field]: value })).toBe(false);
