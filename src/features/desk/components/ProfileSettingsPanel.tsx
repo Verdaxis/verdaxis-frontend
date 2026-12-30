@@ -38,6 +38,7 @@ interface ProfileDraft {
   quietStart: number;
   quietEnd: number;
   briefTime: string;
+  intelligence: boolean;
 }
 
 const BUYING_FIELDS = new Set<keyof ProfileDraft>(['allowSplit', 'maxQuoteAge', 'minSplitSavings']);
@@ -62,6 +63,7 @@ function draftFrom(profile: DeskProfile): ProfileDraft {
     quietEnabled: profile.quiet_hours.enabled,
     quietStart: profile.quiet_hours.start_hour_utc,
     quietEnd: profile.quiet_hours.end_hour_utc,
+    intelligence: profile.brief_schedule.intelligence_enabled === true,
     briefTime: `${twoDigits(profile.brief_schedule.hour_utc ?? 23)}:${twoDigits(profile.brief_schedule.minute_utc ?? 40)}`,
   };
 }
@@ -69,7 +71,6 @@ function draftFrom(profile: DeskProfile): ProfileDraft {
 const optionalText = (value: string) => (value.trim() === '' ? null : value.trim());
 
 function updateFrom(draft: ProfileDraft, profile: DeskProfile, withProcurement: boolean): DeskProfileUpdate {
-  const [hour, minute] = draft.briefTime.split(':').map(Number);
   return {
     fleet_defaults: {
       vessel_name: optionalText(draft.vesselName),
@@ -93,8 +94,6 @@ function updateFrom(draft: ProfileDraft, profile: DeskProfile, withProcurement: 
       },
     } : {}),
     quiet_hours: { enabled: draft.quietEnabled, start_hour_utc: draft.quietStart, end_hour_utc: draft.quietEnd },
-    // The alert controls delivery. Preserve legacy schedule fields when editing its time.
-    brief_schedule: { ...profile.brief_schedule, hour_utc: hour, minute_utc: minute },
   };
 }
 
@@ -102,12 +101,13 @@ const ProfileForm: React.FC<{
   api: DeskApi;
   profile: DeskProfile;
   showProcurement: boolean;
+  showIntelligence: boolean;
   title: string;
   manageBrief?: () => void;
   onSaved: (profile: DeskProfile) => void;
   editTime: React.RefObject<(() => void) | null>;
-}> = ({ api, profile, showProcurement, title, manageBrief, onSaved, editTime }) => {
-  const { t } = useTranslation('desk');
+}> = ({ api, profile, showProcurement, showIntelligence, title, manageBrief, onSaved, editTime }) => {
+  const { t, i18n } = useTranslation('desk');
   const { formRef, setProblem, invalidProps, problemText } = useFieldProblem<keyof ProfileDraft>();
   const [editor, setEditor] = useState<'defaults' | 'time' | null>(null);
   const expanded = editor !== null;
@@ -125,7 +125,8 @@ const ProfileForm: React.FC<{
   const saved = lastSaved ?? draftFrom(profile);
   const changed = (Object.keys(saved) as Array<keyof ProfileDraft>).filter((key) => saved[key] !== draft[key]);
   const buyingChanged = showProcurement && changed.some((key) => BUYING_FIELDS.has(key));
-  const dirty = buyingChanged || changed.some((key) => !BUYING_FIELDS.has(key));
+  const intelligenceChanged = showIntelligence && changed.includes('intelligence');
+  const dirty = buyingChanged || intelligenceChanged || changed.some((key) => !BUYING_FIELDS.has(key) && key !== 'intelligence');
   useSettingsEdit(dirty || saving);
 
   const setField = <K extends keyof ProfileDraft>(field: K, value: ProfileDraft[K]) => {
@@ -156,7 +157,20 @@ const ProfileForm: React.FC<{
     setSaving(true);
     setProblem(null);
     try {
-      const updated = await api.profile.update(updateFrom(draft, profile, buyingChanged));
+      const update = updateFrom(draft, profile, buyingChanged);
+      // This object is replaced as a whole. Leave it untouched on unrelated saves.
+      if (intelligenceChanged || changed.includes('briefTime')) {
+        const schedule = { ...profile.brief_schedule };
+        if (changed.includes('briefTime')) {
+          [schedule.hour_utc, schedule.minute_utc] = draft.briefTime.split(':').map(Number);
+        }
+        if (intelligenceChanged) {
+          schedule.intelligence_enabled = draft.intelligence;
+          if (draft.intelligence) schedule.intelligence_language = i18n.language.startsWith('zh') ? 'zh' : 'en';
+        }
+        update.brief_schedule = schedule;
+      }
+      const updated = await api.profile.update(update);
       // Keep edits made in flight, but still pick up other settings the server
       // returned, such as a fresher quote age saved on another device.
       const confirmed = draftFrom(updated);
@@ -268,6 +282,13 @@ const ProfileForm: React.FC<{
               {problemText('minSplitSavings')}
               <p className="text-xs text-slate-500 dark:text-slate-400">{t('procurement.preferenceHint')}</p>
             </fieldset>
+          )}
+          {showIntelligence && (
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={draft.intelligence}
+                onChange={(event) => setField('intelligence', event.target.checked)} />
+              {t('insight.enable')}
+            </label>
           )}
           <fieldset className={sectionClass}>
             <legend className="px-1 text-sm font-semibold">{t('profile.quietTitle')}</legend>
@@ -466,6 +487,8 @@ export const ProfileSettingsPanel: React.FC<ProfileSettingsPanelProps> = ({
         {profile.state === 'ready' && profile.data && (
           <ProfileForm api={api} profile={profile.data} onSaved={profile.setData} editTime={editTime}
             showProcurement={showProcurement} title={title}
+            showIntelligence={capabilities.intelligence_enabled === true && capabilities.role === 'BUYER'
+              && profile.data.role === 'BUYER'}
             manageBrief={canManageAlerts ? manageBrief : undefined} />
         )}
       </section>

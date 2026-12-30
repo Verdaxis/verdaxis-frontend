@@ -7,6 +7,9 @@ export interface SpreadAlertReference {
   id: string;
   linked: boolean;
   validUntil: number;
+  vessel: string;
+  port: string;
+  kind: 'crossing' | 'book_crossing';
 }
 
 // A notification can point into the middle of the feed. Otherwise only the
@@ -23,7 +26,7 @@ export function spreadAlertReference(event: DeskEvent | undefined, last: DeskEve
   const validUntil = linked ? Number.POSITIVE_INFINITY : posted + 15 * 60_000;
   const now = Date.now();
   if (posted > now || now >= validUntil) return;
-  return { id: event.id, linked, validUntil };
+  return { id: event.id, linked, validUntil, vessel: card.vessel, port: card.port, kind };
 }
 
 const plain = (data: DeskEventContent | DeskTurnInput) => data.attached_untrusted_text == null

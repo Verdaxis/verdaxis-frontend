@@ -1,3 +1,4 @@
+import { strategyError } from '../../api/accumulation';
 import { useTranslation } from 'react-i18next';
 import type { DeskMandate, MandateProposalArtifact, MandateTerms } from '../../api/deskTypes';
 import { formatOrderExpiry } from '../../../../utils/fuel';
@@ -5,7 +6,7 @@ import { formatMarketProduct, isOrderbookMarketProduct } from '../../../../utils
 import { compareDecimals, formatDecimal, formatUsdDecimal } from '../../format';
 import { isPositiveDecimalUpTo } from '../formParts';
 
-export type MandateTermsSource = Omit<MandateTerms, 'label'>;
+export type MandateTermsSource = Omit<MandateTerms, 'label'> & Pick<DeskMandate, 'committed_qty_mt'>;
 
 /** The catalog omits qualification_profile. These two products need typed
  * order terms Desk cannot provide. Ordinary B100 uses the scalar profile. */
@@ -37,7 +38,7 @@ export function newMandateOrderError(terms: MandateTermsSource): string | null {
     && (!maxPrice || !isPositiveDecimalUpTo(maxPrice, MAX_PRICE_USD) || compareDecimals(maxPrice, MIN_PRICE_USD) === -1)) {
     return 'mandates.errors.maxPrice';
   }
-  return null;
+  return strategyError(terms);
 }
 
 // The policy rounds quantity down to 0.01 MT before checking lot size or last look.
@@ -94,6 +95,17 @@ export function useMandateTerms(mandate: MandateTermsSource) {
   const isBuyer = mandate.kind === 'buyer_mandate';
   if (isBuyer) {
     terms.push({ label: t('mandate.maxPrice'), value: perMt(mandate.max_price_usd) });
+  }
+  const strategy = mandate.rules?.accumulation;
+  if (strategy && !strategyError(mandate)) {
+    terms.push(
+      { label: t('mandate.target'), value: quantity(strategy.target_mt) },
+      { label: t('mandate.pacing'), value: t(`mandate.${strategy.pacing}`) },
+      { label: t('mandate.participation'), value: `${strategy.participation_pct}%` },
+    );
+    if (typeof mandate.committed_qty_mt === 'string' && /^\d+(?:\.\d+)?$/.test(mandate.committed_qty_mt)) {
+      terms.push({ label: t('mandate.committed'), value: quantity(mandate.committed_qty_mt) });
+    }
   }
   if (!isBuyer || mandate.spread_over_index_usd != null) {
     terms.push({

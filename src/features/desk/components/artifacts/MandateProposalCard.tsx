@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { strategyError } from '../../api/accumulation';
 import { useTranslation } from 'react-i18next';
 import type { DeskMandate, MandateProposalArtifact } from '../../api/deskTypes';
 import { DeskApiError, isIdentityChangeAbort } from '../../api/deskApi';
@@ -19,7 +20,7 @@ import { activationDescriptionKey, keepMandateStatus, newMandateOrderError } fro
 /** A new draft stays local until the user reviews and confirms its exact limits. */
 export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }> = ({ artifact }) => {
   const { t } = useTranslation('desk');
-  const { activationKind, activateMandateProposal, discardMandateProposal, checkMandate } = useDeskActions();
+  const { activationKind, accumulationStrategies, activateMandateProposal, discardMandateProposal, checkMandate } = useDeskActions();
   const [saved, setSaved] = useState<DeskMandate>();
   const [collapsed, setCollapsed] = useState(false);
   const [dialog, setDialog] = useState<'activate' | 'revoke' | null>(null);
@@ -31,7 +32,8 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
     ? saved.status : artifact.status;
   const isProposed = status === 'proposed';
   const orderError = isProposed && !artifact.mandate_id ? newMandateOrderError(artifact) : null;
-  const canActivate = activationKind === artifact.kind && !orderError;
+  const canActivate = activationKind === artifact.kind && !orderError && !strategyError(artifact)
+    && (!artifact.rules?.accumulation || accumulationStrategies === true);
   const isCollapsed = isProposed && collapsed && !artifact.mandate_id;
   const revoking = dialog === 'revoke';
   const canConfirm = isProposed && dialog !== null && (revoking || canActivate);
@@ -127,7 +129,7 @@ export const MandateProposalCard: React.FC<{ artifact: MandateProposalArtifact }
         </button>
       ) : (
         <div ref={focusDraft} role="group" aria-label={artifact.label} tabIndex={-1}>
-          <MandateLimits mandate={artifact} showNote={status !== 'expired' && status !== 'revoked'} />
+          <MandateLimits mandate={artifact} preview={isProposed && canActivate && !dialog} showNote={status !== 'expired' && status !== 'revoked'} />
         </div>
       )}
       {isProposed && !canConfirm && errorKey === 'mandate.checkOutcome' && (

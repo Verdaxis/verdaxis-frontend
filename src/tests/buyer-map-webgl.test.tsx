@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 
+import { readMapSelection } from '../utils/curveSelection';
 import { BuyerMap } from '../components/BuyerMap';
 import { WebGLHelp } from '../components/map/WebGLHelp';
 import { browserFamily, isWebGLUnavailableError } from '../map/webglSupport';
@@ -68,6 +69,13 @@ describe('BuyerMap without WebGL', () => {
     expect(text).toContain('buyerMap.webgl.browsers.other.acceleration');
     expect(text).toContain('buyerMap.webgl.browsers.other.check');
     expect(screen.getByRole('button', { name: 'buyerMap.webgl.hideHow' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('focuses a voice request after the basic map camera becomes available', async () => {
+    renderWithProviders(<BuyerMap active onPortSelect={vi.fn()} onNavigate={vi.fn()}
+      mapRequest={{ key: 'basic', product: 'BIO_ETHANOL', port: 'Shanghai' }} />);
+    await act(() => vi.dynamicImportSettled());
+    expect(readMapSelection()).toEqual({ product: 'BIO_ETHANOL', port: 'Shanghai', window: 'SPOT' });
   });
 
   it('treats only a WebGL failure as a browser setting', () => {

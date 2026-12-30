@@ -610,6 +610,31 @@ describe('ProfileSettingsPanel', () => {
     expect(api.profile.update.mock.calls[0][0].brief_schedule).toMatchObject({ hour_utc: 7, minute_utc: 12 });
   });
 
+  it('opts in independently of the morning brief and preserves the choice when editing its time', async () => {
+    const api = fakeApi();
+    renderPanel(api, { intelligence_enabled: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Fleet, markets and timing' }));
+    const toggle = await screen.findByLabelText('Let Vela flag opportunities');
+    expect(toggle).toHaveProperty('checked', false);
+    const save = screen.getByRole('button', { name: 'Save profile' });
+    fireEvent.click(toggle);
+    await act(async () => { fireEvent.click(save); });
+    const enabled = { ...profile.brief_schedule, intelligence_enabled: true, intelligence_language: 'en' };
+    expect(api.profile.update.mock.calls[0][0].brief_schedule).toEqual(enabled);
+    fireEvent.change(screen.getByLabelText(i18n.t('desk:profile.fields.briefTime')), { target: { value: '07:12' } });
+    await act(async () => { fireEvent.click(save); });
+    expect(api.profile.update.mock.calls[1][0].brief_schedule).toEqual({ ...enabled, hour_utc: 7, minute_utc: 12 });
+    fireEvent.click(toggle);
+    await act(async () => { fireEvent.click(save); });
+    expect(api.profile.update.mock.calls[2][0].brief_schedule).toMatchObject({ intelligence_enabled: false, enabled: false });
+  });
+
+  it.each([{}, { intelligence_enabled: true, role: 'SUPPLIER' }])('hides intelligence without buyer access %o', async overrides => {
+    renderPanel(fakeApi(), overrides);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fleet, markets and timing' }));
+    expect(screen.queryByLabelText('Let Vela flag opportunities')).toBeNull();
+  });
+
   it.each([false, true])('keeps the alert switch authoritative when profile enabled is %s', async (enabled) => {
     const api = fakeApi([trigger({ kind: 'morning_brief', config: {}, enabled: !enabled })]);
     api.profile.get.mockResolvedValue({

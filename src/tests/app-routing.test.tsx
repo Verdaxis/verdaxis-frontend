@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 import i18n from '../i18n';
+import type { WorkspaceNavigation } from '../features/desk/hooks/useVelaScreen';
 import { AppRoutes } from '../App';
 import { Layout } from '../components/Layout';
 import { NotificationList } from '../components/notifications/NotificationList';
@@ -108,7 +109,11 @@ vi.mock('../components/MobileDesktopGate', () => ({
 }));
 vi.mock('../components/notifications/NotificationBell', () => ({ NotificationBell: () => null }));
 vi.mock('../components/LanguageSelector', () => ({ default: () => null }));
-vi.mock('../features/desk/components/DeskLauncher', () => ({ DeskLauncher: () => null }));
+vi.mock('../features/desk/components/DeskLauncher', () => ({
+  DeskLauncher: ({ onNavigate }: WorkspaceNavigation) => (
+    <button onClick={() => onNavigate('MAP', { product: 'BIO_ETHANOL', port: 'Shanghai' })}>vela-go-map</button>
+  ),
+}));
 const orderForm = vi.hoisted(() => ({ loaded: false, mounted: vi.fn() }));
 vi.mock('../components/OrderPlaceModal', () => {
   orderForm.loaded = true;
@@ -150,14 +155,14 @@ vi.mock('../components/WatchlistPage', () => ({ WatchlistPage: () => <div data-t
 vi.mock('../components/Compliance', () => ({ Compliance: () => <div data-testid="page-compliance" /> }));
 vi.mock('../components/admin/AdminDashboard', () => ({ AdminDashboard: () => <div data-testid="page-admin" /> }));
 vi.mock('../components/BuyerMap', () => ({
-  BuyerMap: ({ active, onPortSelect }: { active: boolean; onPortSelect: (port: { id: string; name: string }) => void }) => {
+  BuyerMap: ({ active, mapRequest, onPortSelect }: { active: boolean; mapRequest?: { port?: string; product?: string }; onPortSelect: (port: { id: string; name: string }) => void }) => {
     const [filter, setFilter] = React.useState('all-products');
     React.useEffect(() => {
       mapLifecycle.mounts += 1;
       return () => { mapLifecycle.unmounts += 1; };
     }, []);
     return (
-      <div data-active={active} data-testid="page-map">
+      <div data-active={active} data-testid="page-map" data-product={mapRequest?.product} data-port={mapRequest?.port}>
         <span data-testid="map-filter">{filter}</span>
         <button type="button" onClick={() => setFilter('bio-methanol')}>select-map-filter</button>
         <button type="button" onClick={() => onPortSelect({ id: 'port-sg', name: 'Singapore' })}>
@@ -675,6 +680,16 @@ describe('app routing', () => {
       supportControl.current = { ...supportControl.current, context: null, isActive: false };
       view.rerender(buildApp('/app/curve'));
       await waitFor(() => expect(screen.getByTestId('page-curve').textContent).toBe('direct'));
+    });
+
+    it('passes a Vela focus request to the retained map without changing the URL or remounting', async () => {
+      renderApp('/app/map');
+      const map = await screen.findByTestId('page-map');
+      fireEvent.click(await screen.findByText('vela-go-map'));
+      await waitFor(() => expect(map.dataset.port).toBe('Shanghai'));
+      expect(map.dataset.product).toBe('BIO_ETHANOL');
+      expect(currentPathname()).toBe('/app/map');
+      expect(mapLifecycle.mounts).toBe(1);
     });
 
     it('keeps one visited map mounted, hidden and inert across away/back navigation', async () => {

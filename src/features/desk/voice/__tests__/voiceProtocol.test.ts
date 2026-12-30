@@ -66,6 +66,11 @@ describe('parseServerFrame', () => {
     expect(read(market, false)).toEqual({ type: 'show_view', view: market, requested: false });
     expect(read({ kind: 'page', page: 'trades' }, true))
       .toEqual({ type: 'show_view', view: { kind: 'page', page: 'trades' }, requested: true });
+    const map = { kind: 'page', page: 'map', delivery_point: 'Singapore', market_product: 'E_METHANOL' };
+    expect(read(map, true)).toMatchObject({ view: map });
+    expect(read({ ...map, delivery_point: '../admin' })).toBeNull();
+    expect(read({ ...map, market_product: 'UNKNOWN' })).toBeNull();
+    expect(read({ ...map, availability_window: '2027-Q1' })).toBeNull();
     const curve = { ...market, kind: 'page', page: 'forward_curve' };
     expect(read(curve, true)).toMatchObject({ view: curve });
     expect(read({ ...curve, market_product: 'BAD' })).toBeNull();

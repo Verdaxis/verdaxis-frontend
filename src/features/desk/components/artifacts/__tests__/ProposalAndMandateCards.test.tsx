@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../../i18n';
 import { DeskApiError, type DeskApi } from '../../../api/deskApi';
+import { isValidDeskArtifact } from '../../../api/artifactValidation';
 import type { DeskArtifact, DeskMandateInput } from '../../../api/deskTypes';
 import { PasskeyError, getPasskeyAssertion } from '../../../api/webauthn';
 import { deskLiveStore } from '../../../liveUpdates';
@@ -385,6 +386,43 @@ describe('OrderProposalCard after a confirm', () => {
 });
 
 describe('MandateProposalCard', () => {
+  const plan = { target_mt: '2500.50', participation_pct: '20', pacing: 'even' } as const;
+  const rules = { ...mandate().rules, accumulation: plan };
+
+  it('shows identical pacing and limits in chat and before activation', async () => {
+    const artifact = mandateProposal({ rules });
+    expect(isValidDeskArtifact(artifact)).toBe(true);
+    renderArtifact(artifact, deskActions({ accumulationStrategies: true }));
+    const check = (root: HTMLElement) => {
+      expect(within(root).getByText('Buying pace').nextSibling?.textContent).toBe('Evenly over time');
+      expect(within(root).getByText('Max share of best eligible ask per decision').nextSibling?.textContent).toBe('20%');
+    };
+    check(screen.getByTestId('artifact-mandate-proposal'));
+    fireEvent.click(screen.getByRole('button', { name: 'Activate mandate' }));
+    check(await screen.findByRole('dialog'));
+  });
+
+  it('blocks widening a strategy on an older deployment, even for a saved proposal', async () => {
+    const artifact = mandateProposal({ rules, mandate_id: 'saved' });
+    const { api, mandates, webauthn } = mandateApi();
+    const actions = realMandateActions(api);
+    renderArtifact(artifact, actions);
+    expect(screen.queryByRole('button', { name: 'Activate mandate' })).toBeNull();
+    await expect(actions.activateMandateProposal(artifact, 'id')).rejects.toBeInstanceOf(ConfirmNotSentError);
+    await expect(actions.activateMandateProposal(mandateProposal({ rules }), 'id')).rejects.toBeInstanceOf(ConfirmNotSentError);
+    expect(webauthn.stepUpStart).not.toHaveBeenCalled();
+    expect(mandates.setStatus).not.toHaveBeenCalled();
+    expect(mandates.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown strategy terms and malformed wire values instead of signing hidden limits', () => {
+    expect(isValidDeskArtifact(mandateProposal({ rules, kind: 'supplier_quote_rule' }))).toBe(false);
+    for (const accumulation of [null, {}, { ...plan, pacing: 'other' }, { ...plan, target_mt: 2500 },
+      { ...plan, participation_pct: '101' }, { ...plan, unreviewed: true }]) {
+      expect(isValidDeskArtifact({ ...mandateProposal(), rules: { ...rules, accumulation } })).toBe(false);
+    }
+  });
+
   it.each([
     ['0.001', 'confirmEveryOrder', false],
     ['0.01', 'confirmEveryOrder', false],
