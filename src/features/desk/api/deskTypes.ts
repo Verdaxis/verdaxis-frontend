@@ -2,6 +2,7 @@ import type { PhysicalOfferDraft, PhysicalOfferAlert } from './physicalAlerts';
 import type { SpreadMonitorArtifact } from './spreadMonitor';
 import type { PortSavingsSnapshot } from './portSavings';
 import type { PortComparisonArtifact } from './portComparison';
+import type { ScreenContext } from '../voice/screenContext';
 import type { HedgedVoyageWatch, OpenBalance, VoyageCheck, VoyageQuote, VoyageReview, VoyageTerms, VoyageWatch } from './voyages';
 
 // Wire types of the Desk v2 routes (`/api/desk/*`).
@@ -535,6 +536,8 @@ export interface DeskCapabilities {
   idempotent_thread_creation?: boolean;
   first_thread_guard?: boolean;
   clarification_guard?: boolean;
+  /** A typed turn may report the app beside the chat, and its answer may name a page to open. */
+  typed_navigation?: boolean;
   enabled: boolean;
   voice_enabled: boolean;
   proactive_enabled: boolean;
@@ -719,6 +722,8 @@ export interface DeskTurnInput {
   expected_seq?: 0;
   /** A short option requires its original question in this turn's context. */
   clarification?: { event_id: string; artifact_id: string; option_index: number };
+  /** Sent only from the side drawer, where Vela can open a page. */
+  screen?: { selection: ScreenContext };
 }
 
 /** Original matched fuel only. Pending trades, delivery adjustments and payments are separate. */
@@ -779,6 +784,8 @@ export interface DeskTurnResult {
   proposals: DeskProposal[];
   /** True when a repeated `client_turn_id` returned the stored turn. */
   replayed: boolean;
+  /** The page that the user asked for. Check it with `parseScreenView`. A stored turn has none. */
+  screen_view?: unknown;
 }
 
 /** A WebAuthn assertion, every binary field base64url-encoded. */

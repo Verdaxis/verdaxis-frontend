@@ -12,6 +12,7 @@ import { hasAcceptedTurn } from '../../hooks/useDeskThread';
 import { earlierHedges, hedgeReplyUntil } from '../../api/hedgeReply';
 import { DeskDraftScope } from '../DeskDraftScope';
 import { DeskSession } from '../DeskSession';
+import type { VelaScreen } from '../../hooks/useVelaScreen';
 import { capabilities, clarification, offerTable, orderProposal, proposalRow } from '../../__tests__/fixtures';
 
 beforeAll(async () => {
@@ -564,6 +565,71 @@ describe('DeskSession', () => {
       mode: 'type',
     }));
     expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  describe('beside the app', () => {
+    const map = { kind: 'page' as const, page: 'map' as const };
+    const beside = () => ({
+      follow: true, toggleFollow: vi.fn(), latest: null as VelaScreen['latest'], show: vi.fn(), openHeld: vi.fn(), reset: vi.fn(),
+    });
+    const ask = async (text: string) => {
+      fireEvent.change(await screen.findByLabelText('Message'), { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    };
+    const withView = (sendTurn: ReturnType<typeof fakeApi>['sendTurn'], view: unknown) => {
+      const answer = sendTurn.getMockImplementation()!;
+      sendTurn.mockImplementation(async (id, input) => ({ ...await answer(id, input), screen_view: view }));
+    };
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('reports the current page and opens the page that the answer names', async () => {
+      window.history.replaceState(null, '', '/app/trades');
+      const { api, sendTurn } = fakeApi();
+      withView(sendTurn, map);
+      const app = beside();
+      render(<DeskSession api={api} capabilities={capabilities({ typed_navigation: true })} screen={app} />);
+      await ask('Pull up the map');
+      await waitFor(() => expect(app.show).toHaveBeenCalledExactlyOnceWith(map, true));
+      expect(sendTurn.mock.calls[0][1].screen).toEqual({ selection: { page: 'trades' } });
+      expect(app.reset).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an older server', {}, true],
+      ['a full-page chat', { typed_navigation: true }, false],
+    ])('sends no page for %s', async (_, flags, hasApp) => {
+      const { api, sendTurn } = fakeApi();
+      render(<DeskSession api={api} capabilities={capabilities(flags)} screen={hasApp ? beside() : undefined} />);
+      await ask('Pull up the map');
+      await screen.findByText('Answer to: Pull up the map');
+      expect(sendTurn.mock.calls[0][1]).not.toHaveProperty('screen');
+    });
+
+    it('does not move the page after the chat is closed or for a malformed view', async () => {
+      const { api, sendTurn } = fakeApi();
+      withView(sendTurn, { kind: 'page', page: 'admin' });
+      const app = beside();
+      const { unmount } = render(<DeskSession api={api} capabilities={capabilities({ typed_navigation: true })} screen={app} />);
+      await ask('Open admin');
+      await screen.findByText('Answer to: Open admin');
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const answer = sendTurn.getMockImplementation()!;
+      sendTurn.mockImplementation(async (id, input) => { await gate; return { ...await answer(id, input), screen_view: map }; });
+      await ask('Pull up the map');
+      await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+      unmount();
+      await act(async () => { release(); await gate; });
+      expect(app.show).not.toHaveBeenCalled();
+    });
+
+    it('offers a view that waits for the user as a button', async () => {
+      const { api } = fakeApi();
+      const app = { ...beside(), latest: { view: map, held: true } };
+      render(<DeskSession api={api} capabilities={capabilities({ typed_navigation: true })} screen={app} />);
+      fireEvent.click(await screen.findByRole('button', { name: /^Open .*map/i }));
+      expect(app.openHeld).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('sends a pasted message as untrusted data, apart from the instruction', async () => {

@@ -3,7 +3,7 @@ import { isApprovedTradingPortName } from '../../../utils/tradingPorts';
 import { CALENDAR_WINDOW_RE, MONTH_WINDOW_RE, QUARTER_WINDOW_RE } from '../../../utils/availabilityWindow';
 import type { MarketProduct } from '../../../types';
 
-// The places in the app that Vela can show beside a call. The server checks
+// The places in the app that Vela can show beside a call or a typed chat. The server checks
 // every name against the catalog; the app checks them again before it moves.
 
 export const SCREEN_PAGES = [

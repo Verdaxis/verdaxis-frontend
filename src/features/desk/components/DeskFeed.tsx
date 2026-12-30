@@ -1401,11 +1401,13 @@ export const DeskFeed = React.memo(function DeskFeed({
           {sending && (
             <p role="status" className="desk-thinking">
               <svg aria-hidden="true" focusable="false" width="32" height="24" viewBox="0 0 32 24" fill="none">
-                <path fill="#ffb76b" d="M7 13a9 9 0 0 1 18 0Z" />
-                <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M2 13h28" />
-                  <path d="M6 17h11m4 0h4M12 21h8" />
+                <g className="desk-thinking__boat">
+                  <path fill="currentColor" d="M15 1v12H6C10.5 10 13.8 6 15 1Z" />
+                  <path fill="#ffb76b" d="M17 4c4 2 6.4 5.2 7 9h-7Z" />
+                  <path fill="currentColor" d="M5 14.5h22c-1 2.6-2.6 4.5-5 4.5H10c-2.4 0-4-1.9-5-4.5Z" />
                 </g>
+                <path className="desk-thinking__water" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"
+                  d="M3 21.5q3.25-2 6.5 0t6.5 0 6.5 0 6.5 0" />
               </svg>
               {t('feed.thinking')}
             </p>

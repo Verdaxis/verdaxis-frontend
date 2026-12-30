@@ -11,6 +11,8 @@ import { isBriefId, isNetVolume, matchesAnnualReply } from '../api/annualReply';
 import { matchesSpreadReply, validSpreadReply } from '../api/spreadAlert';
 import { findClientTurn, turnProgress, useReplyRecovery, type Retry } from './useReplyRecovery';
 import { mergeEvents } from './mergeEvents';
+import type { ScreenContext } from '../voice/screenContext';
+import { parseScreenView, type ScreenView } from '../voice/screenView';
 import { useMandateHistory } from './useMandateHistory';
 import { needsOrderRecovery } from '../liveUpdates';
 import { restoreApproval } from './useDeskLive';
@@ -112,6 +114,13 @@ export interface BlankCreation {
   pending?: Promise<DeskThread>;
 }
 
+/** The app beside a typed chat. */
+export interface TypedNavigation {
+  /** Forgets the last view and reports the current page. */
+  begin: () => ScreenContext;
+  show: (view: ScreenView) => void;
+}
+
 interface Conversation {
   creation?: BlankCreation;
   keyedCreation?: boolean;
@@ -165,7 +174,13 @@ function mergeGap(current: DeskEvent[], fresh: DeskEvent[], threadId: string, th
 }
 
 /** One mounted conversation, including a blank chat until the first send. */
-export function useDeskThread(api: DeskApi, conversation?: Conversation) {
+export function useDeskThread(api: DeskApi, conversation?: Conversation, navigation?: TypedNavigation) {
+  // A late answer must not move the page after the chat is closed.
+  const beside = useRef<TypedNavigation | undefined>(undefined);
+  useEffect(() => {
+    beside.current = navigation;
+    return () => { beside.current = undefined; };
+  }, [navigation]);
   const initial = useRef(conversation);
   const creation = useRef<BlankCreation>(conversation?.creation ?? {}).current;
   const account = useContext(DeskReloadOwner);
@@ -790,11 +805,14 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
       let checking: ReturnType<typeof readSaved> | undefined;
       const waiting = new AbortController();
       try {
+        // Pasted text must not move the screen.
+        const app = retry.request.mode === 'forwarded' ? undefined : beside.current;
         const post = api.threads.sendTurn(id, {
           ...retry.request, client_turn_id: retry.clientTurnId,
+          ...(app && { screen: { selection: app.begin() } }),
           ...(initial.current?.firstThreadGuard && events.length === 0 && { expected_seq: 0 as const }),
         })
-          .then(({ user_event: user, assistant_event: reply }) => {
+          .then(({ user_event: user, assistant_event: reply, screen_view }) => {
             if (!user.id || !reply.id || (user.client_turn_id && user.client_turn_id !== retry.clientTurnId)) {
               throw new DeskApiError('Unexpected turn response.', 502, null);
             }
@@ -805,6 +823,8 @@ export function useDeskThread(api: DeskApi, conversation?: Conversation) {
                   notifyVoyageChange(artifact.watch_id);
                 }
               }
+              const view = parseScreenView(screen_view);
+              if (view) beside.current?.show(view);
             }
             return [user, reply];
           });

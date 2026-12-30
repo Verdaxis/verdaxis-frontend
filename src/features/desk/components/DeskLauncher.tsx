@@ -21,7 +21,10 @@ const DesktopSideDesk = lazyWithRetry(loadDesktopSideDesk);
  * runs, the last answer stays in force, so an open drawer is not closed by a
  * reload, for example after the user adds a passkey.
  */
-export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpenMarket }) => {
+export const DeskLauncher: React.FC<WorkspaceNavigation & {
+  /** Tells the workspace when Vela is beside it. */
+  onOpenChange?: (open: boolean) => void;
+}> = ({ onNavigate, onOpenMarket, onOpenChange }) => {
   const { t, ready } = useNamespace('desk');
   const capabilities = useDeskResource(fetchDeskCapabilities);
   const { reload } = capabilities;
@@ -45,7 +48,15 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
   }, [reload]);
 
   const current = capabilities.data;
-  if (!ready || !current?.enabled) return null;
+  const available = ready && current?.enabled === true;
+  const shown = available && open;
+  useEffect(() => {
+    if (!shown) return;
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [shown, onOpenChange]);
+
+  if (!available) return null;
 
   const launcher = (
     <button

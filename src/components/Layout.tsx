@@ -1,4 +1,5 @@
 import { getAuthGeneration } from '../services/authToken';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useAbilities } from '../context/AbilitiesContext';
 import { getAgentAccess } from '../features/agent/agentAccess';
@@ -31,6 +32,8 @@ interface LayoutProps {
     onPrefetchPage?: (page: Page) => void;
     onPrimaryAction?: () => void;
     headerAction?: React.ReactNode;
+    /** True while the side Desk is open. */
+    sideOpen?: boolean;
 }
 
 export const Layout: React.FC<LayoutProps> = ({
@@ -42,6 +45,7 @@ export const Layout: React.FC<LayoutProps> = ({
     onPrefetchPage,
     onPrimaryAction,
     headerAction,
+    sideOpen = false,
 }) => {
     const { user } = useAuth();
     const { status, abilities } = useAbilities();
@@ -54,7 +58,14 @@ export const Layout: React.FC<LayoutProps> = ({
     const { context, exit } = useMarketSupport();
     const { t } = useTranslation('common');
     const [exitError, setExitError] = useState<string | null>(null);
-    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+    // The sidebar folds to icons while the side Desk shares a laptop screen
+    // with the page. Each layout keeps the user's own choice.
+    const isLaptop = useMediaQuery('(min-width: 1280px) and (max-width: 1739px)');
+    const isSharing = sideOpen && isLaptop;
+    const [isCollapsedAlone, setIsCollapsedAlone] = useState(false);
+    const [isCollapsedSharing, setIsCollapsedSharing] = useState(true);
+    const isSidebarCollapsed = isSharing ? isCollapsedSharing : isCollapsedAlone;
+    const setIsSidebarCollapsed = isSharing ? setIsCollapsedSharing : setIsCollapsedAlone;
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
     const userOrgKey = user && access && !context ? JSON.stringify([user.id, user.organization_id]) : null;
@@ -70,9 +81,9 @@ export const Layout: React.FC<LayoutProps> = ({
     }
 
     return (
-        // The open side Desk sets `--vela-dock`. The page makes room for it only where 1280 pixels
-        // remain: page layouts follow the window width, so a narrower rest would squeeze them.
-        <div className="flex h-screen w-full min-[1740px]:pr-[var(--vela-dock,0px)] bg-slate-50 dark:bg-slate-900 transition-colors duration-200 overflow-hidden">
+        // The open side Desk sets `--vela-dock`. The page makes room for it from 1280 pixels up.
+        // On a smaller window it covers the page, because the rest would be too narrow to use.
+        <div className="flex h-screen w-full min-[1280px]:pr-[var(--vela-dock,0px)] bg-slate-50 dark:bg-slate-900 transition-colors duration-200 overflow-hidden">
             <a
                 href="#dashboard-main"
                 className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-slate-900"

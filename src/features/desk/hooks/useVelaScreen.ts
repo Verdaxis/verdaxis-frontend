@@ -17,7 +17,7 @@ export interface VelaScreen {
   /** True while Vela may move the screen. */
   follow: boolean;
   toggleFollow: () => void;
-  /** The newest view of the call. A held view waits for the user to open it. */
+  /** The newest view of the call or the typed chat. A held view waits for the user to open it. */
   latest: { view: ScreenView; held: boolean } | null;
   show: (view: ScreenView, requested: boolean) => void;
   openHeld: () => void;
@@ -70,7 +70,7 @@ function readFollow(): boolean {
 }
 
 /**
- * Moves the workspace to the views that Vela shows during a call. The user
+ * Moves the workspace to the views that Vela shows in a call or a typed chat. The user
  * can turn it off, and it never interrupts a form or a dialog: the view then
  * waits as a button. It only navigates; it never fills in or submits anything.
  */

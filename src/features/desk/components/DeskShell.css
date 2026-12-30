@@ -25,7 +25,8 @@
 
 .desk-drawer { max-width: 36rem; }
 .desk-drawer[data-expanded=true] { max-width: 68rem; }
-@media (min-width: 1740px) {
+/* The page makes room for her from this width (see Layout). Below it she covers the page. */
+@media (min-width: 1280px) {
   .desk-drawer[data-expanded=false] { max-width: var(--vela-dock, 36rem); }
 }
 @media (max-width: 576px) {

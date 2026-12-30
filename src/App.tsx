@@ -331,6 +331,7 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
   });
   const [sidebarModalSide, setSidebarModalSide] = useState<'BID' | 'ASK' | null>(null);
   const [orderModalLoaded, setOrderModalLoaded] = useState(false);
+  const [velaOpen, setVelaOpen] = useState(false);
   const [visitedMapScope, setVisitedMapScope] = useState<string | null>(null);
   const initializedSupportContext = useRef<string | null>(null);
 
@@ -447,7 +448,8 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
   return (
     <Shell
       // The Desk acts only for the signed-in user, never in an assisted workspace.
-      headerAction={!context && <Suspense fallback={null}><DeskLauncher key={`${dashboardScopeKey}:${user?.role}`} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} /></Suspense>}
+      headerAction={!context && <Suspense fallback={null}><DeskLauncher key={`${dashboardScopeKey}:${user?.role}`} onNavigate={handleNavigate} onOpenMarket={handleOpenOrderbook} onOpenChange={setVelaOpen} /></Suspense>}
+      sideOpen={velaOpen}
       viewMode={effectiveViewMode}
       onSwitchView={handleSwitchView}
       currentPage={currentPage}

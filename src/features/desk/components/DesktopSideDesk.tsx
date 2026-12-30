@@ -71,12 +71,13 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
     closeRef.current?.focus();
   }, []);
 
-  // Match the drawer and the workspace gutter when docked. Expansion may
-  // overlay the page, but never squeezes the workspace below 1280px.
+  // Match the drawer and the workspace gutter when docked. On a laptop Vela
+  // narrows to 30rem so the page stays usable. She widens only once the
+  // workspace keeps 1280px. Expansion may overlay the page.
   useLayoutEffect(() => {
     const root = document.documentElement;
     const width = expanded ? '68rem' : '36rem';
-    root.style.setProperty('--vela-dock', `min(${width}, 100vw - 1280px)`);
+    root.style.setProperty('--vela-dock', `clamp(30rem, 100vw - 1280px, ${width})`);
     return () => {
       root.style.removeProperty('--vela-dock');
     };
