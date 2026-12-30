@@ -1,0 +1,34 @@
+/*
+ * --vela-sailing is 0 for the Verdaxis ribbons and 1 for the Vela sails.
+ * Browsers that can animate an outline morph one into the other. Others,
+ * such as Safari, fade between them.
+ */
+.vela-mark { --vela-sailing: 0; --vela-hold: 0ms; }
+.vela-voice__mark, .desk-vela-sails { --vela-hold: 350ms; }
+
+button:is(:hover, :focus-visible, :active) .vela-launch-mark,
+.vela-voice[data-playing] .vela-voice__mark,
+.desk-shell:has(.vela-voice[data-playing]) .desk-vela-sails {
+  --vela-sailing: 1;
+  --vela-hold: 0ms;
+}
+
+.vela-mark__ribbons { opacity: calc(1 - var(--vela-sailing)); }
+.vela-mark__sails, .vela-mark__wake { opacity: var(--vela-sailing); }
+
+@supports (d: path("M0 0")) {
+  .vela-mark__ribbons { display: none; }
+  .vela-mark__sails { opacity: 1; }
+  .vela-mark__sails path { d: var(--ribbon); }
+  button:is(:hover, :focus-visible, :active) .vela-launch-mark .vela-mark__sails path,
+  .vela-voice[data-playing] .vela-voice__mark .vela-mark__sails path,
+  .desk-shell:has(.vela-voice[data-playing]) .desk-vela-sails .vela-mark__sails path {
+    d: var(--sail);
+  }
+}
+
+/* The hold bridges short pauses in speech. It never delays the first word. */
+.vela-mark :is(g, path) { transition: 0ms var(--vela-hold); }
+@media (prefers-reduced-motion: no-preference) {
+  .vela-mark :is(g, path) { transition: opacity 220ms ease-out var(--vela-hold), d 220ms ease-out var(--vela-hold); }
+}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { VelaFold } from './VelaFold';
 
 /** Reconstructed from the Vela film header. Outlines keep the lettering independent of device fonts. */
 function VelaWordmark() {
@@ -19,18 +20,12 @@ export function DeskIdentity({ section, id }: { section: 'desk' | 'profile' | 'o
   const Title = id ? 'h2' : 'h1';
   return (
     <>
-      <svg aria-hidden="true" width="34" height="28" viewBox="0 0 36 30" className="desk-vela-sails shrink-0">
-        <path fill="#494c9d" d="M1 28Q16 16 23 2Q22 16 15 26Q8 26 1 28Z" />
-        <path fill="#147e74" d="M17 25Q23 16 24 6Q26 17 35 24Q25 22 17 25Z" />
-      </svg>
+      <VelaFold className="desk-vela-sails shrink-0" />
       {section !== 'desk' ? <Title id={id}>{t(`tabs.${section}`)}</Title> :
       <Title id={id} title={t('shell.title')} className="desk-vela">
         <VelaWordmark />
         <span className="sr-only">{t('shell.agent')}</span>{' '}
         <span className="desk-agent-kind">{t('shell.kind')}</span>
-        <span className="desk-vela-wave" aria-hidden="true">
-          <i /><i /><i /><i /><i /><i /><i />
-        </span>
       </Title>}
     </>
   );

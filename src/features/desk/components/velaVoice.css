@@ -95,11 +95,6 @@
   gap: 0.5rem;
 }
 
-.vela-voice__mark {
-  --vela-fold-main: #b4b9ff;
-  --vela-fold-secondary: #91dcc9;
-}
-
 /* The mark alone names the panel on a phone, where the status needs the room. */
 @media (max-width: 479px) {
   .vela-voice__name {
