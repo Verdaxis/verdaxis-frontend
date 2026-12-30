@@ -13,6 +13,7 @@ const lifecycle = vi.hoisted(() => ({
   constructors: 0,
   flyTo: vi.fn(),
   fitBounds: vi.fn(),
+  resize: vi.fn(),
   removes: 0,
   container: null as HTMLElement | null,
   contentReady: false,
@@ -37,7 +38,11 @@ vi.mock('../map/loadEcaLayers', () => ({
   }),
 }));
 vi.mock('../components/map/MarketWatchTicker', () => ({ MarketWatchTicker: () => null }));
-vi.mock('../components/map/IntelligencePanel', () => ({ IntelligencePanel: () => null }));
+vi.mock('../components/map/IntelligencePanel', () => ({
+  IntelligencePanel: ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => (
+    isOpen ? <button onClick={onClose}>close insights</button> : null
+  ),
+}));
 vi.mock('../components/map/MapLegend', () => ({ MapLegend: () => null }));
 vi.mock('../components/ui/VerdaxisSelect', () => ({ VerdaxisSelect: () => null }));
 
@@ -78,7 +83,7 @@ vi.mock('mapbox-gl', () => {
       if (event === 'idle') lifecycle.idleHandlers.add(callback);
     }
     remove() { lifecycle.removes += 1; }
-    resize() {}
+    resize = lifecycle.resize;
     setLanguage() {}
     setStyle() {}
     stop() {}
@@ -148,6 +153,71 @@ describe('BuyerMap retained lifecycle', () => {
     expect(screenContext('/app/map')).toEqual({ page: 'map' });
     expect(lifecycle.fitBounds).toHaveBeenCalledTimes(2);
     expect(lifecycle.constructors).toBe(1);
+  });
+
+  it('folds the insights panel while Vela is open and restores it afterwards', async () => {
+    lifecycle.ready = true;
+    const props = { onPortSelect: vi.fn(), onNavigate: vi.fn() };
+    const page = (besideVela: boolean, mapRequest?: { key: string; port: string }) => (
+      <><input aria-label="Vela message" /><BuyerMap {...props} besideVela={besideVela} mapRequest={mapRequest} /></>
+    );
+    const panel = () => screen.queryByText('close insights');
+    const view = renderWithProviders(page(false));
+    await act(async () => { await Promise.resolve(); });
+    expect(panel()).toBeTruthy();
+
+    // The automatic fold leaves the focus in Vela's message box.
+    const message = screen.getByLabelText('Vela message');
+    message.focus();
+    view.rerender(page(true));
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(message);
+
+    // A port that Vela opens moves the map but does not unfold the panel.
+    view.rerender(page(true, { key: 'vela', port: 'Singapore' }));
+    expect(lifecycle.flyTo).toHaveBeenCalledTimes(1);
+    expect(panel()).toBeNull();
+
+    view.rerender(page(false));
+    expect(panel()).toBeTruthy();
+    expect(lifecycle.constructors).toBe(1);
+  });
+
+  it('resizes the map when its container changes width', async () => {
+    lifecycle.ready = true;
+    const observers: Array<{ callback: () => void; targets: Element[] }> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly entry: { callback: () => void; targets: Element[] };
+      constructor(callback: () => void) {
+        this.entry = { callback, targets: [] };
+        observers.push(this.entry);
+      }
+      observe(target: Element) { this.entry.targets.push(target); }
+      unobserve() {}
+      disconnect() { this.entry.targets = []; }
+    });
+    renderWithProviders(<BuyerMap onPortSelect={vi.fn()} onNavigate={vi.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+    lifecycle.resize.mockClear();
+    observers.filter(({ targets }) => targets.includes(lifecycle.container!)).forEach(({ callback }) => callback());
+    expect(lifecycle.resize).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a separate insights panel choice beside Vela', async () => {
+    lifecycle.ready = true;
+    const props = { onPortSelect: vi.fn(), onNavigate: vi.fn() };
+    const view = renderWithProviders(<BuyerMap {...props} besideVela />);
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(screen.getByRole('button', { name: 'buyerMap.showInsights' }));
+    expect(screen.getByText('close insights')).toBeTruthy();
+
+    // The user's own close moves the focus to the button that opens the panel again.
+    view.rerender(<BuyerMap {...props} />);
+    fireEvent.click(screen.getByText('close insights'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'buyerMap.showInsights' }));
+
+    view.rerender(<BuyerMap {...props} besideVela />);
+    expect(screen.getByText('close insights')).toBeTruthy();
   });
 
   it('keeps a restricted market without a valid catalog lane off the map', async () => {
