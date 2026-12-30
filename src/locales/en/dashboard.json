@@ -399,7 +399,7 @@
       "potentialValue": "Potential Value"
     },
     "tabs": {
-      "incoming": "INCOMING",
+      "incoming": "Incoming",
       "active": "ACTIVE",
       "history": "HISTORY"
     },
@@ -785,12 +785,12 @@
   },
   "marketWatch": {
     "title": "Market Watch",
-    "liveFeed": "RECENT FEED",
-    "mixed": "MIXED SOURCES",
+    "liveFeed": "Recent feed",
+    "mixed": "Mixed sources",
     "demo": "DEMO DATA",
-    "reference": "REFERENCE",
+    "reference": "Reference",
     "connecting": "CONNECTING...",
-    "offline": "UNAVAILABLE",
+    "offline": "Unavailable",
     "preview": "Preview",
     "viewFullAnalytics": "View Full Analytics →",
     "retryConnection": "Retry Connection",

@@ -60,7 +60,7 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
     if (loading) {
         return (
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6">
-                <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-4">{t('supplierDemand.title')}</h3>
+                <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 mb-4">{t('supplierDemand.title')}</h3>
                 <div className="flex justify-center py-4">
                     <Loader2 size={20} className="animate-spin text-emerald-500" />
                 </div>
@@ -71,7 +71,7 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
     return (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6">
             <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{t('supplierDemand.title')}</h3>
+                <h3 className="text-sm font-bold text-slate-500 dark:text-slate-400">{t('supplierDemand.title')}</h3>
                 {bids.length > 0 && (
                     <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                         <TrendingUp size={12} />
@@ -118,7 +118,7 @@ export const SupplierDemandFeed: React.FC<SupplierDemandFeedProps> = ({ onNaviga
                         >
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 mb-0.5">
-                                    <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase">{bid.market_product ? formatMarketProduct(bid.market_product) : bid.fuel_type}</span>
+                                    <span className="text-xs font-bold text-blue-600 dark:text-blue-400">{bid.market_product ? formatMarketProduct(bid.market_product) : bid.fuel_type}</span>
                                     {bid.fuel_grade && bid.fuel_grade !== 'Conventional' && bid.fuel_grade !== bid.market_product && (
                                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 font-medium">
                                             {t(`grade.${bid.fuel_grade.toLowerCase()}`, { defaultValue: t('grade.other') })}

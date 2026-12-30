@@ -184,7 +184,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
     const forwardReferences = (
         <section>
             <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <h3 className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                     {t('intelligencePanel.indicativeForwardReferences')}
                 </h3>
                 <LineChart size={14} className="text-slate-400" />
@@ -214,7 +214,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                                 <div className={`text-xs font-bold tabular-nums ${item.change >= 0 ? 'text-green-600' : 'text-red-500'}`}>
                                     {item.change >= 0 ? '+' : ''}{item.change.toFixed(1)}%
                                 </div>
-                                <div className="mt-0.5 rounded border border-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                                <div className="mt-0.5 rounded border border-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-500 dark:border-slate-700 dark:text-slate-400">
                                     {t(`intelligencePanel.${item.change >= 0 ? 'contango' : 'backwardation'}`)}
                                 </div>
                             </div>
@@ -235,7 +235,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
             {/* Market Price & Trend */}
             <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/50">
-                    <div className="mb-1 text-xs font-bold uppercase text-slate-500 dark:text-slate-400">{t('intelligencePanel.marketPrice')}</div>
+                    <div className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">{t('intelligencePanel.marketPrice')}</div>
                     <div className="flex flex-wrap items-center gap-x-2 font-['Montserrat'] text-2xl font-bold text-slate-800 dark:text-slate-100">
                         {marketPriceLabel}
                         {selectedPort.priceMethanol > 0 && priceSource && priceSource !== 'MARKET' && (
@@ -250,7 +250,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                     </div>
                 </div>
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900/50">
-                    <div className="mb-1 text-xs font-bold uppercase text-slate-500 dark:text-slate-400">{t('intelligencePanel.availability')}</div>
+                    <div className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">{t('intelligencePanel.availability')}</div>
                     <div className={`flex items-center text-xl font-bold ${availabilityTone}`}>
                         {availabilityLabel}
                         <div className={`ml-2 h-3 w-3 rounded-full ${availabilityDotTone}`}></div>
@@ -270,7 +270,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                     {selectedPort.details.avgWaitingTime > 0 && (
                         <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
-                            <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                            <div className="mb-1 flex items-center gap-1 text-[10px] font-bold text-slate-400">
                                 <Anchor size={10} /> {t('intelligencePanel.congestion')}
                             </div>
                             <div className={`text-sm font-bold ${congestionValue === 'High' ? 'text-red-500' : congestionValue === 'Moderate' ? 'text-amber-500' : 'text-green-600'}`}>
@@ -281,7 +281,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                     )}
                     {selectedPort.details.activeBarges > 0 && (
                         <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
-                            <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                            <div className="mb-1 flex items-center gap-1 text-[10px] font-bold text-slate-400">
                                 <Ship size={10} /> {t('intelligencePanel.supply')}
                             </div>
                             <div className="text-sm font-bold text-[#334155] dark:text-slate-200">
@@ -297,7 +297,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
             {demoProjects.length > 0 && (
                 <div className="rounded-lg border border-slate-100 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <h3 className="flex items-center gap-2 text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+                        <h3 className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
                             <Shield size={16} className="text-blue-500" /> {t('intelligencePanel.futurePipeline')}
                         </h3>
                         <DemoBadge>{t('intelligencePanel.demoData')}</DemoBadge>
@@ -321,7 +321,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
 
             {/* Price history is supplied only for the selected market. */}
             <div className="rounded-lg border border-slate-100 p-4 dark:border-slate-700">
-                <h3 className="mb-3 text-xs font-bold uppercase text-slate-500 dark:text-slate-400">{t('intelligencePanel.methanolPrice7Day')}</h3>
+                <h3 className="mb-3 text-xs font-bold text-slate-500 dark:text-slate-400">{t('intelligencePanel.methanolPrice7Day')}</h3>
                 {hasPriceHistory ? (
                     <div className="flex h-24 items-end space-x-1">
                         {selectedPort.details!.priceHistory.map((price, i) => {
@@ -373,7 +373,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                 <div className="min-w-0">
                     <div className="mb-1 flex items-center space-x-2 text-[#5DADE2]">
                         <TrendingUp size={18} />
-                        <span className="text-xs font-bold tracking-widest uppercase">
+                        <span className="text-xs font-bold">
                             {selectedPort ? t('intelligencePanel.portIntelligence') : t('intelligencePanel.globalInsights')}
                         </span>
                     </div>
@@ -398,7 +398,7 @@ export const IntelligencePanel: React.FC<IntelligencePanelProps> = ({
                         role="tab"
                         aria-selected={activeTab === tab.key}
                         onClick={() => setActiveTab(tab.key)}
-                        className={`rounded-md px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 ${
+                        className={`rounded-md px-3 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/40 ${
                             activeTab === tab.key
                                 ? 'bg-slate-900 text-white dark:bg-emerald-400 dark:text-slate-950'
                                 : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'

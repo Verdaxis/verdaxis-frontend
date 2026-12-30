@@ -119,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({ action, agentButton, viewMode, o
                             {user?.role === 'ADMIN' && (
                                 <>
                                     <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-                                        <p className="text-xs font-bold text-slate-400 uppercase">{t('header.roleSwitcher')}</p>
+                                        <p className="text-xs font-bold text-slate-400">{t('header.roleSwitcher')}</p>
                                     </div>
                                     <button
                                         aria-pressed={viewMode === 'BUYER'}

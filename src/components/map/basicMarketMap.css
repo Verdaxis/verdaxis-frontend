@@ -131,8 +131,6 @@
   font-weight: 500;
   font-size: var(--verdaxis-eca-label-size, 9px);
   line-height: 1.2;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
   text-align: center;
   /* Mapbox wraps symbol text at 10 ems (text-max-width). */
   width: max-content;

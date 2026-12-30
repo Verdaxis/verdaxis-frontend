@@ -101,23 +101,23 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
             <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-700">
                 <div className="flex items-center gap-1.5 px-4 py-2 bg-emerald-50 dark:bg-emerald-950/20">
                     <TrendingUp size={14} className="text-emerald-500" />
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">{t('orderBook.bids')} ({bids.length})</span>
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{t('orderBook.bids')} ({bids.length})</span>
                 </div>
                 <div className="flex items-center gap-1.5 px-4 py-2 bg-red-50 dark:bg-red-950/20">
                     <TrendingDown size={14} className="text-red-500" />
-                    <span className="text-xs font-bold text-red-600 dark:text-red-400 uppercase tracking-wider">{t('orderBook.asks')} ({asks.length})</span>
+                    <span className="text-xs font-bold text-red-600 dark:text-red-400">{t('orderBook.asks')} ({asks.length})</span>
                 </div>
             </div>
 
             {/* Sub-headers */}
             <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-700 border-b border-slate-200 dark:border-slate-700">
                 <div className="grid grid-cols-2 px-4 py-1 bg-slate-50 dark:bg-slate-800/30">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">{t('orderBook.qtyMt')}</span>
-                    <span className="text-[11px] font-bold text-slate-400 uppercase text-right">{t('orderBook.pricePerMt')}</span>
+                    <span className="text-[11px] font-bold text-slate-400">{t('orderBook.qtyMt')}</span>
+                    <span className="text-[11px] font-bold text-slate-400 text-right">{t('orderBook.pricePerMt')}</span>
                 </div>
                 <div className="grid grid-cols-2 px-4 py-1 bg-slate-50 dark:bg-slate-800/30">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase">{t('orderBook.pricePerMt')}</span>
-                    <span className="text-[11px] font-bold text-slate-400 uppercase text-right">{t('orderBook.qtyMt')}</span>
+                    <span className="text-[11px] font-bold text-slate-400">{t('orderBook.pricePerMt')}</span>
+                    <span className="text-[11px] font-bold text-slate-400 text-right">{t('orderBook.qtyMt')}</span>
                 </div>
             </div>
 
@@ -183,7 +183,7 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
                                 {onInstantTrade && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); onInstantTrade(bid.id, 'ASK', bid.price_per_mt_usd, bid.remaining_quantity_mt); }}
-                                        className="relative z-10 mr-1 px-1.5 py-0.5 text-[11px] font-bold uppercase rounded bg-red-500/90 hover:bg-red-500 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity flex-shrink-0"
+                                        className="relative z-10 mr-1 px-1.5 py-0.5 text-[11px] font-bold rounded bg-red-500/90 hover:bg-red-500 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity flex-shrink-0"
                                     >
                                         {t('orderBook.sell')}
                                     </button>
@@ -288,7 +288,7 @@ export const OrderBookLadder = ({ bids, asks, marketProduct, region, availabilit
                                 {onInstantTrade && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); onInstantTrade(ask.id, 'BID', ask.price_per_mt_usd, ask.remaining_quantity_mt); }}
-                                        className="relative z-10 ml-1 px-1.5 py-0.5 text-[11px] font-bold uppercase rounded bg-emerald-500/90 hover:bg-emerald-500 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity flex-shrink-0"
+                                        className="relative z-10 ml-1 px-1.5 py-0.5 text-[11px] font-bold rounded bg-emerald-500/90 hover:bg-emerald-500 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity flex-shrink-0"
                                     >
                                         {t('orderBook.buy')}
                                     </button>

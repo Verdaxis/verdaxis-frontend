@@ -266,6 +266,14 @@ describe('ForwardCurveWorkspace', () => {
     expect(readCurveSelection()).toBeNull();
   });
 
+  it('opens a month the curve does not show on the quarter it is in', async () => {
+    renderWithProviders(<ForwardCurveWorkspace initialMarket={{
+      product: 'E_METHANOL', port: 'Rotterdam', window: '2026-08',
+    }} />);
+    await waitFor(() => expect(readCurveSelection()?.window).toBe('2026-Q3'));
+    expect(screen.queryByText(/That market or period is unavailable/)).toBeNull();
+  });
+
   it('never shows another market chart when the requested market is unavailable', async () => {
     renderWithProviders(<ForwardCurveWorkspace initialMarket={{
       product: 'E_METHANOL', port: 'Rotterdam', window: 'SPOT',

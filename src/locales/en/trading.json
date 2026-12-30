@@ -872,7 +872,7 @@
   "marketplace.supplierOffers.detailsFields.issuer": "Document issuer",
   "marketplace.supplierOffers.detailsFields.documentQuantity": "Document quantity",
   "marketplace.supplierOffers.detailsFields.supplyDate": "Supply date",
-  "orderBook.priceOverlap": "PRICE OVERLAP",
+  "orderBook.priceOverlap": "Price overlap",
   "orderBook.b100Compatibility": "Price overlap does not confirm matching fuel terms: review the order requirements before trading.",
   "forwardCurve.specificationScope": "B100 prices may cover different grades, cold-flow limits and certification: check the order specification before trading.",
   "marketplace.b100.productsHint": "Counts show listings for the selected port and window.",

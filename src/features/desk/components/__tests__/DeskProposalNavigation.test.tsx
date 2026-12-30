@@ -73,6 +73,7 @@ it.each([
   await screen.findByTestId('artifact-order-proposal');
   const progress = i18n.t(action === 'confirm' ? 'desk:actions.placing' : 'desk:actions.discarding');
   expect(screen.getByText(progress)).toBeTruthy();
+  expect(Boolean(document.querySelector('.motion-ring:not([data-done])'))).toBe(action === 'confirm');
   const review = screen.getByRole('button', { name: 'Review and confirm' });
   const discard = screen.getByRole('button', { name: 'Discard' });
   expect(review).toHaveProperty('disabled', true);
@@ -91,7 +92,7 @@ it.each([
   if (action === 'confirm') {
     const record = screen.getByTestId('artifact-order-proposal');
     expect(record.textContent).toContain('Order ID: placed');
-    expect(record.querySelector('.motion-check')).toBeTruthy();
+    expect(record.querySelector('.motion-ring[data-done]')).toBeTruthy();
   }
   expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
   if (to === 'orders') {

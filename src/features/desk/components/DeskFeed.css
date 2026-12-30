@@ -7,7 +7,6 @@
 .desk-welcome h2 {
   font: 600 clamp(1.375rem, 6.6cqi, 1.875rem)/1.25 Montserrat, sans-serif;
   text-wrap: balance;
-  letter-spacing: -.04em;
 }
 .desk-starters { margin-top: 1.25rem; }
 .desk-starters button {

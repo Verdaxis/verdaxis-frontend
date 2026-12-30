@@ -89,7 +89,7 @@ const VerifyEmailPage: React.FC = () => {
 
       <div className="w-full max-w-md p-8 relative z-10">
         <div className="text-center mb-10">
-          <h1 className="text-4xl font-light tracking-tight text-white mb-2">Verdaxis</h1>
+          <h1 className="text-4xl font-light text-white mb-2">Verdaxis</h1>
           <p className="text-slate-400">{t('verifyEmail.subtitle')}</p>
         </div>
 
@@ -127,7 +127,7 @@ const VerifyEmailPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="pt-6 border-t border-slate-800 space-y-4 text-left" style={{animation: 'fadeIn 0.3s ease 0.15s both'}}>
-                  <p className="text-xs text-slate-400 uppercase tracking-widest">{t('verifyEmail.quickQuestion')}</p>
+                  <p className="text-xs text-slate-400">{t('verifyEmail.quickQuestion')}</p>
 
                   {/* 3-column role cards */}
                   <div className="grid grid-cols-3 gap-2">

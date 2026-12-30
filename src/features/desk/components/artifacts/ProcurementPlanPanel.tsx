@@ -104,7 +104,7 @@ export const ProcurementPlanPanel: React.FC<{
       ) : covered ? (
         <>
           <p className="flex flex-wrap items-baseline gap-x-2">
-            <strong className="text-2xl font-semibold tracking-tight">{usd(plan.estimated_total_compliant_usd)}</strong>
+            <strong className="text-2xl font-semibold">{usd(plan.estimated_total_compliant_usd)}</strong>
             <small>{t('procurement.total')}</small>
           </p>
           {split && <p>{t('procurement.reasons.' + plan.reason, {

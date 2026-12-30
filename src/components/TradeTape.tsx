@@ -178,7 +178,7 @@ export const TradeTape: React.FC<TradeTapeProps> = ({ fuelType, marketProduct, a
             <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                 <Activity size={14} className="text-slate-400" />
                 <div className="flex items-center gap-0.5">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                         {t('tradeTape.title')}
                     </span>
                     <InfoTip about={t('tradeTape.title')} className="-my-1">

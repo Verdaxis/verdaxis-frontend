@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { AlertTriangle, MessageSquare, Mic, MicOff, MonitorOff, MonitorPlay, PhoneOff, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IconSwap } from '../../../components/motion/IconSwap';
+import { TextMorph } from '../../../components/motion/TextMorph';
 import { MARKET_SUPPORT_ACTIVE_CODE } from '../api/deskApi';
 import { VOICE_ERROR, type DeskVoice } from '../voice/useDeskVoice';
 import type { VelaScreen } from '../hooks/useVelaScreen';
@@ -171,10 +172,8 @@ export const VoiceCallBar: React.FC<{
           <span className="vela-voice__name font-serif text-base font-semibold leading-none">{t('vela.name')}</span>
           <div className="vela-voice__lines">
             <div role="status" aria-atomic="true" className="vela-voice__status">
-              <span>
-                {t(finishing ? 'voice.states.finishing'
-                  : !isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)}
-              </span>
+              <TextMorph text={t(finishing ? 'voice.states.finishing'
+                : !isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)} />
               <span className="vela-voice__mic">
                 {mic === 'on' ? <Mic aria-hidden="true" className="h-3 w-3" /> : <MicOff aria-hidden="true" className="h-3 w-3" />}
                 {t(`voice.mic.${mic}`)}

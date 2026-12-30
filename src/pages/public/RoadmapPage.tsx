@@ -7,7 +7,6 @@ import {
   HoverCard,
   StaggerGrid,
   StaggerItem,
-  GradientOrb,
   HoverButton,
 } from '../../components/public/motionUtils';
 import { useNamespace } from '../../hooks/useNamespace';
@@ -82,8 +81,6 @@ const PhaseCardContent: React.FC<{ phase: Phase; currentLabel: string }> = ({ ph
           fontSize: 12,
           fontWeight: 700,
           color: phase.isCurrent ? '#5DADE2' : '#94A3B8',
-          textTransform: 'uppercase',
-          letterSpacing: 1.2,
         }}
       >
         {phase.label}
@@ -443,23 +440,13 @@ export const RoadmapPage: React.FC = () => {
       {/* ---- Section 1: Hero ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '96px 24px 72px',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          size={500}
-          color="rgba(93,173,226,0.08)"
-          style={{ top: -150, left: -100 }}
-        />
-        <GradientOrb
-          size={400}
-          color="rgba(76,175,80,0.06)"
-          style={{ bottom: -120, right: -80 }}
-        />
 
         <motion.div
           initial={{ opacity: 0, y: 32 }}

@@ -1154,7 +1154,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                             <div className="pointer-events-auto w-64 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 p-4 hidden lg:block">
                                 <div className="flex items-center space-x-2 mb-3 border-b border-slate-100 dark:border-slate-800 pb-2">
                                     <BarChart3 size={16} className="text-emerald-600" />
-                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase">{t('buyerMap.marketAvails')}</span>
+                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{t('buyerMap.marketAvails')}</span>
                                 </div>
                                 <div className="space-y-3">
                                     {availsByRegion.length > 0 ? (
@@ -1189,7 +1189,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                             <div className="pointer-events-auto w-48 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 p-2.5 hidden lg:block ml-auto">
                                 <div className="flex items-center space-x-1.5 mb-2 border-b border-slate-100 dark:border-slate-800 pb-1.5">
                                     <History size={12} className="text-slate-500 dark:text-slate-400" />
-                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 uppercase">{t('buyerMap.lastDone')}</span>
+                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">{t('buyerMap.lastDone')}</span>
                                 </div>
                                 <div className="space-y-1">
                                     {recentListingsByRegion.length > 0 ? (
@@ -1273,7 +1273,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                                 aria-label={t('buyerMap.layers.dialogLabel')}
                                 className="absolute left-0 top-full z-[40] mt-2 w-72 rounded-[14px] border border-slate-200 bg-white/95 p-2 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-verdaxis-float"
                             >
-                                <div className="px-2 pb-1 pt-1 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-300">
+                                <div className="px-2 pb-1 pt-1 text-[10px] font-bold text-slate-500 dark:text-slate-300">
                                     {t('buyerMap.layers.section')}
                                 </div>
                                 <LayerSwitch
@@ -1328,7 +1328,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                             <button
                                 aria-pressed={!selectedProduct}
                                 onClick={() => selectProduct(undefined)}
-                                className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                                className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
                                     !selectedProduct
                                         ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                                         : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
@@ -1341,7 +1341,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                                     key={product.value}
                                     aria-pressed={selectedProduct === product.value}
                                     onClick={() => selectProduct(product.value)}
-                                    className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                                    className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
                                         selectedProduct === product.value
                                             ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                                             : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
