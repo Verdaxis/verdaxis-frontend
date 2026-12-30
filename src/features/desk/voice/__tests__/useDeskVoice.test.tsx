@@ -163,6 +163,46 @@ describe('useDeskVoice call', () => {
     act(() => result.current.hangup());
   });
 
+  it.each(['sending', 'listening'])('stops just this answer while %s, including during mute', async phase => {
+    const { result } = renderVoice();
+    const socket = await startOpen(result);
+    const player = FakeAudioContext.instances.find(context => context !== micContext())!;
+    const chunk = pcmBytes(new Array(12_000).fill(1000));
+    act(() => {
+      result.current.toggleMute();
+      socket.serverJson({ type: 'state', state: 'speaking' });
+      socket.serverJson({ type: 'transcript_out', text: 'Shanghai', final: true });
+      socket.serverAudio(chunk);
+      if (phase === 'listening') socket.serverJson({ type: 'state', state: 'listening' });
+    });
+    const interrupt = result.current.interrupt!;
+    act(() => {
+      interrupt();
+      interrupt();
+    });
+    expect(result.current.state).toBe('listening');
+    act(() => {
+      socket.serverAudio(chunk);
+      if (phase === 'sending') socket.serverJson({ type: 'state', state: 'listening' });
+    });
+    expect(result.current.interrupt).toBeNull();
+    expect(result.current.playing).toBe(false);
+    expect(result.current.said).toBe('Shanghai');
+    expect(result.current.muted).toBe(true);
+    expect(player.bufferSources).toHaveLength(1);
+    expect(player.bufferSources[0].stop).toHaveBeenCalledOnce();
+    expect(socket.close).not.toHaveBeenCalled();
+    act(() => {
+      result.current.toggleMute();
+      socket.serverJson({ type: 'transcript_in', text: 'Next port?', final: true });
+      socket.serverAudio(chunk);
+      interrupt();
+    });
+    expect(result.current.playing).toBe(true);
+    expect(player.bufferSources[1].stop).not.toHaveBeenCalled();
+    act(() => result.current.hangup());
+  });
+
   it('bridges a late second packet without starting and stopping the first syllable', async () => {
     const { result } = renderVoice();
     const socket = await startOpen(result);
@@ -1385,7 +1425,7 @@ describe('local playback of text-only call answers', () => {
     },
   );
 
-  it.each(['interruption', 'new question', 'thinking', 'speaking', 'audio', 'hangup', 'access', 'logout', 'hidden', 'loss', 'unmount'])(
+  it.each(['manual stop', 'interruption', 'new question', 'thinking', 'speaking', 'audio', 'hangup', 'access', 'logout', 'hidden', 'loss', 'unmount'])(
     'stops only its own read on %s and ignores stale callbacks', async reason => {
       const speech = installSpeechFakes();
       const { result, rerender, unmount } = renderVoice();
@@ -1396,6 +1436,7 @@ describe('local playback of text-only call answers', () => {
       act(() => reading.onstart?.());
       expect(result.current.playing).toBe(true);
       act(() => {
+        if (reason === 'manual stop') result.current.interrupt!();
         if (reason === 'interruption') socket.serverJson({ type: 'barge_in' });
         if (reason === 'new question') socket.serverJson({ type: 'transcript_in', text: 'Wait', final: false });
         if (reason === 'thinking' || reason === 'speaking') socket.serverJson({ type: 'state', state: reason });

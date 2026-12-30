@@ -53,3 +53,84 @@
   }
   .mobile-desk[data-keyboard=true] .vela-voice__body { gap: .125rem; }
 }
+
+/* Keep the call beside the draft. The shell already shows the speaking
+   mark, so the space on this row belongs to playback and mic controls. */
+.vela-voice[data-call] {
+  background: var(--desk-surface, white);
+  color: var(--desk-ink, #122637);
+  border-color: var(--desk-line, #cedae2);
+  padding: .125rem .375rem;
+  border-radius: .875rem;
+}
+.desk-shell:has(.desk-vela-sails) .vela-voice[data-call] .vela-voice__mark,
+.vela-voice[data-call] .vela-voice__name { display: none; }
+.vela-voice[data-call] .vela-voice__row {
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+.vela-voice[data-call] .vela-voice__lines {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .5rem;
+  padding-inline-start: .25rem;
+}
+.vela-voice[data-call] .vela-voice__mic,
+.vela-voice[data-playing] .vela-voice__status { @apply sr-only; }
+.vela-voice[data-call] .vela-voice__detail {
+  color: var(--desk-muted, #476275);
+  font-size: .75rem;
+  margin: 0;
+}
+.vela-voice[data-call] .vela-voice__controls { margin-inline-start: auto; color: inherit; }
+.vela-voice[data-call] .vela-voice__controls button,
+.vela-voice__interrupt {
+  min-height: 40px;
+  min-width: 40px;
+  height: auto;
+  justify-content: center;
+  border: 0;
+  padding-inline: .375rem;
+  background: transparent;
+  color: inherit;
+  outline-color: var(--desk-accent, #3649a1);
+}
+.dark .vela-voice[data-call] { --call-end: #ffa8a4; }
+.vela-voice[data-call] .vela-voice__controls button:last-child,
+.vela-voice[data-call] .vela-voice__alert { color: var(--call-end, #ad302b); }
+.vela-voice[data-call] .vela-voice__controls button:hover,
+.vela-voice__interrupt:hover { background: var(--desk-tint, #edf3f8); }
+.vela-voice[data-call] .vela-voice__controls button[aria-pressed=true] {
+  background: var(--desk-mint, #eef0ff);
+  color: var(--desk-accent, #343d93);
+}
+.vela-voice[data-call] .vela-voice__edge { box-shadow: inset 0 0 0 1px #434daa; }
+.vela-voice[data-call] .vela-voice__cards > div:first-child button {
+  border-color: var(--desk-line, #cedae2);
+  outline-color: var(--desk-accent, #3649a1);
+}
+@container desk (max-width: 23rem) {
+  .vela-voice__mute-label { display: none; }
+}
+
+/* Join the two rows only when the plain editor is directly below the call.
+   Pinned cards, forwarded quotes and the short-screen drawer stay separate. */
+.desk-session .vela-voice[data-call]:not([data-cards]):has(+ .desk-composer:not(.desk-forward)) {
+  width: calc(100% - 2 * var(--desk-gutter));
+  margin-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+  border-bottom: 0;
+}
+.desk-shell .vela-voice[data-call]:not([data-cards]) + .desk-composer:not(.desk-forward) {
+  margin-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+@container desk (max-height: 520px) or (max-width: 24rem) {
+  .desk-session .vela-voice[data-call]:not([data-cards]):has(+ .desk-composer:not(.desk-forward)),
+  .desk-shell .vela-voice[data-call]:not([data-cards]) + .desk-composer:not(.desk-forward) {
+    width: calc(100% - 1rem);
+  }
+}
