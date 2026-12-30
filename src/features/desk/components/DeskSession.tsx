@@ -30,7 +30,8 @@ import {
 } from './DeskActionsContext';
 import {
   clearSubmittedDraft,
-  DeskComposer, PriceReplyContext,
+  DeskComposer,
+  PriceReplyContext,
   ClarificationDraftContext,
   EMPTY_DRAFT,
   MAX_TEXT_LENGTH,
@@ -452,8 +453,9 @@ const Conversation: React.FC<DeskSessionProps & {
   }, [thread.threadId, thread.events, last]);
 
   const [voyagesOpen, setVoyagesOpen] = useState<{ watchId?: string }>();
-  const canOpenVoyages = capabilities.enabled && capabilities.role === 'BUYER'
-    && capabilities.watch_mode === 'manual' && !capabilities.paused && !voice.active;
+  const canReadVoyages = capabilities.enabled && capabilities.role === 'BUYER'
+    && capabilities.watch_mode === 'manual' && !capabilities.paused;
+  const canOpenVoyages = canReadVoyages && !voice.active;
   const openVoyage = useCallback((watchId?: string) => setVoyagesOpen({ watchId }), []);
   const closeVoyage = useCallback(() => setVoyagesOpen(undefined), []);
   const portRecheck = useMemo(() => {
@@ -662,7 +664,7 @@ const Conversation: React.FC<DeskSessionProps & {
           <PortMapScope scopeKey={thread.threadId} comparisonPort={draft.priceReply?.port}>
           <PriceReplyContext.Provider value={draft.mode === 'type' && !draft.retry && !draft.pendingSend &&
             !capabilities.paused && !draft.attachedText && !draft.brief ? replyAtPrice : null}>
-          {!loading && capabilities.role === 'BUYER' && capabilities.watch_mode === 'manual' && !capabilities.paused && <BookingClock events={events} session={session} />}
+          {!loading && canReadVoyages && <BookingClock events={events} session={session} />}
           {loading ? (
             <div role="status" className="flex min-h-0 flex-1 items-center justify-center gap-2 overflow-hidden text-sm text-slate-500">
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />

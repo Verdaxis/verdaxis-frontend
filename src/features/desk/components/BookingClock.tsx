@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { DeskEvent } from '../api/deskTypes';
@@ -23,7 +23,7 @@ function latestBooking(events: DeskEvent[]) {
 // put a running clock in the header, and only once its headline scrolls away.
 export function BookingClock({ events, session }: { events: DeskEvent[]; session: RefObject<HTMLDivElement | null> }) {
   const { t } = useTranslation('desk');
-  const booking = latestBooking(events);
+  const booking = useMemo(() => latestBooking(events), [events]);
   const until = booking ? Date.parse(booking.cutoff_at) : undefined;
   const expired = useDeadlinePassed(until);
   const [target, setTarget] = useState<Element>();
@@ -47,8 +47,8 @@ export function BookingClock({ events, session }: { events: DeskEvent[]; session
         setTarget(undefined);
         return;
       }
-      const controller = request = new AbortController();
-      const { signal } = controller;
+      request = new AbortController();
+      const { signal } = request;
       void voyagesApi.get(booking.watch_id, signal).then(watch => {
         if (signal.aborted) return;
         const matches = watch.status === 'active' && watch.revision === booking.revision &&

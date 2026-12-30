@@ -46,7 +46,7 @@ function PriceDetails({ level, when }: { level: Level; when: string }) {
     </>}
     <small>{t('insight.source', { when })}</small>
     {reply && <button type="button" className="desk-reply-price" onClick={() => reply({
-      port, quote: t('insight.quote', { port, product: market.product, window: market.window, price, offered, when }),
+      port, price: formatUsdDecimal(price), quote: t('insight.quote', { port, product: market.product, window: market.window, price, offered, when }),
     })}>{t('insight.reply')}</button>}
   </>;
 }

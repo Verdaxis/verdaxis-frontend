@@ -28,7 +28,7 @@ type ComposerMode = 'type' | 'forwarded';
  * together, so that a failed forwarded turn can be put back as one pair.
  */
 export interface ComposerDraft {
-  priceReply?: { port: string; quote: string };
+  priceReply?: { port: string; price: string; quote: string };
   mode: ComposerMode;
   text: string;
   /** True when dictation filled the draft; its turn is then sent as dictated. An empty draft resets it. */
@@ -337,7 +337,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     const spreadAlert = spreadContext?.target;
     let start: BriefReference | undefined;
     if (!text.trim() || !draft.text.trim()) setCrossing(undefined);
-    if ((brief || spreadAlert) && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
+    if (!priceReply && (brief || spreadAlert) && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
       && !draft.attachedText && !draft.pendingSend && !draft.dictated && !draft.dictationInterrupted) {
       const session = field.closest('.desk-session');
       if (brief && visibleInLog(session?.querySelector(
@@ -401,7 +401,10 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       {priceReply && (
         <div className="desk-brief-link flex w-full min-w-0 items-center gap-2 rounded-xl bg-[var(--desk-mint)] pl-2 text-sm">
           <CornerUpLeft size={16} className="shrink-0" aria-hidden />
-          <span id={replyId} className="min-w-0 flex-1 [overflow-wrap:anywhere]">{priceReply.quote}</span>
+          <details className="desk-quoted-price" key={priceReply.quote}>
+            <summary>{priceReply.port} · {t('proposal.perMt', { price: priceReply.price })}</summary>
+            <span id={replyId}>{priceReply.quote}</span>
+          </details>
           <button type="button" aria-label={t('insight.detach')} className="grid h-11 w-11 shrink-0 place-items-center"
             onClick={event => {
               onDraftChange(current => ({ ...current, priceReply: undefined, retry: undefined }));
@@ -503,7 +506,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
               : <Plus aria-hidden size={22} />}
           </button>
         )}
-        {voice && !voice.dictating && (
+        {voice && !voice.active && (
           <>
             <button
               type="button"

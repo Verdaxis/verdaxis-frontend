@@ -320,3 +320,17 @@
   background: transparent;
   color: var(--desk-muted);
 }
+.desk-quoted-price {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  max-height: max(44px, 18cqh);
+  overflow-y: auto;
+}
+.desk-quoted-price summary {
+  cursor: pointer;
+  padding-block: .625rem;
+  font-weight: 700;
+  color: var(--desk-ink);
+}
+.desk-quoted-price[open] { padding-bottom: .5rem; }

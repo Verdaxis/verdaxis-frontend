@@ -53,7 +53,8 @@
   transform: translateY(-50%);
   text-shadow: -1px -1px 2px white, 1px 1px 2px white, 0 0 6px white;
 }
-.dark .vela-port-map > svg { filter: invert(1) brightness(1.6); }
+.vela-port-map > img { position: absolute; max-width: none; pointer-events: none; }
+.dark .vela-port-map > img { filter: invert(1) brightness(1.6); }
 .dark .vela-port-pin strong { color: white; text-shadow: 0 0 4px #000; }
 .dark .vela-port-pin { color: #a6bfc8; }
 .dark .vela-port-pin[data-primary=true] { color: #2fc9a8; }

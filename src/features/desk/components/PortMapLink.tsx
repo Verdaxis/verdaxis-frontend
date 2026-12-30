@@ -92,11 +92,10 @@ function PortMap({ selection, close, id }: { selection: Selection; close: () => 
   const y = height / 2 - (90 - centerLat) * scale + inset;
   return (
     <section ref={frame} className="vela-port-map" aria-label={t('portMap.region')} id={id}>
-      <svg width="100%" height="100%" aria-hidden>
-        {[-world, 0, world].map(offset =>
-          <image key={offset} href={coast} x={x + offset} y={y} width={world} height={180 * scale} preserveAspectRatio="none" />
-        )}
-      </svg>
+      {[-world, 0, world].filter(offset => x + offset < width && x + offset + world > 0).map(offset =>
+        <img key={offset} src={coast} alt="" aria-hidden="true" draggable={false}
+          width={36000} height={18000} style={{ left: x + offset, top: y, width: world, height: 180 * scale }} />
+      )}
       {ports.map((port, index) => {
         const left = width / 2 + (index ? 1 : -1) * dx * ratio * scale / 2;
         const top = height / 2 + inset - (index ? 1 : -1) * dy * scale / 2;

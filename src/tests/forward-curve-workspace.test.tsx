@@ -258,7 +258,8 @@ describe('ForwardCurveWorkspace', () => {
     const market = { product: 'E_METHANOL' as const, port: 'Rotterdam', window: '2026-Q3' };
     const view = renderWithProviders(<ForwardCurveWorkspace initialMarket={market} />);
     await waitFor(() => expect(readCurveSelection()).toEqual(market));
-    expect(sliceMock).toHaveBeenCalledTimes(1);
+    // Selection publishes in a layout effect. The slice starts in the following passive effect.
+    await waitFor(() => expect(sliceMock).toHaveBeenCalledTimes(1));
     expect(sliceMock).toHaveBeenCalledWith({
       market_product: market.product, delivery_point_id: 'dp-rotterdam', availability_window: market.window,
     });
