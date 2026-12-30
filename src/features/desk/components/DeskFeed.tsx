@@ -1263,7 +1263,7 @@ export const DeskFeed = React.memo(function DeskFeed({
         opener?.scrollIntoView?.({ block: 'nearest' });
       };
       const active = document.activeElement;
-      if (opener && (active === document.body || active?.matches('[role="tab"][aria-selected="true"], nav a[aria-current="page"]'))) {
+      if (opener && (active === document.body || active?.matches('.desk-destinations > button[aria-expanded="false"], nav a[aria-current="page"]'))) {
         reveal(opener, scroll);
       } else {
         scroll();

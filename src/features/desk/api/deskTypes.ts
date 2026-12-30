@@ -410,6 +410,9 @@ export type { SpreadMonitorArtifact } from './spreadMonitor';
 
 export interface ProcurementInsightArtifact {
   artifact_type: 'procurement_insight';
+  booking?: Pick<BookingReminderArtifact, 'watch_id' | 'revision' | 'cutoff_at' | 'vessel'>;
+  // Independently checked when opening the optional price evidence.
+  offer?: unknown;
   artifact_id: string;
   topic: string;
   observation: string;

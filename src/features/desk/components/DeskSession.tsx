@@ -30,7 +30,7 @@ import {
 } from './DeskActionsContext';
 import {
   clearSubmittedDraft,
-  DeskComposer,
+  DeskComposer, PriceReplyContext,
   ClarificationDraftContext,
   EMPTY_DRAFT,
   MAX_TEXT_LENGTH,
@@ -39,6 +39,8 @@ import {
 } from './DeskComposer';
 import { DeskUnsent } from './DeskUnsent';
 import { usePlanReview } from './usePlanReview';
+import { PortMapScope } from './PortMapLink';
+import { BookingClock } from './BookingClock';
 import { DeskFeed } from './DeskFeed';
 import { NextBooking } from './voyages/NextBooking';
 import { VoyagePanel } from './voyages/VoyagePanel';
@@ -93,7 +95,7 @@ export const appendDictation = (draft: string, phrase: string): string => {
 export { deepLinkedEventId };
 
 const canPrefill = (draft: ComposerDraft) => (
-  draft.mode === 'type' && !draft.text && !draft.attachedText && !draft.dictated
+  draft.mode === 'type' && !draft.priceReply && !draft.text && !draft.attachedText && !draft.dictated
     && !draft.retry && !draft.unsent?.length && !draft.dictationInterrupted
 );
 
@@ -216,6 +218,10 @@ const Conversation: React.FC<DeskSessionProps & {
   };
   const textRef = useRef<HTMLTextAreaElement>(null);
   const suggestedText = useRef<string | null>(null);
+  const replyAtPrice = useCallback((priceReply: NonNullable<ComposerDraft['priceReply']>) => {
+    setDraft(current => current.retry || current.mode !== 'type' ? current : { ...current, priceReply, brief: undefined });
+    textRef.current?.focus({ preventScroll: true });
+  }, [setDraft]);
   const prefill = useCallback((text: string) => {
     suggestedText.current = text;
     setDraft((current) => canPrefill(current) ? { ...current, text } : current);
@@ -653,6 +659,10 @@ const Conversation: React.FC<DeskSessionProps & {
       <div ref={session} className="desk-session flex min-h-0 flex-1 flex-col">
         {picker}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <PortMapScope scopeKey={thread.threadId} comparisonPort={draft.priceReply?.port}>
+          <PriceReplyContext.Provider value={draft.mode === 'type' && !draft.retry && !draft.pendingSend &&
+            !capabilities.paused && !draft.attachedText && !draft.brief ? replyAtPrice : null}>
+          {!loading && capabilities.role === 'BUYER' && capabilities.watch_mode === 'manual' && !capabilities.paused && <BookingClock events={events} session={session} />}
           {loading ? (
             <div role="status" className="flex min-h-0 flex-1 items-center justify-center gap-2 overflow-hidden text-sm text-slate-500">
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
@@ -783,6 +793,8 @@ const Conversation: React.FC<DeskSessionProps & {
               openVoyages={canOpenVoyages ? openVoyage : undefined}
             />
           )}
+          </PriceReplyContext.Provider>
+          </PortMapScope>
         </div>
       </div>
       {canOpenVoyages && voyagesOpen && <VoyagePanel watchId={voyagesOpen.watchId} initialView="details"

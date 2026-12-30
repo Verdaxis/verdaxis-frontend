@@ -1,13 +1,13 @@
 .desk-shell {
-  --desk-ink: #102e35;
-  --desk-muted: #536975;
-  --desk-accent: #087669;
-  --desk-mint: #e3f5ee;
-  --desk-line: #dfe9e7;
+  --desk-ink: #122234;
+  --desk-muted: #506478;
+  --desk-accent: #007467;
+  --desk-mint: #eaf1f6;
+  --desk-line: #dde5ea;
   --desk-surface: #fff;
-  --desk-tint: #f4f8f8;
+  --desk-tint: #f6f9fb;
   --desk-measure: 46rem;
-  --desk-gutter: clamp(1rem, 4cqi, 1.75rem);
+  --desk-gutter: clamp(1rem, 5.6cqi, 1.75rem);
   container: desk / size;
   color: var(--desk-ink);
   background: var(--desk-surface);
@@ -25,7 +25,7 @@
 
 .desk-drawer { max-width: 36rem; }
 .desk-drawer[data-expanded=true] { max-width: 68rem; }
-@media (min-width: 1740px) {
+@media (min-width: 1280px) {
   .desk-drawer[data-expanded=false] { max-width: var(--vela-dock, 36rem); }
 }
 @media (max-width: 576px) {
@@ -54,11 +54,6 @@
 @media (forced-colors: active) {
   .vela-mark path { fill: CanvasText; }
 }
-.desk-agent-kind {
-  font: 600 .75rem/1.2 Lato, sans-serif;
-  color: var(--desk-muted);
-  letter-spacing: .01em;
-}
 .desk-brand button {
   display: grid;
   place-items: center;
@@ -71,29 +66,6 @@
 .desk-brand button:hover, .desk-thread:hover { background: var(--desk-tint); }
 .dark .desk-brand img { background: white; padding: 3px; border-radius: 7px; }
 
-.desk-sections {
-  display: flex;
-  padding-inline: var(--desk-gutter);
-  gap: clamp(1rem, 5cqi, 2rem);
-  border-bottom: 1px solid var(--desk-line);
-}
-.desk-sections button {
-  position: relative;
-  color: var(--desk-muted);
-}
-.desk-sections button { min-height: 2.75rem; font-size: .9375rem; }
-.desk-sections [aria-selected=true] {
-  color: var(--desk-accent);
-  font-weight: 700;
-}
-.desk-sections [aria-selected=true]::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 -1px;
-  border-radius: 2px;
-  height: 3px;
-  background: currentColor;
-}
 .desk-shell :is(button, select, a):focus-visible {
   outline: 2px solid var(--desk-accent);
   outline-offset: -2px;
@@ -150,18 +122,7 @@
   .desk-history { padding-block: 0; }
 }
 
-/* On short desktops, fit the tabs between the title and window controls.
-   Leave room to read the chat even while reviewing a failed send. */
 @container desk (min-width: 35rem) and (max-height: 400px) {
-  .desk-drawer .desk-brand { border-bottom: 1px solid var(--desk-line); }
-  .desk-drawer .desk-sections {
-    position: absolute;
-    inset: 0 7rem auto 12rem;
-    justify-content: center;
-    gap: 1rem;
-    padding-inline: 0;
-    border: 0;
-  }
   .desk-drawer .desk-recover-message { min-height: 2.25rem; margin-block: 0; padding-block: .375rem; }
   /* Leave one row of chat above recovery and the character-limit warning.
      Keep the normal three-line fields whenever the height allows it. */
@@ -265,9 +226,50 @@
   .desk-thread select { padding-inline: .25rem 1rem; }
   .desk-history .desk-new svg, .desk-thread svg:first-child { display: none; }
 }
-@container desk (min-width: 35rem) and (max-height: 400px) {
-  .desk-drawer .desk-brand:has(.desk-history-toggle) h2 { @apply sr-only; }
-  .desk-drawer .desk-brand:has(.desk-history-toggle) > :is(img, svg) { margin-inline-end: auto; }
-  .desk-drawer .desk-brand:has(.desk-history-toggle) + .desk-sections { inset-inline: 4rem 14rem; }
-}
 .desk-thread select[data-current-only] { padding-right: .25rem; opacity: 1; }
+
+.desk-drawer .desk-brand { border-bottom: 1px solid var(--desk-line); }
+.desk-speaking { display: none; font-size: .8125rem; color: var(--desk-muted); }
+.desk-shell:has(.vela-voice[data-playing]) .desk-speaking { display: block; }
+.desk-brand:has(.desk-speaking) .desk-vela { margin-inline-end: 0; }
+.desk-countdown { margin-inline-start: auto; font-size: .8125rem; font-weight: 700; }
+.desk-countdown time { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.desk-countdown, .desk-speaking { min-width: 0; }
+.desk-destinations { position: relative; }
+.desk-destinations nav {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  width: min(16rem, 88cqi);
+  max-height: calc(100cqh - 4rem);
+  overflow: auto;
+  z-index: 40;
+  padding: .375rem;
+  background: var(--desk-surface);
+  border: 1px solid var(--desk-line);
+  border-radius: 1rem;
+  box-shadow: 0 8px 28px #1222341a;
+}
+.desk-destinations nav button {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: .625rem .875rem;
+  justify-items: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--desk-ink);
+}
+.desk-destinations [aria-current] { background: var(--desk-tint); font-weight: 700; }
+.desk-shell .desk-brand .desk-history-toggle { width: 40px; padding: 0; justify-content: center; }
+.desk-brand .desk-history-toggle > span:first-of-type { @apply sr-only; }
+.desk-brand .desk-history-toggle > svg { display: block; }
+@container desk (max-width: 27rem) {
+  .desk-drawer .desk-brand { gap: .125rem; padding-inline: .75rem; }
+  .desk-drawer .desk-vela { margin-left: .375rem; }
+  .desk-drawer .desk-speaking { @apply sr-only; }
+}
+@container desk (max-width: 22rem) {
+  .desk-shell .desk-speaking { @apply sr-only; }
+  .desk-brand .desk-vela-sails { width: 27px; }
+  .desk-brand .desk-vela-wordmark { width: 48px; }
+}

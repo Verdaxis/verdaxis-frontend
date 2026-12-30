@@ -5,6 +5,7 @@ import type { ProcurementInsightArtifact } from '../../api/deskTypes';
 import { positiveAmount, utcInstant } from '../../api/alertPrice';
 import { compareDecimals, formatDateTime, formatDecimal, formatUsdDecimal, sumDecimals } from '../../format';
 import { useDeadlinePassed } from '../../hooks/useDeadlinePassed';
+import { PriceReplyContext } from '../DeskComposer';
 import { PortMapLink } from '../PortMapLink';
 import { marketTerms } from './MarketQuestion';
 import './InsightObservation.css';
@@ -27,6 +28,7 @@ type Level = NonNullable<ReturnType<typeof priceLevel>>;
 
 function PriceDetails({ level, when }: { level: Level; when: string }) {
   const { t } = useTranslation('desk');
+  const reply = React.useContext(PriceReplyContext);
   const { market, port, price, offered, needed } = level;
   const short = needed && compareDecimals(needed, offered) === 1;
   const gap = short && sumDecimals([needed, '-' + offered]);
@@ -43,6 +45,9 @@ function PriceDetails({ level, when }: { level: Level; when: string }) {
       </div>
     </>}
     <small>{t('insight.source', { when })}</small>
+    {reply && <button type="button" className="desk-reply-price" onClick={() => reply({
+      port, quote: t('insight.quote', { port, product: market.product, window: market.window, price, offered, when }),
+    })}>{t('insight.reply')}</button>}
   </>;
 }
 

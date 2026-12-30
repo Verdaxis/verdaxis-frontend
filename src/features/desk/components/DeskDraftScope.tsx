@@ -44,7 +44,7 @@ function freshState(generation: number, epoch: number): DeskState {
 }
 
 function hasDraft(draft?: ComposerDraft) {
-  return Boolean(draft?.text.trim() || draft?.attachedText.trim() || draft?.retry || draft?.unsent?.length);
+  return Boolean(draft?.priceReply || draft?.text.trim() || draft?.attachedText.trim() || draft?.retry || draft?.unsent?.length);
 }
 
 // The picker needs only IDs. Keep its props stable as the user edits a draft.
@@ -238,7 +238,7 @@ export function useDeskDraft(empty: ComposerDraft, threadId: string | null | und
         || next.attachedText !== before.attachedText || next.mode !== before.mode
         || next.dictated !== before.dictated)) next = { ...next, retry: undefined };
       const drafts = new Map(current.drafts);
-      if (!next.text && !next.attachedText && !next.dictated && !next.dictationInterrupted
+      if (!next.priceReply && !next.text && !next.attachedText && !next.dictated && !next.dictationInterrupted
         && !next.pendingSend && !next.retry && !next.unsent?.length && next.mode === empty.mode) {
         drafts.delete(id);
       } else drafts.set(id, next);

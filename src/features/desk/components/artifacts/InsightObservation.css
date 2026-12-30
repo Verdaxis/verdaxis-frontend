@@ -39,3 +39,11 @@
 .desk-level-meter span { display: block; height: 100%; background: var(--desk-accent); }
 .desk-level-amounts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .375rem; }
 .desk-price-level small, .desk-level-amounts span { color: var(--desk-muted); font-size: .875rem; }
+.desk-price-level > button.desk-reply-price {
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  margin-inline-start: .5rem;
+  color: var(--desk-accent);
+  font-weight: 700;
+}
