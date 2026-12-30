@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import { getAuthGeneration } from '../../../services/authToken';
 import { getMarketSupportContextId } from '../../../services/marketSupportContextStore';
 import type { DeskApi } from '../api/deskApi';
@@ -102,6 +102,19 @@ export const DeskActionsProvider: React.FC<{ value: DeskActions; children: React
   value,
   children,
 }) => <DeskActionsContext.Provider value={value}>{children}</DeskActionsContext.Provider>;
+
+/**
+ * The live cards of a call turn that is not saved yet. The server approves an
+ * alert or a pause from its saved turn, so those actions wait for it.
+ */
+export const UnsavedCards: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const actions = useContext(DeskActionsContext);
+  const value = useMemo(
+    () => actions && { ...actions, alertDraftApi: undefined, mandatePauseActions: undefined },
+    [actions],
+  );
+  return <DeskActionsContext.Provider value={value}>{children}</DeskActionsContext.Provider>;
+};
 
 /** Read-only cards can be mounted without the signed-in conversation. */
 export function useCostActions() {

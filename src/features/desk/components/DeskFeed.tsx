@@ -23,7 +23,7 @@ import { AnnualReplyTarget, MorningBriefReply, standardBrief } from './artifacts
 import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
 import { ExecutionReceiptCard, repeatedReceipt } from './artifacts/ExecutionReceiptCard';
 import type { AnswerQuestion, QuestionSource } from './clarificationReplies';
-import { useBookMonitoring } from './DeskActionsContext';
+import { UnsavedCards, useBookMonitoring } from './DeskActionsContext';
 import { BookAssumptions, LatestMonitor, SpreadMonitor } from './voyages/SpreadMonitor';
 import { bookingLabel, relatedBookingLabel } from './voyages/bookingTime';
 import { VoyageReply } from './voyages/VoyageReply';
@@ -1380,7 +1380,9 @@ export const DeskFeed = React.memo(function DeskFeed({
                 <Radio aria-hidden="true" className="h-3 w-3" />
                 {t('voice.liveArtifacts')}
               </p>
-              {live.map((artifact) => <FeedArtifact key={artifact.artifact_id} artifact={artifact} />)}
+              <UnsavedCards>
+                {live.map((artifact) => <FeedArtifact key={artifact.artifact_id} artifact={artifact} />)}
+              </UnsavedCards>
             </div>
           )}
           {captions?.said && <Caption from="vela" text={captions.said} compact={!captionOnly} />}

@@ -138,6 +138,28 @@ it('centers a historical artifact link once and replaces a live voice card witho
   expect(rows()[0].dataset.deskEventId).toBe('message-5');
 });
 
+it('offers the approval of a call alert only after its turn is saved', async () => {
+  const alert = {
+    artifact_type: 'alert_draft' as const, artifact_id: 'call-alert', kind: 'price_below' as const,
+    config: { market_product: 'B30', delivery_point: 'Singapore', threshold_usd_per_mt: '740.50' },
+  };
+  const list = vi.fn().mockResolvedValue([]);
+  const actions = deskActions({ alertDraftApi: { triggers: { list }, profile: {} } as never });
+  const view = (events: ReturnType<typeof history>) => (
+    <DeskActionsProvider value={actions}>
+      <DeskFeed events={events} sending={false} liveArtifacts={[alert]} />
+    </DeskActionsProvider>
+  );
+  const events = history(2);
+  const { rerender } = render(view(events));
+  expect(await screen.findByTestId('alert-draft-reply')).toBeTruthy();
+  expect(list).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Set alert' })).toBeNull();
+
+  rerender(view([events[0], { ...events[1], kind: 'assistant_turn', mode: 'call', artifacts: [alert] }]));
+  expect(await screen.findByRole('button', { name: 'Set alert' })).toBeTruthy();
+});
+
 it('keeps a reader in place across alerts and replies, and resumes following on request', () => {
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => undefined);
   const events = history(102);
