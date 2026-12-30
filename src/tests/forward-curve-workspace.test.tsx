@@ -696,6 +696,21 @@ describe('ForwardCurveWorkspace', () => {
     });
   });
 
+  it('holds a missing market through refresh and restores it when its row returns', async () => {
+    renderWithProviders(<ForwardCurveWorkspace />);
+    await waitFor(() => expect(readCurveSelection()?.port).toBe('Singapore'));
+    const partial = makeTable();
+    partial.rows.shift();
+    tableMock.mockResolvedValueOnce(partial);
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+    expect(await screen.findByText(/Singapore.*That market or period is unavailable/)).toBeTruthy();
+    expect(readCurveSelection()).toBeNull();
+    expect(localStorage.getItem('verdaxis_forward_curve_delivery_point')).toBe('dp-singapore');
+    expect(document.querySelector('[data-tour="forward-open-marketplace"]')).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+    await waitFor(() => expect(readCurveSelection()?.port).toBe('Singapore'));
+  });
+
   it('recovers an absent saved market and ignores its late slice response', async () => {
     const absentCell = { ...rotterdamQuarter, delivery_point_id: '00000000-0000-0000-0000-000000000002', availability_window: 'SPOT' };
     storeSelection(absentCell);

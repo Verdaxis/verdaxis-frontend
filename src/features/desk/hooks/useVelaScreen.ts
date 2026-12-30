@@ -36,9 +36,6 @@ const PAGES: Record<ScreenPage, { page: Page; path: string; target: string }> = 
   trades: { page: 'TRADES', path: '/app/trades', target: 'nav-TRADES' },
 };
 
-/** Pages whose forms can hold unsaved input. A market lookup never leaves them by itself. */
-const FORM_PAGES = ['/app/settings', '/app/admin', '/app/compliance'];
-
 const EDITABLE = 'input, textarea, select, [contenteditable="true"], [role="combobox"]';
 
 /** True while the user works in a dialog, the guided tour or a field of the workspace. */
@@ -135,8 +132,8 @@ export function useVelaScreen({ onNavigate, onOpenMarket }: WorkspaceNavigation)
         availability_window: view.availability_window ?? active.window,
       };
     }
-    const onForm = !requested && FORM_PAGES.some((path) => window.location.pathname.startsWith(path));
-    const held = !follow || onForm || workspaceBusy();
+    // A lookup offers a link. Only an explicit request can move the workspace.
+    const held = !requested || !follow || workspaceBusy();
     setLatest({ view, held });
     if (!held) open(view);
   }, [follow, open]);

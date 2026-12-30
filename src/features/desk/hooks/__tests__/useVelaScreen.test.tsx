@@ -46,10 +46,13 @@ describe('useVelaScreen', () => {
     }
   });
 
-  it('opens the order book of a looked-up market and a requested page', () => {
+  it('offers the looked-up market without navigating until a tap or explicit request', () => {
     const { result, onNavigate, onOpenMarket } = renderScreen();
 
     act(() => result.current.show(SINGAPORE, false));
+    expect(onOpenMarket).not.toHaveBeenCalled();
+    expect(result.current.latest).toEqual({ view: SINGAPORE, held: true });
+    act(() => result.current.openHeld());
     expect(onOpenMarket).toHaveBeenCalledWith({ product: 'BIO_METHANOL', port: 'Singapore', window: 'SPOT' });
     expect(result.current.latest).toEqual({ view: SINGAPORE, held: false });
 
@@ -115,7 +118,7 @@ describe('useVelaScreen', () => {
   it('adds no history step for a view that is already open', () => {
     const { result, onNavigate, onOpenMarket } = renderScreen();
     window.history.replaceState(null, '', '/app/m/bio-methanol/singapore/spot?view=orderbook');
-    act(() => result.current.show(SINGAPORE, false));
+    act(() => result.current.show(SINGAPORE, true));
     window.history.replaceState(null, '', '/app/trades');
     act(() => result.current.show(TRADES, true));
 
@@ -159,12 +162,12 @@ describe('useVelaScreen', () => {
     const { result, onOpenMarket } = renderScreen();
     const field = addElement('<input />');
     field.focus();
-    act(() => result.current.show(SINGAPORE, false));
+    act(() => result.current.show(SINGAPORE, true));
     expect(onOpenMarket).not.toHaveBeenCalled();
 
     const drawer = addElement('<aside data-testid="desktop-side-desk"><textarea></textarea></aside>');
     drawer.querySelector('textarea')?.focus();
-    act(() => result.current.show(SINGAPORE, false));
+    act(() => result.current.show(SINGAPORE, true));
     expect(onOpenMarket).toHaveBeenCalledTimes(1);
   });
 
