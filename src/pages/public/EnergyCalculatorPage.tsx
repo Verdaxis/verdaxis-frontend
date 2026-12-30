@@ -320,8 +320,6 @@ const MetricCard: React.FC<MetricCardProps> = ({
             background: badgeColor || '#4CAF50',
             padding: '2px 8px',
             borderRadius: 10,
-            letterSpacing: 0.5,
-            textTransform: 'uppercase',
             fontFamily: "'Montserrat', sans-serif",
           }}
         >
@@ -335,8 +333,6 @@ const MetricCard: React.FC<MetricCardProps> = ({
             fontSize: 11,
             fontWeight: 700,
             color: '#64748B',
-            textTransform: 'uppercase',
-            letterSpacing: 0.8,
             fontFamily: "'Montserrat', sans-serif",
           }}
         >
@@ -384,7 +380,7 @@ const CostComparisonBar: React.FC<CostComparisonBarProps> = ({ costA, costB, lab
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto 40px', padding: '0 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 10, fontFamily: "'Montserrat', sans-serif" }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: 1, minWidth: 56 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748B', minWidth: 56 }}>
           {labelA}
         </span>
         <div style={{ flex: 1, height: 28, background: '#F1F5F9', borderRadius: 6, overflow: 'hidden', position: 'relative' }}>
@@ -392,7 +388,7 @@ const CostComparisonBar: React.FC<CostComparisonBarProps> = ({ costA, costB, lab
             style={{
               width: `${pctA}%`,
               height: '100%',
-              background: aIsCheaper ? 'linear-gradient(90deg, #4CAF50, #66BB6A)' : 'linear-gradient(90deg, #EF4444, #F87171)',
+              background: aIsCheaper ? '#4CAF50' : '#EF4444',
               borderRadius: 6,
               transition: 'width 0.5s ease',
               display: 'flex',
@@ -408,7 +404,7 @@ const CostComparisonBar: React.FC<CostComparisonBarProps> = ({ costA, costB, lab
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontFamily: "'Montserrat', sans-serif" }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: 1, minWidth: 56 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: '#64748B', minWidth: 56 }}>
           {labelB}
         </span>
         <div style={{ flex: 1, height: 28, background: '#F1F5F9', borderRadius: 6, overflow: 'hidden', position: 'relative' }}>
@@ -416,7 +412,7 @@ const CostComparisonBar: React.FC<CostComparisonBarProps> = ({ costA, costB, lab
             style={{
               width: `${pctB}%`,
               height: '100%',
-              background: !aIsCheaper ? 'linear-gradient(90deg, #4CAF50, #66BB6A)' : 'linear-gradient(90deg, #EF4444, #F87171)',
+              background: !aIsCheaper ? '#4CAF50' : '#EF4444',
               borderRadius: 6,
               transition: 'width 0.5s ease',
               display: 'flex',
@@ -475,8 +471,6 @@ const FuelResultRow: React.FC<FuelResultRowProps> = ({ label, result, inputs, em
             fontSize: 14,
             fontWeight: 700,
             color: isCheaper ? '#4CAF50' : '#EF4444',
-            textTransform: 'uppercase',
-            letterSpacing: 1.2,
             fontFamily: "'Montserrat', sans-serif",
           }}
         >
@@ -491,8 +485,6 @@ const FuelResultRow: React.FC<FuelResultRowProps> = ({ label, result, inputs, em
               background: '#4CAF50',
               padding: '2px 10px',
               borderRadius: 10,
-              letterSpacing: 0.5,
-              textTransform: 'uppercase',
               fontFamily: "'Montserrat', sans-serif",
             }}
           >
@@ -583,8 +575,6 @@ const DeltaCard: React.FC<DeltaCardProps> = ({ label, value, formatter, maxValue
           fontSize: 11,
           fontWeight: 700,
           color: '#64748B',
-          textTransform: 'uppercase',
-          letterSpacing: 1,
           marginBottom: 8,
           fontFamily: "'Montserrat', sans-serif",
         }}
@@ -685,7 +675,7 @@ export const EnergyCalculatorPage: React.FC = () => {
       {/* ---- Section 1: Hero ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0F172A 100%)',
+          background: '#0F172A',
           padding: '96px 24px 80px',
           textAlign: 'center',
           position: 'relative',
@@ -750,8 +740,6 @@ export const EnergyCalculatorPage: React.FC = () => {
                 fontSize: 14,
                 fontWeight: 700,
                 color: '#0F172A',
-                textTransform: 'uppercase',
-                letterSpacing: 1,
                 marginBottom: 20,
                 paddingBottom: 12,
                 borderBottom: '1px solid #E2E8F0',
@@ -779,8 +767,6 @@ export const EnergyCalculatorPage: React.FC = () => {
                 fontSize: 14,
                 fontWeight: 700,
                 color: '#0F172A',
-                textTransform: 'uppercase',
-                letterSpacing: 1,
                 marginBottom: 20,
                 paddingBottom: 12,
                 borderBottom: '1px solid #E2E8F0',
@@ -808,8 +794,6 @@ export const EnergyCalculatorPage: React.FC = () => {
                 fontSize: 14,
                 fontWeight: 700,
                 color: '#0F172A',
-                textTransform: 'uppercase',
-                letterSpacing: 1,
                 marginBottom: 20,
                 paddingBottom: 12,
                 borderBottom: '1px solid #E2E8F0',
@@ -884,8 +868,6 @@ export const EnergyCalculatorPage: React.FC = () => {
                 fontSize: 14,
                 fontWeight: 700,
                 color: '#334155',
-                textTransform: 'uppercase',
-                letterSpacing: 1,
               }}
             >
               {t('energyCalculator.totalVoyageCostComparison')}
@@ -915,7 +897,7 @@ export const EnergyCalculatorPage: React.FC = () => {
           <div
             style={{
               height: 1,
-              background: 'linear-gradient(90deg, transparent, #CBD5E1 20%, #CBD5E1 80%, transparent)',
+              background: '#CBD5E1',
               margin: '8px 0 32px',
             }}
           />
@@ -946,8 +928,6 @@ export const EnergyCalculatorPage: React.FC = () => {
               fontSize: 13,
               fontWeight: 700,
               color: '#64748B',
-              textTransform: 'uppercase',
-              letterSpacing: 1.5,
               marginBottom: 12,
               fontFamily: "'Montserrat', sans-serif",
             }}
@@ -1001,7 +981,7 @@ export const EnergyCalculatorPage: React.FC = () => {
       {/* ---- Section 4: CTA ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '80px 24px',
           textAlign: 'center',
           position: 'relative',

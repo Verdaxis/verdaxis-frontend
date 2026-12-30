@@ -23,7 +23,6 @@ import {
   HoverCard,
   StaggerGrid,
   StaggerItem,
-  GradientOrb,
   CircuitLines,
   HoverButton,
 } from '../../components/public/motionUtils';
@@ -72,7 +71,7 @@ const BenefitColumn: React.FC<{
     <div
       style={{
         background: isCenter
-          ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)'
+          ? '#0F172A'
           : '#FFFFFF',
         border: isCenter ? 'none' : '1px solid #E2E8F0',
         borderRadius: 16,
@@ -231,23 +230,13 @@ export const HowItWorksPage: React.FC = () => {
       {/* ---- Section 1: Hero ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '96px 24px 72px',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          color="rgba(76,175,80,0.08)"
-          size={500}
-          style={{ top: -150, right: -100 }}
-        />
-        <GradientOrb
-          color="rgba(93,173,226,0.06)"
-          size={350}
-          style={{ bottom: -120, left: -80 }}
-        />
 
         <div style={{ maxWidth: 720, margin: '0 auto', position: 'relative', zIndex: 1 }}>
           <motion.div
@@ -438,11 +427,6 @@ export const HowItWorksPage: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        <GradientOrb
-          color="rgba(76,175,80,0.06)"
-          size={400}
-          style={{ top: -120, left: '50%', transform: 'translateX(-50%)' }}
-        />
 
         <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 1 }}>
           <Reveal>

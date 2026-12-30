@@ -38,7 +38,7 @@ export const EmptyNote: React.FC<{ label: string }> = ({ label }) => (
 /** `hint` explains the section behind a tip; `value` is a figure or status that stays visible. */
 export const SectionHeading: React.FC<{ title: string; hint?: string; value?: string }> = ({ title, hint, value }) => (
   <div className="flex items-center gap-1 mb-3">
-    <h3 className="text-xs font-semibold uppercase tracking-wide text-verdaxis-text-muted">{title}</h3>
+    <h3 className="text-xs font-semibold text-verdaxis-text-muted">{title}</h3>
     {hint && <InfoTip about={title} className="-my-1">{hint}</InfoTip>}
     {value && <span className="ml-1 text-xs text-verdaxis-text-muted">{value}</span>}
   </div>
@@ -81,7 +81,7 @@ export const KpiCell: React.FC<{ label: string; metric: MetricValue; compare: bo
   const { t } = useTranslation('admin');
   return (
     <div className="border border-verdaxis-border rounded-lg px-4 py-3 bg-verdaxis-card">
-      <div className="text-[11px] uppercase tracking-wider text-verdaxis-text-muted mb-1.5">{label}</div>
+      <div className="text-[11px] text-verdaxis-text-muted mb-1.5">{label}</div>
       <div className="text-2xl font-mono font-semibold tabular-nums text-verdaxis-text leading-none mb-1" data-testid={`kpi-${label}`}>
         {metricText(metric, t('pa.state.suppressed'))}
       </div>

@@ -478,7 +478,7 @@ export const Settings: React.FC<SettingsProps> = ({ viewMode }) => {
 
                                 {/* Commission Schedule */}
                                 <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700">
-                                    <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">{t('billing.commissionSchedule')}</h3>
+                                    <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-3">{t('billing.commissionSchedule')}</h3>
                                     <div className="overflow-x-auto fade-edges-x">
                                         <table className="w-full text-xs">
                                             <thead>

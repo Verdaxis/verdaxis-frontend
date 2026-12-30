@@ -115,15 +115,15 @@ export const WatchlistPage: React.FC = () => {
                     {radar && (
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-                                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('watchlist.metrics.slices')}</div>
+                                <div className="text-[11px] font-bold text-slate-400">{t('watchlist.metrics.slices')}</div>
                                 <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white"><Odometer value={radar.total_slice_count} /></div>
                             </div>
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-                                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('watchlist.metrics.unread')}</div>
+                                <div className="text-[11px] font-bold text-slate-400">{t('watchlist.metrics.unread')}</div>
                                 <div className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400"><Odometer value={radar.unread_event_count} /></div>
                             </div>
                             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-                                <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{t('watchlist.metrics.pins')}</div>
+                                <div className="text-[11px] font-bold text-slate-400">{t('watchlist.metrics.pins')}</div>
                                 <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white"><Odometer value={radar.slices.reduce((count, slice) => count + slice.pins.length, 0)} /></div>
                             </div>
                         </div>
@@ -246,7 +246,7 @@ export const WatchlistPage: React.FC = () => {
                                 <div key={event.id} className={`rounded-xl border px-4 py-3 ${event.is_read ? 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40' : 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/20'}`}>
                                     <div className="flex items-start justify-between gap-4">
                                         <div>
-                                            <div className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
+                                            <div className="text-xs font-bold text-slate-400">
                                                 {targetLabels.get(event.watchlist_target_id) || t(`watchlist.target.${event.target_type.toLowerCase()}`, { defaultValue: t('watchlist.target.unknown') })}
                                             </div>
                                             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">

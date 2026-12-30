@@ -106,7 +106,7 @@ export const MarketSupportEntryDialog: React.FC<MarketSupportEntryDialogProps> =
       <form ref={dialogRef} onSubmit={submit} className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-verdaxis-border bg-verdaxis-bg p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-verdaxis">{t('marketSupport.eyebrow')}</p>
+            <p className="text-xs font-bold text-verdaxis">{t('marketSupport.eyebrow')}</p>
             <h2 id="market-support-entry-title" className="mt-1 text-xl font-bold text-verdaxis-text">{t('marketSupport.title')}</h2>
             <p className="mt-1 text-sm text-verdaxis-text-muted">{t('marketSupport.description', { organization: organization.name })}</p>
           </div>

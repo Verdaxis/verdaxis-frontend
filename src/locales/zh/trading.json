@@ -617,6 +617,7 @@
   "forwardCurve.loading": "正在加载远期曲线监控...",
   "forwardCurve.error": "远期曲线监控暂时不可用。",
   "forwardCurve.emptyMarkets": "暂无已批准的远期市场。请前往市场查看现货及近期流动性。",
+  "forwardCurve.unavailableSelection": "该市场或交付期不可用，请在市场矩阵中选择其他单元格。",
   "forwardCurve.noMarketSelected": "尚未选择市场",
   "forwardCurve.noPeriodSelected": "尚未选择期限",
   "forwardCurve.selectMatrixCell": "请选择矩阵单元格",

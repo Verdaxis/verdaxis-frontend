@@ -200,7 +200,7 @@ const OrganizationTypeDropdown: React.FC<OrganizationTypeDropdownProps> = ({
         <div className="absolute z-50 mt-1 w-full bg-slate-800 border border-slate-700 rounded-lg shadow-xl overflow-hidden">
           {groupedOptions.filter(group => group.options.length > 0).map((group, groupIndex) => (
             <div key={group.side} className={groupIndex > 0 ? 'border-t border-slate-700/80' : undefined}>
-              <div className={`px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] bg-slate-900/70 ${sideStyles[group.side].header}`}>
+              <div className={`px-3 py-2 text-[11px] font-bold bg-slate-900/70 ${sideStyles[group.side].header}`}>
                 {group.label}
               </div>
               {group.options.map(option => (
@@ -361,7 +361,7 @@ const CreateOrganizationPage: React.FC = () => {
 
       <div className="relative z-10 mx-auto w-full max-w-lg px-4 sm:px-8">
         <div className="mb-6 text-center sm:mb-8">
-          <h1 className="text-4xl font-light tracking-tight text-white mb-2">Verdaxis</h1>
+          <h1 className="text-4xl font-light text-white mb-2">Verdaxis</h1>
           <p className="text-slate-400">{t('createOrg.subtitle')}</p>
         </div>
 

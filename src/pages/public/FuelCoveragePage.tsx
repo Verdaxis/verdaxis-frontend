@@ -19,7 +19,6 @@ import {
   HoverCard,
   StaggerGrid,
   StaggerItem,
-  GradientOrb,
   DotGrid,
   LeafDecor,
   HoverButton,
@@ -219,8 +218,6 @@ const FuelCard: React.FC<FuelCardProps> = ({ fuel, labels }) => {
             fontWeight: 700,
             padding: '4px 10px',
             borderRadius: 12,
-            textTransform: 'uppercase',
-            letterSpacing: 0.5,
           }}
         >
           {labels.comingSoon}
@@ -246,7 +243,7 @@ const FuelCard: React.FC<FuelCardProps> = ({ fuel, labels }) => {
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', marginBottom: 8 }}>
           {labels.pathways}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -271,13 +268,13 @@ const FuelCard: React.FC<FuelCardProps> = ({ fuel, labels }) => {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>
             {labels.ciRange}
           </div>
           <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>{ciRange}</div>
         </div>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>
             {labels.energyDensity}
           </div>
           <div style={{ fontSize: 15, fontWeight: 700, color: '#0F172A' }}>{energyDensity}</div>
@@ -285,7 +282,7 @@ const FuelCard: React.FC<FuelCardProps> = ({ fuel, labels }) => {
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>
           {labels.keyMarkets}
         </div>
         <div style={{ fontSize: 14, color: '#0F172A', lineHeight: 1.5 }}>{keyMarkets}</div>
@@ -470,15 +467,13 @@ export const FuelCoveragePage: React.FC = () => {
       {/* ---- Section 1: Hero with sector tabs ---- */}
       <section
         style={{
-          background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+          background: '#0F172A',
           padding: '96px 24px 72px',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        <GradientOrb color={`${config.color}14`} size={500} style={{ top: -200, left: -150 }} />
-        <GradientOrb color="rgba(76,175,80,0.06)" size={400} style={{ bottom: -180, right: -100 }} />
         <DotGrid color="rgba(248,250,252,0.05)" style={{ top: 30, right: 40 }} />
         <LeafDecor color={`${config.color}08`} style={{ width: 220, height: 220, bottom: -60, left: 20 }} />
 
@@ -616,8 +611,6 @@ export const FuelCoveragePage: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        <GradientOrb color="rgba(93,173,226,0.06)" size={350} style={{ top: -120, right: -80 }} />
-        <GradientOrb color="rgba(76,175,80,0.05)" size={300} style={{ bottom: -100, left: -60 }} />
         <DotGrid color="rgba(248,250,252,0.04)" style={{ bottom: 20, left: 40 }} />
 
         <div style={{ maxWidth: 600, margin: '0 auto', position: 'relative', zIndex: 1 }}>

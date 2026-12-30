@@ -363,7 +363,16 @@ describe('OrderProposalCard after a confirm', () => {
     });
     expect(screen.getByText('Order ID: order-1')).toBeTruthy();
     expect(screen.getByText('Order ID: order-2')).toBeTruthy();
-    expect(document.querySelector('.motion-pulse, .motion-check, .motion-decode')).toBeNull();
+    expect(document.querySelector('.motion-pulse, .motion-check, .motion-ring, .motion-decode')).toBeNull();
+  });
+
+  it('takes the progress ring away when a placement ends without a confirmation', () => {
+    renderArtifact(orderProposal({ proposal_id: 'proposal-failed' }));
+    let release: (() => void) | null = null;
+    act(() => { release = deskLiveStore.beginOrderAction(['proposal-failed'], 'confirm'); });
+    expect(document.querySelector('.motion-ring:not([data-done])')).toBeTruthy();
+    act(() => release?.());
+    expect(document.querySelector('.motion-check, .motion-ring')).toBeNull();
   });
 
   it('marks nothing when the user discards the order', async () => {
@@ -371,7 +380,7 @@ describe('OrderProposalCard after a confirm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
-    expect(document.querySelector('.motion-pulse, .motion-check')).toBeNull();
+    expect(document.querySelector('.motion-pulse, .motion-check, .motion-ring')).toBeNull();
   });
 });
 

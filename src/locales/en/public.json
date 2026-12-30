@@ -12,7 +12,6 @@
       "marketAccess": "Market Access"
     },
     "why": {
-      "eyebrow": "The Platform",
       "title": "Why Verdaxis",
       "subtitle": "A unified marketplace for sustainable marine fuels, organizing bids, asks, and source-labelled reference data across supported physical markets.",
       "cards": {
@@ -35,32 +34,26 @@
       }
     },
     "how": {
-      "eyebrow": "The Solution",
       "title": "How Verdaxis\nWorks",
       "subtitle": "Three steps from listing to trading on the Verdaxis exchange.",
       "seeFullProcess": "See full process",
-      "stepLabel": "STEP",
       "mobileTitle": "How Verdaxis Works",
       "steps": {
         "0": {
-          "step": "STEP",
           "title": "List & Document",
           "body": "Suppliers enter fuel supply, market terms, and supporting sustainability data."
         },
         "1": {
-          "step": "STEP",
           "title": "Discover & Trade",
           "body": "Review physical bids and asks by product, delivery point, and availability window."
         },
         "2": {
-          "step": "STEP",
           "title": "Manage & Optimise",
           "body": "Monitor market activity, forward curves, watchlists, and trade history in one workspace."
         }
       }
     },
     "roles": {
-      "eyebrow": "For Every Role",
       "title": "Built for Every Participant",
       "subtitle": "Producers, buyers, traders, and financiers use the same supported market slices, source labels, and order and trade status records.",
       "learnMore": "Learn more",
@@ -103,7 +96,6 @@
       "label": "Regulatory and industry reference context"
     },
     "cta": {
-      "eyebrow": "Join the Pilot",
       "title": "Ready to define the market?",
       "subtitle": "Verdaxis is onboarding a limited cohort of pilot participants — producers, buyers, traders, and financiers who want to shape the standard for low-carbon fuel commerce.",
       "applyButton": "Apply for Pilot",
@@ -728,14 +720,13 @@
       "label": "Industry Reference — Preview"
     },
     "hero": {
-      "ecosystemLabel": "MARKET CONTEXT",
+      "ecosystemLabel": "Market context",
       "title1": "Independent",
       "title2": "industry resources",
       "title3": "for market context",
       "subtitle": "Independent pricing, regulatory, technology, and standards resources are shown for context. Their inclusion does not imply affiliation, endorsement, data integration, or verification by Verdaxis."
     },
     "memberRepresentation": {
-      "eyebrow": "Member Representation",
       "title": "Illustrative Listing Labels",
       "subtitle": "Example only. Membership, assessment sources, certification, and compliance status require supporting evidence and are not verified by Verdaxis.",
       "exampleListing": "Example Marketplace Listing",
@@ -753,7 +744,7 @@
       }
     },
     "partnerCard": {
-      "verifiedBadge": "INDEPENDENT INDUSTRY RESOURCE"
+      "verifiedBadge": "Independent industry resource"
     },
     "footer": {
       "confidentialNote": "Illustrative public preview. Organization names and trademarks belong to their owners; inclusion does not state affiliation or endorsement."
@@ -761,12 +752,10 @@
   },
   "partnerLanding": {
     "partners": {
-      "eyebrow": "Industry Context",
       "title": "Resources That Shape the Market",
       "subtitle": "Independent standards, regulatory, pricing, and analytics organizations provide market context. Their inclusion does not imply a partnership or endorsement."
     },
     "why": {
-      "eyebrow": "The Problem",
       "title": "Why Verdaxis Exists",
       "subtitle": "The transition to low-carbon fuels is hindered by fragmented markets, inconsistent data, and compliance uncertainty.",
       "cards": {
@@ -789,7 +778,6 @@
       }
     },
     "how": {
-      "eyebrow": "The Solution",
       "title": "How Verdaxis\nWorks",
       "subtitle": "Three steps from disclosed market fields to physical order details.",
       "seeFullProcess": "See full process",
@@ -810,7 +798,6 @@
       }
     },
     "roles": {
-      "eyebrow": "For Every Role",
       "title": "Built for Every Participant",
       "subtitle": "Each role uses the same supported market records and source labels, with access controlled through account and organization approval.",
       "learnMore": "Learn more",
@@ -861,7 +848,6 @@
       }
     },
     "cta": {
-      "eyebrow": "Join the Pilot",
       "title": "Ready to define the market?",
       "subtitle": "Verdaxis is onboarding a limited cohort of pilot participants — producers, buyers, traders, and financiers who want to shape the standard for low-carbon fuel commerce.",
       "applyButton": "Apply for Pilot",
@@ -1261,7 +1247,7 @@
       "gt500k": "500,000+"
     },
     "success": {
-      "heading": "Thank you! We'll be in touch within 48 hours.",
+      "heading": "Thank you! We'll be in touch within 48 hours",
       "body": "Or email us directly at",
       "email": "pilot@verdaxis.exchange"
     }

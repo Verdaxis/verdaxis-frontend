@@ -144,19 +144,19 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                     <div className="w-full mt-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-left">
                                         <div className="grid grid-cols-2 gap-2 text-sm">
                                             <div>
-                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t('marketplace.modal.product')}</span>
+                                                <span className="text-[11px] font-bold text-slate-400">{t('marketplace.modal.product')}</span>
                                                 <div className="font-bold text-slate-800 dark:text-slate-200">{tradeResult.product_name || (typeof tradeResult.market_product === 'string' ? tradeResult.market_product : tradeResult.fuel_type)}</div>
                                             </div>
                                             <div className="text-right">
-                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t('marketplace.filter.port')}</span>
+                                                <span className="text-[11px] font-bold text-slate-400">{t('marketplace.filter.port')}</span>
                                                 <div className="font-bold text-slate-800 dark:text-slate-200">{tradeResult.delivery_point_name || tradeResult.region}</div>
                                             </div>
                                             <div>
-                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t('marketplace.modal.quantity')}</span>
+                                                <span className="text-[11px] font-bold text-slate-400">{t('marketplace.modal.quantity')}</span>
                                                 <div className="font-bold text-slate-800 dark:text-slate-200">{formatQuantity(tradeResult.quantity_mt, locale)} MT</div>
                                             </div>
                                             <div className="text-right">
-                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t('marketplace.modal.price')}</span>
+                                                <span className="text-[11px] font-bold text-slate-400">{t('marketplace.modal.price')}</span>
                                                 <div className="font-bold text-emerald-600 dark:text-emerald-400">${formatUsd(tradeResult.price_per_mt_usd)}/MT</div>
                                             </div>
                                         </div>
@@ -256,7 +256,7 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                     {/* Order summary */}
                                     <div data-tour="trade-modal-summary" className="p-4 bg-emerald-50 dark:bg-emerald-500/10 rounded-lg border border-emerald-100 dark:border-emerald-500/20">
                                         <div className="flex justify-between items-center mb-2">
-                                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.modal.product')}</span>
+                                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">{t('marketplace.modal.product')}</span>
                                             <span className="flex items-center gap-2 text-right font-bold text-slate-800 dark:text-slate-200">
                                                 {selectedOrder.is_demo_listing && (
                                                     <AlertCircle size={14} className="text-amber-500" aria-label={t('marketplace.demo.label')} />
@@ -265,13 +265,13 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
                                             </span>
                                         </div>
                                         <div className="flex justify-between items-center mb-2">
-                                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.modal.price')}</span>
+                                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">{t('marketplace.modal.price')}</span>
                                             <span className="font-bold text-emerald-600 dark:text-emerald-400">
                                                 ${formatUsd(selectedOrder.price_per_mt_usd)} / MT
                                             </span>
                                         </div>
                                         <div className="flex justify-between items-center">
-                                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase">{t('marketplace.modal.location')}</span>
+                                            <span className="text-sm font-bold text-slate-500 dark:text-slate-400">{t('marketplace.modal.location')}</span>
                                             <span className="font-bold text-slate-800 dark:text-slate-200">
                                                 {selectedOrder.delivery_point_name || selectedOrder.region}
                                             </span>
@@ -280,7 +280,7 @@ export function TakeTradeDialog({ selectedOrder, tradeState, tradeResult, t, loc
 
                                     {/* Quantity input */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-500 uppercase mb-1">{t('marketplace.modal.quantity')}</label>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1">{t('marketplace.modal.quantity')}</label>
                                         <div className="relative">
                                             <input
                                                 type="number"

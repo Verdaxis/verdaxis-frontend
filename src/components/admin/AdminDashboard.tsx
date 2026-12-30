@@ -235,7 +235,7 @@ const OutreachPanel: React.FC = () => {
   if (items.length === 0) return null;
   return (
     <details className="rounded-lg border border-amber-500/30 bg-amber-500/5" data-testid="outreach-panel">
-      <summary className="cursor-pointer select-none px-4 py-3 text-xs font-semibold uppercase tracking-wide text-amber-500">
+      <summary className="cursor-pointer select-none px-4 py-3 text-xs font-semibold text-amber-500">
         {t('users.outreach.summary', { count: items.length })}
       </summary>
       <ul className="space-y-1.5 px-4 pb-4">
@@ -245,7 +245,7 @@ const OutreachPanel: React.FC = () => {
               {t(`users.outreach.stage.${item.stage}`, { defaultValue: t('users.outreach.stage.unknown') })}
             </span>
             <span className="text-verdaxis-text font-medium">{item.name ?? '—'}</span>
-            <a href={`mailto:${item.email}`} className="font-mono text-xs text-verdaxis underline decoration-verdaxis/40 underline-offset-2 hover:decoration-verdaxis">
+            <a href={`mailto:${item.email}`} className="text-xs text-verdaxis underline decoration-verdaxis/40 underline-offset-2 hover:decoration-verdaxis">
               {item.email}
             </a>
             {item.organization_name && (
@@ -312,14 +312,14 @@ const FeedbackTab: React.FC = () => {
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-verdaxis-text-muted mb-1.5">
             <span className="whitespace-nowrap">{fmtDate(entry.created_at, i18n.resolvedLanguage)}</span>
             {entry.user_email ? (
-              <a href={`mailto:${entry.user_email}`} className="font-mono text-verdaxis underline decoration-verdaxis/40 underline-offset-2 hover:decoration-verdaxis">
+              <a href={`mailto:${entry.user_email}`} className="text-verdaxis underline decoration-verdaxis/40 underline-offset-2 hover:decoration-verdaxis">
                 {entry.user_email}
               </a>
             ) : (
               <span>—</span>
             )}
             {entry.org_name && <span>{entry.org_name}</span>}
-            {entry.page && <span className="font-mono ml-auto">{entry.page}</span>}
+            {entry.page && <span className="ml-auto">{entry.page}</span>}
           </div>
           <p className="text-sm text-verdaxis-text whitespace-pre-wrap">{entry.message}</p>
         </div>
@@ -811,7 +811,7 @@ const UsersTab: React.FC = () => {
           <div className="overflow-x-auto rounded-lg border border-verdaxis-border">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-verdaxis-border text-verdaxis-text-muted text-xs uppercase">
+                <tr className="border-b border-verdaxis-border text-verdaxis-text-muted text-xs">
                   <th className="text-left px-4 py-3">{t('users.columns.name')}</th>
                   <th className="text-left px-4 py-3">{t('users.columns.email')}</th>
                   <th className="text-left px-4 py-3">{t('users.columns.organization')}</th>
@@ -994,7 +994,7 @@ const UsersTab: React.FC = () => {
               <span className="mx-2">·</span>
               {t(`users.role.${invitation.role}`)}
             </div>
-            <label htmlFor="admin-invitation-link" className="block text-xs font-semibold uppercase text-verdaxis-text-muted">
+            <label htmlFor="admin-invitation-link" className="block text-xs font-semibold text-verdaxis-text-muted">
               {t('invite.link')}
             </label>
             <div className="flex gap-2">

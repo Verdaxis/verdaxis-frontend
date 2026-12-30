@@ -161,21 +161,3 @@ export const CircuitLines: React.FC<{ style?: React.CSSProperties; color?: strin
   </svg>
 );
 
-/** Gradient orb for backgrounds */
-export const GradientOrb: React.FC<{
-  style?: React.CSSProperties;
-  color?: string;
-  size?: number;
-}> = ({ style, color = 'rgba(76,175,80,0.06)', size = 400 }) => (
-  <div
-    style={{
-      position: 'absolute',
-      width: size,
-      height: size,
-      borderRadius: '50%',
-      background: `radial-gradient(circle, ${color} 0%, transparent 70%)`,
-      pointerEvents: 'none',
-      ...style,
-    }}
-  />
-);

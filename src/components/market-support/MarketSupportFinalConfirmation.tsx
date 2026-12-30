@@ -116,7 +116,7 @@ export const MarketSupportFinalConfirmation: React.FC<MarketSupportFinalConfirma
         <dl className="mt-2.5 grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
           {summaryRows.map(([label, value]) => (
             <div key={label} className="min-w-0">
-              <dt className="text-[10px] font-bold uppercase tracking-wide opacity-70">{label}</dt>
+              <dt className="text-[10px] font-bold opacity-70">{label}</dt>
               <dd className="mt-0.5 break-words text-[13px] font-semibold leading-4">{value}</dd>
             </div>
           ))}
@@ -125,11 +125,11 @@ export const MarketSupportFinalConfirmation: React.FC<MarketSupportFinalConfirma
         {draft.lngTerms && <div className="mt-4 border-t border-amber-200 pt-4 dark:border-amber-700/50"><LngOrderTermsDetails terms={draft.lngTerms} /></div>}
       </div>
       <div className="space-y-3.5">
-        <label className="block text-xs font-bold uppercase text-slate-500">
+        <label className="block text-xs font-bold text-slate-500">
           {t('marketSupport.confirm.externalReference')}
           <input ref={referenceRef} aria-label={t('marketSupport.confirm.externalReference')} value={externalReference} onChange={(event) => setExternalReference(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm normal-case dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
         </label>
-        <label className="block text-xs font-bold uppercase text-slate-500">
+        <label className="block text-xs font-bold text-slate-500">
           {t('marketSupport.confirm.instructionTime')}
           <input type="datetime-local" aria-label={t('marketSupport.confirm.instructionTime')} max={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)} value={instructionTime} onChange={(event) => setInstructionTime(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm normal-case dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
         </label>

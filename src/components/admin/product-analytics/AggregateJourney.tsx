@@ -17,7 +17,7 @@ export const AggregateJourney: React.FC<{ stages: JourneyStage[] }> = ({ stages 
         <li key={stage.key} className="grid grid-cols-[150px_1fr_120px] items-center gap-3 text-sm">
           <span className="text-verdaxis-text-muted truncate">
             {t(`pa.journey.${stage.key}`)}
-            <span className="ml-1 text-[10px] uppercase text-verdaxis-text-muted/60">
+            <span className="ml-1 text-[10px] text-verdaxis-text-muted/60">
               {t(`pa.journey.source_${stage.source}`)}
             </span>
           </span>

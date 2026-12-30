@@ -180,7 +180,7 @@
   "mobileGate.platform": "交易平台",
   "maintenance.platformStatus": "平台状态",
   "maintenance.status": "维护中",
-  "maintenance.title": "Verdaxis 暂时维护中。",
+  "maintenance.title": "Verdaxis 暂时维护中",
   "maintenance.message": "平台核心服务当前不可用，维护完成后将尽快恢复。",
   "maintenance.trading": "交易",
   "maintenance.tradingStatus": "暂时暂停",

@@ -61,7 +61,7 @@ describe('PartnerShowcasePage', () => {
 
   it('labels each card as an independent industry resource', () => {
     renderWithRouter(<PartnerShowcasePage />);
-    const badges = screen.getAllByText('INDEPENDENT INDUSTRY RESOURCE');
+    const badges = screen.getAllByText('Independent industry resource');
     expect(badges.length).toBe(4);
   });
 

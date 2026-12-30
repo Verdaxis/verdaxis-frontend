@@ -66,6 +66,11 @@ describe('parseServerFrame', () => {
     expect(read(market, false)).toEqual({ type: 'show_view', view: market, requested: false });
     expect(read({ kind: 'page', page: 'trades' }, true))
       .toEqual({ type: 'show_view', view: { kind: 'page', page: 'trades' }, requested: true });
+    const curve = { ...market, kind: 'page', page: 'forward_curve' };
+    expect(read(curve, true)).toMatchObject({ view: curve });
+    expect(read({ ...curve, market_product: 'BAD' })).toBeNull();
+    expect(read({ ...curve, delivery_point: '../admin' })).toBeNull();
+    expect(read({ ...curve, availability_window: '2027-17' })).toBeNull();
     // Only an explicit `true` counts as the user's own request.
     expect(read({ kind: 'page', page: 'trades' })).toMatchObject({ requested: false });
     [null, 'trades', { kind: 'page', page: 'admin' }, { kind: 'url', url: 'https://example.com' },

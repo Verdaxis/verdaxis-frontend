@@ -97,7 +97,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({ active = true, embedded = fa
                         return isRecent ? (
                             <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                                <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">{t('newsFeed.live')}</span>
+                                <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">{t('newsFeed.live')}</span>
                             </span>
                         ) : items.length > 0 ? (
                             <span className="text-[9px] text-slate-500">{relativeTime(items[0].published_at)}</span>
@@ -113,7 +113,7 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({ active = true, embedded = fa
                         key={code}
                         onClick={() => setCategory(code)}
                         aria-pressed={category === code}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                             category === code
                                 ? 'bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 dark:text-emerald-400'
                                 : 'text-slate-500 hover:text-slate-700 border border-transparent dark:hover:text-slate-300'
@@ -159,10 +159,10 @@ export const NewsFeed: React.FC<NewsFeedProps> = ({ active = true, embedded = fa
                                         {item.title}
                                     </p>
                                     <div className="flex items-center gap-1.5 mt-1">
-                                        <span className="text-[9px] font-bold text-emerald-600/80 uppercase dark:text-emerald-400/80">
+                                        <span className="text-[9px] font-bold text-emerald-600/80 dark:text-emerald-400/80">
                                             {item.source}
                                         </span>
-                                        <span className={`text-[8px] font-bold uppercase px-1 py-px rounded border ${CATEGORY_COLORS[item.category.toLowerCase()] || CATEGORY_COLORS.markets}`}>
+                                        <span className={`text-[8px] font-bold px-1 py-px rounded border ${CATEGORY_COLORS[item.category.toLowerCase()] || CATEGORY_COLORS.markets}`}>
                                             {t(`newsFeed.categories.${item.category.toLowerCase()}`, { defaultValue: t('newsFeed.categories.other') })}
                                         </span>
                                         <span className="text-[9px] text-slate-500 flex items-center gap-0.5 ml-auto dark:text-slate-600">

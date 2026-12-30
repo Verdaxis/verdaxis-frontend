@@ -384,7 +384,7 @@ export const OffboardingTrades: React.FC<OffboardingTradesProps> = ({ target, on
         <p className="mb-3 text-sm text-verdaxis-text-muted">
           <span className="font-semibold text-verdaxis-text">{target.name}</span>
           <span className="mx-2">·</span>
-          <span className="font-mono text-xs">{target.email}</span>
+          <span className="text-xs">{target.email}</span>
         </p>
         {loading && (
           <p className="flex items-center gap-2 text-sm text-verdaxis-text-muted" role="status">
@@ -412,7 +412,7 @@ export const OffboardingTrades: React.FC<OffboardingTradesProps> = ({ target, on
           <div className="overflow-x-auto rounded-lg border border-verdaxis-border">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-verdaxis-border text-xs uppercase text-verdaxis-text-muted">
+                <tr className="border-b border-verdaxis-border text-xs text-verdaxis-text-muted">
                   <th className="px-3 py-2 text-left">{t('handover.columns.trade')}</th>
                   <th className="px-3 py-2 text-left">{t('handover.columns.side')}</th>
                   <th className="px-3 py-2 text-left">{t('handover.columns.status')}</th>

@@ -180,7 +180,7 @@
   "mobileGate.platform": "Trading Platform",
   "maintenance.platformStatus": "Platform status",
   "maintenance.status": "Maintenance",
-  "maintenance.title": "Verdaxis is temporarily under maintenance.",
+  "maintenance.title": "Verdaxis is temporarily under maintenance",
   "maintenance.message": "Core platform services are currently unavailable. The system is under maintenance and will be back shortly.",
   "maintenance.trading": "Trading",
   "maintenance.tradingStatus": "Temporarily paused",

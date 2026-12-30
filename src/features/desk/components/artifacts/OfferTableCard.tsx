@@ -103,10 +103,24 @@ function WatchOffers({ artifact }: { artifact: OfferTableArtifact }) {
   return market && <MarketQuestion label={t('marketChat.watch')} question={t('marketChat.watchOffers', market)} />;
 }
 
+const previewSize = 3;
+
 /** Offers for one product and window across the searched delivery points. */
 export const OfferTableCard: React.FC<{ artifact: OfferTableArtifact }> = ({ artifact }) => {
-  const { t } = useTranslation('desk');
   if (artifact.annual_screen != null) return <AnnualOffers artifact={artifact} />;
+  return <MarketOffers key={artifact.artifact_id} artifact={artifact} />;
+};
+
+function MarketOffers({ artifact }: { artifact: OfferTableArtifact }) {
+  const { t } = useTranslation('desk');
+  const [expanded, setExpanded] = React.useState(false);
+  const tableId = React.useId();
+  // The desk ranks offers. Keep the complete search for cost comparisons and alerts.
+  const { rows } = artifact;
+  const visible = expanded ? rows : rows.slice(0, previewSize);
+  const sharedTerms = rows.every(row => row.delivery_point === rows[0].delivery_point
+    && row.certification_scheme === rows[0].certification_scheme
+    && row.executable === rows[0].executable && row.provenance === rows[0].provenance);
   const subtitle = t('offers.subtitle', {
     product: formatMarketProduct(artifact.market_product),
     window: artifact.availability_window,
@@ -138,7 +152,7 @@ export const OfferTableCard: React.FC<{ artifact: OfferTableArtifact }> = ({ art
         </>
       ) : (
         <div className="desk-offers overflow-x-auto fade-edges-x">
-          <table className={tableClass}>
+          <table id={tableId} className={tableClass}>
             <thead>
               <tr>
                 <th scope="col" className={headerCellClass}>{t('offers.columns.point')}</th>
@@ -149,9 +163,10 @@ export const OfferTableCard: React.FC<{ artifact: OfferTableArtifact }> = ({ art
               </tr>
             </thead>
             <tbody>
-              {artifact.rows.map((row, index) => (
+              {visible.map((row, index) => (
                 <tr
                   key={`${row.delivery_point}-${index}`}
+                  data-shared-terms={sharedTerms && index > 0 && !row.is_cheapest ? true : undefined}
                   data-cheapest={row.is_cheapest ? 'true' : undefined}
                   className={row.is_cheapest ? 'bg-emerald-50 font-semibold dark:bg-emerald-950/40' : undefined}
                 >
@@ -178,10 +193,18 @@ export const OfferTableCard: React.FC<{ artifact: OfferTableArtifact }> = ({ art
           </table>
         </div>
       )}
+      {rows.length > previewSize && (
+        <button type="button" aria-expanded={expanded} aria-controls={tableId}
+          className="desk-market-question w-full justify-center border-t border-[var(--desk-line)] text-sm"
+          onClick={() => setExpanded(value => !value)}>
+          {expanded ? t('offers.showLess') : t('offers.showAll', { count: rows.length })}
+          <ChevronDown size={16} aria-hidden className={expanded ? 'rotate-180' : undefined} />
+        </button>
+      )}
       <div className="desk-cost-actions">
         <CompareCosts artifact={artifact} />
         <WatchOffers artifact={artifact} />
       </div>
     </ArtifactFrame>
   );
-};
+}

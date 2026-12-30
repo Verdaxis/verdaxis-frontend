@@ -290,7 +290,7 @@ describe('MarketWatchTicker', () => {
     expect(screen.getAllByText('Demo').length).toBeGreaterThan(0);
     expect(screen.queryByText('Reference')).toBeNull();
     expect(screen.queryByText('No data')).toBeNull();
-    expect(screen.getByText(/MIXED SOURCES/)).toBeTruthy();
+    expect(screen.getByText(/Mixed sources/)).toBeTruthy();
     expect(screen.queryByText(/RECENT FEED/)).toBeNull();
     expect(priceSummariesMock).toHaveBeenCalledWith(expect.objectContaining({
       market_product: 'BIO_METHANOL',
@@ -319,14 +319,14 @@ describe('MarketWatchTicker', () => {
       },
       visible: ['Stale'],
       absent: ['Recent', /REFERENCE/],
-      sourcePattern: /MIXED SOURCES/,
+      sourcePattern: /Mixed sources/,
     },
     {
       name: 'demo-seeded summaries as demo data instead of reference data',
       summary: { source_kind: 'DEMO_SEED', demo_status: 'DEMO_ONLY' },
       visible: ['Demo'],
       absent: [/REFERENCE/],
-      sourcePattern: /MIXED SOURCES|DEMO DATA/,
+      sourcePattern: /Mixed sources|DEMO DATA/,
     },
   ])('labels $name', async ({ summary, visible, absent, sourcePattern }) => {
     setSingleProductPreferences();

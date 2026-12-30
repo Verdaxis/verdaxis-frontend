@@ -79,13 +79,12 @@ const ForcePasswordChangePage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center px-6 py-10">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(34,211,122,0.12),transparent_32%),radial-gradient(circle_at_bottom_left,rgba(59,130,246,0.10),transparent_30%)]" />
       <div className="relative w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-400/10">
             <ShieldCheck className="text-emerald-300" size={24} />
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight">Verdaxis</h1>
+          <h1 className="text-3xl font-semibold">Verdaxis</h1>
           <p className="mt-2 text-sm text-slate-400">{t('forcePassword.subtitle')}</p>
         </div>
 

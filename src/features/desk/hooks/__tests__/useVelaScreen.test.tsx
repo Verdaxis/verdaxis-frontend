@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { publishCurveSelection, publishMarketplaceSelection } from '../../../../utils/curveSelection';
 import type { ScreenView } from '../../voice/screenView';
 import { useVelaScreen } from '../useVelaScreen';
 
@@ -40,6 +41,48 @@ describe('useVelaScreen', () => {
 
     act(() => result.current.show(TRADES, true));
     expect(onNavigate).toHaveBeenCalledWith('TRADES');
+  });
+
+  it('pins a held curve request to the active order book, including the period', () => {
+    window.history.replaceState(null, '', '/app/m/e-methanol/singapore/spot?view=orderbook');
+    const { result, onNavigate } = renderScreen();
+    act(() => result.current.toggleFollow());
+    act(() => result.current.show({ kind: 'page', page: 'forward_curve' }, true));
+    expect(onNavigate).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/app/home');
+    act(() => result.current.openHeld());
+    expect(onNavigate).toHaveBeenCalledWith('FORWARD_CURVE', {
+      product: 'E_METHANOL', port: 'Singapore', window: 'SPOT',
+    });
+  });
+
+  it.each(['2027-01', ''])('carries generic marketplace filters for window %s', (period) => {
+    window.history.replaceState(null, '', '/app/marketplace');
+    const slice = { product: 'E_METHANOL', port: 'Singapore', window: period } as const;
+    const clear = publishMarketplaceSelection(slice);
+    try {
+      const { result, onNavigate } = renderScreen();
+      act(() => result.current.show({ kind: 'page', page: 'forward_curve' }, true));
+      expect(onNavigate).toHaveBeenCalledWith('FORWARD_CURVE', { ...slice, window: period || 'SPOT' });
+    } finally { clear(); }
+  });
+
+  it('can switch product or port on the open curve without changing other dimensions', () => {
+    window.history.replaceState(null, '', '/app/curve');
+    const clear = publishCurveSelection({ product: 'E_METHANOL', port: 'Singapore', window: '2027-01' });
+    try {
+      const { result, onNavigate } = renderScreen();
+      act(() => result.current.show({ kind: 'page', page: 'forward_curve' }, true));
+      expect(onNavigate).not.toHaveBeenCalled();
+      act(() => result.current.show({ kind: 'page', page: 'forward_curve', market_product: 'BIO_ETHANOL' }, true));
+      expect(onNavigate).toHaveBeenCalledWith('FORWARD_CURVE', {
+        product: 'BIO_ETHANOL', port: 'Singapore', window: '2027-01',
+      });
+      act(() => result.current.show({ kind: 'page', page: 'forward_curve', delivery_point: 'Shanghai' }, true));
+      expect(onNavigate).toHaveBeenCalledWith('FORWARD_CURVE', {
+        product: 'E_METHANOL', port: 'Shanghai', window: '2027-01',
+      });
+    } finally { clear(); }
   });
 
   it('adds no history step for a view that is already open', () => {

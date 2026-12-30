@@ -221,12 +221,12 @@ const Caption: React.FC<{ from: 'user' | 'vela'; text: string; compact: boolean 
   );
 };
 
-const ArtifactList: React.FC<{ event: DeskEvent; cards?: DeskArtifact[]; compact?: boolean }> = ({
-  event, cards = event.artifacts, compact,
+const ArtifactList: React.FC<{ event: DeskEvent; cards?: DeskArtifact[]; compact?: boolean; latest?: boolean }> = ({
+  event, cards = event.artifacts, compact, latest,
 }) => {
   const { t } = useTranslation('desk');
   return cards.length > 0 ? (
-    <div className="mt-3 flex w-full min-w-0 flex-col gap-3">
+    <div className={`mt-3 flex w-full min-w-0 flex-col gap-3 ${latest ? 'motion-stagger' : ''}`}>
       {cards.map(artifact => {
         // Let a checked chat answer lead. Keep the calculation in view if
         // this is the only evidence, a mixed reply or an incomplete check.
@@ -330,7 +330,7 @@ const AssistantMessage: React.FC<{ event: DeskEvent; linked: boolean; latest: bo
         </details>
       ) : <>
         {body}
-        <ArtifactList event={event} compact={!!text && !linked && event.kind === 'assistant_turn' && event.mode !== 'proactive'} />
+        <ArtifactList event={event} latest={latest} compact={!!text && !linked && event.kind === 'assistant_turn' && event.mode !== 'proactive'} />
       </>}
     </div>
   );

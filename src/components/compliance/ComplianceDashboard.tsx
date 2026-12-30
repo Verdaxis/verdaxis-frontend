@@ -433,7 +433,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                 <div className="overflow-x-auto fade-edges-x">
                     <table className="w-full text-left text-sm">
                         <thead>
-                            <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-bold tracking-wider">
+                            <tr className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 font-bold">
                                 <th className="px-4 py-3">{t('vessels.vessel')}</th>
                                 <th className="px-4 py-3 text-center">{t('vessels.score')}</th>
                                 <th className="px-4 py-3 text-center">{t('vessels.status')}</th>
@@ -502,7 +502,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
                     <div className="space-y-4">
                         {/* Vessel selector */}
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">{t('scenario.vessel')}</label>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{t('scenario.vessel')}</label>
                             <select
                                 className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-[#334155] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#5DADE2]"
                                 value={scenarioVesselId}
@@ -519,7 +519,7 @@ export const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onOpen
 
                         {/* Fuel mix sliders */}
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">{t('scenario.fuelMix')}</label>
+                            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">{t('scenario.fuelMix')}</label>
                             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                                 {fuels && (Object.entries(fuels.fuels) as [string, string][]).map(([fuel, intensity]) => (
                                     <div key={fuel} className="flex items-center gap-2">

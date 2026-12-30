@@ -25,6 +25,7 @@ import { PublicMarketSync } from './components/PublicMarketSync';
 import { analytics } from './services/analytics';
 import type { Layout as DashboardShell } from './components/Layout';
 import { ViewMode, Page, PAGE_SLUGS, Port, AvailabilityWindow } from './types';
+import { readMarketplaceCurveTarget } from './utils/curveSelection';
 import { MarketSlice, parseSlicePath, sliceToPath } from './utils/sliceUrl';
 import { isOrderbookMarketProduct } from './utils/marketProduct';
 import {
@@ -399,13 +400,17 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
     navigate('/app/home');
   };
 
-  const handleNavigate = (page: Page) => {
+  const handleNavigate = (page: Page, curve?: Partial<MarketSlice>) => {
     const destination = sanitizeDashboardPage(page);
     analytics.track('platform_navigation', { destination: PAGE_SLUGS[destination], view_mode: effectiveViewMode });
     recordDashboardNavigationStart(currentPage, destination, effectiveViewMode);
     const path = pageToPath(destination);
     // The page that is already open adds no second entry for Back.
-    navigate(path, { replace: path === location.pathname + location.search });
+    const selection = destination === 'FORWARD_CURVE' ? curve ?? sidebarMarketSlice ?? readMarketplaceCurveTarget() : null;
+    navigate(path, {
+      replace: path === location.pathname + location.search,
+      state: selection ? { curve: selection } : null,
+    });
   };
 
   const handleOpenSlice = (slice: MarketSlice) => {
@@ -539,7 +544,9 @@ const MarketplaceRoute: React.FC = () => {
 
 const CurveRoute: React.FC = () => {
   const { onNavigate, onOpenSlice } = useDashboard();
-  return <ForwardCurveWorkspace onNavigate={onNavigate} onOpenSlice={onOpenSlice} />;
+  const location = useLocation();
+  const curve = (location.state as { curve?: Partial<MarketSlice> } | null)?.curve;
+  return <ForwardCurveWorkspace key={location.key} initialMarket={curve} onNavigate={onNavigate} onOpenSlice={onOpenSlice} />;
 };
 
 const AnalyticsRoute: React.FC = () => {
