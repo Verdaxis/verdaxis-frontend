@@ -1,4 +1,9 @@
 {
+  "insight": {
+    "enable": "Let Vela flag opportunities",
+    "ask": "Talk it through",
+    "prompt": "You flagged “{{observation}}” ({{when}}). What’s changed since then, and what would you suggest now?"
+  },
   "voyageFollowup": {
     "both": "I’ll remind you on <early>{{first}}</early> and <closing>{{last}}</closing>.",
     "scheduled": "Early check-in <early>{{first}}</early> · Final reminder <closing>{{last}}</closing>.",
@@ -167,6 +172,7 @@
     "assumed": "Your assumed bid"
   },
   "monitor": {
+    "detach": "Remove the link to this alert",
     "history": "Spread request · {{vessel}}",
     "past": "{{vessel}} · {{port}} spread met target",
     "latest": "See latest update",
@@ -978,7 +984,43 @@
     "tooLong": "This reply is too long. Write a shorter message.",
     "options": "Answers"
   },
+  "simulation": {
+    "bound": "Index ceiling {{spread}}/MT.",
+    "method": "Replay assumptions",
+    "summary": "{{quantity}} MT · {{pace}}. At most {{cap}}/MT and {{share}}% of the best eligible ask per decision.",
+    "limits": "Review all limits",
+    "start": "Simulate strategy",
+    "running": "Simulating…",
+    "refresh": "Run again",
+    "error": "I couldn’t run this simulation. Check the terms and expiry, then retry.",
+    "lot": "Your order cap is below the {{lot}} MT minimum. This strategy can’t place an order.",
+    "noIndex": "No index is available to check your limit. The strategy would wait.",
+    "no_real_ask": "No live offer to test right now.",
+    "price_out_of_bounds": "The best offer is outside your price limits.",
+    "below_minimum_lot": "The eligible size is below the {{lot}} MT minimum.",
+    "schedule_limit": "Waiting for the next allocation.",
+    "skip": "No eligible order right now.",
+    "execute": "The current book would allow a {{qty}} MT bid.",
+    "last_look": "I’d ask you to review a {{qty}} MT bid.",
+    "released": "{{qty}} MT released through today if started at {{time}} UTC.",
+    "replay": "Using {{samples}} past trades, I’d estimate {{quantity}} MT across {{orders}} orders, with {{reviews}} for review.",
+    "assumptions": "Trade sizes stand in for available volume. Assumes immediate approvals and fills, with account checks passed.",
+    "index": "Index held at {{index}}/MT throughout.",
+    "partial": "First 500 trades only.",
+    "empty": "No confirmed trades in the comparison period."
+  },
   "mandate": {
+    "strategyChat": "Buy over time",
+    "strategyPrompt": "Help me spread a spot purchase over time. How would an even pace compare with starting slowly?",
+    "target": "Total target",
+    "pacing": "Buying pace",
+    "unpaced": "No schedule",
+    "even": "Evenly over time",
+    "accelerating": "Start slowly, then increase",
+    "participation": "Max share of best eligible ask per decision",
+    "committed": "Counted toward target",
+    "summary": "{{market}} · {{quantity}} MT target",
+    "strategyHint": "Each UTC day unlocks more of the target. At halfway, even pacing allows 50% and accelerating allows 25%. Submitted and held orders count, even if later cancelled.",
     "title": "Mandate",
     "kind": "Type",
     "kinds": {
@@ -1319,6 +1361,8 @@
     "revokeTitle": "Revoke this mandate?",
     "revokeDescription": "This permanently stops new orders under this mandate. Orders being submitted may still go through. Open orders stay on the book.",
     "fields": {
+      "target": "Total target (MT)",
+      "participation": "Best eligible ask per decision (%)",
       "label": "Name",
       "product": "Product",
       "hub": "Delivery point",
@@ -1331,6 +1375,9 @@
       "expiresOn": "Expires at the end of (UTC)"
     },
     "errors": {
+      "target": "Enter at least the largest order and up to 500,000 MT, with at most two decimal places.",
+      "participation": "Enter a whole percentage from 1 to 100.",
+      "pacing": "Check the buying schedule and its limits. Only buyers can use a schedule.",
       "unavailableMarket": "Choose a delivery point where this product trades.",
       "unavailableProduct": "This product is unavailable. Choose another.",
       "unsupportedProduct": "Mandates don’t support this product.",

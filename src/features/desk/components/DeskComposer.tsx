@@ -219,14 +219,19 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const { t, i18n } = useTranslation('desk');
   const { mode } = draft;
   const textId = useId();
-  const briefId = useId();
+  const replyId = useId();
   const forwardedId = useId();
   const missingForwardId = useId();
   const submitting = useRef(false);
   // Keep the first visible event if another notice arrives mid-sentence.
   // A new owner, conversation or input mode starts without that context.
-  const crossing = useRef<SpreadAlertReference | undefined>(undefined);
-  useLayoutEffect(() => { crossing.current = undefined; }, [spreadContext?.scope, mode, voice?.active]);
+  const [crossing, setCrossing] = React.useState<SpreadAlertReference>();
+  useLayoutEffect(() => { setCrossing(undefined); }, [spreadContext?.scope, mode, voice?.active]);
+  React.useEffect(() => {
+    if (!crossing || !Number.isFinite(crossing.validUntil)) return;
+    const timer = window.setTimeout(() => setCrossing(undefined), Math.max(0, crossing.validUntil - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [crossing]);
   const shortScreen = useMediaQuery('(max-height: 640px)');
   const touchKeyboard = useMediaQuery('(hover: none) and (pointer: coarse)');
 
@@ -265,6 +270,8 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const missingForward = mode === 'forwarded' && trimmedText !== '' && !trimmedForwarded;
   const reply = mode === 'type' && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText
     && !voice?.active && draft.brief && isNetVolume(trimmedText) ? draft.brief : undefined;
+  const alertReply = !reply && spreadContext && mode === 'type' && trimmedText && !voice?.active
+    && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText && !draft.retry ? crossing : undefined;
   // A new alert must never retarget what the buyer already typed. An
   // uncertain network retry keeps the exact original server reference.
   const stale = reply && (briefChanged || (!draft.retry
@@ -280,10 +287,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     const review = mode === 'type' && !draft.retry && !draft.dictated && !draft.dictationInterrupted
       && !draft.attachedText && !voice?.active ? onReview?.(trimmedText) : undefined;
     if (review === 'blocked') return;
-    const start = crossing.current;
-    const hint = !review && !reply && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText
-      && !voice?.active && spreadContext && start
-      && Date.now() < start.validUntil ? start.id : undefined;
+    const hint = !review && alertReply && Date.now() < alertReply.validUntil ? alertReply.id : undefined;
     const request: TurnRequest = draft.retry?.request ?? (mode === 'type'
       ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type', ...(hint && { spread_alert_id: hint }), ...(reply && {
         annual_brief_id: reply.id,
@@ -300,7 +304,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     // the turn is in flight are a new draft, with their own dictated flag and
     // the whole length limit. Only a forwarded turn sends the pasted text.
     submitting.current = true;
-    crossing.current = undefined;
+    setCrossing(undefined);
     try {
       onDraftChange((current) => ({
         ...clearSubmittedDraft(current), pendingSend: voice?.dictating ? 'dictating' : 'waiting',
@@ -325,7 +329,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     const text = field.value;
     const spreadAlert = spreadContext?.target;
     let start: BriefReference | undefined;
-    if (!text.trim() || !draft.text.trim()) crossing.current = undefined;
+    if (!text.trim() || !draft.text.trim()) setCrossing(undefined);
     if ((brief || spreadAlert) && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
       && !draft.attachedText && !draft.pendingSend && !draft.dictated && !draft.dictationInterrupted) {
       const session = field.closest('.desk-session');
@@ -334,7 +338,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       if (spreadAlert && session && !document.hidden && !voice?.active && Date.now() < spreadAlert.validUntil) {
         const visible = Array.from(session.querySelectorAll('[data-desk-spread-crossing]')).filter(visibleInLog);
         if ((spreadAlert.linked || visible.length === 1)
-          && visible.some(row => row.getAttribute('data-desk-spread-crossing') === spreadAlert.id)) crossing.current = spreadAlert;
+          && visible.some(row => row.getAttribute('data-desk-spread-crossing') === spreadAlert.id)) setCrossing(spreadAlert);
       }
     }
     onDraftChange((current) => ({
@@ -387,17 +391,20 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       data-dictated={draft.dictated && !voice?.active ? 'true' : undefined}
       className={`desk-composer${mode === 'forwarded' ? ' desk-forward' : ''}`}
     >
-      {reply && (
+      {(reply || alertReply) && (
         <div className="desk-brief-link flex w-full min-w-0 items-center gap-2 rounded-xl bg-[var(--desk-mint)] pl-2 text-sm">
           <CornerUpLeft size={16} className="shrink-0" aria-hidden />
-          <div id={briefId} role="status" data-annual-reply="" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            {stale ? t('briefing.stale') : t('briefing.reply', { year: reply.year, product: reply.product, port: reply.point })}
+          <div id={replyId} role="status" data-annual-reply={reply ? '' : undefined} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            {alertReply ? t(alertReply.kind === 'book_crossing' ? 'bookMonitor.crossing' : 'monitor.crossing', {
+              vessel: alertReply.vessel, port: alertReply.port,
+            }) : reply && (stale ? t('briefing.stale') : t('briefing.reply', { year: reply.year, product: reply.product, port: reply.point }))}
           </div>
-          <button type="button" aria-label={t('briefing.detach')} disabled={sending}
+          <button type="button" aria-label={t(alertReply ? 'monitor.detach' : 'briefing.detach')} disabled={sending}
             className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full focus-visible:ring-2"
             onClick={event => {
               const field = event.currentTarget.form?.querySelector<HTMLTextAreaElement>('.desk-instruction textarea');
-              onDraftChange(current => ({ ...current, brief: undefined, retry: undefined }));
+              if (alertReply) setCrossing(undefined);
+              else onDraftChange(current => ({ ...current, brief: undefined, retry: undefined }));
               field?.focus({ preventScroll: true });
             }}>
             <X size={16} aria-hidden />
@@ -430,7 +437,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
         <textarea
           ref={textRef}
           id={textId}
-          aria-describedby={reply ? briefId : undefined}
+          aria-describedby={reply || alertReply ? replyId : undefined}
           rows={mode === 'forwarded' ? 2 : 1}
           maxLength={MAX_TEXT_LENGTH}
           value={draft.text}

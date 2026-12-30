@@ -1,16 +1,22 @@
-import { readCurveSelection, readMarketplaceSelection, subscribeCurveSelection } from '../../../utils/curveSelection';
+import { type MapSelection, readMapSelection, readCurveSelection, readMarketplaceSelection, subscribeCurveSelection } from '../../../utils/curveSelection';
 import { parseSlicePath, type MarketSlice } from '../../../utils/sliceUrl';
 import type { ScreenPage } from './screenView';
 
-export type ScreenContext = { page: ScreenPage; market?: MarketSlice } | null;
+export type ScreenContext = { page: ScreenPage; market?: MarketSlice | MapSelection } | null;
 
 const pages = new Map<string, ScreenPage>([
-  ['/app/home', 'home'], ['/app/map', 'map'], ['/app/watchlist', 'watchlist'],
+  ['/app/home', 'home'], ['/app/watchlist', 'watchlist'],
   ['/app/analytics', 'analytics'], ['/app/trades', 'trades'],
 ]);
 
 // Only send catalog identifiers. Never read the DOM, query string, prices or form values.
 export function screenContext(path: string): ScreenContext {
+  if (path === '/app/map') {
+    const selected = readMapSelection();
+    if (!selected) return { page: 'map' };
+    const { product, port } = selected;
+    return { page: 'map', market: { product, port, window: 'SPOT' } };
+  }
   if (path === '/app/curve' || path === '/app/marketplace') {
     const curve = path === '/app/curve';
     const page = curve ? 'forward_curve' : 'marketplace';

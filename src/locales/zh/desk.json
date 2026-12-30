@@ -1,4 +1,9 @@
 {
+  "insight": {
+    "enable": "让 Vela 主动提醒我采购机会",
+    "ask": "聊聊这件事",
+    "prompt": "你在 {{when}} 提到“{{observation}}”。后来有什么变化？你现在有什么建议？"
+  },
   "voyageFollowup": {
     "both": "我会在 <early>{{first}}</early> 和 <closing>{{last}}</closing> 提醒你。",
     "scheduled": "提前提醒 <early>{{first}}</early> · 最后提醒 <closing>{{last}}</closing>。",
@@ -167,6 +172,7 @@
     "assumed": "假设买价"
   },
   "monitor": {
+    "detach": "取消关联这条提醒",
     "past": "{{vessel}} · {{port}} 价差曾达到目标",
     "latest": "查看最新动态",
     "history": "{{vessel}} · 价差监测请求",
@@ -978,7 +984,43 @@
     "tooLong": "回复过长，请写一条短一些的消息。",
     "options": "回答选项"
   },
+  "simulation": {
+    "bound": "相对指数上限 {{spread}}/吨。",
+    "method": "回放假设",
+    "summary": "{{quantity}} 吨 · {{pace}}。每吨不超过 {{cap}}，每次不超过最优有效卖单量的 {{share}}%。",
+    "limits": "查看全部限制",
+    "start": "模拟策略",
+    "running": "正在模拟…",
+    "refresh": "重新模拟",
+    "error": "无法模拟。请检查条件和到期时间后重试。",
+    "lot": "每单上限低于 {{lot}} 吨的最小交易量，策略无法下单。",
+    "noIndex": "暂无指数，无法核对限价，策略将等待。",
+    "no_real_ask": "目前没有可用于模拟的实盘卖单。",
+    "price_out_of_bounds": "最优卖价超出限价范围。",
+    "below_minimum_lot": "可下单数量低于最低交易量 {{lot}} 吨。",
+    "schedule_limit": "等待下一次额度释放。",
+    "skip": "当前没有符合条件的订单。",
+    "execute": "按当前盘口可出价买入 {{qty}} 吨。",
+    "last_look": "我会请你审核 {{qty}} 吨的买单。",
+    "released": "若于 {{time}} UTC 启动，今日累计放出 {{qty}} 吨额度。",
+    "replay": "回放 {{samples}} 笔交易，模拟 {{orders}} 单共 {{quantity}} 吨，其中 {{reviews}} 单需审核。",
+    "assumptions": "以成交量代替可用挂单量，假设账户符合条件，订单立即获批并成交。",
+    "index": "全程按 {{index}}/吨的固定指数模拟。",
+    "partial": "仅含前 500 笔成交。",
+    "empty": "对比期间没有已确认的交易。"
+  },
   "mandate": {
+    "strategyChat": "分批采购",
+    "strategyPrompt": "我想分批采购现货。匀速采购和先慢后快有什么区别？",
+    "target": "采购总目标",
+    "pacing": "采购节奏",
+    "unpaced": "不设进度",
+    "even": "匀速采购",
+    "accelerating": "先慢后快",
+    "participation": "每次决策可用的最优合格卖单占比上限",
+    "committed": "已计入目标",
+    "summary": "{{market}} · 目标 {{quantity}} 公吨",
+    "strategyHint": "额度随 UTC 日期逐日增加。进度过半时，匀速采购可用 50%，先慢后快可用 25%。已提交和预留的订单均计入目标，后续撤单也不退还额度。",
     "title": "授权",
     "kind": "类型",
     "kinds": {
@@ -1319,6 +1361,8 @@
     "revokeTitle": "撤销此授权？",
     "revokeDescription": "撤销后，Vela将永久停止按此授权下单。正在提交的订单仍可能成功，已挂订单仍然有效。",
     "fields": {
+      "target": "采购总目标（公吨）",
+      "participation": "每次决策可用的最优合格卖单占比（%）",
       "label": "名称",
       "product": "产品",
       "hub": "交付地点",
@@ -1331,6 +1375,9 @@
       "expiresOn": "到期日（UTC，当日结束）"
     },
     "errors": {
+      "target": "采购目标不得低于单笔上限且不得超过 500,000 公吨，最多保留两位小数。",
+      "participation": "请输入 1 至 100 之间的整数百分比。",
+      "pacing": "请检查采购节奏和限额。仅买方可设置采购节奏。",
       "unavailableMarket": "请选择可交易该产品的交付地点。",
       "unavailableProduct": "此产品暂不可用，请选择其他产品。",
       "unsupportedProduct": "此产品不支持授权下单。",

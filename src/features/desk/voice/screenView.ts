@@ -13,8 +13,8 @@ export const SCREEN_PAGES = [
 export type ScreenPage = (typeof SCREEN_PAGES)[number];
 
 export type ScreenView =
-  | { kind: 'page'; page: Exclude<ScreenPage, 'forward_curve'> }
-  | { kind: 'page'; page: 'forward_curve'; market_product?: MarketProduct; delivery_point?: string; availability_window?: string }
+  | { kind: 'page'; page: Exclude<ScreenPage, 'forward_curve' | 'map'> }
+  | { kind: 'page'; page: 'forward_curve' | 'map'; market_product?: MarketProduct; delivery_point?: string; availability_window?: string }
   | { kind: 'market'; market_product: string; delivery_point: string; availability_window: string };
 
 /** Reads the `view` of a `show_view` frame. An unknown page or a malformed market gives `null`. */
@@ -23,23 +23,23 @@ export function parseScreenView(value: unknown): ScreenView | null {
   const view = value as Record<string, unknown>;
   if (view.kind === 'page') {
     const page = SCREEN_PAGES.find((known) => known === view.page);
-    if (page !== 'forward_curve') return page ? { kind: 'page', page } : null;
-    const curve: ScreenView = { kind: 'page', page };
+    if (page !== 'forward_curve' && page !== 'map') return page ? { kind: 'page', page } : null;
+    const target: ScreenView = { kind: 'page', page };
     const { market_product, delivery_point, availability_window } = view;
     if (market_product != null) {
       if (typeof market_product !== 'string' || !isOrderbookMarketProduct(market_product)) return null;
-      curve.market_product = market_product;
+      target.market_product = market_product;
     }
     if (delivery_point != null) {
       if (typeof delivery_point !== 'string' || !isApprovedTradingPortName(delivery_point)) return null;
-      curve.delivery_point = delivery_point.trim();
+      target.delivery_point = delivery_point.trim();
     }
     if (availability_window != null) {
-      if (typeof availability_window !== 'string' || (availability_window !== 'SPOT'
+      if (page === 'map' || typeof availability_window !== 'string' || (availability_window !== 'SPOT'
         && ![MONTH_WINDOW_RE, QUARTER_WINDOW_RE, CALENDAR_WINDOW_RE].some(re => re.test(availability_window)))) return null;
-      curve.availability_window = availability_window;
+      target.availability_window = availability_window;
     }
-    return curve;
+    return target;
   }
   const { market_product, delivery_point, availability_window } = view;
   if (

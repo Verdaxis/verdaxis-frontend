@@ -400,16 +400,16 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
     navigate('/app/home');
   };
 
-  const handleNavigate = (page: Page, curve?: Partial<MarketSlice>) => {
+  const handleNavigate = (page: Page, market?: Partial<MarketSlice>) => {
     const destination = sanitizeDashboardPage(page);
     analytics.track('platform_navigation', { destination: PAGE_SLUGS[destination], view_mode: effectiveViewMode });
     recordDashboardNavigationStart(currentPage, destination, effectiveViewMode);
     const path = pageToPath(destination);
     // The page that is already open adds no second entry for Back.
-    const selection = destination === 'FORWARD_CURVE' ? curve ?? sidebarMarketSlice ?? readMarketplaceCurveTarget() : null;
+    const selection = destination === 'FORWARD_CURVE' ? market ?? sidebarMarketSlice ?? readMarketplaceCurveTarget() : null;
     navigate(path, {
       replace: path === location.pathname + location.search,
-      state: selection ? { curve: selection } : null,
+      state: selection ? { curve: selection } : destination === 'MAP' && market ? { map: market } : null,
     });
   };
 
@@ -476,6 +476,9 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
             <Suspense fallback={<LazySkeleton name="buyerMap" />}>
               <BuyerMap
                 active={isMapActive}
+                mapRequest={isMapActive && location.state?.map
+                  ? { key: location.key, product: location.state.map.product, port: location.state.map.port }
+                  : undefined}
                 onPortSelect={openMarketplaceAtPort}
                 onNavigate={handleNavigate}
                 onOrderClick={openMarketplaceAtPort}

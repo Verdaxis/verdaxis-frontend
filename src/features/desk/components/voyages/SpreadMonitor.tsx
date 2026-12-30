@@ -67,11 +67,18 @@ function Pair({ data, context, question, movement, crossing, expanded, onExpand 
   const headline = crossing && data.state === 'inside'
     ? t(book ? 'bookMonitor.reading' : 'monitor.reading', { spread })
     : label + ' · ' + t((book ? 'bookMonitor.' : 'monitor.') + (equality ? 'equality' : data.state), { spread });
+  // Use the private, expiring comparison. Never copy quotes into the feed.
+  // An explicit question takes priority over an unsolicited update.
+  const showMove = !question && !!movement;
+  const showMargin = !question && crossing && !showMove
+    && compareDecimals(data.spread_usd_per_mt, data.target_usd_per_mt) !== 0;
   return <div data-testid="monitor-live" data-state={data.state}>
     {question?.kind === 'movement' && <p><strong>{headline}</strong></p>}
     {question && <SpreadAnswer data={data} question={question} movement={movement} />}
     {question ? <small>{question.kind !== 'movement' && <>{label} {spread} · </>}{context}</small> : <>
-      <p><strong>{headline}</strong> {cost}</p>
+      <p><strong>{headline}</strong> {!showMove && !showMargin && cost}</p>
+      {showMove && <SpreadAnswer data={data} question={{ kind: 'movement' }} movement={movement} />}
+      {showMargin && <SpreadAnswer data={data} question={{ kind: 'margin' }} />}
       {book && <BidToCheck data={data} />}
       <small>{context} {book ? t('bookMonitor.asOf', {
         time: bookingLabel(data.observed_at, data.timezone, i18n.language, true, true),
@@ -79,8 +86,8 @@ function Pair({ data, context, question, movement, crossing, expanded, onExpand 
     </>}
     <details open={expanded} onToggle={event => onExpand(event.currentTarget.open)}>
       <summary data-testid="monitor-breakdown">{t('monitor.breakdown')}</summary>
-      {question && <small>{label} · {cost}</small>}
-      {movement && question?.kind !== 'movement' && <MovementText change={movement.change} book={book}
+      {(question || showMove || showMargin) && <small>{label} · {cost}</small>}
+      {movement && question && question.kind !== 'movement' && <MovementText change={movement.change} book={book}
         since={movement.since && bookingLabel(movement.since, data.timezone, i18n.language, true, true)} />}
       {book && question && question.kind !== 'bid' && <BidToCheck data={data} />}
       <DeliveryLimit watch={data} quote={data} />

@@ -20,6 +20,7 @@ import { computePortMarketData, EMPTY_PORT_MARKET, getMarketProductMapPorts, mar
 import { resolveApprovedMapPorts } from '../utils/marketPorts';
 import { PORTS as APPROVED_MAP_PORTS } from '../data';
 import { ACTIVE_MARKETPLACE_PRODUCT_OPTIONS } from '../utils/marketProducts';
+import { publishMapSelection } from '../utils/curveSelection';
 import { sliceToPath } from '../utils/sliceUrl';
 import { isOrderbookMarketProduct } from '../utils/marketProduct';
 import { getBiofuelSpecification } from '../utils/biofuelSpecification';
@@ -51,8 +52,17 @@ import {
 // the full map's first load.
 const BasicMarketMap = lazyWithRetry(() => import('./map/BasicMarketMap').then(module => ({ default: module.BasicMarketMap })));
 
+function boundsOf(visiblePorts: Port[]): LngLatCorners | undefined {
+    if (!visiblePorts.length) return undefined;
+    return [
+        [Math.min(...visiblePorts.map(port => port.location.lng)), Math.min(...visiblePorts.map(port => port.location.lat))],
+        [Math.max(...visiblePorts.map(port => port.location.lng)), Math.max(...visiblePorts.map(port => port.location.lat))],
+    ];
+}
+
 interface BuyerMapProps {
     active?: boolean;
+    mapRequest?: { key: string; product?: string; port?: string };
     onPortSelect: (port: Port) => void;
     onNavigate: (page: Page) => void;
     onOrderClick?: (port: Port) => void;
@@ -129,7 +139,7 @@ const LayerSwitch: React.FC<LayerSwitchProps> = ({ checked, description, label, 
 
 type MapRecentAsk = Awaited<ReturnType<typeof api.orderbook.compactMapSummary>>['recent_asks'][number];
 
-export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect, onNavigate, onOrderClick }) => {
+export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, onPortSelect, onNavigate, onOrderClick }) => {
     const navigate = useNavigate();
     const { t, ready } = useNamespace('dashboard');
     const { i18n } = useTranslation();
@@ -139,6 +149,9 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
     translateRef.current = t;
     const { theme } = useTheme();
     const [ports, setPorts] = useState<Port[]>(() => resolveApprovedMapPorts(APPROVED_MAP_PORTS, [], []));
+    const [portsReady, setPortsReady] = useState(false);
+    const [appliedKey, setAppliedKey] = useState<string>();
+    const [unavailable, setUnavailable] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [selectedPortId, setSelectedPortId] = useState<string | null>(null);
     const [isPanelOpen, setIsPanelOpen] = useState(true);
@@ -230,6 +243,8 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
         } catch (e) {
             console.error("Failed to load map data", e);
             if (requestId === portsRequestRef.current) setLoadError(true);
+        } finally {
+            if (requestId === portsRequestRef.current) setPortsReady(true);
         }
     }, []);
 
@@ -314,14 +329,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
         group.delivery_point_name,
     )), [approvedListingLocationMap, demoGroups]);
 
-    const portBounds = useMemo<mapboxgl.LngLatBoundsLike | undefined>(() => {
-        if (!visiblePorts.length) return undefined;
-        return [
-            [Math.min(...visiblePorts.map(port => port.location.lng)), Math.min(...visiblePorts.map(port => port.location.lat))],
-            [Math.max(...visiblePorts.map(port => port.location.lng)), Math.max(...visiblePorts.map(port => port.location.lat))],
-        ];
-    }, [visiblePorts]);
-
+    const portBounds = useMemo(() => boundsOf(visiblePorts), [visiblePorts]);
     const mapPadding = useCallback((panelOpen = isPanelOpen) => {
         const mapRect = (mapAreaRef.current ?? mapContainer.current)?.getBoundingClientRect();
         const toolbarRect = toolbarRef.current?.getBoundingClientRect();
@@ -337,17 +345,17 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
         };
     }, [isPanelOpen, showMarketWidgets]);
 
-    const focusAllPorts = useCallback(() => {
-        if (!portBounds) return;
+    const focusAllPorts = useCallback((bounds = portBounds) => {
+        if (!bounds) return;
         popupRef.current?.remove();
         setSelectedPortId(null);
         basicCameraRef.current?.closePopup();
-        basicCameraRef.current?.fitBounds(portBounds as LngLatCorners, {
+        basicCameraRef.current?.fitBounds(bounds, {
             padding: mapPadding(),
             maxZoom: PORT_FIT_MAX_ZOOM,
             durationMs: CAMERA_MOVE_MS,
         });
-        mapRef.current?.fitBounds(portBounds, {
+        mapRef.current?.fitBounds(bounds, {
             padding: mapPadding(),
             retainPadding: false,
             duration: CAMERA_MOVE_MS,
@@ -468,6 +476,35 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
             setSelectedPortId(null);
         }
     };
+
+    // The map remains mounted between pages. Apply a navigation once, after
+    // either camera is ready, so refreshes never undo manual selections.
+    const pending = mapRequest && mapRequest.key !== appliedKey;
+    useEffect(() => {
+        if (!active || !mapRequest || !pending || !portsReady || !mapStyleLoaded) return;
+        const { product, port } = mapRequest;
+        const candidates = getMarketProductMapPorts(product, catalogProducts, catalogPoints, ports);
+        const target = candidates.find(item => normalizeMarketLocation(item.name) === normalizeMarketLocation(port));
+        setAppliedKey(mapRequest.key);
+        if ((product != null && !isOrderbookMarketProduct(product)) || !candidates.length || (port != null && !target)) {
+            setUnavailable(true);
+            return;
+        }
+        setUnavailable(false);
+        setSelectedProduct(product);
+        if (target) handlePanelPortSelect(target);
+        else focusAllPorts(boundsOf(candidates));
+    }, [active, mapRequest, pending, portsReady, mapStyleLoaded, catalogProducts, catalogPoints, ports, handlePanelPortSelect, focusAllPorts]);
+
+    const selectedName = selectedPort?.name;
+    React.useLayoutEffect(() => {
+        if (!active || pending || (!selectedProduct && !selectedName)) return;
+        return publishMapSelection({
+            product: isOrderbookMarketProduct(selectedProduct) ? selectedProduct : '',
+            port: selectedName ?? '',
+            window: 'SPOT',
+        });
+    }, [active, pending, selectedProduct, selectedName]);
 
     // Max volume across all ports (for radius scaling)
     const maxVolume = useMemo(() => {
@@ -1056,6 +1093,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
             action: t('buyerMap.retry'),
             onClick: () => { setMarketDataError(false); void refreshMarketSummary(true); },
         },
+        unavailable && { text: t('buyerMap.unavailableSelection'), action: t('buyerMap.dismiss'), onClick: () => setUnavailable(false) },
         loadError && { text: t('buyerMap.portsError'), action: t('buyerMap.retry'), onClick: () => { void fetchPorts(); } },
         ecaOverlayError && { text: t('buyerMap.ecaOverlayError'), action: t('buyerMap.ecaOverlayRetry'), onClick: () => window.location.reload() },
     ].filter(note => note !== false);
@@ -1076,6 +1114,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                             getInitialView={getBasicInitialView}
                             onPortClick={handleBasicPortClick}
                             cameraRef={basicCameraRef}
+                            onReady={() => setMapStyleLoaded(true)}
                             ariaLabel={t('buyerMap.mapLabel')}
                             labels={basicMapLabels}
                         />
@@ -1326,7 +1365,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, onPortSelect,
                             className="w-48"
                             triggerClassName="min-h-11 bg-white/95 dark:bg-slate-900/95 shadow-sm"
                         />
-                        <button type="button" onClick={focusAllPorts} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800">
+                        <button type="button" onClick={() => focusAllPorts()} className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800">
                             <LocateFixed size={16} />
                             {t('buyerMap.navigation.allPorts')}
                         </button>

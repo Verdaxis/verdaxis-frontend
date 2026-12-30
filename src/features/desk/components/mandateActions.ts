@@ -13,6 +13,7 @@
 // A signature for one change therefore cannot authorize another. The
 // `client_request_id` of a create is only for idempotency and is not signed.
 
+import { strategyError } from '../api/accumulation';
 import { getAuthGeneration } from '../../../services/authToken';
 import { DeskApiError, type DeskApi } from '../api/deskApi';
 import type { DeskMandate, DeskMandateInput, MandateProposalArtifact, MandateTerms } from '../api/deskTypes';
@@ -90,6 +91,7 @@ interface MandateActionOptions {
   api: DeskApi;
   account?: DeskAccount;
   hasPasskey: boolean;
+  accumulationStrategies?: boolean;
 }
 
 /** The create request of a proposed mandate that the server does not store yet. */
@@ -105,8 +107,14 @@ function isReviewedRevision(value: unknown): value is string {
   return new Date(milliseconds).toJSON() === milliseconds;
 }
 
-export function createMandateActions({ api, account, hasPasskey }: MandateActionOptions) {
+export function createMandateActions({ api, account, hasPasskey, accumulationStrategies }: MandateActionOptions) {
   const generation = getAuthGeneration();
+
+  const assertStrategy = (terms: MandateTerms) => {
+    if (terms.rules?.accumulation !== undefined && (!accumulationStrategies || strategyError(terms))) {
+      throw new ConfirmNotSentError(new DeskApiError('Unsupported buying schedule', 409, 'MANDATE_CHANGED'));
+    }
+  };
 
   const assertReview = (current?: () => boolean) => {
     assertConfirmationSession(generation, account);
@@ -122,6 +130,7 @@ export function createMandateActions({ api, account, hasPasskey }: MandateAction
   };
 
   const createMandate = async (mandate: NewMandate, current?: () => boolean): Promise<DeskMandate> => {
+    assertStrategy(mandate);
     const assertion = await signIfRequired({ action: 'create', mandate });
     assertReview(current);
     return api.mandates.create({ ...mandate, webauthn_assertion: assertion });
@@ -162,13 +171,13 @@ export function createMandateActions({ api, account, hasPasskey }: MandateAction
    * unstored one is created, active. `clientRequestId` must stay the same when
    * the user tries the same activation again, so the server can drop a repeat.
    */
-  const activateMandateProposal = (
+  const activateMandateProposal = async (
     artifact: MandateProposalArtifact, clientRequestId: string, current?: () => boolean,
-  ) => (
-    artifact.mandate_id
-      ? resumeMandate(artifact.mandate_id, artifact.updated_at, current)
-      : createMandate(mandateFromProposal(artifact, clientRequestId), current)
-  );
+  ) => {
+    if (!artifact.mandate_id) return createMandate(mandateFromProposal(artifact, clientRequestId), current);
+    assertStrategy(artifact);
+    return resumeMandate(artifact.mandate_id, artifact.updated_at, current);
+  };
 
   /**
    * Discards a proposed mandate. A stored proposal is revoked; an unstored one

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { publishCurveSelection, publishMarketplaceSelection } from '../../../../utils/curveSelection';
+import { publishCurveSelection, publishMapSelection, publishMarketplaceSelection } from '../../../../utils/curveSelection';
 import type { ScreenView } from '../../voice/screenView';
 import { useVelaScreen } from '../useVelaScreen';
 
@@ -32,6 +32,20 @@ afterEach(() => {
 });
 
 describe('useVelaScreen', () => {
+  it('keeps the camera steady on a repeated port request and still changes products', () => {
+    window.history.replaceState(null, '', '/app/map');
+    const clear = publishMapSelection({ product: 'BIO_ETHANOL', port: 'Singapore', window: 'SPOT' });
+    const { result, onNavigate } = renderScreen();
+    try {
+      act(() => result.current.show({ kind: 'page', page: 'map', delivery_point: 'Singapore', market_product: 'BIO_ETHANOL' }, true));
+      expect(onNavigate).not.toHaveBeenCalled();
+      act(() => result.current.show({ kind: 'page', page: 'map', delivery_point: 'Singapore', market_product: 'BIO_METHANOL' }, true));
+      expect(onNavigate).toHaveBeenCalledTimes(1);
+    } finally {
+      clear();
+    }
+  });
+
   it('opens the order book of a looked-up market and a requested page', () => {
     const { result, onNavigate, onOpenMarket } = renderScreen();
 
@@ -41,6 +55,19 @@ describe('useVelaScreen', () => {
 
     act(() => result.current.show(TRADES, true));
     expect(onNavigate).toHaveBeenCalledWith('TRADES');
+  });
+
+  it('holds a map filter and can reset an already open map without reusing a stale product', () => {
+    window.history.replaceState(null, '', '/app/map');
+    const { result, onNavigate } = renderScreen();
+    act(() => result.current.toggleFollow());
+    act(() => result.current.show({ kind: 'page', page: 'map', delivery_point: 'Shanghai' }, true));
+    expect(onNavigate).not.toHaveBeenCalled();
+    act(() => result.current.openHeld());
+    expect(onNavigate).toHaveBeenCalledWith('MAP', { port: 'Shanghai' });
+    act(() => result.current.toggleFollow());
+    act(() => result.current.show({ kind: 'page', page: 'map' }, true));
+    expect(onNavigate).toHaveBeenLastCalledWith('MAP', {});
   });
 
   it('pins a held curve request to the active order book, including the period', () => {

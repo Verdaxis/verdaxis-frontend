@@ -59,6 +59,7 @@ export interface DeskActions extends Pick<MandateActions, 'activateMandatePropos
   portSavings?: { source: PortComparisonArtifact; triggers: DeskApi['triggers'] };
   portRecheck?: { card: PortComparisonArtifact; deadline: number; alert?: PortSavingsSnapshot; send: () => void };
   activationKind: MandateKind | null;
+  accumulationStrategies?: boolean;
   /** Suspend actions on the affected cards until a conflicting history page is resolved. */
   conflictingOrders?: ReadonlySet<string>;
   /** Read the outcome on the original chat card after an interrupted confirmation. */

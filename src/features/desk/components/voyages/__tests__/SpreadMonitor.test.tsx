@@ -510,6 +510,27 @@ it('distinguishes a repeated snapshot, unchanged new quotes and offsetting price
   expect(screen.getByTestId('spread-movement').textContent).toContain('-$4');
 });
 
+it('explains a fuel price drop offset by delivery without a follow-up, then clears private figures', async () => {
+  vi.spyOn(voyagesApi, 'monitor').mockResolvedValueOnce(pair).mockResolvedValueOnce({
+    ...pair, physical_ask_usd_per_mt: '2064', delivery_usd_per_mt: '22',
+    observed_at: pair.server_time, supply_at: pair.server_time,
+  }).mockResolvedValueOnce(waiting);
+  render(show(<SpreadMonitor source={{ ...review, kind: 'crossing' }} />));
+  const margin = await screen.findByTestId('monitor-answer');
+  expect(margin.textContent).toContain('$7/MT below target');
+  expect(margin.textContent).toContain('$3,500');
+  expect(margin.closest('details')).toBeNull();
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  const move = screen.getByTestId('spread-movement');
+  expect(move.closest('details')).toBeNull();
+  expect(move.textContent).toContain('Fuel offer -$4/MT');
+  expect(move.textContent).toContain('Delivery +$4/MT');
+  expect(screen.getByTestId('monitor-answer').textContent).toBe(i18n.t('desk:spreadAnswer.offset'));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.queryByTestId('spread-movement')).toBeNull();
+  expect(screen.queryByTestId('monitor-answer')).toBeNull();
+});
+
 it.each(['stopped', 'paused'] as const)('does not restart a %s booking from an older quote after reload', async status => {
   const read = vi.spyOn(voyagesApi, 'monitor').mockResolvedValue(bookLive);
   const receipt = { ...draft, saved_watch: { ...watch, revision: watch.revision + 1, status } };

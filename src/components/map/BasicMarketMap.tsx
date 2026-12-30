@@ -78,6 +78,7 @@ interface BasicMarketMapProps {
     getInitialView: () => BasicInitialView | undefined;
     /** Selects the port and returns its pop-up HTML. */
     onPortClick: (port: Port) => string;
+    onReady?: () => void;
     cameraRef: React.MutableRefObject<BasicMapCamera | null>;
     ariaLabel: string;
     labels: BasicMapLabels;
@@ -248,6 +249,7 @@ export function BasicMarketMap({
     getInitialView,
     onPortClick,
     cameraRef,
+    onReady,
     ariaLabel,
     labels,
 }: BasicMarketMapProps) {
@@ -347,6 +349,7 @@ export function BasicMarketMap({
             },
             closePopup: () => map.closePopup(),
         };
+        onReady?.();
         return () => {
             resizeObserver.disconnect();
             cameraRef.current = null;
