@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import i18n, { loadNamespace } from '../../../../i18n';
 import { publishCurveSelection } from '../../../../utils/curveSelection';
+import { OfferTableCard } from '../artifacts/OfferTableCard';
 import { PortMapLink, PortMapScope } from '../PortMapLink';
 
 beforeAll(async () => {
@@ -23,6 +24,19 @@ const thread = (id: string, ports: string[] = []) => <aside className="desk-draw
 </aside>;
 
 describe('Vela port comparison', () => {
+  it('keeps an empty market in one line and compares it with the quoted port', () => {
+    render(<PortMapScope comparisonPort="Singapore">
+      <OfferTableCard artifact={{
+        artifact_type: 'offer_table', artifact_id: 'offers', market_product: 'BIO_METHANOL',
+        availability_window: 'SPOT', certified_only: false, searched_points: ['Shanghai'], rows: [],
+      }} />
+    </PortMapScope>);
+    const line = screen.getByTestId('artifact-offer-table');
+    expect(line.textContent).toContain('Bio Methanol · SPOT · No offers');
+    fireEvent.click(within(line).getByRole('button', { name: 'Show Shanghai on the map' }));
+    expect(within(screen.getByRole('region')).getByText('Singapore')).toBeTruthy();
+  });
+
   it('only opens on request, preserves a new selection, and consumes Escape before the drawer', () => {
     render(thread('a'));
     expect(screen.queryByRole('region')).toBeNull();

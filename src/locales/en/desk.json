@@ -595,6 +595,7 @@
     "expires": "Expires"
   },
   "offers": {
+    "none": "No offers",
     "calendar": "{{year}} {{product}} offers",
     "calendarEmpty": "No matching {{year}} {{product}} offers",
     "calendarUnavailable": "I couldn’t verify this calendar offer. Ask me to check again.",

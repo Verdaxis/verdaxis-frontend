@@ -128,6 +128,13 @@ function MarketOffers({ artifact }: { artifact: OfferTableArtifact }) {
   });
 
   const points = artifact.searched_points;
+  // A single empty lookup has no rows, prices or controls to explain.
+  // Preserve the searched market even when a voice caption has moved on.
+  if (!rows.length && points.length === 1 && !artifact.region_alias_used && artifact.certified_only === false) {
+    return <p data-testid="artifact-offer-table" className="text-sm text-[var(--desk-muted)]">
+      <PortMapLink port={points[0]} /> · {subtitle} · {t('offers.none')}
+    </p>;
+  }
   const [prefix, suffix] = t('offers.searched', { points: '\uFFFC' }).split('\uFFFC');
   const broaden = artifact.certified_only && !artifact.rows.length
     && marketTerms(artifact.market_product, artifact.availability_window, artifact.searched_points);

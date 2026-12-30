@@ -1376,7 +1376,7 @@ export const DeskFeed = React.memo(function DeskFeed({
           {captions?.heard && <Caption from="user" text={captions.heard} compact={!captionOnly} />}
           {live.length > 0 && (
             <div data-testid="desk-live-artifacts" aria-live={captions ? 'off' : undefined} className="flex w-full min-w-0 flex-col items-start gap-3">
-              <p className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              <p className={captions?.said ? 'sr-only' : 'flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300'}>
                 <Radio aria-hidden="true" className="h-3 w-3" />
                 {t('voice.liveArtifacts')}
               </p>

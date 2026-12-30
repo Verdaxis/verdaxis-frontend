@@ -595,6 +595,7 @@
     "expires": "到期时间"
   },
   "offers": {
+    "none": "暂无报价",
     "calendar": "{{year}} 年 {{product}} 卖单",
     "calendarEmpty": "没有符合条件的 {{year}} 年 {{product}} 卖单",
     "calendarUnavailable": "我无法核实这笔年度报价，可以让我重新查询。",
