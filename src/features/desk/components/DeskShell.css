@@ -49,10 +49,10 @@
   gap: .5rem;
   color: #122031;
 }
-.desk-vela-wordmark { font: 500 1.125rem/1 Lato, sans-serif; letter-spacing: .2em; text-transform: uppercase; }
+.desk-vela-wordmark { flex-shrink: 0; }
 .dark .desk-vela { color: #f3f7fb; }
 @media (forced-colors: active) {
-  .desk-vela-sails path, .vela-voice__mark path, .vela-launch-mark path { fill: CanvasText !important; }
+  .vela-mark path { fill: CanvasText; }
 }
 .desk-agent-kind {
   font: 600 .75rem/1.2 Lato, sans-serif;

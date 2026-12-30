@@ -1,22 +1,34 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { ProductMark } from '../../../../components/ui/ProductMark';
 import { VelaFold } from '../VelaFold';
 
-it('pairs each Verdaxis line with a compatible sail and an independent gradient', () => {
-  const { container } = render(<><ProductMark /><VelaFold /><VelaFold /></>);
-  const [brand, header, call] = Array.from(container.querySelectorAll('svg'));
-  const lines = (svg: SVGSVGElement) => Array.from(svg.querySelectorAll('path')).filter(line => line.parentNode === svg);
-  expect(lines(call)).toHaveLength(3);
-  lines(call).forEach((line, i) => {
-    const from = lines(brand)[i].getAttribute('d')!;
-    expect(line.style.getPropertyValue('--brand-line')).toBe(`path("${from}")`);
-    const to = line.getAttribute('d')!;
-    expect(to).toBe(lines(header)[i].getAttribute('d'));
-    expect(to.replace(/[^a-z]/gi, '')).toBe(from.replace(/[^a-z]/gi, ''));
-    const gradient = call.querySelectorAll('linearGradient')[i];
-    expect(line.getAttribute('fill')).toBe(`url(#${gradient.id})`);
-    expect(gradient.id).not.toBe(header.querySelectorAll('linearGradient')[i].id);
+const outlines = (mark: Element, group: string) => Array.from(mark.querySelectorAll(`.vela-mark__${group} path`));
+const commands = (outline: string) => outline.replace(/[^a-z]/gi, '');
+
+it('draws the ribbons and the sails, so a browser that cannot morph can still show both', () => {
+  const { container } = render(<VelaFold />);
+  const ribbons = outlines(container, 'ribbons').map(path => path.getAttribute('d')!);
+  const sails = outlines(container, 'sails') as SVGPathElement[];
+  expect(ribbons).toHaveLength(3);
+  expect(sails).toHaveLength(3);
+  sails.forEach((path, index) => {
+    const sail = path.getAttribute('d')!;
+    expect(sail).not.toBe(ribbons[index]);
+    // Only outlines with the same commands morph.
+    expect(commands(sail)).toBe(commands(ribbons[index]));
+    expect(path.style.getPropertyValue('--ribbon')).toBe(`path("${ribbons[index]}")`);
+    expect(path.style.getPropertyValue('--sail')).toBe(`path("${sail}")`);
+  });
+});
+
+it('gives each mark on the page its own gradients', () => {
+  const { container } = render(<><VelaFold /><VelaFold /></>);
+  const ids = Array.from(container.querySelectorAll('linearGradient')).map(gradient => gradient.id);
+  expect(new Set(ids).size).toBe(6);
+  container.querySelectorAll('svg').forEach(mark => {
+    const own = Array.from(mark.querySelectorAll('linearGradient')).map(gradient => `url(#${gradient.id})`);
+    expect(outlines(mark, 'ribbons').map(path => path.getAttribute('fill'))).toEqual(own);
+    expect(outlines(mark, 'sails').map(path => path.getAttribute('fill'))).toEqual(own);
   });
 });
