@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { PortMapLink } from '../PortMapLink';
 import { ChevronDown } from 'lucide-react';
 import { positiveAmount, utcInstant } from '../../api/alertPrice';
 import type { OfferTableArtifact } from '../../api/deskTypes';
@@ -126,6 +127,8 @@ function MarketOffers({ artifact }: { artifact: OfferTableArtifact }) {
     window: artifact.availability_window,
   });
 
+  const points = artifact.searched_points;
+  const [prefix, suffix] = t('offers.searched', { points: '\uFFFC' }).split('\uFFFC');
   const broaden = artifact.certified_only && !artifact.rows.length
     && marketTerms(artifact.market_product, artifact.availability_window, artifact.searched_points);
 
@@ -142,7 +145,13 @@ function MarketOffers({ artifact }: { artifact: OfferTableArtifact }) {
       ) : undefined}
     >
       <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
-        {t('offers.searched', { points: artifact.searched_points.join(', ') })}
+        {prefix}
+        {!rows.length && points.length <= 2 ? points.map((port, index) => (
+          <React.Fragment key={index}>
+            {index > 0 && ', '}<PortMapLink port={port} ports={points} />
+          </React.Fragment>
+        )) : points.join(', ')}
+        {suffix}
         {artifact.region_alias_used && ` ${t('offers.regionAlias', { alias: artifact.region_alias_used })}`}
       </p>
       {artifact.rows.length === 0 ? (
@@ -171,7 +180,8 @@ function MarketOffers({ artifact }: { artifact: OfferTableArtifact }) {
                   className={row.is_cheapest ? 'bg-emerald-50 font-semibold dark:bg-emerald-950/40' : undefined}
                 >
                   <td className={cellClass}>
-                    <span>{row.delivery_point}</span>
+                    {sharedTerms && index > 0 ? <span>{row.delivery_point}</span>
+                      : <PortMapLink port={row.delivery_point} ports={artifact.searched_points} />}
                     {row.is_cheapest && (
                       <span className="ml-1.5 rounded bg-emerald-600 px-1 py-0.5 text-[10px] font-bold text-white">
                         {t('offers.cheapest')}

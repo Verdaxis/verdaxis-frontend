@@ -255,8 +255,7 @@ export const OrderProposalCard: React.FC<{
     : t('proposal.marketPrice');
 
   // Keep contract and recovery reviews itemized. A straightforward spot
-  // draft fits in three lines in the conversation, with the same values
-  // itemized again at the point of confirmation.
+  // draft emphasizes quantity and repeats all terms at confirmation.
   const compact = Boolean(foldWhenSettled && event?.kind === 'assistant_turn' && event.mode === 'type'
     && isPending && artifact.status === 'pending' && !listed && !unresolved && !conflict && !marketClosed
     && artifact.side === 'BID' && artifact.availability_window === 'SPOT'

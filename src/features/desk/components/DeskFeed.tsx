@@ -33,6 +33,7 @@ import { BookingReminder } from './voyages/BookingReminder';
 import { DeskPriceCheck, PriceQuestionContext } from './DeskPriceCheck';
 import { PhysicalAlertNotice, PhysicalAlertReply } from './voyages/PhysicalAlertReply';
 import { PortComparisonReply, PortSavingsNotice } from './artifacts/PortComparisonReply';
+import { InsightObservation } from './artifacts/InsightObservation';
 import { PriceDraftContext } from './PriceDraftComparison';
 import './DeskFeed.css';
 
@@ -386,9 +387,8 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   );
   if (first?.artifact_type === 'procurement_insight' && event.mode === 'proactive' && !rest.length) {
     const { observation, question } = first;
-    return <div data-testid="desk-proactive-card" className="desk-message">
-      {sent && <div className="mb-1 text-xs text-[var(--desk-muted)]">{sent}</div>}
-      <p>{observation}</p>
+    return <div data-testid="desk-proactive-card" className="desk-message desk-insight" role="group" aria-label={t('shell.agent')}>
+      <InsightObservation key={first.artifact_id} card={first} createdAt={event.created_at} />
       <p>{question}</p>
       {sent && <InsightFollowUp observation={observation} createdAt={event.created_at} />}
     </div>;
@@ -453,7 +453,7 @@ const ProactiveCard: React.FC<{ event: DeskEvent; linked: boolean }> = ({ event,
   return (
     <div data-testid="desk-proactive-card" className="desk-activity">
       <div className="desk-update" data-desk-spread-crossing={crossing && !rest.length ? event.id : undefined}>
-        <p className="desk-update-title">
+        <p className="desk-update-title" data-vela-cutoff={reminder?.cutoff_at} data-vela-watch={reminder?.watch_id}>
           <span data-testid={crossing ? 'monitor-crossing' : undefined} className={crossing ? 'desk-crossing-label' : undefined}>
             <Bell aria-hidden="true" size={16} />{crossingLabel ?? (reminder ? reminderLabel : t('feed.proactive'))}
           </span>
