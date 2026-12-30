@@ -444,6 +444,16 @@
     "open": "Vela",
     "close": "Close Vela"
   },
+  "updates": {
+    "new": "New updates",
+    "open": "Show me",
+    "dismiss": "Close",
+    "match": "A matched trade needs your approval.",
+    "booking": "A booking deadline is coming up.",
+    "price": "Your price alert was reached.",
+    "spread": "Your spread alert was reached.",
+    "order": "One of your mandates placed an order."
+  },
   "session": {
     "draft": "Draft",
     "useSavedDraft": "Use saved draft",

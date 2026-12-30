@@ -444,6 +444,16 @@
     "open": "Vela",
     "close": "关闭Vela"
   },
+  "updates": {
+    "new": "有新动态",
+    "open": "查看",
+    "dismiss": "关闭",
+    "match": "有一笔撮合交易需要您批准。",
+    "booking": "预订截止时间即将到来。",
+    "price": "您的价格提醒已触发。",
+    "spread": "您的价差提醒已触发。",
+    "order": "您的一项授权已下单。"
+  },
   "session": {
     "draft": "草稿",
     "useSavedDraft": "使用已存草稿",

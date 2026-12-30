@@ -19,7 +19,12 @@ vi.mock('../../api/deskApi', async (importOriginal) => ({
 }));
 
 // The launcher checks the capabilities through its own small module.
-vi.mock('../../api/capabilities', () => ({
+vi.mock('../../../../context/AuthContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../context/AuthContext')>()),
+  useAuth: () => ({ user: null }),
+}));
+vi.mock('../../api/capabilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/capabilities')>()),
   fetchDeskCapabilities: () => deskApiMock.capabilities(),
 }));
 

@@ -1,10 +1,13 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { deskApi } from '../api/deskApi';
 import type { DeskCapabilities } from '../api/deskTypes';
-import { feedStreamAllowed, monitorFeedAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
+import { feedStreamAllowed } from '../api/capabilities';
+import { monitorFeedAllowed, useDeskFeedStream } from '../hooks/useDeskFeedStream';
+import type { DeskVisit } from '../hooks/useDeskNotification';
+import { deskLiveStore } from '../liveUpdates';
 import { DeskIdentity } from './DeskIdentity';
 import { DeskHistorySlot } from './DeskConversations';
 import { useVelaScreen, type WorkspaceNavigation } from '../hooks/useVelaScreen';
@@ -16,7 +19,13 @@ interface DesktopSideDeskProps extends WorkspaceNavigation {
   capabilities: DeskCapabilities;
   onCapabilitiesChanged: () => void;
   onClose: () => void;
+  /** The update that the user opened Vela for. */
+  visit?: DeskVisit;
+  /** Reports the newest feed position that Vela has loaded. */
+  onFeedSeen?: (seq: number) => void;
 }
+
+const readNewestSeq = () => deskLiveStore.getSnapshot().feedEvents.at(-1)?.seq;
 
 // The drawer is fixed to the right edge. At high zoom it can cover the
 // entire workspace. Only then should Tab wrap at its first and last controls.
@@ -48,6 +57,8 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
   onClose,
   onNavigate,
   onOpenMarket,
+  visit,
+  onFeedSeen,
 }) => {
   const { t } = useTranslation('desk');
   const [historySlot, setHistorySlot] = useState<HTMLSpanElement | null>(null);
@@ -65,7 +76,13 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
     api: deskApi,
     enabled: feedStreamAllowed(capabilities),
     monitoring: monitorFeedAllowed(capabilities),
+    visit,
   });
+
+  const newestSeq = useSyncExternalStore(deskLiveStore.subscribe, readNewestSeq, readNewestSeq);
+  useEffect(() => {
+    if (newestSeq !== undefined) onFeedSeen?.(newestSeq);
+  }, [newestSeq, onFeedSeen]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -171,7 +188,7 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
         <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab)} className="flex min-h-0 flex-1 flex-col">
           <DeskTabContent
             tab={tab}
-            links={links} screen={screen}
+            visit={visit} links={links} screen={screen}
             api={deskApi}
             capabilities={capabilities}
             onCapabilitiesChanged={onCapabilitiesChanged}
