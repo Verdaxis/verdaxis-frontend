@@ -383,11 +383,23 @@
   color: var(--desk-accent);
 }
 .desk-thinking svg { flex-shrink: 0; }
+/* The blue, green and silver of the Verdaxis ribbons. Navy would vanish on the dark panel. */
+.desk-thinking__hull { fill: #204b7d; }
+.dark .desk-thinking__hull { fill: #94a9bd; }
 @media (forced-colors: active) {
-  .desk-thinking svg > path { fill: currentColor; }
+  .desk-thinking__boat path { fill: currentColor; }
+  .desk-thinking__water { stroke: currentColor; }
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .desk-thinking g path:last-child { animation: desk-wake 1.6s ease-in-out infinite alternate; }
+  .desk-thinking__boat {
+    transform-origin: 16px 19px;
+    animation: desk-sail 1.6s ease-in-out infinite alternate;
+  }
+  .desk-thinking__water { animation: desk-wake 1.6s ease-in-out infinite alternate; }
+}
+@keyframes desk-sail {
+  from { transform: rotate(-5deg); }
+  to { transform: translateY(-1px) rotate(5deg); }
 }
 @keyframes desk-wake { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
 @container desk (max-height: 700px) {

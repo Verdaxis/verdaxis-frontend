@@ -10,8 +10,12 @@ import { physicalAlertMode } from '../api/physicalAlerts';
 import { spreadAlertReference } from '../api/spreadAlert';
 import { useCallCards } from '../hooks/useCallCards';
 import type { VelaScreen } from '../hooks/useVelaScreen';
+import { screenContext } from '../voice/screenContext';
+import type { ScreenView } from '../voice/screenView';
+import { ScreenViewStatus } from './ScreenViewStatus';
 import type { DeskCapabilities, DeskThread } from '../api/deskTypes';
-import { feedStreamAllowed, useEarlierFeed } from '../hooks/useDeskFeedStream';
+import { feedStreamAllowed } from '../api/capabilities';
+import { useEarlierFeed } from '../hooks/useDeskFeedStream';
 import { DeskReloadOwner, forgetPendingTurn, type LadderReturn } from '../hooks/pendingTurn';
 import { useDeskLive, useSettledApprovals } from '../hooks/useDeskLive';
 import type { DeskVisit } from '../hooks/useDeskNotification';
@@ -142,6 +146,16 @@ const Conversation: React.FC<DeskSessionProps & {
   const linkedId = visit ? (visit.key === opening.ignored ? null : visit.id) : opening.fallback;
   const account = useContext(DeskReloadOwner);
   const [selectedId, select, bindNewThread, hasDraft, hasRetry, creation, hasEdits] = useDeskSelection();
+  const resetScreen = screen?.reset;
+  const showScreen = screen?.show;
+  const canNavigate = capabilities.typed_navigation === true;
+  const navigation = useMemo(() => canNavigate && resetScreen && showScreen ? {
+    begin: () => {
+      resetScreen();
+      return screenContext(window.location.pathname);
+    },
+    show: (view: ScreenView) => showScreen(view, true),
+  } : undefined, [canNavigate, resetScreen, showScreen]);
   const thread = useDeskThread(api, {
     selectedId: opening.ladder?.threadId ?? selectedId,
     ladder: opening.ladder,
@@ -155,7 +169,7 @@ const Conversation: React.FC<DeskSessionProps & {
     keyedCreation: capabilities.idempotent_thread_creation === true,
     firstThreadGuard: capabilities.first_thread_guard === true && capabilities.idempotent_thread_creation === true,
     needsHistory: (id) => Boolean(linkedId) || hasRetry(id) || Boolean(creation.review && selectedId == null),
-  });
+  }, navigation);
   const { send, sending, ensureThread, refresh, checkMandate } = thread;
   // Make this a normal chat selection only after confirming the exact card.
   const ladder = opening.ladder;
@@ -758,6 +772,11 @@ const Conversation: React.FC<DeskSessionProps & {
                   || !!orderActions.size || !!unresolvedOrders.size || protectedDraft === draft || heldReview?.draft === draft
                   || !!last?.artifacts.some(card => card.artifact_type === 'order_proposal'
                     && (proposals.get(card.proposal_id)?.status ?? card.status) === 'pending')} />}
+            {!voice.active && screen?.latest?.held && (
+              <div role="status" className="flex px-3 pb-1">
+                <ScreenViewStatus latest={screen.latest} onOpen={screen.openHeld} />
+              </div>
+            )}
             {voiceBlock !== 'disabled' && (
               <VoiceCallBar voice={barVoice} blocked={voiceBlock !== null} focusOnStart={focusVoice}
                 screen={screen} cards={cards} />

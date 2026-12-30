@@ -1,3 +1,4 @@
+import { feedStreamAllowed } from '../../api/capabilities';
 import React from 'react';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +32,6 @@ import {
   FEED_SYNC_MAX_RETRIES,
   FEED_SYNC_RETRY_MS,
   PROPOSAL_LOOKUP_LIMIT,
-  feedStreamAllowed,
   monitorFeedAllowed,
   feedStreamUrl,
   parseFeedMessage,

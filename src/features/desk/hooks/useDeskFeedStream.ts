@@ -61,6 +61,7 @@
 // Each artifact of a streamed or read event must pass the same shape check as
 // a voice artifact; one that fails is dropped before it reaches a store.
 
+import { feedStreamAllowed } from '../api/capabilities';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDeskLive } from './useDeskLive';
 import { mergeEvents } from './mergeEvents';
@@ -151,12 +152,6 @@ const SIGN_OUT_EVENTS = [AUTH_IDENTITY_CHANGED_EVENT, 'verdaxis:auth-logout'];
 export type FeedStreamStatus = 'off' | 'connecting' | 'open' | 'retrying';
 
 type StreamEventType = (typeof STREAM_EVENT_TYPES)[number];
-
-/** True when the live proactive feed may run: the Desk is on, not paused, and offers proactive features. */
-export const feedStreamAllowed = (capabilities: DeskCapabilities | null | undefined): boolean => (
-  Boolean(capabilities?.enabled && !capabilities.paused
-    && (capabilities.proactive_enabled || (capabilities.role === 'BUYER' && capabilities.watch_mode === 'manual')))
-);
 
 // A manually tracked voyage can receive a booking reminder without any
 // price monitoring. The shell cannot see watches created in another tab.

@@ -333,6 +333,33 @@ describe('app routing', () => {
     expect(document.activeElement).toBe(main);
   });
 
+  it('folds the sidebar while Vela shares a laptop screen and keeps each choice', () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...matchMedia(query), matches: query.includes('min-width: 1280px'),
+    })) as typeof window.matchMedia;
+    const layout = (sideOpen: boolean) => (
+      <MemoryRouter>
+        <Layout viewMode="BUYER" currentPage="DASHBOARD" onNavigate={vi.fn()} onSwitchView={vi.fn()} sideOpen={sideOpen}>
+          <h1>Dashboard</h1>
+        </Layout>
+      </MemoryRouter>
+    );
+    const expanded = () => screen.getByRole('button', { name: /(collapse|expand) navigation/i }).getAttribute('aria-expanded');
+    try {
+      const { rerender } = render(layout(false));
+      expect(expanded()).toBe('true');
+      rerender(layout(true));
+      expect(expanded()).toBe('false');
+      fireEvent.click(screen.getByRole('button', { name: /expand navigation/i }));
+      expect(expanded()).toBe('true');
+      rerender(layout(false));
+      expect(expanded()).toBe('true');
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   describe('route → component per viewMode', () => {
     it('renders the BUYER-viewMode component and legacy page value for each route', async () => {
       const cases: Array<[string, string, string]> = [

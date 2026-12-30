@@ -23,7 +23,7 @@ import { AnnualReplyTarget, MorningBriefReply, standardBrief } from './artifacts
 import { ArtifactRenderer } from './artifacts/ArtifactRenderer';
 import { ExecutionReceiptCard, repeatedReceipt } from './artifacts/ExecutionReceiptCard';
 import type { AnswerQuestion, QuestionSource } from './clarificationReplies';
-import { useBookMonitoring } from './DeskActionsContext';
+import { UnsavedCards, useBookMonitoring } from './DeskActionsContext';
 import { BookAssumptions, LatestMonitor, SpreadMonitor } from './voyages/SpreadMonitor';
 import { bookingLabel, relatedBookingLabel } from './voyages/bookingTime';
 import { VoyageReply } from './voyages/VoyageReply';
@@ -1380,7 +1380,9 @@ export const DeskFeed = React.memo(function DeskFeed({
                 <Radio aria-hidden="true" className="h-3 w-3" />
                 {t('voice.liveArtifacts')}
               </p>
-              {live.map((artifact) => <FeedArtifact key={artifact.artifact_id} artifact={artifact} />)}
+              <UnsavedCards>
+                {live.map((artifact) => <FeedArtifact key={artifact.artifact_id} artifact={artifact} />)}
+              </UnsavedCards>
             </div>
           )}
           {captions?.said && <Caption from="vela" text={captions.said} compact={!captionOnly} />}
@@ -1401,11 +1403,13 @@ export const DeskFeed = React.memo(function DeskFeed({
           {sending && (
             <p role="status" className="desk-thinking">
               <svg aria-hidden="true" focusable="false" width="32" height="24" viewBox="0 0 32 24" fill="none">
-                <path fill="#ffb76b" d="M7 13a9 9 0 0 1 18 0Z" />
-                <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M2 13h28" />
-                  <path d="M6 17h11m4 0h4M12 21h8" />
+                <g className="desk-thinking__boat">
+                  <path fill="#498ecc" d="M15 1v12H6C10.5 10 13.8 6 15 1Z" />
+                  <path fill="#8cb048" d="M17 4c4 2 6.4 5.2 7 9h-7Z" />
+                  <path className="desk-thinking__hull" d="M5 14.5h22c-1 2.6-2.6 4.5-5 4.5H10c-2.4 0-4-1.9-5-4.5Z" />
                 </g>
+                <path className="desk-thinking__water" stroke="#94a9bd" strokeWidth="1.75" strokeLinecap="round"
+                  d="M3 21.5q3.25-2 6.5 0t6.5 0 6.5 0 6.5 0" />
               </svg>
               {t('feed.thinking')}
             </p>

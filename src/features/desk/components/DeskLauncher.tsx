@@ -3,9 +3,14 @@ import { Loader2 } from 'lucide-react';
 import { VelaFold } from './VelaFold';
 import { useNamespace } from '../../../hooks/useNamespace';
 import { lazyWithRetry } from '../../../utils/lazyWithRetry';
-import { fetchDeskCapabilities } from '../api/capabilities';
+import { useAuth } from '../../../context/AuthContext';
+import { feedStreamAllowed, fetchDeskCapabilities } from '../api/capabilities';
+import { urgentUpdate } from '../api/updates';
 import { DeskDraftScope } from './DeskDraftScope';
 import { useDeskResource } from '../hooks/useDeskResource';
+import { useDeskUpdates } from '../hooks/useDeskUpdates';
+import type { DeskVisit } from '../hooks/useDeskNotification';
+import { DeskUpdatePopup } from './DeskUpdatePopup';
 import type { WorkspaceNavigation } from '../hooks/useVelaScreen';
 
 // The drawer and every artifact card load only when the user opens the Desk.
@@ -21,11 +26,17 @@ const DesktopSideDesk = lazyWithRetry(loadDesktopSideDesk);
  * runs, the last answer stays in force, so an open drawer is not closed by a
  * reload, for example after the user adds a passkey.
  */
-export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpenMarket }) => {
+export const DeskLauncher: React.FC<WorkspaceNavigation & {
+  /** Tells the workspace when Vela is beside it. */
+  onOpenChange?: (open: boolean) => void;
+}> = ({ onNavigate, onOpenMarket, onOpenChange }) => {
   const { t, ready } = useNamespace('desk');
   const capabilities = useDeskResource(fetchDeskCapabilities);
   const { reload } = capabilities;
   const [open, setOpen] = useState(false);
+  const [visit, setVisit] = useState<DeskVisit>();
+  const [dismissed, setDismissed] = useState(0);
+  const { user } = useAuth();
   const launcherRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -45,7 +56,20 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
   }, [reload]);
 
   const current = capabilities.data;
-  if (!ready || !current?.enabled) return null;
+  const available = ready && current?.enabled === true;
+  const shown = available && open;
+  useEffect(() => {
+    if (!shown) return;
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [shown, onOpenChange]);
+
+  const owner = user?.organization_id ? `${user.id}:${user.organization_id}` : undefined;
+  const { unseen, markSeen } = useDeskUpdates(owner, !open && feedStreamAllowed(current));
+  // One pop-up at a time: the newest urgent update that the user has not closed.
+  const urgent = unseen.find(update => update.seq > dismissed && urgentUpdate(update) !== undefined);
+
+  if (!available) return null;
 
   const launcher = (
     <button
@@ -54,9 +78,9 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
       data-testid="desk-launcher"
       // Disabled while the drawer code loads.
       disabled={open}
-      onClick={() => setOpen(true)}
+      onClick={() => { setVisit(undefined); setOpen(true); }}
       // The workspace header is dark in both themes.
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-semibold
+      className="relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-semibold
         text-slate-900 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400
         focus-visible:ring-offset-2 focus-visible:ring-offset-[#343E50]"
     >
@@ -64,6 +88,12 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
         ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
         : <VelaFold className="vela-launch-mark h-5 w-5" />}
       {t('launcher.open')}
+      {unseen.length > 0 && (
+        <span data-testid="desk-launcher-dot"
+          className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[#343E50] bg-[#8cb048] dark:border-[#0f172a]">
+          <span className="sr-only">{t('updates.new')}</span>
+        </span>
+      )}
     </button>
   );
 
@@ -83,9 +113,28 @@ export const DeskLauncher: React.FC<WorkspaceNavigation> = ({ onNavigate, onOpen
           }}
           onNavigate={onNavigate}
           onOpenMarket={onOpenMarket}
+          visit={visit}
+          onFeedSeen={markSeen}
         />
       </Suspense>
-      ) : launcher}
+      ) : (
+        <div className="relative shrink-0">
+          {launcher}
+          {urgent && (
+            <DeskUpdatePopup
+              kind={urgentUpdate(urgent)!}
+              onOpen={() => {
+                setVisit({ id: urgent.id, key: urgent.id });
+                setOpen(true);
+              }}
+              onDismiss={() => {
+                setDismissed(urgent.seq);
+                launcherRef.current?.focus();
+              }}
+            />
+          )}
+        </div>
+      )}
     </DeskDraftScope>
   );
 };

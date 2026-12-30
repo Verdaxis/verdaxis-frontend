@@ -19,7 +19,12 @@ vi.mock('../../api/deskApi', async (importOriginal) => ({
 }));
 
 // The launcher checks the capabilities through its own small module.
-vi.mock('../../api/capabilities', () => ({
+vi.mock('../../../../context/AuthContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../context/AuthContext')>()),
+  useAuth: () => ({ user: null }),
+}));
+vi.mock('../../api/capabilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/capabilities')>()),
   fetchDeskCapabilities: () => deskApiMock.capabilities(),
 }));
 
@@ -54,11 +59,13 @@ describe('DeskLauncher', () => {
 
   it('opens the side Desk drawer and closes it with Escape', async () => {
     deskApiMock.capabilities.mockResolvedValue(capabilities());
-    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} />);
+    const onOpenChange = vi.fn();
+    render(<DeskLauncher onNavigate={vi.fn()} onOpenMarket={vi.fn()} onOpenChange={onOpenChange} />);
 
     fireEvent.click(await screen.findByTestId('desk-launcher'));
 
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
     expect(screen.getByRole('tab', { name: 'Chat' }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByText('What should I check?')).toBeTruthy();
     // The workspace keeps room for the drawer only while it is open.
@@ -73,6 +80,7 @@ describe('DeskLauncher', () => {
     await waitFor(() => expect(screen.queryByTestId('desktop-side-desk')).toBeNull());
     expect(document.activeElement).toBe(screen.getByTestId('desk-launcher'));
     expect(document.documentElement.style.getPropertyValue('--vela-dock')).toBe('');
+    expect(onOpenChange.mock.lastCall).toEqual([false]);
   });
 
   it('leaves focus in the page when Escape there closes the drawer', async () => {
