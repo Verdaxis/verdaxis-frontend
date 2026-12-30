@@ -179,7 +179,7 @@ export function useDeskVoice({
   // separate, deliberate dictation has no mute control of its own.
   const callMuted = useRef(false);
   const [muted, setMuted] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const [interrupt, setInterrupt] = useState<(() => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -222,7 +222,7 @@ export function useDeskVoice({
     setArtifacts(EMPTY_ARTIFACTS);
     setMuted(false);
     setMicActive(false);
-    setPlaying(false);
+    setInterrupt(null);
     setUnspoken(null);
     captions.current = {};
     setMode(null);
@@ -277,7 +277,7 @@ export function useDeskVoice({
     setError(warn ? null : code);
     setMuted(false);
     setMicActive(false);
-    setPlaying(false);
+    setInterrupt(null);
     setUnspoken(null);
     captions.current = {};
     setHeard(undefined);
@@ -387,8 +387,18 @@ export function useDeskVoice({
         },
         onPlayback: (active) => {
           if (connection.current !== current) return;
-          if (active) played.current = captions.current.said;
-          setPlaying(active);
+          if (!active) {
+            setInterrupt(null);
+            return;
+          }
+          played.current = captions.current.said;
+          const stop = current.playbackStopper();
+          const interruptReply = () => {
+            // The mic is already open. Don't flash "Working" as the final
+            // packets of an interrupted answer drain on the socket.
+            if (stop()) setState(state => state === 'speaking' ? 'listening' : state);
+          };
+          setInterrupt(() => interruptReply);
         },
         onUnspoken: (text) => {
           if (connection.current === current) setUnspoken({ id: nextUnspokenId.current++, text });
@@ -506,7 +516,8 @@ export function useDeskVoice({
     state,
     mode,
     micActive,
-    playing,
+    playing: interrupt !== null,
+    interrupt,
     readPlaybackLevel,
     heard: heard?.text ?? '',
     said: said?.text ?? '',

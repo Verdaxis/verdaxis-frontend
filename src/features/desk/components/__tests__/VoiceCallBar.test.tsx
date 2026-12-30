@@ -20,6 +20,7 @@ const voice = (overrides: Partial<DeskVoice> = {}): DeskVoice => ({
   muted: false,
   micActive: true,
   playing: false,
+  interrupt: null,
   readPlaybackLevel: vi.fn(() => 0),
   error: null,
   elapsedSeconds: 0,
@@ -48,6 +49,20 @@ describe('VoiceCallBar', () => {
     expect(bar.querySelector('.vela-voice__mark')).toBe(mark);
   });
 
+  it('interrupts the audio without muting or ending the call', () => {
+    const current = voice({ playing: true, interrupt: vi.fn() });
+    const { rerender } = render(<VoiceCallBar voice={current} />);
+    const button = screen.getByRole('button', { name: 'Interrupt' });
+    button.focus();
+    fireEvent.click(button);
+    expect(current.interrupt).toHaveBeenCalledOnce();
+    expect(current.hangup).not.toHaveBeenCalled();
+    expect(current.toggleMute).not.toHaveBeenCalled();
+    rerender(<VoiceCallBar voice={voice()} />);
+    expect(screen.queryByRole('button', { name: 'Interrupt' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('status'));
+  });
+
   it('takes no room before a session opens, and still tells a screen reader that voice is off', () => {
     render(<VoiceCallBar voice={voice({ state: 'idle', active: false, micActive: false })} />);
     expect(screen.getByRole('status').textContent).toBe('Voice offMic off');
@@ -62,6 +77,13 @@ describe('VoiceCallBar', () => {
     expect(screen.getByText('Voice is unavailable in this workspace right now.')).toBeTruthy();
   });
 
+  it('shows the order notice while connecting and clears it for conversation', () => {
+    const { rerender } = render(<VoiceCallBar voice={voice({ state: 'connecting' })} />);
+    expect(screen.getByText('Voice cannot place orders.').className).not.toContain('sr-only');
+    rerender(<VoiceCallBar voice={voice()} />);
+    expect(screen.queryByText('Voice cannot place orders.')).toBeNull();
+  });
+
   it('shows the call state, time and controls, and leaves the words to the conversation', () => {
     const current = voice({ elapsedSeconds: 125, heard: 'Spread SG RTM', said: 'The spread is 12 dollars' });
     render(<VoiceCallBar voice={current} />);
@@ -70,7 +92,6 @@ describe('VoiceCallBar', () => {
     expect(screen.getByText('2:05')).toBeTruthy();
     expect(screen.queryByText('Spread SG RTM')).toBeNull();
     expect(screen.queryByText('The spread is 12 dollars')).toBeNull();
-    expect(screen.getByText('Voice cannot place orders.').className).not.toContain('sr-only');
 
     fireEvent.click(screen.getByRole('button', { name: 'Mute the microphone' }));
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));

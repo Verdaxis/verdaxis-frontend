@@ -1,5 +1,23 @@
 {
+  "portMap": {
+    "open": "在地图上查看{{port}}",
+    "region": "港口地图",
+    "close": "关闭地图"
+  },
   "insight": {
+    "reply": "回复此报价",
+    "detach": "移除报价",
+    "quote": "{{port}} · {{product}} {{window}} · 卖盘 {{offered}} 吨，每吨 {{price}} 美元（{{when}}）",
+    "hours": "{{count}} 小时后截止",
+    "minutes": "{{count}} 分钟后截止",
+    "now": "刚刚",
+    "booking": "{{vessel}} 的预订",
+    "offered": "报价量",
+    "required": "需求 {{quantity}} 吨",
+    "gap": "该价位还差 {{quantity}} 吨",
+    "enough": "该价位的报价量足够",
+    "source": "订单簿 · {{when}}",
+    "close": "关闭价格详情",
     "enable": "让 Vela 主动提醒我采购机会",
     "ask": "聊聊这件事",
     "prompt": "你在 {{when}} 提到“{{observation}}”。后来有什么变化？你现在有什么建议？"
@@ -577,6 +595,7 @@
     "expires": "到期时间"
   },
   "offers": {
+    "none": "暂无报价",
     "calendar": "{{year}} 年 {{product}} 卖单",
     "calendarEmpty": "没有符合条件的 {{year}} 年 {{product}} 卖单",
     "calendarUnavailable": "我无法核实这笔年度报价，可以让我重新查询。",
@@ -1275,6 +1294,10 @@
     "startCall": "与 Vela 开始语音通话",
     "dictate": "听写",
     "finishDictation": "停止听写",
+    "interrupt": "打断",
+    "muteShort": "静音",
+    "unmuteShort": "取消静音",
+    "endShort": "结束",
     "hangup": "结束通话",
     "mute": "将麦克风静音",
     "unmute": "取消麦克风静音",

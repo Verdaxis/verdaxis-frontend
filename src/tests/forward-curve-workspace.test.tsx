@@ -258,7 +258,8 @@ describe('ForwardCurveWorkspace', () => {
     const market = { product: 'E_METHANOL' as const, port: 'Rotterdam', window: '2026-Q3' };
     const view = renderWithProviders(<ForwardCurveWorkspace initialMarket={market} />);
     await waitFor(() => expect(readCurveSelection()).toEqual(market));
-    expect(sliceMock).toHaveBeenCalledTimes(1);
+    // Selection publishes in a layout effect. The slice starts in the following passive effect.
+    await waitFor(() => expect(sliceMock).toHaveBeenCalledTimes(1));
     expect(sliceMock).toHaveBeenCalledWith({
       market_product: market.product, delivery_point_id: 'dp-rotterdam', availability_window: market.window,
     });
@@ -694,6 +695,21 @@ describe('ForwardCurveWorkspace', () => {
     expect(sliceMock).toHaveBeenCalledExactlyOnceWith({
       market_product: 'E_METHANOL', delivery_point_id: 'dp-rotterdam', availability_window: '2026-Q3',
     });
+  });
+
+  it('holds a missing market through refresh and restores it when its row returns', async () => {
+    renderWithProviders(<ForwardCurveWorkspace />);
+    await waitFor(() => expect(readCurveSelection()?.port).toBe('Singapore'));
+    const partial = makeTable();
+    partial.rows.shift();
+    tableMock.mockResolvedValueOnce(partial);
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+    expect(await screen.findByText(/Singapore.*That market or period is unavailable/)).toBeTruthy();
+    expect(readCurveSelection()).toBeNull();
+    expect(localStorage.getItem('verdaxis_forward_curve_delivery_point')).toBe('dp-singapore');
+    expect(document.querySelector('[data-tour="forward-open-marketplace"]')).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+    await waitFor(() => expect(readCurveSelection()?.port).toBe('Singapore'));
   });
 
   it('recovers an absent saved market and ignores its late slice response', async () => {

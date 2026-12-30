@@ -28,6 +28,7 @@ type ComposerMode = 'type' | 'forwarded';
  * together, so that a failed forwarded turn can be put back as one pair.
  */
 export interface ComposerDraft {
+  priceReply?: { port: string; price: string; quote: string };
   mode: ComposerMode;
   text: string;
   /** True when dictation filled the draft; its turn is then sent as dictated. An empty draft resets it. */
@@ -45,6 +46,8 @@ export interface ComposerDraft {
   /** Failed sends that couldn't be restored because another draft had started. */
   unsent?: Retry[];
 }
+
+export const PriceReplyContext = React.createContext<((reply: NonNullable<ComposerDraft['priceReply']>) => void) | null>(null);
 
 export const EMPTY_DRAFT: ComposerDraft = { mode: 'type', text: '', dictated: false, attachedText: '' };
 
@@ -268,15 +271,19 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   // Confirmed phrases can still be sent during an ongoing dictation.
   const waitingForWords = voice?.dictating && (voice.finishing || voice.interim.trim() !== '');
   const missingForward = mode === 'forwarded' && trimmedText !== '' && !trimmedForwarded;
-  const reply = mode === 'type' && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText
+  const priceReply = mode === 'type' ? draft.priceReply : undefined;
+  // The quoted level is visible in the editor and in sent history. It is
+  // historical context only, never a listing ID or an instruction to trade.
+  const outgoing = priceReply ? priceReply.quote + '\n' + trimmedText : trimmedText;
+  const reply = !priceReply && mode === 'type' && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText
     && !voice?.active && draft.brief && isNetVolume(trimmedText) ? draft.brief : undefined;
-  const alertReply = !reply && spreadContext && mode === 'type' && trimmedText && !voice?.active
+  const alertReply = !priceReply && !reply && spreadContext && mode === 'type' && trimmedText && !voice?.active
     && !draft.dictated && !draft.dictationInterrupted && !draft.attachedText && !draft.retry ? crossing : undefined;
   // A new alert must never retarget what the buyer already typed. An
   // uncertain network retry keeps the exact original server reference.
   const stale = reply && (briefChanged || (!draft.retry
     && (brief?.id !== reply.id || Date.now() >= reply.validUntil)));
-  const canSend = !sending && !disabled && !waitingForWords && !stale
+  const canSend = outgoing.length <= MAX_TEXT_LENGTH && !sending && !disabled && !waitingForWords && !stale
     && (mode === 'type' ? trimmedText !== '' : trimmedForwarded !== '');
 
   const submit = async (event?: React.FormEvent) => {
@@ -284,12 +291,12 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     // Two submits can arrive before the button re-renders as disabled. The
     // second one would look like a failed send and restore a duplicate draft.
     if (!canSend || submitting.current || (voice && !voice.dictationShown())) return;
-    const review = mode === 'type' && !draft.retry && !draft.dictated && !draft.dictationInterrupted
+    const review = !priceReply && mode === 'type' && !draft.retry && !draft.dictated && !draft.dictationInterrupted
       && !draft.attachedText && !voice?.active ? onReview?.(trimmedText) : undefined;
     if (review === 'blocked') return;
     const hint = !review && alertReply && Date.now() < alertReply.validUntil ? alertReply.id : undefined;
     const request: TurnRequest = draft.retry?.request ?? (mode === 'type'
-      ? { text: trimmedText, mode: draft.dictated ? 'dictate' : 'type', ...(hint && { spread_alert_id: hint }), ...(reply && {
+      ? { text: outgoing, mode: draft.dictated ? 'dictate' : 'type', ...(hint && { spread_alert_id: hint }), ...(reply && {
         annual_brief_id: reply.id,
         ...(i18n.language.startsWith('zh') && /^[\d,.\s]+mt[.。]?$/i.test(trimmedText)
           && { annual_brief_language: 'zh' as const }),
@@ -330,7 +337,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
     const spreadAlert = spreadContext?.target;
     let start: BriefReference | undefined;
     if (!text.trim() || !draft.text.trim()) setCrossing(undefined);
-    if ((brief || spreadAlert) && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
+    if (!priceReply && (brief || spreadAlert) && !draft.text.trim() && text.trim() && mode === 'type' && !draft.retry && !draft.unsent?.length
       && !draft.attachedText && !draft.pendingSend && !draft.dictated && !draft.dictationInterrupted) {
       const session = field.closest('.desk-session');
       if (brief && visibleInLog(session?.querySelector(
@@ -375,7 +382,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
   const followToggle = useRef(false);
   const toggleForward = (event: React.MouseEvent<HTMLButtonElement>) => {
     followToggle.current = event.detail === 0 && document.activeElement === event.currentTarget;
-    onDraftChange(current => ({ ...current, brief: undefined, mode: current.mode === 'type' ? 'forwarded' : 'type' }));
+    onDraftChange(current => ({ ...current, priceReply: undefined, brief: undefined, mode: current.mode === 'type' ? 'forwarded' : 'type' }));
   };
   useLayoutEffect(() => {
     if (followToggle.current) {
@@ -391,6 +398,23 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
       data-dictated={draft.dictated && !voice?.active ? 'true' : undefined}
       className={`desk-composer${mode === 'forwarded' ? ' desk-forward' : ''}`}
     >
+      {priceReply && (
+        <div className="desk-brief-link flex w-full min-w-0 items-center gap-2 rounded-xl bg-[var(--desk-mint)] pl-2 text-sm">
+          <CornerUpLeft size={16} className="shrink-0" aria-hidden />
+          <details className="desk-quoted-price" key={priceReply.quote}>
+            <summary>{priceReply.port} · {t('proposal.perMt', { price: priceReply.price })}</summary>
+            <span id={replyId}>{priceReply.quote}</span>
+          </details>
+          <button type="button" aria-label={t('insight.detach')} className="grid h-11 w-11 shrink-0 place-items-center"
+            onClick={event => {
+              onDraftChange(current => ({ ...current, priceReply: undefined, retry: undefined }));
+              setCrossing(undefined);
+              event.currentTarget.form?.querySelector<HTMLTextAreaElement>('.desk-instruction textarea')?.focus();
+            }}>
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+      )}
       {(reply || alertReply) && (
         <div className="desk-brief-link flex w-full min-w-0 items-center gap-2 rounded-xl bg-[var(--desk-mint)] pl-2 text-sm">
           <CornerUpLeft size={16} className="shrink-0" aria-hidden />
@@ -437,7 +461,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
         <textarea
           ref={textRef}
           id={textId}
-          aria-describedby={reply || alertReply ? replyId : undefined}
+          aria-describedby={priceReply || reply || alertReply ? replyId : undefined}
           rows={mode === 'forwarded' ? 2 : 1}
           maxLength={MAX_TEXT_LENGTH}
           value={draft.text}
@@ -459,7 +483,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
           {t('voice.hearing', { text: voice.interim })}
         </p>
       )}
-      {(draft.text.length >= MAX_TEXT_LENGTH
+      {(outgoing.length >= MAX_TEXT_LENGTH || draft.text.length >= MAX_TEXT_LENGTH
         || (mode === 'forwarded' && draft.attachedText.length >= MAX_FORWARDED_LENGTH)) && (
         <p role="status" className="col-span-full px-2 pb-1 text-xs text-amber-800 dark:text-amber-200">
           {t('composer.atLimit')}
@@ -482,7 +506,7 @@ export const DeskComposer: React.FC<DeskComposerProps> = ({
               : <Plus aria-hidden size={22} />}
           </button>
         )}
-        {voice && !voice.dictating && (
+        {voice && !voice.active && (
           <>
             <button
               type="button"

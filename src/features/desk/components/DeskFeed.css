@@ -136,10 +136,9 @@
   color: var(--desk-muted);
 }
 .desk-user {
-  max-width: min(90%, 54ch);
-  background: var(--desk-mint);
-  padding: .625rem 1rem;
-  border-radius: 1.375rem 1.375rem .4rem 1.375rem;
+  max-width: min(80%, 48ch);
+  color: color-mix(in srgb, var(--desk-ink) 77%, var(--desk-muted));
+  text-align: end;
 }
 .desk-user [data-desk-answer-question] {
   display: flex;
@@ -162,7 +161,7 @@
   border-radius: .25rem;
 }
 /* Keep the source and its disclosure in place while comparing a reply. */
-.desk-user:has(.desk-source) { width: min(100%, 44ch); padding-bottom: 0; }
+.desk-user:has(.desk-source) { width: min(100%, 44ch); text-align: start; }
 .desk-source {
   margin-top: .5rem;
   border-top: 1px solid color-mix(in srgb, var(--desk-accent) 20%, transparent);

@@ -15,6 +15,7 @@ import { PriceQuestionContext } from '../DeskPriceCheck';
 import { useCostActions } from '../DeskActionsContext';
 import { PriceDraftContext } from '../PriceDraftComparison';
 import { alertLabel, bookingLabel, relatedBookingLabel } from '../voyages/bookingTime';
+import { PortMapLink } from '../PortMapLink';
 import { MarketQuestion } from './MarketQuestion';
 import { PortSavingsAction } from './PortSavingsAction';
 import { PortSavingsSummary } from './PortSavingsSummary';
@@ -135,12 +136,15 @@ function QuoteDetails({ comparison, latest, edit, linked, alert, baseline, histo
     {until != null && planned && alternate && (
       <p data-testid="port-fuel-offers" className="basis-full py-1 text-sm tabular-nums">
         <span className="flex flex-wrap gap-x-4 font-semibold">
-          <span>{terms.planned_port} {ask(planned.ask_usd_per_mt)}</span>
-          <span>{terms.alternate_port} {ask(alternate.ask_usd_per_mt)}</span>
+          <span><PortMapLink port={terms.planned_port} ports={[terms.alternate_port]} /> {ask(planned.ask_usd_per_mt)}</span>
+          <span><PortMapLink port={terms.alternate_port} ports={[terms.planned_port]} /> {ask(alternate.ask_usd_per_mt)}</span>
         </span>
         <span className="text-[var(--desk-muted)]">{expired ? t('portComparison.outdated')
           : t('portComparison.validUntil', { time: time(new Date(until).toISOString(), observed) })}</span>
       </p>
+    )}
+    {!historical && !voyageNotice && (!planned || !alternate) && (
+      <p><PortMapLink port={terms.planned_port} ports={[terms.alternate_port]} /> · <PortMapLink port={terms.alternate_port} ports={[terms.planned_port]} /></p>
     )}
     <details className="desk-reply-detail">
       <summary>{summary}{historical && !priorLead && <span className="sr-only">

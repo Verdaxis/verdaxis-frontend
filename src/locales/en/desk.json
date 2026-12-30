@@ -1,5 +1,23 @@
 {
+  "portMap": {
+    "open": "Show {{port}} on the map",
+    "region": "Port map",
+    "close": "Close map"
+  },
   "insight": {
+    "reply": "Reply about this price",
+    "detach": "Remove quoted price",
+    "quote": "{{port}} · {{product}} {{window}} · {{offered}} MT offered at ${{price}}/MT ({{when}})",
+    "hours": "{{count}} h to book",
+    "minutes": "{{count}} min to book",
+    "now": "Just now",
+    "booking": "Booking for {{vessel}}",
+    "offered": "Offered",
+    "required": "{{quantity}} MT needed",
+    "gap": "{{quantity}} MT short at this price",
+    "enough": "Enough offered at this price",
+    "source": "Order book · {{when}}",
+    "close": "Close price details",
     "enable": "Let Vela flag opportunities",
     "ask": "Talk it through",
     "prompt": "You flagged “{{observation}}” ({{when}}). What’s changed since then, and what would you suggest now?"
@@ -577,6 +595,7 @@
     "expires": "Expires"
   },
   "offers": {
+    "none": "No offers",
     "calendar": "{{year}} {{product}} offers",
     "calendarEmpty": "No matching {{year}} {{product}} offers",
     "calendarUnavailable": "I couldn’t verify this calendar offer. Ask me to check again.",
@@ -1275,6 +1294,10 @@
     "startCall": "Start a voice call with Vela",
     "dictate": "Dictate",
     "finishDictation": "Stop dictation",
+    "interrupt": "Interrupt",
+    "muteShort": "Mute",
+    "unmuteShort": "Unmute",
+    "endShort": "End",
     "hangup": "End call",
     "mute": "Mute the microphone",
     "unmute": "Unmute the microphone",

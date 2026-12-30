@@ -68,6 +68,41 @@ describe('A question after a spread alert', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps a quoted level while inspecting a changed price and retries the original dated question', async () => {
+    const { api, sendTurn } = fakeApi({ failFirstTurn: true });
+    function level(seq: number, price: string) {
+      const observation = `Singapore Bio Methanol SPOT has 250.5 MT at $${price}/MT.`;
+      return deskEvent(seq, 'proactive_card', observation, {
+        mode: 'proactive', thread_id: 'feed', id: crypto.randomUUID(),
+        created_at: new Date(Date.now() - (3 - seq) * 1000).toISOString(),
+        artifacts: [{ artifact_type: 'procurement_insight', artifact_id: crypto.randomUUID(),
+          topic: 'voyage', observation, question: 'Compare ports?', offer: {
+            market_product: 'BIO_METHANOL', delivery_point: 'Singapore', availability_window: 'SPOT',
+            price_usd_per_mt: price, offered_mt: '250.5', needed_mt: '500',
+          } }],
+      });
+    }
+    deskLiveStore.addFeedEvents([level(1, '905.25')]);
+    render(<DeskSession api={api} capabilities={capabilities({ proactive_enabled: true })} />);
+    const field = await screen.findByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(field, { target: { value: 'What’s left?' } });
+    fireEvent.click(await screen.findByText('$905.25/MT'));
+    fireEvent.click(screen.getByText('Reply about this price'));
+    expect(field.value).toBe('What’s left?');
+    act(() => deskLiveStore.addFeedEvents([level(2, '914.25')]));
+    fireEvent.click(await screen.findByText('$914.25/MT'));
+    expect(field.form?.textContent).toContain('905.25');
+    expect(field.form?.textContent).not.toContain('914.25');
+    fireEvent.submit(field.form!);
+    await waitFor(() => expect(field.value).toBe('What’s left?'));
+    expect(sendTurn.mock.calls[0][1].text).toContain('250.5 MT offered at $905.25/MT');
+    expect(sendTurn.mock.calls[0][1].text).toMatch(/\nWhat’s left\?$/);
+    fireEvent.submit(field.form!);
+    await waitFor(() => expect(sendTurn).toHaveBeenCalledTimes(2));
+    expect(sendTurn.mock.calls[1][1]).toEqual(sendTurn.mock.calls[0][1]);
+    expect(field.form?.textContent).not.toContain('905.25');
+  });
+
   const crossing = (seq = 1, book = false, age = 1000) => deskEvent(seq, 'proactive_card', 'Earlier alert', {
     id: crypto.randomUUID(), thread_id: 'feed', mode: 'proactive', created_at: new Date(Date.now() - age).toISOString(),
     artifacts: [{ artifact_id: crypto.randomUUID(), artifact_type: 'spread_monitor', watch_id: crypto.randomUUID(),

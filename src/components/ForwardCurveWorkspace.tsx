@@ -836,6 +836,12 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
     const sliceRequestIdRef = useRef(0);
 
     const selectedCell = useMemo(() => findCell(table, selected), [table, selected]);
+    // A saved ID may be obsolete on first load. Once confirmed in this workspace,
+    // a disappearing row is a missing market, never consent to change markets.
+    const lastConfirmed = useRef<ForwardCurveMarketCell | null>(null);
+    useLayoutEffect(() => {
+        if (selectedCell) lastConfirmed.current = selectedCell;
+    }, [selectedCell]);
     const product = selectedCell?.market_product;
     const port = selectedCell?.delivery_point_name;
     const period = selectedCell?.availability_window;
@@ -880,10 +886,11 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                 ? await api.curves.table(params, { force: true })
                 : await api.curves.table(params));
             if (requestId !== tableRequestIdRef.current) return;
+            const confirmed = lastConfirmed.current;
             setTable(response);
             setSelected(current => {
                 const currentCell = findCell(response, current);
-                if (currentCell) return current;
+                if (currentCell || confirmed) return current;
                 const next = initialMarket ? requestedSelection(response, initialMarket) : pickInitialSelection(response);
                 if (next) persistSelection(next);
                 return next;
@@ -1028,10 +1035,14 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
 
     const selectedKey = sliceKey(selected);
     const loadedSlice = getLoadedSlice(sliceRead);
-    const activeSlice = loadedSlice?.selectionKey === selectedKey ? loadedSlice.response : null;
+    const activeSlice = selectedForRead && loadedSlice?.selectionKey === selectedKey ? loadedSlice.response : null;
     const sliceFailed = sliceRead.status === 'failed' && sliceRead.selectionKey === selectedKey;
     const latestSignals = table?.latest_signals ?? [];
     const activeCell = activeSlice?.cell ?? selectedCell;
+    const missingCell = selected && !selectedCell ? lastConfirmed.current : null;
+    const missingMarket = missingCell
+        ? [formatMarketProduct(missingCell.market_product), missingCell.delivery_point_name, formatAvailabilityWindowPeriod(missingCell.availability_window, locale)]
+        : [initialMarket?.product && formatMarketProduct(initialMarket.product), initialMarket?.port, initialMarket?.window];
     const evidenceLoading = sliceRead.status === 'loading' || Boolean(activeCell && !activeSlice && !sliceFailed);
 
     if (!ready) return null;
@@ -1173,9 +1184,9 @@ export const ForwardCurveWorkspace: React.FC<ForwardCurveWorkspaceProps> = ({ on
                         </aside>
 
                         <div className="min-w-0">
-                            {initialMarket && !selectedCell ? (
+                            {(initialMarket || missingCell) && !selectedCell ? (
                                 <p role="status" className="forward-curve-console__muted py-6">
-                                    {t('forwardCurve.unavailableSelection')}
+                                    {missingMarket.filter(Boolean).join(' · ')} — {t('forwardCurve.unavailableSelection')}
                                 </p>
                             ) : <ForwardCurveChart
                                 table={table}

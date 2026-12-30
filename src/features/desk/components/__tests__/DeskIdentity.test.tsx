@@ -52,8 +52,8 @@ it.each(['en', 'zh'].flatMap(language => [true, false].map(mobile => ({ language
     for (const label of [actor, product, name, i18n.t('desk:feed.you')]) expect(log.queryByText(label)).toBeNull();
 
     for (const tab of ['orders', 'profile', 'desk'] as const) {
-      if (mobile) fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
-      fireEvent.click(screen.getByRole(mobile ? 'link' : 'tab', { name: i18n.t(`desk:tabs.${tab}`) }));
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+      fireEvent.click(screen.getByRole(mobile ? 'link' : 'button', { name: i18n.t(`desk:tabs.${tab}`) }));
       expect(screen.getByRole('heading', { ...heading, name: tab === 'desk' ? name : i18n.t(`desk:tabs.${tab}`) })).toBeTruthy();
       expect(screen.queryByRole('heading', { ...heading, name: tab === 'desk' ? product : name })).toBeNull();
       if (tab === 'desk') await screen.findByRole('log');

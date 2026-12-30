@@ -108,6 +108,7 @@ export const VoiceCallBar: React.FC<{
 }> = ({ voice, blocked, focusOnStart, screen, cards = NO_CALL_CARDS }) => {
   const { t } = useTranslation('desk');
   const presence = voicePresence(voice);
+  const status = useRef<HTMLDivElement>(null);
   const errorId = useId();
   const finishing = voice.state === 'finishing';
 
@@ -145,19 +146,16 @@ export const VoiceCallBar: React.FC<{
   const edgeRef = useVoiceEdge(presence === 'speaking', voice.readPlaybackLevel);
   const latestView = voice.active && isCall && screen?.latest ? screen.latest : null;
 
-  let detail: React.ReactNode = null;
+  let detail: string | null = null;
   if (voice.active && !isCall) detail = t('voice.dictationNotice');
-  else if (voice.active) {
-    detail = latestView && !latestView.held && screen
-      ? <ScreenViewStatus latest={latestView} onOpen={screen.openHeld} />
-      : t('voice.callNotice');
-  } else if (blocked && !isError) detail = t('voice.blockedNotice');
+  else if (blocked && !voice.active && !isError) detail = t('voice.blockedNotice');
 
   return (
     <section
       aria-label={t('voice.panelTitle')}
       data-testid="voice-call-bar"
       data-presence={presence}
+      data-call={voice.active && isCall ? true : undefined}
       data-mic={mic}
       data-cards={cards.pinned.length > 0 || undefined}
       // At rest only a screen reader finds the row; the cards of an ended call can still wait below it.
@@ -170,8 +168,24 @@ export const VoiceCallBar: React.FC<{
         <div className="vela-voice__row">
           <VelaFold className="vela-voice__mark h-5 w-5 shrink-0" />
           <span className="vela-voice__name font-serif text-base font-semibold leading-none">{t('vela.name')}</span>
+          {voice.active && isCall && voice.interrupt && (
+            <button
+              type="button"
+              onMouseDown={event => event.preventDefault()}
+              onClick={event => {
+                if (event.currentTarget === document.activeElement) {
+                  status.current?.focus({ preventScroll: true });
+                }
+                voice.interrupt?.();
+              }}
+              className={`${barButtonClass} vela-voice__interrupt`}
+            >
+              <Square aria-hidden="true" className="h-2.5 w-2.5 fill-current" />
+              {t('voice.interrupt')}
+            </button>
+          )}
           <div className="vela-voice__lines">
-            <div role="status" aria-atomic="true" className="vela-voice__status">
+            <div ref={status} role="status" tabIndex={-1} aria-atomic="true" className="vela-voice__status">
               <TextMorph text={t(finishing ? 'voice.states.finishing'
                 : !isCall && presence === 'listening' ? 'voice.states.dictating' : `voice.states.${presence}`)} />
               <span className="vela-voice__mic">
@@ -190,7 +204,7 @@ export const VoiceCallBar: React.FC<{
                     {formatElapsed(voice.elapsedSeconds)}
                   </span>
                 )}
-                {typeof detail === 'string' ? <p>{detail}</p> : detail}
+                {detail && <p>{detail}</p>}
               </div>
             )}
           </div>
@@ -227,14 +241,16 @@ export const VoiceCallBar: React.FC<{
                     whenOn={<MicOff className="h-3.5 w-3.5" />}
                     whenOff={<Mic className="h-3.5 w-3.5" />}
                   />
+                  <span className="vela-voice__mute-label">{t(voice.muted ? 'voice.unmuteShort' : 'voice.muteShort')}</span>
                 </button>
                 <button
                   type="button"
+                  aria-label={t('voice.hangup')}
                   onClick={finish(voice.hangup)}
                   className={`${barButtonClass} bg-[#eef0ff] text-[#202345] hover:bg-white`}
                 >
                   <PhoneOff aria-hidden="true" className="h-3.5 w-3.5" />
-                  {t('voice.hangup')}
+                  {t('voice.endShort')}
                 </button>
               </>
             )}
@@ -271,7 +287,8 @@ export const VoiceCallBar: React.FC<{
           </p>
         )}
         {presence === 'awaitingMic' && <p className="vela-voice__alert">{t('voice.micRecovery')}</p>}
-        {latestView?.held && screen && <ScreenViewStatus latest={latestView} onOpen={screen.openHeld} />}
+        {isCall && presence === 'connecting' && <p className="text-xs">{t('voice.callNotice')}</p>}
+        {latestView && screen && <ScreenViewStatus latest={latestView} onOpen={screen.openHeld} />}
 
         {/* Speech is never announced, so a screen reader does not talk over Vela. */}
         <div aria-live="polite" className="sr-only">

@@ -48,6 +48,8 @@ export class VoiceConnection {
   private readonly player: PcmPlayer | null;
   private readonly localSpeech: ReturnType<typeof createLocalSpeech> | null;
   private serverSpeech = false;
+  private reply = 0;
+  private silenceReply = false;
   private openingAudio?: { chunks: ArrayBuffer[]; bytes: number; timer?: ReturnType<typeof setTimeout> };
   /** Aborts a microphone that is still opening when the session is disposed. */
   private readonly micSetup = new AbortController();
@@ -78,6 +80,28 @@ export class VoiceConnection {
 
   readPlaybackLevel(): number {
     return this.player?.readLevel() ?? 0;
+  }
+
+  /**
+   * Capture this answer, including the audio that can outlast 'listening'.
+   * Stopping playback leaves the transcript, microphone and socket intact.
+   * The gateway has no cancel frame, so keep reading its text and discard
+   * only this answer's sound until a new turn starts.
+   */
+  playbackStopper(): () => boolean {
+    const reply = this.reply;
+    return () => {
+      if (this.disposed || this.mode !== 'call' || reply !== this.reply || this.silenceReply) return false;
+      this.silenceReply = true;
+      this.clearPlayback();
+      return true;
+    };
+  }
+
+  private clearPlayback(): void {
+    this.localSpeech?.stop();
+    this.finishOpeningAudio(false);
+    this.player?.flush();
   }
 
   /** Opens the microphone, then the socket at the URL that `resolveUrl` gives. */
@@ -136,7 +160,7 @@ export class VoiceConnection {
    * Leave the caller free to interrupt. Don't feed an unprotected microphone
    * our own readback or switch capture off to hide it. */
   readTextReply(text: string): void {
-    if (!this.localSpeech || this.disposed || this.serverSpeech || !this.events.stillAllowed()) return;
+    if (!this.localSpeech || this.disposed || this.silenceReply || this.serverSpeech || !this.events.stillAllowed()) return;
     if (!this.muted && !this.mic?.cancelsEcho()) this.events.onUnspoken(text);
     else this.localSpeech.read(text);
   }
@@ -284,6 +308,7 @@ export class VoiceConnection {
   private receive(data: unknown): void {
     if (this.disposed || !this.events.stillAllowed()) return;
     if (data instanceof ArrayBuffer) {
+      if (this.silenceReply) return;
       this.serverSpeech = true;
       this.localSpeech?.stop();
       const opening = this.openingAudio;
@@ -313,10 +338,10 @@ export class VoiceConnection {
     // The gateway returns to listening as soon as it sends a checked answer.
     // Playback can outlast that turn, so a follow-up may arrive without barge_in.
     if (interruptsAnswer(frame)) {
+      this.reply++;
+      this.silenceReply = false;
       this.serverSpeech = false;
-      this.localSpeech?.stop();
-      this.finishOpeningAudio(false);
-      this.player?.flush();
+      this.clearPlayback();
     } else if (frame.type === 'state' && frame.state === 'listening') {
       // All packets have arrived. Even a one-word answer can play immediately.
       this.finishOpeningAudio(true);

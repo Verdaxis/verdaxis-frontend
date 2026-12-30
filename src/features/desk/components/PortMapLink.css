@@ -1,0 +1,60 @@
+.vela-port-link {
+  color: #4746ad;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+}
+.dark .vela-port-link { color: #bfbdff; }
+.vela-port-link[aria-expanded=true] { background: #4746ad; color: white; }
+.vela-port-link svg { display: inline; vertical-align: -.13em; }
+.vela-port-side { position: fixed; inset: 0 auto 0 0; z-index: 149; }
+.vela-port-side .vela-port-map { height: 100%; }
+.vela-port-map {
+  flex: none;
+  height: min(36cqh, 20rem);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #d7e7ea;
+  color: #15283c;
+  font-size: 1rem;
+}
+.vela-port-map > button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  padding: 0 .625rem;
+  min-height: 36px;
+  font-size: .8125rem;
+  font-weight: 700;
+  background: #fff;
+  border-radius: .6rem;
+  box-shadow: 0 1px 4px #15344f21;
+}
+.vela-port-pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px currentColor;
+}
+.vela-port-pin[data-primary=true] { color: #007363; }
+.vela-port-pin strong {
+  white-space: nowrap;
+  color: #15283c;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  text-shadow: -1px -1px 2px white, 1px 1px 2px white, 0 0 6px white;
+}
+.vela-port-map > img { position: absolute; max-width: none; pointer-events: none; }
+.dark .vela-port-map > img { filter: invert(1) brightness(1.6); }
+.dark .vela-port-pin strong { color: white; text-shadow: 0 0 4px #000; }
+.dark .vela-port-pin { color: #a6bfc8; }
+.dark .vela-port-pin[data-primary=true] { color: #2fc9a8; }

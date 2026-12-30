@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { useDeskDisclosure } from '../hooks/useDeskDisclosure';
+import { Menu, Maximize2, Minimize2, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { deskApi } from '../api/deskApi';
@@ -54,10 +55,8 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<DeskTab>('desk');
   const links = useOrderLinks(tab, setTab);
-  const [focusedTab, setFocusedTab] = useState<DeskTab>();
+  const menu = useDeskDisclosure();
   const titleId = useId();
-  const panelId = `${titleId}-panel`;
-  const tabId = (value: DeskTab) => `${titleId}-tab-${value}`;
   const closeRef = useRef<HTMLButtonElement>(null);
   const screen = useVelaScreen({ onNavigate, onOpenMarket });
   // The live feed runs only while the drawer is open, so the closed workspace holds no stream.
@@ -71,12 +70,11 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
     closeRef.current?.focus();
   }, []);
 
-  // Match the drawer and the workspace gutter when docked. Expansion may
-  // overlay the page, but never squeezes the workspace below 1280px.
+  // Compact dock leaves a usable workspace on a laptop. Expansion overlays it.
   useLayoutEffect(() => {
     const root = document.documentElement;
-    const width = expanded ? '68rem' : '36rem';
-    root.style.setProperty('--vela-dock', `min(${width}, 100vw - 1280px)`);
+    const width = expanded ? 'min(68rem, 100vw - 960px)' : 'clamp(22rem, 29vw, 30rem)';
+    root.style.setProperty('--vela-dock', width);
     return () => {
       root.style.removeProperty('--vela-dock');
     };
@@ -99,22 +97,6 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onClose]);
 
-  // Let Enter or Space activate a tab. Browsing the tab list should not end a call.
-  const moveFocus = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const count = DESK_TABS.length;
-    let next: number;
-    switch (event.key) {
-      case 'ArrowLeft': next = (index + count - 1) % count; break;
-      case 'ArrowRight': next = (index + 1) % count; break;
-      case 'Home': next = 0; break;
-      case 'End': next = count - 1; break;
-      default: return;
-    }
-    event.preventDefault();
-    document.getElementById(tabId(DESK_TABS[next]))?.focus();
-  };
-
   return createPortal(
     <aside
       role="complementary"
@@ -122,7 +104,7 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
       data-testid="desktop-side-desk"
       data-expanded={expanded}
       onKeyDown={wrapDrawerTab}
-      className="desk-shell desk-drawer fixed inset-y-0 right-0 z-[150] flex w-full flex-col border-l border-slate-200 shadow-2xl dark:border-slate-700"
+      className="desk-shell desk-drawer fixed inset-y-0 right-0 z-[150] flex w-full flex-col border-l border-slate-200 shadow-lg dark:border-slate-700"
     >
       <header className="desk-brand">
         <DeskIdentity id={titleId} section={tab} />
@@ -145,29 +127,29 @@ export const DesktopSideDesk: React.FC<DesktopSideDeskProps> = ({
         >
           <X aria-hidden="true" size={21} />
         </button>
-      </header>
-      <div role="tablist" aria-label={t('shell.tabsLabel')} className="desk-sections">
-        {DESK_TABS.map((value, index) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            id={tabId(value)}
-            aria-controls={panelId}
-            aria-selected={tab === value}
-            tabIndex={(focusedTab ?? tab) === value ? 0 : -1}
-            onFocus={() => setFocusedTab(value)}
-            onBlur={() => setFocusedTab(undefined)}
-            onKeyDown={(event) => moveFocus(event, index)}
-            onClick={() => { if (value === 'orders') links.clear(); setTab(value); }}
-          >
-            {t(`tabs.${value}`)}
+        <div ref={menu.container} className="desk-destinations" onKeyDown={menu.onKeyDown}>
+          <button type="button" ref={menu.trigger} aria-label={t('shell.tabsLabel')}
+            aria-expanded={menu.open} aria-controls={menu.panelId} onClick={() => menu.setOpen(!menu.open)}>
+            <Menu aria-hidden size={20} />
           </button>
-        ))}
-      </div>
+          <nav hidden={!menu.open} id={menu.panelId} aria-label={t('shell.tabsLabel')}>
+            {DESK_TABS.map(value => (
+              <button key={value} type="button" aria-current={tab === value ? 'page' : undefined}
+                onClick={() => {
+                  if (value === 'orders') links.clear();
+                  setTab(value);
+                  menu.setOpen(false);
+                  menu.trigger.current?.focus();
+                }}>
+                {t(`tabs.${value}`)}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
       <DeskPausedBanner capabilities={capabilities} />
       <DeskHistorySlot.Provider value={historySlot}>
-        <div role="tabpanel" id={panelId} aria-labelledby={tabId(tab)} className="flex min-h-0 flex-1 flex-col">
+        <div role="region" aria-label={t(`tabs.${tab}`)} className="flex min-h-0 flex-1 flex-col">
           <DeskTabContent
             tab={tab}
             links={links} screen={screen}

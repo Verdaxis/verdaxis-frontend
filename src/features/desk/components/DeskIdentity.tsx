@@ -25,8 +25,10 @@ export function DeskIdentity({ section, id }: { section: 'desk' | 'profile' | 'o
       <Title id={id} title={t('shell.title')} className="desk-vela">
         <VelaWordmark />
         <span className="sr-only">{t('shell.agent')}</span>{' '}
-        <span className="desk-agent-kind">{t('shell.kind')}</span>
+        <span className="sr-only">{t('shell.kind')}</span>
       </Title>}
+      {section === 'desk' && <span aria-hidden className="desk-speaking">{t('voice.states.speaking')}</span>}
+      {section === 'desk' && <span className="desk-countdown" />}
     </>
   );
 }

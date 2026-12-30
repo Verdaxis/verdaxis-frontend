@@ -59,11 +59,14 @@ describe('DeskLauncher', () => {
     fireEvent.click(await screen.findByTestId('desk-launcher'));
 
     expect(await screen.findByTestId('desktop-side-desk')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Chat' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+    expect(screen.getByRole('button', { name: 'Chat' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Chat' }), { key: 'Escape' });
+    expect(screen.queryByRole('navigation')).toBeNull();
     expect(await screen.findByText('What should I check?')).toBeTruthy();
     // The workspace keeps room for the drawer only while it is open.
     const dock = () => document.documentElement.style.getPropertyValue('--vela-dock');
-    expect(dock()).toContain('36rem');
+    expect(dock()).toContain('29vw');
     fireEvent.click(screen.getByRole('button', { name: 'Expand Vela' }));
     expect(dock()).toContain('68rem');
     expect(screen.getByRole('button', { name: 'Collapse Vela' }).getAttribute('aria-expanded')).toBe('true');
@@ -99,12 +102,14 @@ describe('DeskLauncher', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(screen.getByTestId('desktop-side-desk')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Orders & Mandates' }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+    fireEvent.click(screen.getByRole('button', { name: 'Orders & Mandates' }));
     expect(screen.queryByLabelText('Message')).toBeNull();
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(await screen.findByTestId('desk-launcher'));
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Chat' }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chat' }));
     expect((await screen.findByLabelText('Message') as HTMLTextAreaElement).value).toBe('Cheapest B30');
   });
 

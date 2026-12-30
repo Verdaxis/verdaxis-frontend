@@ -300,3 +300,37 @@
   cursor: pointer;
 }
 .desk-unsent-content button { margin-right: 1rem; text-decoration: underline; text-underline-offset: 3px; }
+
+.desk-shell .desk-composer:not(.desk-forward) {
+  border-radius: 1rem;
+  border-color: var(--desk-line);
+  box-shadow: 0 2px 9px #12223409;
+}
+.desk-shell .desk-composer:not(.desk-forward):focus-within {
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 2px var(--desk-mint);
+}
+.desk-shell .desk-tools button.desk-primary {
+  border-radius: .75rem;
+  background: var(--desk-ink);
+}
+.desk-shell .desk-tools button.desk-primary:enabled:hover { background: var(--desk-accent); }
+.desk-shell .desk-tools [data-composer-more]:not(:hover),
+.desk-shell .desk-tools > .desk-quote-toggle[aria-pressed=false]:not(:hover) {
+  background: transparent;
+  color: var(--desk-muted);
+}
+.desk-quoted-price {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  max-height: max(44px, 18cqh);
+  overflow-y: auto;
+}
+.desk-quoted-price summary {
+  cursor: pointer;
+  padding-block: .625rem;
+  font-weight: 700;
+  color: var(--desk-ink);
+}
+.desk-quoted-price[open] { padding-bottom: .5rem; }

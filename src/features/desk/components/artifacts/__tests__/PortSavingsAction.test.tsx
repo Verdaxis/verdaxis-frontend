@@ -808,7 +808,9 @@ describe('Savings alerts tied to a named voyage', () => {
     expect(saved.textContent).toContain('GMT+5:45');
     expect(saved.textContent).toContain(lang === 'zh' ? '没有设置提醒' : 'No alert was set');
     expect(saved.textContent).not.toMatch(/already saved|latest check|刚才核对时/);
-    expect(within(saved).queryByRole('button')).toBeNull();
+    // The closed alert offers only the two geographic links, no further action.
+    expect(within(saved).getAllByRole('button').map(button => button.getAttribute('aria-label')))
+      .toEqual(['Busan', 'Shanghai'].map(port => i18n.t('desk:portMap.open', { port })));
   });
 
   it('explains an expired opt-in and avoids network activity even when the original comparison was recent', async () => {

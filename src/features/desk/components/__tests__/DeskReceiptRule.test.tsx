@@ -104,8 +104,8 @@ it.each([false, true])('inspects only the exact rule, then returns to the draft 
   await within(item).findByText(i18n.t('desk:status.paused'));
   expect(change).toHaveBeenCalledExactlyOnceWith(id, { status: 'paused' });
   const visit = (tab: 'desk' | 'orders') => {
-    if (mobile) fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
-    fireEvent.click(screen.getByRole(mobile ? 'link' : 'tab', { name: i18n.t(`desk:tabs.${tab}`) }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+    fireEvent.click(screen.getByRole(mobile ? 'link' : 'button', { name: i18n.t(`desk:tabs.${tab}`) }));
   };
   scroll.mockClear();
   visit('desk');
@@ -248,7 +248,10 @@ it.each(['leaving Orders', 'an account change'])('skips a legacy retry after %s'
   let reject!: (error: Error) => void;
   list.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
   open();
-  if (reason === 'leaving Orders') fireEvent.click(screen.getByRole('tab', { name: i18n.t('desk:tabs.desk') }));
+  if (reason === 'leaving Orders') {
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:tabs.desk') }));
+  }
   else owner.active = false;
   await act(async () => reject(unsupported));
   expect(list).toHaveBeenCalledOnce();
@@ -270,7 +273,8 @@ it('returns to an older receipt once without forcing a full chat replay', async 
   act(() => deskLiveStore.addFeedEvents(Array.from({ length: 5 }, (_, i) => ({
     ...event, id: 'more-' + i, seq: i + 2, artifacts: [], content: { text: 'Newer update' },
   }))));
-  fireEvent.click(screen.getByRole('tab', { name: i18n.t('desk:tabs.desk') }));
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:shell.tabsLabel') }));
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('desk:tabs.desk') }));
   const trigger = await screen.findByRole('button', { name: 'View buyer mandate' });
   expect(document.activeElement).toBe(trigger);
   expect(trigger.closest('[data-linked=true]')?.getAttribute('data-desk-event-id')).toBe(event.id);
