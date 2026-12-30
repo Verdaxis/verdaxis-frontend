@@ -62,6 +62,8 @@ function boundsOf(visiblePorts: Port[]): LngLatCorners | undefined {
 
 interface BuyerMapProps {
     active?: boolean;
+    /** True while the side Vela panel shares the screen with the map. */
+    besideVela?: boolean;
     mapRequest?: { key: string; product?: string; port?: string };
     onPortSelect: (port: Port) => void;
     onNavigate: (page: Page) => void;
@@ -139,7 +141,7 @@ const LayerSwitch: React.FC<LayerSwitchProps> = ({ checked, description, label, 
 
 type MapRecentAsk = Awaited<ReturnType<typeof api.orderbook.compactMapSummary>>['recent_asks'][number];
 
-export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, onPortSelect, onNavigate, onOrderClick }) => {
+export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, besideVela = false, mapRequest, onPortSelect, onNavigate, onOrderClick }) => {
     const navigate = useNavigate();
     const { t, ready } = useNamespace('dashboard');
     const { i18n } = useTranslation();
@@ -154,11 +156,30 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
     const [unavailable, setUnavailable] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [selectedPortId, setSelectedPortId] = useState<string | null>(null);
-    const [isPanelOpen, setIsPanelOpen] = useState(true);
+    // The insights panel folds away while Vela shares the screen with the map.
+    // Each layout keeps the user's own choice.
+    const [panelOpenIn, setPanelOpenIn] = useState({ alone: true, besideVela: false });
+    const layout = besideVela ? 'besideVela' : 'alone';
+    const isPanelOpen = panelOpenIn[layout];
+    // Map listeners outlive React renders. Read the current layout.
+    const layoutRef = useRef<keyof typeof panelOpenIn>(layout);
+    layoutRef.current = layout;
+    const setIsPanelOpen = useCallback((open: boolean) => {
+        const changedLayout = layoutRef.current;
+        setPanelOpenIn(current => ({ ...current, [changedLayout]: open }));
+    }, []);
     const showInsightsButton = useRef<HTMLButtonElement>(null);
+    // Only the panel's own close button moves focus. An automatic fold must not
+    // take the focus from Vela's message box.
+    const closedByUser = useRef(false);
     useEffect(() => {
-        if (!isPanelOpen) showInsightsButton.current?.focus();
+        if (!isPanelOpen && closedByUser.current) showInsightsButton.current?.focus();
+        closedByUser.current = false;
     }, [isPanelOpen]);
+    const closePanel = () => {
+        closedByUser.current = true;
+        setIsPanelOpen(false);
+    };
     const [showMarketWatch, setShowMarketWatch] = useState(true);
     const [showMarketWidgets, setShowMarketWidgets] = useState(true);
     const [showSecaZones, setShowSecaZones] = useState(true);
@@ -363,27 +384,28 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
         });
     }, [mapPadding, portBounds]);
 
-    const focusMapPort = useCallback((port: Port, options: { flyTo?: boolean } = {}) => {
+    const focusMapPort = useCallback((port: Port, options: { flyTo?: boolean; openPanel?: boolean } = {}) => {
+        const { openPanel = true } = options;
         setSelectedPortId(port.id);
-        setIsPanelOpen(true);
+        if (openPanel) setIsPanelOpen(true);
         if (options.flyTo) {
             basicCameraRef.current?.flyTo(port.location.lng, port.location.lat, {
-                padding: mapPadding(true),
+                padding: mapPadding(openPanel || isPanelOpen),
                 minZoom: PORT_FIT_MAX_ZOOM,
                 durationMs: CAMERA_MOVE_MS,
             });
             mapRef.current?.flyTo({
                 center: [port.location.lng, port.location.lat],
                 zoom: Math.max(mapRef.current.getZoom(), PORT_FIT_MAX_ZOOM),
-                padding: mapPadding(true),
+                padding: mapPadding(openPanel || isPanelOpen),
                 retainPadding: false,
                 duration: CAMERA_MOVE_MS,
             });
         }
-    }, [mapPadding]);
+    }, [isPanelOpen, mapPadding, setIsPanelOpen]);
 
-    const handlePanelPortSelect = useCallback((port: Port) => {
-        focusMapPort(port, { flyTo: true });
+    const handlePanelPortSelect = useCallback((port: Port, openPanel = true) => {
+        focusMapPort(port, { flyTo: true, openPanel });
         basicCameraRef.current?.closePopup();
         if (popupRef.current) {
             popupRef.current.remove();
@@ -492,9 +514,10 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
         }
         setUnavailable(false);
         setSelectedProduct(product);
-        if (target) handlePanelPortSelect(target);
+        // Beside Vela, a requested port keeps the panel as the user left it.
+        if (target) handlePanelPortSelect(target, !besideVela);
         else focusAllPorts(boundsOf(candidates));
-    }, [active, mapRequest, pending, portsReady, mapStyleLoaded, catalogProducts, catalogPoints, ports, handlePanelPortSelect, focusAllPorts]);
+    }, [active, besideVela, mapRequest, pending, portsReady, mapStyleLoaded, catalogProducts, catalogPoints, ports, handlePanelPortSelect, focusAllPorts]);
 
     const selectedName = selectedPort?.name;
     React.useLayoutEffect(() => {
@@ -544,7 +567,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
             selectedProduct: selectedProductRef.current,
             translate: translateRef.current,
         });
-    }, []);
+    }, [setIsPanelOpen]);
 
     const getBasicInitialView = useCallback((): BasicInitialView | undefined => (
         portBounds ? { bounds: portBounds as LngLatCorners, padding: mapPadding(), maxZoom: PORT_FIT_MAX_ZOOM } : undefined
@@ -756,6 +779,16 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
         positionControls();
         return () => observer.disconnect();
     }, [ready, showMarketWatch]);
+
+    // Mapbox follows only the window's size. Vela and the sidebar change the page's
+    // width without a window resize, so the map must also follow its own container.
+    useEffect(() => {
+        const container = mapContainer.current;
+        if (!mapCreated || !container) return;
+        const observer = new ResizeObserver(() => mapRef.current?.resize());
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [mapCreated]);
 
     // Port markers layer
     useEffect(() => {
@@ -1086,6 +1119,8 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
 
     const mapChromeStyle = {
         '--verdaxis-map-rail-offset': isPanelOpen ? '344px' : '24px',
+        // The top row also leaves room for the button that opens the panel.
+        '--verdaxis-map-top-row-offset': isPanelOpen ? '344px' : '72px',
     } as React.CSSProperties;
     const mapNotes = [
         marketDataError && {
@@ -1217,7 +1252,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                 )}
 
                 {showMarketWatch && (
-                    <div className="pointer-events-auto absolute left-6 right-[var(--verdaxis-map-rail-offset)] top-6 z-[30] transition-all duration-300">
+                    <div className="pointer-events-auto absolute left-6 right-[var(--verdaxis-map-top-row-offset)] top-6 z-[30] transition-all duration-300">
                         <MarketWatchTicker
                             active={active}
                             isPanelOpen={isPanelOpen}
@@ -1230,7 +1265,7 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
                 )}
 
                 {/* Layer controls + fuel filter (Top-left) */}
-                <div ref={toolbarRef} className={`absolute ${showMarketWatch ? 'top-20' : 'top-6'} left-6 right-[var(--verdaxis-map-rail-offset)] z-[20] flex flex-wrap items-center gap-2`}>
+                <div ref={toolbarRef} className={`absolute ${showMarketWatch ? 'top-20 right-[var(--verdaxis-map-rail-offset)]' : 'top-6 right-[var(--verdaxis-map-top-row-offset)]'} left-6 z-[20] flex flex-wrap items-center gap-2`}>
                     {/* In the toolbar's flow, so no control can cover a message or its button. */}
                     {mapNotes.length > 0 && (
                         <div className="flex w-full flex-col items-start gap-2">
@@ -1391,12 +1426,12 @@ export const BuyerMap: React.FC<BuyerMapProps> = ({ active = true, mapRequest, o
             <IntelligencePanel
                 active={active}
                 isOpen={isPanelOpen}
-                onClose={() => setIsPanelOpen(false)}
+                onClose={closePanel}
                 selectedPort={selectedPort}
                 portOptions={visiblePorts}
                 selectedProduct={selectedProduct}
                 priceSource={selectedPort ? portMarketMap[selectedPort.id]?.reference?.source : undefined}
-                onMapPortSelect={handlePanelPortSelect}
+                onMapPortSelect={port => handlePanelPortSelect(port)}
                 onPortSelect={openMarketplaceAtPort}
             />
         </div>

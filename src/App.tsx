@@ -478,6 +478,7 @@ const DashboardLayout: React.FC<{ Shell: typeof DashboardShell }> = ({ Shell }) 
             <Suspense fallback={<LazySkeleton name="buyerMap" />}>
               <BuyerMap
                 active={isMapActive}
+                besideVela={velaOpen}
                 mapRequest={isMapActive && location.state?.map
                   ? { key: location.key, product: location.state.map.product, port: location.state.map.port }
                   : undefined}
